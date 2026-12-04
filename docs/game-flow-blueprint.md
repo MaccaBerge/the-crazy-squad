@@ -182,6 +182,8 @@ src/
 
 ## 11. Build order
 
+**Built so far:** `Preload` (loading bar; the font is drawn in code, so there's no separate `Boot`), `Title` (Press any key, Continue / New game / Settings / Credits, asks before erasing progress), `Pause` (Esc / P, auto-pause on blur or a hidden tab, resume / restart / settings / quit), `Settings` (screen shake), `Credits`, `levels.ts` (tested), and versioned saving with a backup (`src/save/storage.ts`, tested). Dev: `?map=<key>` skips the title. Still to come from the list below: checkpoints, `LevelComplete`, `LevelSelect`, sound and volume, `Dialogue`.
+
 1. **Soon (with the four characters):** split today's single scene into `Boot` → `Preload` → `Level` + `HUD`, add the `Pause` overlay with auto-pause, and add `levels.ts` with the test map.
 2. **With the first real level:** `Checkpoint` zones, restart from checkpoint when all four are down, `LevelExit` → `LevelComplete`.
 3. **With two or more levels:** `Title`, `LevelSelect` route map, save and settings with versioning and tests.
