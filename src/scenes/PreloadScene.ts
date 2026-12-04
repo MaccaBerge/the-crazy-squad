@@ -1,0 +1,36 @@
+import * as Phaser from 'phaser';
+import { createAnims, preloadSprites } from '../art/sprites';
+import { SQUAD } from '../characters';
+import { preloadDogs } from '../dogs/dogs';
+import { LEVELS } from '../levels';
+import { preloadTrees } from '../nature/trees';
+import { makeFont } from '../ui/font';
+import { preloadMap } from '../world/loadMap';
+
+/** Dev: ?map=backyard skips the title and plays that map straight away. */
+export const DEV_MAP = new URLSearchParams(location.search).get('map');
+
+/** Loads the shared assets with a progress bar, then shows the title (game flow blueprint §2). */
+export class PreloadScene extends Phaser.Scene {
+  constructor() {
+    super('preload');
+  }
+
+  preload() {
+    const { width, height } = this.scale;
+    this.add.rectangle(width / 2, height / 2, 82, 6, 0x3a3340);
+    const bar = this.add.rectangle(width / 2 - 40, height / 2, 0, 4, 0xf0bc66).setOrigin(0, 0.5);
+    this.load.on(Phaser.Loader.Events.PROGRESS, (p: number) => bar.setSize(80 * p, 4));
+    // shortcut: every level's map loads up front; load per level once there are many.
+    for (const map of new Set([...LEVELS.map((l) => l.map), ...(DEV_MAP ? [DEV_MAP] : [])])) preloadMap(this, map);
+    preloadSprites(this, SQUAD);
+    preloadDogs(this);
+    preloadTrees(this);
+  }
+
+  create() {
+    makeFont(this);
+    createAnims(this, SQUAD);
+    this.scene.start(DEV_MAP ? 'level' : 'title', DEV_MAP ? { map: DEV_MAP } : undefined);
+  }
+}

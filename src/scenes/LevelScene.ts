@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
 import { characterTexture, FRAME, makePlaceholderTextures } from '../art/placeholders';
-import { createAnims, preloadSprites } from '../art/sprites';
+import { createAnims } from '../art/sprites';
 import { defaultStamina } from '../party/stamina';
 import { CameraRig } from '../camera/cameraRig';
 import { SQUAD } from '../characters';
@@ -17,12 +17,12 @@ import { bladesFromMap, Grass, scatter } from '../nature/grass';
 import { Hanging } from '../nature/hanging';
 import { WeatherLook } from '../nature/weatherLook';
 import { FallingLeaves } from '../nature/leaves';
-import { preloadTrees, Trees } from '../nature/trees';
+import { Trees } from '../nature/trees';
 import { gust, windAt } from '../nature/wind';
 import { DEPTH, TILE, TILE_LAYERS } from '../world/constants';
-import { loadMap, preloadMap } from '../world/loadMap';
+import { loadMap } from '../world/loadMap';
 import { spawnEntities } from '../world/spawner';
-import { DOG_KINDS, Dogs, isDogKind, preloadDogs } from '../dogs/dogs';
+import { DOG_KINDS, Dogs, isDogKind } from '../dogs/dogs';
 import { BREEDS } from '../dogs/breeds';
 import { DogAI } from '../dogs/dogAI';
 import type { Vec } from '../movement';
@@ -32,12 +32,13 @@ import { ringSlots, separation } from '../ai/separation';
 import { HUNTING } from '../ai/dogBrain';
 import { crossesRect, lineOfSight } from '../ai/path';
 import { SLOWMO } from '../abilities/slowmo';
+import { LEVELS } from '../levels';
+import { settings } from '../save/storage';
 import { SpeedFx } from '../abilities/speedFx';
 import { registerFilters } from '../fx/filters';
 import { Shimmer } from '../fx/shimmer';
 import { Shockwave, shockwaveAt } from '../fx/shockwave';
 
-const MAP = new URLSearchParams(location.search).get('map') ?? 'test'; // dev: ?map=backyard
 // Dev: ?grass=20000 covers the map in that many blades, with an fps readout (nature blueprint §8, step 2).
 const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) || 0;
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
@@ -132,6 +133,8 @@ export class LevelScene extends Phaser.Scene {
   private shimmer?: Shimmer;
   private waveFrom = { x: 0, y: 0, at: -Infinity, size: 1 }; // world point, start time, and 1 = full size
 
+  private mapKey = LEVELS[0].map;
+
   constructor() {
     super('level');
   }
@@ -140,11 +143,9 @@ export class LevelScene extends Phaser.Scene {
     return this.sprites[this.party.activeIndex];
   }
 
-  preload() {
-    preloadMap(this, MAP);
-    preloadSprites(this, SQUAD);
-    preloadDogs(this);
-    preloadTrees(this);
+  /** Which map to play: from the title (or ?map= in dev). Kept across restarts, which reuse this object. */
+  init(data?: { map?: string }) {
+    if (data?.map) this.mapKey = data.map;
   }
 
   create() {
@@ -160,7 +161,7 @@ export class LevelScene extends Phaser.Scene {
     this.slow = 1;
     this.slowLook = { k: 0, endedAt: -Infinity };
     this.worldT = 0;
-    const { map, layers, colliders } = loadMap(this, MAP);
+    const { map, layers, colliders } = loadMap(this, this.mapKey);
     const weather = (map.properties as { name: string; value: unknown }[]).find((p) => p.name === 'weather')?.value;
     Object.assign(tuning, WEATHER[isWeather(weather) ? weather : DEFAULT_WEATHER]);
     this.solid = (tx, ty) => colliders.some((l) => l.getTileAt(tx, ty)?.collides);
@@ -268,6 +269,25 @@ export class LevelScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-V', () => this.windView.setVisible(!this.windView.visible));
 
     this.scene.launch('hud', { party: this.party });
+
+    // Pause: Esc / P, and on its own when the window loses focus or the tab is hidden (game flow blueprint §7).
+    const away = () => this.openPause();
+    this.game.events.on(Phaser.Core.Events.BLUR, away).on(Phaser.Core.Events.HIDDEN, away);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, away).off(Phaser.Core.Events.HIDDEN, away));
+    this.events.on(Phaser.Scenes.Events.RESUME, () => this.controller.clear()); // menu presses (J picks too) mustn't attack on return
+  }
+
+  private openPause() {
+    if (!this.scene.isActive() || !this.active?.active) return; // already paused, or the squad is down and restarting
+    this.scene.pause();
+    this.scene.pause('hud');
+    this.scene.launch('pause');
+  }
+
+  /** Camera shake, scaled by the screen shake setting. */
+  private shake(ms: number, intensity: number) {
+    const k = { full: 1, reduced: 0.4, off: 0 }[settings.shake];
+    if (k) this.cameras.main.shake(ms, intensity * k);
   }
 
   private moveParams(def: CharacterDef, sprint = false) {
@@ -375,7 +395,7 @@ export class LevelScene extends Phaser.Scene {
       if (!d.takeHit(sw.def.damage, { x: f.x * sw.def.knockback, y: f.y * sw.def.knockback })) continue;
       this.freeze((sw.def.hitstop ?? (sw.def.heavy ? tuning.heavyHitstop : tuning.hitstop)) / this.swingRate()); // faster swings, shorter stops: the flurry blurs instead of stuttering
       this.sparks.push({ x: d.sprite.x - f.x * 5, y: d.sprite.y - 10 - f.y * 3, at: this.time.now, big: !!sw.def.shake });
-      if (sw.def.shake) this.cameras.main.shake(90, 0.006);
+      if (sw.def.shake) this.shake(90, 0.006);
     }
   }
 
@@ -448,7 +468,7 @@ export class LevelScene extends Phaser.Scene {
     const cam = this.cameras.main;
     this.tweens.killTweensOf(cam);
     this.tweens.add({ targets: cam, zoom: this.baseZoom, duration: 160, ease: 'Cubic.In' });
-    cam.shake(100, 0.004);
+    this.shake(100, 0.004);
     this.shockwave(this.active, 0.6); // time snapping back: smaller and quicker
   }
 
@@ -539,6 +559,10 @@ export class LevelScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    if (this.controller.getIntent(performance.now()).pressed.has('pause')) {
+      this.controller.consume('pause');
+      return this.openPause();
+    }
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {
       this.frozenUntil = 0;
