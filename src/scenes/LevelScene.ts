@@ -176,6 +176,11 @@ export class LevelScene extends Phaser.Scene {
     this.played = new Set(data?.played);
   }
 
+  /** Playing a level from the list, not a bare dev map. */
+  get inLevel() {
+    return !!this.level;
+  }
+
   get hasCheckpoint() {
     return !!this.checkpoint;
   }
@@ -613,10 +618,9 @@ export class LevelScene extends Phaser.Scene {
     const from = this.active;
     this.hurt = 0;
     if (this.party.forceSwap()) return this.swapIn(from);
-    // All four down: back to the last checkpoint (or the start). Dogs come back too (game flow blueprint §4).
-    // shortcut: no "squad down" screen yet, just the short beat before the restart.
+    // All four down: the squad down screen, which restarts from the last checkpoint (or the start). Dogs come back too (game flow blueprint §4).
     offStage(from);
-    this.time.delayedCall(800, () => this.restartRun());
+    this.time.delayedCall(800, () => (this.scene.pause(), this.scene.pause('hud'), this.scene.launch('down'))); // a beat to see it happen
   }
 
   /** Flags for checkpoints (grey, gold once reached) and a glowing frame round the exit. Placeholders until there's art. */
