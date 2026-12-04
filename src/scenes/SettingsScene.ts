@@ -20,8 +20,9 @@ export class SettingsScene extends Phaser.Scene {
       m.redraw();
     };
     // Volumes step 0–10; picking steps up and wraps round, so a mouse alone can set them too.
-    const volume = (key: 'music' | 'sfx') => (dir: -1 | 1) => {
-      settings[key] = (settings[key] + dir + 11) % 11;
+    // Left / right stop at the ends, so one press too many can't jump from full to silent.
+    const volume = (key: 'music' | 'sfx', wrap = false) => (dir: -1 | 1) => {
+      settings[key] = wrap ? (settings[key] + dir + 11) % 11 : Phaser.Math.Clamp(settings[key] + dir, 0, 10);
       writeSettings(settings);
       if (key === 'music') updateMusicVolume();
       else sfx(this, 'ui-pick'); // a sample at the new level
@@ -29,8 +30,8 @@ export class SettingsScene extends Phaser.Scene {
     };
     const back = () => (this.scene.stop(), this.scene.resume(data.from));
     const m = menu(this, w / 2, h * 0.45, [
-      { label: () => `Music: ${settings.music}`, pick: () => volume('music')(1), change: volume('music') },
-      { label: () => `Effects: ${settings.sfx}`, pick: () => volume('sfx')(1), change: volume('sfx') },
+      { label: () => `Music: ${settings.music}`, pick: () => volume('music', true)(1), change: volume('music') },
+      { label: () => `Effects: ${settings.sfx}`, pick: () => volume('sfx', true)(1), change: volume('sfx') },
       { label: () => `Screen shake: ${settings.shake}`, pick: () => shake(1), change: shake },
       { label: 'Back', pick: back },
     ], back);
