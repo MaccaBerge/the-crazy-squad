@@ -63,6 +63,6 @@ export class TitleScene extends Phaser.Scene {
   /** The furthest unlocked level, in route order. */
   private play(save: SaveV1) {
     const level = [...LEVELS].reverse().find((l) => save.unlocked.includes(l.id)) ?? LEVELS[0];
-    fadeTo(this, 'level', { map: level.map });
+    fadeTo(this, 'level', { level: level.id });
   }
 }

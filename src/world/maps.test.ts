@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { isHangingKind } from '../nature/hangingShapes';
 import { isTreeName } from '../nature/treeTypes';
 import { isWeather } from '../nature/weather';
-import { ENTITY_TYPES, MAP_LAYERS, TILE, TILESETS } from './constants';
+import { ENTITY_TYPES, MAP_LAYERS, TILE, TILESETS, ZONE_TYPES } from './constants';
 import { isDogKind } from '../dogs/dogs';
 
 type TiledLayer = { name: string; type: string; width?: number; height?: number; data?: unknown; encoding?: string; layers?: TiledLayer[]; objects?: { id: number; type?: string; template?: string; ellipse?: boolean; point?: boolean; width?: number; polygon?: unknown[]; properties?: { name: string; value: unknown }[] }[] };
@@ -43,6 +43,14 @@ describe.each(Object.entries(files))('%s', (_path, raw) => {
     for (const l of tileLayers) {
       expect(l.encoding ?? 'csv', `layer "${l.name}" must use CSV encoding`).toBe('csv');
       expect((l.data as number[]).length, `layer "${l.name}" size`).toBe(map.width * map.height);
+    }
+  });
+
+  test('zones are known rectangles', () => {
+    for (const o of map.layers.find((l) => l.name === 'Zones')?.objects ?? []) {
+      expect(ZONE_TYPES, `zone ${o.id} has unknown class "${o.type}"`).toContain(o.type);
+      expect(o.point || o.ellipse || o.polygon, `zone ${o.id} must be a rectangle`).toBeFalsy();
+      expect(o.width, `zone ${o.id} has no size`).toBeGreaterThan(0);
     }
   });
 
