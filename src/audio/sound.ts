@@ -1,0 +1,51 @@
+// Sound (game flow blueprint §8): effects by what they're for, and one music track at a time, at the volumes in Settings.
+// Drop a file named after a sound into src/audio/sounds/ (ui-move.ogg, hit.wav, …) and it plays; missing ones stay silent.
+import type * as Phaser from 'phaser';
+import { settings } from '../save/storage';
+
+/** Every effect the game plays, and when. */
+export const SFX = {
+  'ui-move': 'menu cursor moves',
+  'ui-pick': 'menu item picked',
+  swap: 'a squad member swaps in',
+  swing: 'an attack swing starts',
+  hit: 'an attack lands on a dog',
+  hurt: 'the active squad member is hit',
+  bark: 'a dog spots you',
+  checkpoint: 'a checkpoint is reached',
+  complete: 'the level is complete',
+  slowmo: "Christian's slow-mo starts",
+} as const;
+export type Sfx = keyof typeof SFX;
+
+/** Sound files in src/audio/sounds/, by name without extension. Music tracks go here too, named by LevelDef.music. */
+export const FILES = Object.fromEntries(
+  Object.entries(import.meta.glob('./sounds/*.{ogg,mp3,wav,m4a}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
+    .map(([path, url]) => [path.slice('./sounds/'.length).replace(/\.\w+$/, ''), url]),
+);
+
+export function preloadSounds(scene: Phaser.Scene) {
+  for (const [key, url] of Object.entries(FILES)) scene.load.audio(key, url);
+}
+
+/** Volumes are stored as 0–10 steps. */
+const level = (steps: number) => steps / 10;
+
+export function sfx(scene: Phaser.Scene, key: Sfx) {
+  if (scene.cache.audio.exists(key)) scene.sound.play(key, { volume: level(settings.sfx) });
+}
+
+let music: Phaser.Sound.BaseSound | undefined;
+
+/** Plays `key` on loop, replacing whatever played; the same track already playing just carries on. No key: silence. */
+export function playMusic(scene: Phaser.Scene, key?: string) {
+  if (music?.key === key && music?.isPlaying) return;
+  music?.destroy();
+  music = key && scene.cache.audio.exists(key) ? scene.sound.add(key, { loop: true, volume: level(settings.music) }) : undefined;
+  music?.play();
+}
+
+/** After the music volume changes in Settings. */
+export function updateMusicVolume() {
+  (music as Phaser.Sound.WebAudioSound | undefined)?.setVolume(level(settings.music));
+}

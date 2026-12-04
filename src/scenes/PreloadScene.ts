@@ -4,6 +4,7 @@ import { SQUAD } from '../characters';
 import { preloadDogs } from '../dogs/dogs';
 import { LEVELS } from '../levels';
 import { preloadTrees } from '../nature/trees';
+import { preloadSounds } from '../audio/sound';
 import { makeFont } from '../ui/font';
 import { preloadMap } from '../world/loadMap';
 
@@ -26,6 +27,7 @@ export class PreloadScene extends Phaser.Scene {
     preloadSprites(this, SQUAD);
     preloadDogs(this);
     preloadTrees(this);
+    preloadSounds(this);
   }
 
   create() {
