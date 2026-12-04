@@ -45,7 +45,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private confirmNew() {
-    const q = text(this, this.scale.width / 2, this.scale.height * 0.6, 'Erase saved progress?', { color: 0xb6201f });
+    const q = text(this, this.scale.width / 2, this.scale.height * 0.6, 'Erase saved progress?', { color: 0xe3723c });
     const back = () => (q.destroy(), m.destroy(), this.mainMenu());
     const m = this.list([{ label: 'No', pick: back }, { label: 'Yes, erase', pick: () => this.newGame() }], back);
   }

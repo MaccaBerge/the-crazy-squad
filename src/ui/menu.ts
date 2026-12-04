@@ -10,6 +10,8 @@ export type MenuItem = {
 
 const UP = ['ArrowUp', 'KeyW'], DOWN = ['ArrowDown', 'KeyS'], LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'];
 const PICK = ['Enter', 'Space', 'KeyJ'], BACK = ['Escape', 'Backspace'];
+// Phaser can hand the same key event over more than once when several land in one frame: each counts once.
+const seen = new WeakSet<KeyboardEvent>();
 
 /**
  * A vertical list of choices, centred at x from y down: keys move and pick, the mouse hovers and clicks, Esc runs
@@ -28,6 +30,8 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
       t.setText(i === at ? `> ${label} <`.toUpperCase() : label.toUpperCase()).setTint(i === at ? SLOWMO.gold : 0xf1e0c6);
     });
   const onKey = (e: KeyboardEvent) => {
+    if (seen.has(e)) return;
+    seen.add(e);
     if (e.repeat && !UP.includes(e.code) && !DOWN.includes(e.code)) return;
     const it = items[at];
     if (UP.includes(e.code)) at = (at + items.length - 1) % items.length;

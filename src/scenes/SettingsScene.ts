@@ -11,7 +11,7 @@ export class SettingsScene extends Phaser.Scene {
 
   create(data: { from: string }) {
     const { width: w, height: h } = this.scale;
-    this.add.rectangle(0, 0, w, h, 0x1d1a24, 0.92).setOrigin(0);
+    this.add.rectangle(0, 0, w, h, 0x1d1a24).setOrigin(0);
     text(this, w / 2, h * 0.3, 'Settings', { scale: 2, color: 0xf0bc66 });
     const shake = (dir: -1 | 1) => {
       settings.shake = SHAKES[(SHAKES.indexOf(settings.shake) + dir + SHAKES.length) % SHAKES.length];

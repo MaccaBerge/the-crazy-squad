@@ -3,8 +3,12 @@ import { text } from '../ui/font';
 import { menu } from '../ui/menu';
 import type { LevelScene } from './LevelScene';
 
-type Result = { name: string; level?: string; next?: string; time: number; best?: number };
-const clock = (s: number) => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`;
+type Result = { name: string; level?: string; next?: string; time: number; best?: number; saved: boolean };
+/** m:ss.t, rounded to tenths first so 119.97 s shows 2:00.0, not 1:60.0. */
+export const clock = (s: number) => {
+  const t = Math.round(s * 10) / 10, m = Math.floor(t / 60);
+  return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`;
+};
 
 /** Level complete (game flow blueprint §2): the time, then on to the next level, again, or back to the title. */
 export class CompleteScene extends Phaser.Scene {
@@ -18,7 +22,8 @@ export class CompleteScene extends Phaser.Scene {
     text(this, w / 2, h * 0.25, 'Level complete', { scale: 2, color: 0xf0bc66 });
     text(this, w / 2, h * 0.36, r.name);
     text(this, w / 2, h * 0.44, `Time ${clock(r.time)}`);
-    if (r.best !== undefined) text(this, w / 2, h * 0.5, r.best < r.time ? `Best ${clock(r.best)}` : 'New best!', { color: 0x8a7f8f });
+    if (!r.saved) text(this, w / 2, h * 0.5, 'Progress could not be saved', { color: 0xe3723c });
+    else if (r.best !== undefined) text(this, w / 2, h * 0.5, r.best < r.time ? `Best ${clock(r.best)}` : 'New best!', { color: r.best < r.time ? 0x8a7f8f : 0xf0bc66 });
     const go = (data: { level?: string }) => (this.scene.stop(), level.restartRun(data));
     menu(this, w / 2, h * 0.62, [
       ...(r.next ? [{ label: 'Next level', pick: () => go({ level: r.next }) }] : []),
