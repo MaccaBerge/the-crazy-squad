@@ -52,3 +52,19 @@ test('completing a level keeps the best time and unlocks the next one once', () 
   expect(save.unlocked).toEqual(['a', 'b']);
   expect(save.completed.a.bestTime).toBe(60);
 });
+
+test('a broken save is never copied over a good backup', () => {
+  const s = mem();
+  writeSave(newSave('test'), s);
+  writeSave({ ...newSave('test'), playTime: 7 }, s); // backup = the first save
+  s.m.set('crazy-squad/save', '{not json');
+  writeSave({ ...newSave('test'), playTime: 9 }, s);
+  expect(JSON.parse(s.m.get('crazy-squad/save.bak')!).playTime).toBe(0);
+});
+
+test('finished runs add to play time', () => {
+  const save = newSave('a');
+  completeLevel(save, 'a', 30);
+  completeLevel(save, 'a', 45);
+  expect(save.playTime).toBe(75);
+});
