@@ -61,13 +61,13 @@ export function loadSave(s = store()): SaveV1 | undefined {
 }
 
 /**
- * Progress after finishing level `id` in `time` s: best time kept, `next` unlocked, the time added to play time.
+ * Progress after finishing level `id` in `time` s: best time kept, `next` unlocked, collectibles `found` added, the time added to play time.
  * Returns the best time. shortcut: play time only counts finished runs; count quit runs too if it's ever shown.
  */
-export function completeLevel(save: SaveV1, id: string, time: number, next?: string) {
+export function completeLevel(save: SaveV1, id: string, time: number, next?: string, found: string[] = []) {
   const old = save.completed[id];
   const best = Math.min(time, old?.bestTime ?? Infinity);
-  save.completed[id] = { bestTime: best, collectibles: old?.collectibles ?? [] };
+  save.completed[id] = { bestTime: best, collectibles: [...new Set([...(old?.collectibles ?? []), ...found])] }; // found in any finished run
   if (next && !save.unlocked.includes(next)) save.unlocked.push(next);
   save.playTime += time;
   return best;

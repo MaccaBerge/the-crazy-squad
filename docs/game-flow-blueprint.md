@@ -156,6 +156,8 @@ Comic cutscenes and live in-engine cutscenes (reveal shots started by trigger zo
 
 To make levels worth replaying, each level could hide a few **cat treats** (collectibles). The level select shows how many you found, plus a best time. Collecting them all might unlock a bonus, like a costume or a secret level. Decide this once the first real level exists.
 
+**Built:** `Pickup` objects on the Entities layer (`kind`: `treat` = cat treat collectible, `heal` = dog treat, +20 hp to the active member, left lying at full health), drawn in code (`src/world/pickups.ts`). Taken pickups stay gone through checkpoint restarts; treats found are saved per level on finishing it (any run counts) and shown as "Treats 2/3" on Level complete and Level select; ones found before show faded. No bonus for all of them yet.
+
 ---
 
 ## 10. Code layout

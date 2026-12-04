@@ -4,6 +4,7 @@ import { loadSave } from '../save/storage';
 import { text } from '../ui/font';
 import { fadeTo, menu } from '../ui/menu';
 import { clock } from './CompleteScene';
+import { treatIds } from '../world/pickups';
 
 /**
  * Level select (game flow blueprint §2): every level in route order, with its best time, or locked until the one
@@ -28,7 +29,8 @@ export class LevelSelectScene extends Phaser.Scene {
       ...LEVELS.map((l, i) => {
         // The first is always open, even when storage is blocked.
         const open = i === 0 || save?.unlocked.includes(l.id), best = save?.completed[l.id]?.bestTime;
-        const label = `${i + 1}. ${l.name}${open ? (best !== undefined ? ` ${clock(best)}` : '') : ': locked'}`;
+        const total = treatIds(this.cache.tilemap.get(l.map).data).length, got = save?.completed[l.id]?.collectibles.length ?? 0;
+        const label = `${i + 1}. ${l.name}${open ? (best !== undefined ? ` ${clock(best)}` : '') + (total ? `  Treats ${got}/${total}` : '') : ': locked'}`;
         return { label, pick: () => (open ? fadeTo(this, 'level', { level: l.id }) : locked()) };
       }),
       { label: 'Back', pick: back },
