@@ -1,10 +1,11 @@
 import { ACTIONS, type Action } from './actions';
 import { ACTION_KEYS, MOVE_KEYS, PAD_ACTIONS, PAD_SPRINT, SPRINT_KEYS } from './bindings';
-import { PadReader } from './gamepad';
+import { lastDevice, PadReader } from './gamepad';
 import type { Intent } from './intent';
 
 /** How long a press stays usable if the action isn't possible yet (players blueprint §4). */
 export const BUFFER_MS = 120;
+const SPRINT_PUSH = 0.7;
 
 const actionFor = (combo: string, code: string) =>
   ACTIONS.find((a) => ACTION_KEYS[a].includes(combo)) ?? ACTIONS.find((a) => ACTION_KEYS[a].includes(code));
@@ -19,6 +20,7 @@ export class LocalController {
   constructor(private readonly pad = new PadReader()) {}
 
   keyDown(code: string, shift: boolean, now: number) {
+    lastDevice.pad = false;
     this.held.add(code);
     const action = actionFor(shift ? `Shift+${code}` : code, code);
     if (action) this.buffer.set(action, now);
@@ -46,7 +48,8 @@ export class LocalController {
     const move = keys.x || keys.y ? keys : dpad.x || dpad.y ? dpad : pad.stick;
     return {
       move,
-      sprint: SPRINT_KEYS.some((c) => this.held.has(c)) || PAD_SPRINT.some((b) => pad.held.has(b)),
+      // On the pad, sprint only counts with the stick pushed well over: a gentle push plus a trigger shouldn't burn stamina crawling.
+      sprint: SPRINT_KEYS.some((c) => this.held.has(c)) || (PAD_SPRINT.some((b) => pad.held.has(b)) && Math.hypot(move.x, move.y) > SPRINT_PUSH),
       pressed: new Set(this.buffer.keys()),
     };
   }
