@@ -35,6 +35,7 @@ import { SLOWMO } from '../abilities/slowmo';
 import { type LevelDef, levelById, LEVELS } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
+import { playMusic, sfx } from '../audio/sound';
 import { text } from '../ui/font';
 import { CUTSCENES } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
@@ -327,6 +328,7 @@ export class LevelScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-V', () => this.windView.setVisible(!this.windView.visible));
 
     this.scene.launch('hud', { party: this.party });
+    playMusic(this, this.level?.music);
 
     // Pause: Esc / P, and on its own when the window loses focus or the tab is hidden (game flow blueprint §7).
     const away = () => this.openPause();
@@ -439,7 +441,7 @@ export class LevelScene extends Phaser.Scene {
     if (pressed && !this.swing && this.hurt <= 0) {
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
-      if (steps && step !== undefined) this.swing = this.aim(steps[step], step);
+      if (steps && step !== undefined) (this.swing = this.aim(steps[step], step)), sfx(this, 'swing');
     }
     const sw = this.swing;
     if (!sw) return;
@@ -455,6 +457,7 @@ export class LevelScene extends Phaser.Scene {
       if (d.out || sw.hit.has(d) || !inArc(sw.def, s, f, d.sprite, BODY_PAD) || !this.seen(d)) continue;
       sw.hit.add(d);
       if (!d.takeHit(sw.def.damage, { x: f.x * sw.def.knockback, y: f.y * sw.def.knockback })) continue;
+      sfx(this, 'hit');
       this.freeze((sw.def.hitstop ?? (sw.def.heavy ? tuning.heavyHitstop : tuning.hitstop)) / this.swingRate()); // faster swings, shorter stops: the flurry blurs instead of stuttering
       this.sparks.push({ x: d.sprite.x - f.x * 5, y: d.sprite.y - 10 - f.y * 3, at: this.time.now, big: !!sw.def.shake });
       if (sw.def.shake) this.shake(90, 0.006);
@@ -513,6 +516,7 @@ export class LevelScene extends Phaser.Scene {
     this.tweens.killTweensOf(cam);
     this.tweens.add({ targets: cam, zoom: this.baseZoom * SLOWMO.zoom, duration: 250, ease: 'Cubic.Out' });
     this.shockwave(this.active, 1);
+    sfx(this, 'slowmo');
   }
 
   /** A shader ring from a character's chest; `size` 1 is the full slow-mo start, smaller for lesser moments. */
@@ -573,6 +577,7 @@ export class LevelScene extends Phaser.Scene {
 
   /** The party already switched members: put the new one where `from` stood. */
   private swapIn(from: CharSprite) {
+    sfx(this, 'swap');
     const to = this.active;
     const { x: vx, y: vy } = from.body.velocity;
     this.swing = undefined; // swapping cancels whatever the old one was doing
@@ -596,6 +601,7 @@ export class LevelScene extends Phaser.Scene {
   private hit(push: Vec, damage: number) {
     const i = this.party.activeIndex, health = this.party.health[i];
     if (!health.take(damage, tuning.iframes)) return; // invincible: no push either
+    sfx(this, 'hurt');
     this.freeze(tuning.hitstop);
     this.swing = undefined; // a hit interrupts your attack, and its combo
     this.combo = { step: -1, since: 0 };
@@ -652,6 +658,7 @@ export class LevelScene extends Phaser.Scene {
       }
       if (this.reached.has(z.id)) continue;
       this.reached.add(z.id);
+      sfx(this, 'checkpoint');
       this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached] };
       this.drawFlag(this.flags.get(z.id)!, true);
       const note = text(this, s.x, s.y - 36, 'Checkpoint', { color: SLOWMO.gold }).setDepth(DEPTH.ui);
@@ -713,6 +720,7 @@ export class LevelScene extends Phaser.Scene {
   /** Reached the exit: progress saved (best time, next level unlocked), then the results over the paused level. */
   private complete() {
     this.done = true;
+    sfx(this, 'complete');
     const time = this.runTime, level = this.level;
     const next = level && LEVELS[LEVELS.indexOf(level) + 1];
     let best: number | undefined, saved = true;

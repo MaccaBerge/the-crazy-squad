@@ -3,6 +3,7 @@ export type LevelDef = {
   id: string;
   map: string; // map key: public/assets/maps/<map>.tmj
   name: string;
+  music?: string; // a track in src/audio/sounds/, looping while the level plays
 };
 
 // shortcut: only the test yard until the first real level exists (backyard.tmj is a map, not a level yet).

@@ -10,11 +10,11 @@ export type SaveV1 = {
   playTime: number;
 };
 export type Shake = 'full' | 'reduced' | 'off';
-export type SettingsV1 = { version: 1; shake: Shake };
+export type SettingsV1 = { version: 1; shake: Shake; music: number; sfx: number }; // volumes in 0–10 steps
 
 const SAVE = 'crazy-squad/save', BACKUP = 'crazy-squad/save.bak', SETTINGS = 'crazy-squad/settings';
 export const SHAKES: Shake[] = ['full', 'reduced', 'off'];
-export const defaultSettings = (): SettingsV1 => ({ version: 1, shake: 'full' });
+export const defaultSettings = (): SettingsV1 => ({ version: 1, shake: 'full', music: 7, sfx: 8 });
 export const newSave = (first: string): SaveV1 => ({ version: 1, completed: {}, unlocked: [first], story: {}, playTime: 0 });
 
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
@@ -85,8 +85,11 @@ export function writeSave(save: SaveV1, s = store()) {
 }
 
 export function loadSettings(s = store()): SettingsV1 {
-  const d = read(s, SETTINGS) as Partial<SettingsV1> | undefined;
-  return d?.version === 1 && SHAKES.includes(d.shake as Shake) ? { version: 1, shake: d.shake as Shake } : defaultSettings();
+  const d = read(s, SETTINGS) as Partial<SettingsV1> | undefined, def = defaultSettings();
+  if (d?.version !== 1) return def;
+  // Each setting on its own: one bad or missing value (saved before volumes existed) doesn't reset the others.
+  const vol = (v: unknown, or: number) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 10 ? (v as number) : or);
+  return { version: 1, shake: SHAKES.includes(d.shake as Shake) ? (d.shake as Shake) : def.shake, music: vol(d.music, def.music), sfx: vol(d.sfx, def.sfx) };
 }
 
 export function writeSettings(settings: SettingsV1, s = store()) {

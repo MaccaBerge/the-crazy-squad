@@ -33,15 +33,17 @@ test('blocked storage: nothing loads, writes report failure, settings use defaul
   expect(loadSave(blocked)).toBeUndefined();
   expect(writeSave(newSave('test'), blocked)).toBe(false);
   expect(loadSettings(blocked).shake).toBe('full');
-  expect(writeSettings({ version: 1, shake: 'off' }, blocked)).toBe(false);
+  expect(writeSettings({ version: 1, shake: 'off', music: 7, sfx: 8 }, blocked)).toBe(false);
 });
 
 test('settings round-trip, and junk falls back to defaults', () => {
   const s = mem();
-  writeSettings({ version: 1, shake: 'reduced' }, s);
-  expect(loadSettings(s).shake).toBe('reduced');
+  writeSettings({ version: 1, shake: 'reduced', music: 3, sfx: 0 }, s);
+  expect(loadSettings(s)).toEqual({ version: 1, shake: 'reduced', music: 3, sfx: 0 });
   s.m.set('crazy-squad/settings', '{"version":1,"shake":"loud"}');
   expect(loadSettings(s).shake).toBe('full');
+  s.m.set('crazy-squad/settings', '{"version":1,"shake":"off","music":11,"sfx":2.5}'); // old saves had no volumes; junk ones fall back
+  expect(loadSettings(s)).toEqual({ version: 1, shake: 'off', music: 7, sfx: 8 });
 });
 
 test('completing a level keeps the best time and unlocks the next one once', () => {

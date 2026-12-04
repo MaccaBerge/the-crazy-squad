@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { sfx, updateMusicVolume } from '../audio/sound';
 import { settings, SHAKES, writeSettings } from '../save/storage';
 import { text } from '../ui/font';
 import { menu } from '../ui/menu';
@@ -18,9 +19,18 @@ export class SettingsScene extends Phaser.Scene {
       writeSettings(settings);
       m.redraw();
     };
+    // Volumes step 0–10; picking steps up and wraps round, so a mouse alone can set them too.
+    const volume = (key: 'music' | 'sfx') => (dir: -1 | 1) => {
+      settings[key] = (settings[key] + dir + 11) % 11;
+      writeSettings(settings);
+      if (key === 'music') updateMusicVolume();
+      else sfx(this, 'ui-pick'); // a sample at the new level
+      m.redraw();
+    };
     const back = () => (this.scene.stop(), this.scene.resume(data.from));
-    // shortcut: screen shake only; music and effects volume join when there's sound (game flow blueprint §8).
     const m = menu(this, w / 2, h * 0.45, [
+      { label: () => `Music: ${settings.music}`, pick: () => volume('music')(1), change: volume('music') },
+      { label: () => `Effects: ${settings.sfx}`, pick: () => volume('sfx')(1), change: volume('sfx') },
       { label: () => `Screen shake: ${settings.shake}`, pick: () => shake(1), change: shake },
       { label: 'Back', pick: back },
     ], back);

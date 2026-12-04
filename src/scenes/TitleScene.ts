@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { SQUAD } from '../characters';
 import { LEVELS } from '../levels';
 import { loadSave, newSave, type SaveV1, writeSave } from '../save/storage';
+import { playMusic } from '../audio/sound';
 import { text } from '../ui/font';
 import { fadeTo, menu, type MenuItem } from '../ui/menu';
 
@@ -18,6 +19,7 @@ export class TitleScene extends Phaser.Scene {
   create(data?: { menu?: boolean }) {
     const { width: w, height: h } = this.scale;
     this.cameras.main.setBackgroundColor(0x1d1a24).fadeIn(200);
+    playMusic(this); // a level's track stops on the way back here
     const title = 'The Crazy Squad', fit = Math.floor((w - 16) / (title.length * 6)); // 6 px per letter: 3× where it fits
     text(this, w / 2, h * 0.22, title, { scale: Math.max(1, Math.min(3, fit)), color: 0xf0bc66 });
     SQUAD.forEach((c, i) => c.sprite && this.add.sprite(w / 2 + (i - 1.5) * 28, h * 0.5, c.sprite).setOrigin(0.5, 1).play(`${c.sprite}/idle-down`));

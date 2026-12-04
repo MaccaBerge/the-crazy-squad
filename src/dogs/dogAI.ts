@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { sfx } from '../audio/sound';
 import { type Dir, snapDir } from '../art/facing';
 import { type Brain, hurt, newBrain, STAGGER_GUARD, staggers, think } from '../ai/dogBrain';
 import { type Cell, cellFeet, clearLine, findPath, lineOfSight } from '../ai/path';
@@ -129,6 +130,7 @@ export class DogAI {
 
     if (to && dist && (entered === 'windup' || entered === 'alert')) this.aim = { x: to.x / dist, y: to.y / dist }; // aim locks at windup: you can sidestep it
     if (entered === 'attack') this.landed = false;
+    if (entered === 'alert') sfx(this.scene, 'bark');
 
     let move = { x: 0, y: 0 };
     const heading = state === 'chase' && target ? slot ?? target : state === 'search' ? this.lastSeen : undefined;
