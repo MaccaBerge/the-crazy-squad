@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { loadSave, loadSettings, newSave, validate, writeSave, writeSettings } from './storage';
+import { completeLevel, loadSave, loadSettings, newSave, validate, writeSave, writeSettings } from './storage';
 
 const mem = () => {
   const m = new Map<string, string>();
@@ -42,4 +42,13 @@ test('settings round-trip, and junk falls back to defaults', () => {
   expect(loadSettings(s).shake).toBe('reduced');
   s.m.set('crazy-squad/settings', '{"version":1,"shake":"loud"}');
   expect(loadSettings(s).shake).toBe('full');
+});
+
+test('completing a level keeps the best time and unlocks the next one once', () => {
+  const save = newSave('a');
+  expect(completeLevel(save, 'a', 90, 'b')).toBe(90);
+  expect(completeLevel(save, 'a', 120, 'b')).toBe(90);
+  expect(completeLevel(save, 'a', 60)).toBe(60);
+  expect(save.unlocked).toEqual(['a', 'b']);
+  expect(save.completed.a.bestTime).toBe(60);
 });

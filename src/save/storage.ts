@@ -59,6 +59,15 @@ export function loadSave(s = store()): SaveV1 | undefined {
   return validate(migrate(read(s, SAVE))) ?? validate(migrate(read(s, BACKUP)));
 }
 
+/** Progress after finishing level `id` in `time` s: best time kept, `next` unlocked. Returns the best time. */
+export function completeLevel(save: SaveV1, id: string, time: number, next?: string) {
+  const old = save.completed[id];
+  const best = Math.min(time, old?.bestTime ?? Infinity);
+  save.completed[id] = { bestTime: best, collectibles: old?.collectibles ?? [] };
+  if (next && !save.unlocked.includes(next)) save.unlocked.push(next);
+  return best;
+}
+
 /** Writes progress, keeping the previous save as the backup. Returns false if storage refused it. */
 export function writeSave(save: SaveV1, s = store()) {
   try {
