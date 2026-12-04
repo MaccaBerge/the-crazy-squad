@@ -6,6 +6,7 @@ import { LEVELS } from '../levels';
 import { preloadTrees } from '../nature/trees';
 import { preloadSounds } from '../audio/sound';
 import { makeFont } from '../ui/font';
+import { makePickupTextures } from '../world/pickups';
 import { preloadMap } from '../world/loadMap';
 
 /** Dev: ?map=backyard skips the title and plays that map straight away. */
@@ -32,6 +33,7 @@ export class PreloadScene extends Phaser.Scene {
 
   create() {
     makeFont(this);
+    makePickupTextures(this);
     createAnims(this, SQUAD);
     const dev = DEV_MAP && this.cache.tilemap.exists(DEV_MAP);
     if (DEV_MAP && !dev) console.warn(`?map=${DEV_MAP}: no such map in public/assets/maps, showing the title instead`);

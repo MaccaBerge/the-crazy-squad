@@ -13,6 +13,7 @@ export const SFX = {
   hurt: 'the active squad member is hit',
   bark: 'a dog spots you',
   checkpoint: 'a checkpoint is reached',
+  pickup: 'a treat is picked up',
   complete: 'the level is complete',
   slowmo: "Christian's slow-mo starts",
 } as const;
