@@ -68,7 +68,7 @@ Since aim is the facing direction in 8 steps, a dog standing at an odd angle can
 2. **Aim help:** when a swing starts, the best dog within `aimCone`° (35) of facing and up to `aimRange` px (10) past reach gets the attack pointed straight at it. Dogs straight ahead win over slightly closer ones off to the side. The rest of a combo stays on the same dog.
 3. **Step in:** if that dog is just out of reach, you step towards it during the windup, up to `aimPull` px (10), so you're in reach when the arc opens.
 
-All four are in the tuning panel (`aimHelp` 0 turns it off). Not done yet: a marker on the targeted dog, and turning the sprite to face it.
+All four are in the tuning panel (`aimHelp` 0 turns it off). The character turns to face the dog, and a dog behind a wall or tree trunk is never picked (or hit). Not done yet: a marker on the targeted dog.
 
 ---
 
@@ -96,7 +96,7 @@ When a hit lands, on the squad or on a dog:
 
 | Feedback | Value |
 |---|---|
-| **Hit freeze** (hitstop) | The attacker and target freeze for 50 ms (80 ms for heavy hits). The rest of the world keeps going. Swings sped up by slow-mo freeze for that much less (÷ `slowmoAttack`), and abilities keep counting through a freeze, so hits never stretch them. |
+| **Hit freeze** (hitstop) | The whole game freezes for 50 ms (80 ms for heavy hits). Freezing only the attacker and target, with the rest of the world going on, is the plan once fights get big. Swings sped up by slow-mo freeze for that much less (÷ `slowmoAttack`), and abilities keep counting through a freeze, so hits never stretch them. |
 | **Flash** | The target turns white for 1 frame, then blinks during its invulnerability (the squad's flicker already exists) |
 | **Knockback** | Pushed away from the attacker. Light 60 px/s, medium 120, heavy 200, reduced by the target's weight. |
 | **Screen shake** | Only for heavy hits and for hits on the squad. Small, with an option to turn it off. |
