@@ -16,6 +16,10 @@ export const MAP_LAYERS = [...TILE_LAYERS, 'Roofs', 'Entities', 'Zones', 'Grass'
 export const ENTITY_TYPES = ['PlayerSpawn', 'Dog'] as const;
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
+/** Tiled classes allowed on the Zones layer (world blueprint §9). Each is handled in LevelScene. */
+export const ZONE_TYPES = ['Checkpoint', 'LevelExit'] as const;
+export type ZoneType = (typeof ZONE_TYPES)[number];
+
 /** Tileset texture key = tileset name in Tiled = file name in public/assets/tilesets/. */
 export const TILESETS = ['placeholder', 'backyard', 'ground'] as const;
 
