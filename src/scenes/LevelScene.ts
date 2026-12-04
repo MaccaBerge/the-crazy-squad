@@ -192,6 +192,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   create() {
+    this.controller.clearPresses(); // restarts reuse this scene: presses and buttons held from the menu that restarted it are old
     // A restart (whole squad down) reuses this scene object, so everything per-run starts fresh here.
     this.party = new Party(SQUAD, tuning);
     this.party.activeIndex = Math.max(0, SQUAD.findIndex((c) => c.attack)); // start with someone who can fight back

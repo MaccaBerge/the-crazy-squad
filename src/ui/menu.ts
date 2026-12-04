@@ -19,8 +19,8 @@ const seen = new WeakSet<KeyboardEvent>();
  * A vertical list of choices, centred at x from y down: keys move and pick, the mouse hovers and clicks, Esc runs
  * `back`. The chosen item is gold with a pointer. Lives as long as the scene.
  */
-export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void) {
-  let at = 0;
+export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void, start = 0) {
+  let at = start;
   const labels = items.map((it, i) =>
     text(scene, x, y + i * 12, '').setInteractive({ useHandCursor: true })
       .on('pointerover', () => at !== i && ((at = i), sfx(scene, 'ui-move'), draw()))
@@ -33,6 +33,7 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
     });
   const pick = (it: MenuItem) => (sfx(scene, 'ui-pick'), it.pick());
   const act = (to: 'up' | 'down' | 'left' | 'right' | 'pick' | 'back') => {
+    if (scene.cameras.main.fadeEffect.isRunning) return; // leaving: a quick second press mustn't open another screen
     const it = items[at];
     if (to === 'up') at = (at + items.length - 1) % items.length;
     else if (to === 'down') at = (at + 1) % items.length;
@@ -54,14 +55,23 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
   const pad = new PadReader();
   pad.settle(); // the button that opened this menu is still down
   const PAD: [PadButton[], Parameters<typeof act>[0]][] = [[['Up', 'StickUp'], 'up'], [['Down', 'StickDown'], 'down'], [['Left', 'StickLeft'], 'left'], [['Right', 'StickRight'], 'right'], [['A'], 'pick'], [['B', 'Start'], 'back']];
-  const onPad = () => {
-    const { pressed } = pad.read();
-    const hit = PAD.find(([bs]) => bs.some((b) => pressed.has(b)));
-    if (hit) act(hit[1]);
+  // Up / down held repeat like a held key: after 400 ms, every 120 ms.
+  let held: 'up' | 'down' | undefined, nextRepeat = 0;
+  const onPad = (time: number) => {
+    const pad1 = pad.read(), hit = PAD.find(([bs]) => bs.some((b) => pad1.pressed.has(b)));
+    if (hit) {
+      act(hit[1]);
+      held = hit[1] === 'up' || hit[1] === 'down' ? hit[1] : undefined;
+      nextRepeat = time + 400;
+    } else if (held && PAD.find(([, to]) => to === held)![0].some((b) => pad1.held.has(b))) {
+      if (time >= nextRepeat) act(held), (nextRepeat = time + 120);
+    } else held = undefined;
   };
-  const off = () => (scene.input.keyboard?.off('keydown', onKey), scene.events.off(Phaser.Scenes.Events.UPDATE, onPad));
+  const settle = () => pad.settle(); // coming back from a screen on top (Settings): the B that closed it is still down
+  const off = () => (scene.input.keyboard?.off('keydown', onKey), scene.events.off(Phaser.Scenes.Events.UPDATE, onPad), scene.events.off(Phaser.Scenes.Events.RESUME, settle));
   scene.input.keyboard!.on('keydown', onKey);
   scene.events.on(Phaser.Scenes.Events.UPDATE, onPad);
+  scene.events.on(Phaser.Scenes.Events.RESUME, settle);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   draw();
   return { redraw: draw, destroy: () => (off(), labels.forEach((t) => t.destroy())) };

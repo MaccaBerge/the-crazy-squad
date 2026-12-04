@@ -11,6 +11,8 @@ import { fadeTo, menu, type MenuItem } from '../ui/menu';
  * Title (game flow blueprint §2): the squad, "Press any key" (which also lets the browser play sound later),
  * then Continue / New game / Settings / Credits.
  */
+let lastPick = ''; // label of the main menu item picked last
+
 export class TitleScene extends Phaser.Scene {
   constructor() {
     super('title');
@@ -56,8 +58,10 @@ export class TitleScene extends Phaser.Scene {
     const m = this.list([{ label: 'No', pick: back }, { label: 'Yes, erase', pick: () => this.newGame() }], back);
   }
 
+  /** The cursor comes back to the item picked last (Credits, Settings), not the top. */
   private list(items: MenuItem[], back?: () => void) {
-    return menu(this, this.scale.width / 2, this.scale.height * 0.68, items, back);
+    const remembered = items.map((it) => ({ ...it, pick: () => ((lastPick = String(it.label)), it.pick()) }));
+    return menu(this, this.scale.width / 2, this.scale.height * 0.68, remembered, back, Math.max(0, items.findIndex((it) => it.label === lastPick)));
   }
 
   private newGame() {

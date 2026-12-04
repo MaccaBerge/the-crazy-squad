@@ -70,3 +70,8 @@ test('finished runs add to play time', () => {
   completeLevel(save, 'a', 45);
   expect(save.playTime).toBe(75);
 });
+
+test('an old save gets the level after each completed one unlocked (levels added later)', () => {
+  const old = { version: 1, completed: { test: { bestTime: 40, collectibles: [] } }, unlocked: ['test'], story: {}, playTime: 40 };
+  expect(validate(old)?.unlocked).toEqual(['test', 'backyard']);
+});

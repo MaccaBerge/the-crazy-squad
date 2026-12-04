@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { PadReader } from './gamepad';
+import { lastDevice, PadReader } from './gamepad';
 import { BUFFER_MS, LocalController } from './localController';
 
 test('movement comes from held keys, opposite keys cancel', () => {
@@ -80,4 +80,17 @@ test('gamepad: a button held through a menu is not a new press after clearPresse
   state.buttons.add(9); // Start, held while the pause menu resumes
   c.clearPresses();
   expect(c.getIntent(0).pressed.has('pause')).toBe(false);
+});
+
+test('gamepad: sprint needs the stick pushed well over, and presses mark the pad as last used', () => {
+  const { state, pad } = fakePad();
+  const c = new LocalController(new PadReader(pad));
+  state.buttons.add(7); // RT
+  state.axes = [0.5, 0];
+  expect(c.getIntent(0).sprint).toBe(false);
+  state.axes = [1, 0];
+  expect(c.getIntent(0).sprint).toBe(true);
+  expect(lastDevice.pad).toBe(true);
+  c.keyDown('KeyW', false, 0);
+  expect(lastDevice.pad).toBe(false);
 });

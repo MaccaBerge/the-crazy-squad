@@ -3,6 +3,7 @@ import { characterTexture, FRAME } from '../art/placeholders';
 import type { Party } from '../party/party';
 import { drawLightning, type Lightning, lightning, SLOWMO } from '../abilities/slowmo';
 import { tuning } from './LevelScene';
+import { lastDevice } from '../input/gamepad';
 
 const GAP = 4;
 const MARGIN = 4;
@@ -23,6 +24,7 @@ const DIGITS: Record<string, string[]> = {
   '8': ['###', '#.#', '###', '#.#', '###'],
   '9': ['###', '#.#', '###', '..#', '##.'],
   E: ['###', '#..', '##.', '#..', '###'],
+  X: ['#.#', '#.#', '.#.', '#.#', '#.#'],
 };
 
 /** Draws a digit with its top-left at (x, y): light palette fill with a 1px dark drop shadow. */
@@ -114,7 +116,7 @@ export class HudScene extends Phaser.Scene {
     const y = FRAME - SLOT, now = this.time.now;
     if (a.ready && !this.wasReady) this.readyAt = now;
     this.wasReady = a.ready;
-    drawDigit(g, 'E', x + SLOT / 2 - 1, -8);
+    drawDigit(g, lastDevice.pad ? 'X' : 'E', x + SLOT / 2 - 1, -8); // the button on the device used last
     g.fillStyle(0x241520).fillRect(x, y, SLOT, SLOT);
     const cooling = a.cooldownLeft > 0;
     drawPattern(g, ICON, x + 6, y + 3, cooling ? { '#': 0x6b5a5a, o: 0x8a7a7a } : { '#': SLOWMO.gold, o: SLOWMO.core });

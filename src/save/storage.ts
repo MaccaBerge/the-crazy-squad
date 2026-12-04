@@ -1,6 +1,6 @@
 // Progress and settings in localStorage (game flow blueprint §5): versioned from day one, a backup of the last good
 // save, and every read and write guarded, so a blocked or broken storage only means the game doesn't remember.
-import { levelById } from '../levels';
+import { LEVELS, levelById } from '../levels';
 
 export type SaveV1 = {
   version: 1;
@@ -48,7 +48,8 @@ export function validate(data: unknown): SaveV1 | undefined {
   return {
     version: 1,
     completed: Object.fromEntries(Object.entries(d.completed).filter(([id]) => known(id))),
-    unlocked: d.unlocked.filter((id) => typeof id === 'string' && known(id)),
+    // Plus the level after each completed one: saves from before a level was added didn't unlock it.
+    unlocked: [...new Set([...d.unlocked.filter((id) => typeof id === 'string' && known(id)), ...LEVELS.filter((_, i) => i > 0 && LEVELS[i - 1].id in d.completed!).map((l) => l.id)])],
     story: typeof d.story === 'object' && d.story ? d.story : {},
     playTime: typeof d.playTime === 'number' ? d.playTime : 0,
   };
