@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { SLOWMO } from '../abilities/slowmo';
+import { sfx } from '../audio/sound';
 import { text } from './font';
 
 export type MenuItem = {
@@ -21,14 +22,15 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
   let at = 0;
   const labels = items.map((it, i) =>
     text(scene, x, y + i * 12, '').setInteractive({ useHandCursor: true })
-      .on('pointerover', () => ((at = i), draw()))
-      .on('pointerdown', () => ((at = i), draw(), it.pick())),
+      .on('pointerover', () => at !== i && ((at = i), sfx(scene, 'ui-move'), draw()))
+      .on('pointerdown', () => ((at = i), draw(), pick(it))),
   );
   const draw = () =>
     labels.forEach((t, i) => {
       const label = typeof items[i].label === 'function' ? items[i].label() : items[i].label;
       t.setText(i === at ? `> ${label} <`.toUpperCase() : label.toUpperCase()).setTint(i === at ? SLOWMO.gold : 0xf1e0c6);
     });
+  const pick = (it: MenuItem) => (sfx(scene, 'ui-pick'), it.pick());
   const onKey = (e: KeyboardEvent) => {
     if (seen.has(e)) return;
     seen.add(e);
@@ -38,9 +40,10 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
     else if (DOWN.includes(e.code)) at = (at + 1) % items.length;
     else if (LEFT.includes(e.code)) it.change?.(-1);
     else if (RIGHT.includes(e.code)) it.change?.(1);
-    else if (PICK.includes(e.code)) return it.pick();
-    else if (BACK.includes(e.code) && back) return back();
+    else if (PICK.includes(e.code)) return pick(it);
+    else if (BACK.includes(e.code) && back) return sfx(scene, 'ui-pick'), back();
     else return;
+    if (UP.includes(e.code) || DOWN.includes(e.code)) sfx(scene, 'ui-move'); // value changes make their own sound
     draw();
   };
   const off = () => scene.input.keyboard?.off('keydown', onKey);
