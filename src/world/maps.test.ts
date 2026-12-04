@@ -6,6 +6,7 @@ import { isTreeName } from '../nature/treeTypes';
 import { isWeather } from '../nature/weather';
 import { ENTITY_TYPES, MAP_LAYERS, TILE, TILESETS, ZONE_TYPES } from './constants';
 import { isDogKind } from '../dogs/dogs';
+import { CUTSCENES } from '../story/cutscenes';
 
 type TiledLayer = { name: string; type: string; width?: number; height?: number; data?: unknown; encoding?: string; layers?: TiledLayer[]; objects?: { id: number; type?: string; template?: string; ellipse?: boolean; point?: boolean; width?: number; polygon?: unknown[]; properties?: { name: string; value: unknown }[] }[] };
 type TiledMap = { orientation: string; infinite: boolean; width: number; height: number; tilewidth: number; tileheight: number; layers: TiledLayer[]; tilesets: Record<string, unknown>[]; properties?: { name: string; value: unknown }[] };
@@ -51,6 +52,16 @@ describe.each(Object.entries(files))('%s', (_path, raw) => {
       expect(ZONE_TYPES, `zone ${o.id} has unknown class "${o.type}"`).toContain(o.type);
       expect(o.point || o.ellipse || o.polygon, `zone ${o.id} must be a rectangle`).toBeFalsy();
       expect(o.width, `zone ${o.id} has no size`).toBeGreaterThan(0);
+    }
+  });
+
+  test('triggers name a cutscene that exists, and every object it looks at', () => {
+    const ids = new Set(map.layers.flatMap((l) => l.objects ?? []).map((o) => o.id));
+    for (const o of (map.layers.find((l) => l.name === 'Zones')?.objects ?? []).filter((o) => o.type === 'Trigger')) {
+      const p = Object.fromEntries((o.properties ?? []).map((q) => [q.name, q.value]));
+      const steps = CUTSCENES[p.cutscene as string];
+      expect(steps, `trigger ${o.id} plays unknown cutscene "${p.cutscene}"`).toBeDefined();
+      for (const s of steps) if ('to' in s) expect(ids.has(p[s.to] as number), `trigger ${o.id} needs an object property "${s.to}" pointing at a map object`).toBe(true);
     }
   });
 

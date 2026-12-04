@@ -4,13 +4,14 @@
 import type { Vec } from '../movement';
 import { ZONE_TYPES, type ZoneType } from './constants';
 
-export type Zone = { kind: ZoneType; id: number; x: number; y: number; w: number; h: number };
-type TiledObject = { id: number; type?: string; x?: number; y?: number; width?: number; height?: number };
+/** `props`: the zone's Tiled custom properties (a Trigger's `cutscene`, `once`, and object references by name). */
+export type Zone = { kind: ZoneType; id: number; x: number; y: number; w: number; h: number; props: Record<string, unknown> };
+type TiledObject = { id: number; type?: string; x?: number; y?: number; width?: number; height?: number; properties?: { name: string; value: unknown }[] };
 
 /** The known zones on a Zones layer; anything else is skipped (maps.test.ts reports it). */
 export function readZones(objects: TiledObject[]): Zone[] {
   return objects.flatMap((o) =>
-    ZONE_TYPES.includes(o.type as ZoneType) ? [{ kind: o.type as ZoneType, id: o.id, x: o.x ?? 0, y: o.y ?? 0, w: o.width ?? 0, h: o.height ?? 0 }] : [],
+    ZONE_TYPES.includes(o.type as ZoneType) ? [{ kind: o.type as ZoneType, id: o.id, x: o.x ?? 0, y: o.y ?? 0, w: o.width ?? 0, h: o.height ?? 0, props: Object.fromEntries((o.properties ?? []).map((p) => [p.name, p.value])) }] : [],
   );
 }
 
