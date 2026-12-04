@@ -85,7 +85,7 @@ export class HudScene extends Phaser.Scene {
     const g = this.gfx.clear();
     const width = this.portraits.length * (FRAME + GAP) - GAP;
     const ability = this.party.abilities[activeIndex];
-    g.fillStyle(0x000000, 0.5).fillRect(-2, -11, width + 4 + (ability ? SLOT + GAP : 0), FRAME + 13);
+    g.fillStyle(0x1d1a24, 0.85).fillRect(-2, -11, width + 4 + (ability ? SLOT + GAP : 0), FRAME + 13);
     const ax = activeIndex * (FRAME + GAP);
     g.lineStyle(1, 0xffffff).strokeRect(ax - 0.5, -0.5, FRAME + 1, FRAME + 1);
     // Swap cooldown: a bar that empties, and the others dimmed until you can swap again.

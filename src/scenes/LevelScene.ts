@@ -36,6 +36,9 @@ import { type LevelDef, levelById, LEVELS } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
 import { text } from '../ui/font';
+import { CUTSCENES } from '../story/cutscenes';
+import { letterbox } from '../story/letterbox';
+import { type CutsceneStep, Runner } from '../story/runner';
 import { SpeedFx } from '../abilities/speedFx';
 import { registerFilters } from '../fx/filters';
 import { Shimmer } from '../fx/shimmer';
@@ -44,6 +47,7 @@ import { Shockwave, shockwaveAt } from '../fx/shockwave';
 // Dev: ?grass=20000 covers the map in that many blades, with an fps readout (nature blueprint §8, step 2).
 const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) || 0;
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
+const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
 const HURT = 0.18; // seconds a hit pushes you around before your input counts again
 const SPARK = 140; // ms a hit spark lasts
 const FADE_OUT = 120; // ms the slow-mo look takes to fade when it ends
@@ -143,6 +147,13 @@ export class LevelScene extends Phaser.Scene {
   private runTime = 0; // s played this run, counted only while the level runs (not paused), carried over from a checkpoint
   private reached = new Set<number>(); // checkpoints reached this run: each counts once, so walking back can't undo a later one
   private done = false; // reached the exit
+  private runner?: Runner; // the cutscene playing, if any (cutscene blueprint §3)
+  private endCutscene?: () => void;
+  private skipNote?: Phaser.GameObjects.BitmapText;
+  private cutsceneAt = 0; // when the cutscene started or the last skip press came, for the skip guard
+  private cutsceneZone = 0; // the trigger the cutscene came from // shown after the first skip press; the second skips
+  private played = new Set<number>(); // triggers already played: kept through restarts, so a death doesn't replay them
+  private spots = new Map<number, Vec>(); // map object id → its centre, for cutscenes to look at
 
   constructor() {
     super('level');
@@ -156,11 +167,12 @@ export class LevelScene extends Phaser.Scene {
    * What to play: a level from the title (or a bare map, dev ?map=), and the checkpoint to start from. Level and map
    * are kept across restarts, which reuse this object; the checkpoint only comes from the restart that asks for it.
    */
-  init(data?: { level?: string; map?: string; checkpoint?: Checkpoint }) {
+  init(data?: { level?: string; map?: string; checkpoint?: Checkpoint; played?: number[] }) {
     const level = data?.level ? levelById(data.level) : undefined;
     if (level) (this.level = level), (this.mapKey = level.map);
     else if (data?.map) (this.level = undefined), (this.mapKey = data.map);
     this.checkpoint = data?.checkpoint;
+    this.played = new Set(data?.played);
   }
 
   get hasCheckpoint() {
@@ -168,7 +180,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** Starts the run again: from the last checkpoint by default, or with `data` (another level, from the start). */
-  restartRun(data: { level?: string; checkpoint?: Checkpoint } = { checkpoint: this.checkpoint }) {
+  restartRun(data: { level?: string; checkpoint?: Checkpoint; played?: number[] } = { checkpoint: this.checkpoint, played: [...this.played] }) {
     this.scene.stop('hud');
     this.scene.restart(data);
   }
@@ -176,6 +188,7 @@ export class LevelScene extends Phaser.Scene {
   create() {
     // A restart (whole squad down) reuses this scene object, so everything per-run starts fresh here.
     this.party = new Party(SQUAD, tuning);
+    this.party.activeIndex = Math.max(0, SQUAD.findIndex((c) => c.attack)); // start with someone who can fight back
     this.brains = [];
     this.hurt = 0;
     this.swing = undefined;
@@ -207,6 +220,7 @@ export class LevelScene extends Phaser.Scene {
     this.dogs = new Dogs(this);
     spawnEntities(map, {
       PlayerSpawn: (o) => (spawn = { x: o.x ?? spawn.x, y: o.y ?? spawn.y }),
+      CameraPoint: () => {}, // only looked at by cutscenes (this.spots)
       Dog: (o, p) => {
         if (!isDogKind(p.kind)) return console.warn(`Dog ${o.id}: unknown kind "${p.kind}"`);
         if (p.ai === true) this.brains.push(new DogAI(this, p.kind, BREEDS[p.kind], o.x ?? 0, o.y ?? 0));
@@ -226,7 +240,14 @@ export class LevelScene extends Phaser.Scene {
     });
     // Back at a checkpoint: there, with whoever was out then, and its health (the downed back up at half).
     this.zones = readZones(map.getObjectLayer('Zones')?.objects ?? []);
+    this.spots = new Map(map.objects.flatMap((l) => l.objects.map((o) => [o.id, { x: (o.x ?? 0) + (o.width ?? 0) / 2, y: (o.y ?? 0) + (o.height ?? 0) / 2 }] as const)));
     this.done = false;
+    this.runner = this.skipNote = undefined;
+    // The dev key list shows only in the level, and only in dev builds; players get the controls in the pause menu.
+    const help = document.getElementById('help');
+    help?.style.setProperty('display', import.meta.env.DEV ? '' : 'none');
+    help?.style.setProperty('visibility', '');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => help?.style.setProperty('display', 'none'));
     const cp = this.checkpoint;
     if (cp) {
       spawn = { x: cp.x, y: cp.y };
@@ -332,10 +353,11 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private step(dt: number) {
-    const intent = this.controller.getIntent(performance.now());
+    // In a cutscene the squad stands still, can't be hurt and nothing counts down (cutscene blueprint §6).
+    const intent = this.runner ? { move: { x: 0, y: 0 }, sprint: false, pressed: new Set() } : this.controller.getIntent(performance.now());
     // Only drain while actually moving: holding Shift against a wall shouldn't tire you out.
     const moving = !!(intent.move.x || intent.move.y) && this.active.body.velocity.length() > 5;
-    this.sprinting = this.party.tick(dt, intent.sprint && moving && !this.swing); // attacking you only creep: no sprint drain
+    this.sprinting = !this.runner && this.party.tick(dt, intent.sprint && moving && !this.swing); // attacking you only creep: no sprint drain
     const swap = SWAP_ACTIONS.find((a) => intent.pressed.has(a));
     if (swap) this.trySwap(swap);
     const ability = this.party.abilities[this.party.activeIndex];
@@ -363,8 +385,11 @@ export class LevelScene extends Phaser.Scene {
     // sight. A warned dog passes it on only once it sees you itself, so the news never spreads further than the eyes.
     const trackers = pack.filter((d) => d.seesTarget).map((d) => d.sprite);
     const told = (d: DogAI) => trackers.some((o) => o !== d.sprite && Phaser.Math.Distance.BetweenPoints(o, d.sprite) <= tuning.warnRange);
-    pack.forEach((d, i) => d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd: separation(feet, i, tuning.packSpace), slot: open(slots.get(d)), told: told(d) }));
-    for (const d of this.brains) if (d.out) d.step(dt, s, tuning, () => {}); // knocked out: only its timers run
+    if (this.runner) for (const d of this.brains) d.sprite.body.setVelocity(0); // dogs hold still: no sight, no bites
+    else {
+      pack.forEach((d, i) => d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd: separation(feet, i, tuning.packSpace), slot: open(slots.get(d)), told: told(d) }));
+      for (const d of this.brains) if (d.out) d.step(dt, s, tuning, () => {}); // knocked out: only its timers run
+    }
     if (!this.active.active) return; // squad wiped, restarting
     this.attack(intent.pressed.has('attack'), dt);
     if (this.hurt > 0) {
@@ -596,7 +621,7 @@ export class LevelScene extends Phaser.Scene {
       if (z.kind === 'Checkpoint') {
         this.flags.set(z.id, g.setPosition(z.x + z.w - 2, foot)); // at the side, so whoever stands in it doesn't hide it
         this.drawFlag(g, this.reached.has(z.id));
-      } else {
+      } else if (z.kind === 'LevelExit') {
         // A dark edge round the gold, so it reads on light sand as well as grass.
         g.lineStyle(3, 0x3a3340).strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1).lineStyle(1, SLOWMO.gold).strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1);
         this.tweens.add({ targets: g, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
@@ -616,8 +641,15 @@ export class LevelScene extends Phaser.Scene {
     const s = this.active;
     if (this.done || !s?.active) return;
     for (const z of this.zones) {
-      if (!inside(z, s)) continue;
+      if (!inside(z, s)) {
+        if (z.kind === 'Trigger' && z.props.once === false) this.played.delete(z.id); // replayable: again on the next walk in
+        continue;
+      }
       if (z.kind === 'LevelExit') return this.complete();
+      if (z.kind === 'Trigger') {
+        if (!this.runner && !this.played.has(z.id)) this.playCutscene(z);
+        continue;
+      }
       if (this.reached.has(z.id)) continue;
       this.reached.add(z.id);
       this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached] };
@@ -625,6 +657,57 @@ export class LevelScene extends Phaser.Scene {
       const note = text(this, s.x, s.y - 36, 'Checkpoint', { color: SLOWMO.gold }).setDepth(DEPTH.ui);
       this.tweens.add({ targets: note, y: note.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => note.destroy() });
     }
+  }
+
+  /** A Trigger's cutscene: the camera lets go of the squad, bars come in, the steps play; attack, interact or pause twice skips. */
+  private playCutscene(z: Zone) {
+    const steps = CUTSCENES[z.props.cutscene as string];
+    if (!steps) return console.warn(`Trigger ${z.id}: unknown cutscene "${z.props.cutscene}"`);
+    const cam = this.cameras.main;
+    if (this.slowmo) this.endSlowmo(); // it zooms and darkens the view, and its clock can't run through the cutscene
+    this.swing = undefined; // a swing or knockback under way stops, so nothing hits or slides while it plays
+    this.hurt = 0;
+    this.controller.clearPresses(); // a press still buffered from fighting mustn't count as the first skip press
+    this.cutsceneAt = this.time.now;
+    // shortcut: a reference to a dog looks where it stood on the map, not where it is now; track live actors with step 4's actor steps.
+    const spot = (st: CutsceneStep) => (st.do === 'pan' ? this.spots.get(z.props[st.to] as number) : st.do === 'back' ? { x: this.active.x, y: this.active.y - 10 } : undefined);
+    cam.stopFollow();
+    this.endCutscene = letterbox(this.scene.get('hud'));
+    this.runner = new Runner(steps, {
+      play: (st) => {
+        const p = spot(st);
+        if (p) cam.pan(p.x, p.y, st.ms, 'Sine.easeInOut', true);
+      },
+      finish: (st) => {
+        const p = spot(st);
+        cam.panEffect.reset();
+        if (p) cam.centerOn(p.x, p.y);
+        if (st.do === 'back') this.rig.follow(this.active);
+      },
+    });
+    this.cutsceneZone = z.id;
+  }
+
+  /** Per frame while a cutscene plays: the skip presses, then the steps. */
+  private tickCutscene(runner: Runner, ms: number) {
+    const press = (['attack', 'interact', 'pause'] as const).find((a) => this.controller.getIntent(performance.now()).pressed.has(a));
+    if (press) {
+      this.controller.consume(press);
+      const hud = this.scene.get('hud');
+      // A press counts only after a calm moment (since the start or the last press): mashing attack from a fight into a
+      // trigger never skips, two deliberate presses do.
+      const calm = this.time.now - this.cutsceneAt >= SKIP_CALM;
+      this.cutsceneAt = this.time.now;
+      if (calm && this.skipNote) runner.skip();
+      else if (calm) this.skipNote = text(hud, hud.scale.width - 28, hud.scale.height - 8, 'Skip >', { color: SLOWMO.gold });
+    }
+    runner.tick(ms);
+    if (!runner.done) return;
+    this.played.add(this.cutsceneZone); // only once it played or was skipped: a restart halfway shows it again
+    this.runner = undefined;
+    this.skipNote = this.skipNote?.destroy() as undefined;
+    this.endCutscene?.();
+    this.controller.clearPresses(); // presses made during it don't fire afterwards
   }
 
   /** Reached the exit: progress saved (best time, next level unlocked), then the results over the paused level. */
@@ -649,11 +732,12 @@ export class LevelScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    if (this.controller.getIntent(performance.now()).pressed.has('pause')) {
+    if (this.runner) this.tickCutscene(this.runner, delta);
+    else if (this.controller.getIntent(performance.now()).pressed.has('pause')) {
       this.controller.consume('pause');
       return this.openPause();
     }
-    if (!this.done) this.runTime += delta / 1000;
+    if (!this.done && !this.runner) this.runTime += delta / 1000; // cutscenes don't count against best times
     this.checkZones();
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {

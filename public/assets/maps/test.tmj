@@ -18,7 +18,7 @@
  "tileheight": 16,
  "compressionlevel": -1,
  "nextlayerid": 10,
- "nextobjectid": 96,
+ "nextobjectid": 98,
  "layers": [
   {
    "id": 1,
@@ -12054,8 +12054,8 @@
      "rotation": 0,
      "visible": true,
      "type": "flag",
-     "x": 560,
-     "y": 300,
+     "x": 680,
+     "y": 380,
      "point": true,
      "width": 0,
      "height": 0
@@ -12118,6 +12118,18 @@
      ],
      "width": 0,
      "height": 0
+    },
+    {
+     "id": 96,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "CameraPoint",
+     "x": 480,
+     "y": 96,
+     "point": true,
+     "width": 0,
+     "height": 0
     }
    ]
   },
@@ -12152,6 +12164,29 @@
      "y": 40,
      "width": 64,
      "height": 32
+    },
+    {
+     "id": 97,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "Trigger",
+     "x": 0,
+     "y": 328,
+     "width": 960,
+     "height": 16,
+     "properties": [
+      {
+       "name": "cutscene",
+       "type": "string",
+       "value": "reveal"
+      },
+      {
+       "name": "target",
+       "type": "object",
+       "value": 96
+      }
+     ]
     }
    ]
   }
