@@ -10,7 +10,7 @@ export const clock = (s: number) => {
   return `${m}:${(t - m * 60).toFixed(1).padStart(4, '0')}`;
 };
 
-/** Level complete (game flow blueprint §2): the time, then on to the next level, again, or back to the title. */
+/** Level complete (game flow blueprint §2): the time, then on to the next level, again, or back to level select. */
 export class CompleteScene extends Phaser.Scene {
   constructor() {
     super('complete');
@@ -28,7 +28,7 @@ export class CompleteScene extends Phaser.Scene {
     menu(this, w / 2, h * 0.62, [
       ...(r.next ? [{ label: 'Next level', pick: () => go({ level: r.next }) }] : []),
       { label: 'Play again', pick: () => go(r.level ? { level: r.level } : {}) },
-      { label: 'Quit to title', pick: () => (this.scene.stop('hud'), this.scene.stop('level'), this.scene.start('title', { menu: true })) },
+      { label: 'Level select', pick: () => (this.scene.stop('hud'), this.scene.stop('level'), this.scene.start('levels')) },
     ]);
   }
 }

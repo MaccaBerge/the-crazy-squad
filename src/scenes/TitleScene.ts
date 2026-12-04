@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { SQUAD } from '../characters';
 import { LEVELS } from '../levels';
-import { loadSave, newSave, type SaveV1, writeSave } from '../save/storage';
+import { loadSave, newSave, writeSave } from '../save/storage';
 import { playMusic } from '../audio/sound';
 import { text } from '../ui/font';
 import { fadeTo, menu, type MenuItem } from '../ui/menu';
@@ -38,7 +38,7 @@ export class TitleScene extends Phaser.Scene {
   private mainMenu() {
     const save = loadSave();
     const m = this.list([
-      ...(save ? [{ label: 'Continue', pick: () => this.play(save) }] : []),
+      ...(save ? [{ label: 'Continue', pick: () => fadeTo(this, 'levels') }] : []),
       // New game over real progress asks first: it can't be undone.
       { label: 'New game', pick: () => (save && Object.keys(save.completed).length ? (m.destroy(), this.confirmNew()) : this.newGame()) },
       { label: 'Settings', pick: () => (this.scene.pause(), this.scene.launch('settings', { from: 'title' })) },
@@ -59,12 +59,6 @@ export class TitleScene extends Phaser.Scene {
   private newGame() {
     const save = newSave(LEVELS[0].id);
     writeSave(save); // if storage is blocked the game still plays, it just won't remember
-    this.play(save);
-  }
-
-  /** The furthest unlocked level, in route order. */
-  private play(save: SaveV1) {
-    const level = [...LEVELS].reverse().find((l) => save.unlocked.includes(l.id)) ?? LEVELS[0];
-    fadeTo(this, 'level', { level: level.id });
+    fadeTo(this, 'level', { level: LEVELS[0].id });
   }
 }
