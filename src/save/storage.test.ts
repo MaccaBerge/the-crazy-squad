@@ -1,0 +1,45 @@
+import { expect, test } from 'vitest';
+import { loadSave, loadSettings, newSave, validate, writeSave, writeSettings } from './storage';
+
+const mem = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), m };
+};
+
+test('a written save loads back; no save loads as undefined', () => {
+  const s = mem();
+  expect(loadSave(s)).toBeUndefined();
+  writeSave(newSave('test'), s);
+  expect(loadSave(s)).toEqual(newSave('test'));
+});
+
+test('a broken save falls back to the backup', () => {
+  const s = mem();
+  writeSave(newSave('test'), s);
+  writeSave({ ...newSave('test'), playTime: 5 }, s);
+  s.m.set('crazy-squad/save', '{not json');
+  expect(loadSave(s)?.playTime).toBe(0);
+});
+
+test('validation drops unknown levels and rejects other versions', () => {
+  expect(validate({ ...newSave('test'), unlocked: ['test', 'deleted'], completed: { deleted: { bestTime: 1, collectibles: [] } } }))
+    .toEqual(newSave('test'));
+  expect(validate({ version: 2 })).toBeUndefined();
+  expect(validate(null)).toBeUndefined();
+});
+
+test('blocked storage: nothing loads, writes report failure, settings use defaults', () => {
+  const blocked = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); } };
+  expect(loadSave(blocked)).toBeUndefined();
+  expect(writeSave(newSave('test'), blocked)).toBe(false);
+  expect(loadSettings(blocked).shake).toBe('full');
+  expect(writeSettings({ version: 1, shake: 'off' }, blocked)).toBe(false);
+});
+
+test('settings round-trip, and junk falls back to defaults', () => {
+  const s = mem();
+  writeSettings({ version: 1, shake: 'reduced' }, s);
+  expect(loadSettings(s).shake).toBe('reduced');
+  s.m.set('crazy-squad/settings', '{"version":1,"shake":"loud"}');
+  expect(loadSettings(s).shake).toBe('full');
+});
