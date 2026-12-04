@@ -1,0 +1,26 @@
+import * as Phaser from 'phaser';
+import { text } from '../ui/font';
+import { menu } from '../ui/menu';
+
+/** Pause (game flow blueprint §7): runs over the paused level and HUD. Esc or P again resumes. */
+export class PauseScene extends Phaser.Scene {
+  constructor() {
+    super('pause');
+  }
+
+  create() {
+    const { width: w, height: h } = this.scale;
+    this.add.rectangle(0, 0, w, h, 0x1d1a24, 0.75).setOrigin(0);
+    text(this, w / 2, h * 0.25, 'Paused', { scale: 2, color: 0xf0bc66 });
+    const resume = () => (this.scene.stop(), this.scene.resume('level'), this.scene.resume('hud'));
+    menu(this, w / 2, h * 0.4, [
+      { label: 'Resume', pick: resume },
+      { label: 'Restart level', pick: () => (this.scene.stop('hud'), this.scene.stop(), this.scene.get('level').scene.restart()) },
+      { label: 'Settings', pick: () => (this.scene.pause(), this.scene.launch('settings', { from: 'pause' })) },
+      { label: 'Quit to title', pick: () => (this.scene.stop('hud'), this.scene.stop('level'), this.scene.start('title', { menu: true })) },
+    ], resume);
+    this.input.keyboard!.on('keydown-P', resume);
+    // The controls, so a friend picking up the game can learn them here.
+    ['WASD move   Shift sprint   J attack', 'E ability   1-4 swap   Esc pause'].forEach((l, i) => text(this, w / 2, h * 0.78 + i * 10, l, { color: 0x8a7f8f }));
+  }
+}

@@ -1,0 +1,55 @@
+import * as Phaser from 'phaser';
+import { SLOWMO } from '../abilities/slowmo';
+import { text } from './font';
+
+export type MenuItem = {
+  label: string | (() => string); // a function for items that show a value (SCREEN SHAKE: FULL)
+  pick: () => void; // Enter / Space / J, or a click
+  change?: (dir: -1 | 1) => void; // left / right on a value item
+};
+
+const UP = ['ArrowUp', 'KeyW'], DOWN = ['ArrowDown', 'KeyS'], LEFT = ['ArrowLeft', 'KeyA'], RIGHT = ['ArrowRight', 'KeyD'];
+const PICK = ['Enter', 'Space', 'KeyJ'], BACK = ['Escape', 'Backspace'];
+
+/**
+ * A vertical list of choices, centred at x from y down: keys move and pick, the mouse hovers and clicks, Esc runs
+ * `back`. The chosen item is gold with a pointer. Lives as long as the scene.
+ */
+export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void) {
+  let at = 0;
+  const labels = items.map((it, i) =>
+    text(scene, x, y + i * 12, '').setInteractive({ useHandCursor: true })
+      .on('pointerover', () => ((at = i), draw()))
+      .on('pointerdown', () => ((at = i), draw(), it.pick())),
+  );
+  const draw = () =>
+    labels.forEach((t, i) => {
+      const label = typeof items[i].label === 'function' ? items[i].label() : items[i].label;
+      t.setText(i === at ? `> ${label} <`.toUpperCase() : label.toUpperCase()).setTint(i === at ? SLOWMO.gold : 0xf1e0c6);
+    });
+  const onKey = (e: KeyboardEvent) => {
+    if (e.repeat && !UP.includes(e.code) && !DOWN.includes(e.code)) return;
+    const it = items[at];
+    if (UP.includes(e.code)) at = (at + items.length - 1) % items.length;
+    else if (DOWN.includes(e.code)) at = (at + 1) % items.length;
+    else if (LEFT.includes(e.code)) it.change?.(-1);
+    else if (RIGHT.includes(e.code)) it.change?.(1);
+    else if (PICK.includes(e.code)) return it.pick();
+    else if (BACK.includes(e.code) && back) return back();
+    else return;
+    draw();
+  };
+  const off = () => scene.input.keyboard?.off('keydown', onKey);
+  scene.input.keyboard!.on('keydown', onKey);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
+  draw();
+  return { redraw: draw, destroy: () => (off(), labels.forEach((t) => t.destroy())) };
+}
+
+/** Fades the camera out, then starts `key` (scene changes fade, game flow blueprint §2). */
+export function fadeTo(scene: Phaser.Scene, key: string, data?: object) {
+  const cam = scene.cameras.main;
+  if (cam.fadeEffect.isRunning) return;
+  cam.fadeOut(200, 0, 0, 0);
+  cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => scene.scene.start(key, data));
+}

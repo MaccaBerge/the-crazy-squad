@@ -18,7 +18,7 @@ Read the relevant code and docs first (docs/*-blueprint.md, the feature's files,
 
 ## How to play it
 
-The dev server is `preview_start` with name `game` (it reports the port, usually http://localhost:5177). The browser pane is often hidden and throttled, so frames don't run on their own. Drive the game by hand with `javascript_tool`:
+The dev server is `preview_start` with name `game` (it reports the port, usually http://localhost:5177). Open it with `?map=test` (or another map) to skip the title screen and start straight in that map. The browser pane is often hidden and throttled, so frames don't run on their own. Drive the game by hand with `javascript_tool`:
 
 ```js
 // 1. after each page load: capture the scene manager

@@ -1,0 +1,28 @@
+import * as Phaser from 'phaser';
+import { settings, SHAKES, writeSettings } from '../save/storage';
+import { text } from '../ui/font';
+import { menu } from '../ui/menu';
+
+/** Settings (game flow blueprint §2), over whichever screen opened it: that one waits, paused, until Back. */
+export class SettingsScene extends Phaser.Scene {
+  constructor() {
+    super('settings');
+  }
+
+  create(data: { from: string }) {
+    const { width: w, height: h } = this.scale;
+    this.add.rectangle(0, 0, w, h, 0x1d1a24, 0.92).setOrigin(0);
+    text(this, w / 2, h * 0.3, 'Settings', { scale: 2, color: 0xf0bc66 });
+    const shake = (dir: -1 | 1) => {
+      settings.shake = SHAKES[(SHAKES.indexOf(settings.shake) + dir + SHAKES.length) % SHAKES.length];
+      writeSettings(settings);
+      m.redraw();
+    };
+    const back = () => (this.scene.stop(), this.scene.resume(data.from));
+    // shortcut: screen shake only; music and effects volume join when there's sound (game flow blueprint §8).
+    const m = menu(this, w / 2, h * 0.45, [
+      { label: () => `Screen shake: ${settings.shake}`, pick: () => shake(1), change: shake },
+      { label: 'Back', pick: back },
+    ], back);
+  }
+}

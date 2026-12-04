@@ -1,6 +1,11 @@
 import * as Phaser from 'phaser';
 import { HudScene } from './scenes/HudScene';
 import { LevelScene, tuning } from './scenes/LevelScene';
+import { CreditsScene } from './scenes/CreditsScene';
+import { PauseScene } from './scenes/PauseScene';
+import { PreloadScene } from './scenes/PreloadScene';
+import { SettingsScene } from './scenes/SettingsScene';
+import { TitleScene } from './scenes/TitleScene';
 import { WEATHER } from './nature/weather';
 import { tuningPanel } from './tuning';
 
@@ -22,7 +27,7 @@ const game = new Phaser.Game({
   backgroundColor: '#2d5a27',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade' },
-  scene: [LevelScene, HudScene],
+  scene: [PreloadScene, TitleScene, LevelScene, HudScene, PauseScene, SettingsScene, CreditsScene], // the first one starts
 });
 addEventListener('resize', () => game.scale.setGameSize(...viewSize()));
 
