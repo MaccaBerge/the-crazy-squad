@@ -32,8 +32,10 @@ import { ringSlots, separation } from '../ai/separation';
 import { HUNTING } from '../ai/dogBrain';
 import { crossesRect, lineOfSight } from '../ai/path';
 import { SLOWMO } from '../abilities/slowmo';
-import { LEVELS } from '../levels';
-import { settings } from '../save/storage';
+import { type LevelDef, levelById, LEVELS } from '../levels';
+import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
+import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
+import { text } from '../ui/font';
 import { SpeedFx } from '../abilities/speedFx';
 import { registerFilters } from '../fx/filters';
 import { Shimmer } from '../fx/shimmer';
@@ -133,7 +135,13 @@ export class LevelScene extends Phaser.Scene {
   private shimmer?: Shimmer;
   private waveFrom = { x: 0, y: 0, at: -Infinity, size: 1 }; // world point, start time, and 1 = full size
 
+  private level?: LevelDef = LEVELS[0]; // undefined when playing a bare map (dev ?map=): then nothing is saved
   private mapKey = LEVELS[0].map;
+  private zones: Zone[] = [];
+  private checkpoint?: Checkpoint; // the last one reached this run (game flow blueprint §4)
+  private flags = new Map<number, Phaser.GameObjects.Graphics>(); // checkpoint id → its flag
+  private startedAt = 0; // scene time the run began, moved back by the time already played before a checkpoint
+  private done = false; // reached the exit
 
   constructor() {
     super('level');
@@ -143,9 +151,25 @@ export class LevelScene extends Phaser.Scene {
     return this.sprites[this.party.activeIndex];
   }
 
-  /** Which map to play: from the title (or ?map= in dev). Kept across restarts, which reuse this object. */
-  init(data?: { map?: string }) {
-    if (data?.map) this.mapKey = data.map;
+  /**
+   * What to play: a level from the title (or a bare map, dev ?map=), and the checkpoint to start from. Level and map
+   * are kept across restarts, which reuse this object; the checkpoint only comes from the restart that asks for it.
+   */
+  init(data?: { level?: string; map?: string; checkpoint?: Checkpoint }) {
+    const level = data?.level ? levelById(data.level) : undefined;
+    if (level) (this.level = level), (this.mapKey = level.map);
+    else if (data?.map) (this.level = undefined), (this.mapKey = data.map);
+    this.checkpoint = data?.checkpoint;
+  }
+
+  get hasCheckpoint() {
+    return !!this.checkpoint;
+  }
+
+  /** Starts the run again: from the last checkpoint by default, or with `data` (another level, from the start). */
+  restartRun(data: { level?: string; checkpoint?: Checkpoint } = { checkpoint: this.checkpoint }) {
+    this.scene.stop('hud');
+    this.scene.restart(data);
   }
 
   create() {
@@ -199,6 +223,17 @@ export class LevelScene extends Phaser.Scene {
       offStage(s);
       return s;
     });
+    // Back at a checkpoint: there, with whoever was out then, and its health (the downed back up at half).
+    this.zones = readZones(map.getObjectLayer('Zones')?.objects ?? []);
+    this.done = false;
+    const cp = this.checkpoint;
+    if (cp) {
+      spawn = { x: cp.x, y: cp.y };
+      this.party.activeIndex = cp.active;
+      reviveHp(cp.hp, this.party.health.map((h) => h.max)).forEach((hp, i) => (this.party.health[i].hp = hp));
+    }
+    this.startedAt = this.time.now - (cp?.time ?? 0) * 1000;
+    this.drawZones();
     onStage(this.active, spawn.x, spawn.y);
     this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? []);
     this.pack = this.brains.map((d) => d.sprite);
@@ -545,12 +580,61 @@ export class LevelScene extends Phaser.Scene {
     const from = this.active;
     this.hurt = 0;
     if (this.party.forceSwap()) return this.swapIn(from);
-    // shortcut: no checkpoints yet, so a wipe restarts the level; restart from the last checkpoint once they exist.
+    // All four down: back to the last checkpoint (or the start). Dogs come back too (game flow blueprint §4).
+    // shortcut: no "squad down" screen yet, just the short beat before the restart.
     offStage(from);
-    this.time.delayedCall(800, () => {
-      this.scene.stop('hud');
-      this.scene.restart();
-    });
+    this.time.delayedCall(800, () => this.restartRun());
+  }
+
+  /** Flags for checkpoints (grey, gold once reached) and a glowing frame round the exit. Placeholders until there's art. */
+  private drawZones() {
+    this.flags.clear();
+    for (const z of this.zones) {
+      const foot = z.y + z.h, g = this.add.graphics().setDepth(DEPTH.actors + foot);
+      if (z.kind === 'Checkpoint') {
+        this.flags.set(z.id, g.setPosition(z.x + z.w / 2, foot));
+        this.drawFlag(g, this.checkpoint?.id === z.id);
+      } else {
+        g.lineStyle(1, SLOWMO.gold).strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1);
+        this.tweens.add({ targets: g, alpha: 0.35, duration: 600, yoyo: true, repeat: -1 });
+        text(this, z.x + z.w / 2, z.y + z.h / 2, 'Exit', { color: SLOWMO.gold }).setDepth(DEPTH.actors + foot);
+      }
+    }
+  }
+
+  private drawFlag(g: Phaser.GameObjects.Graphics, reached: boolean) {
+    g.clear().fillStyle(0x3a3340).fillRect(-1, -16, 2, 16).fillStyle(reached ? SLOWMO.gold : 0x8a7f8f).fillTriangle(1, -16, 9, -13, 1, -10);
+  }
+
+  /** The active character's feet in a zone: a new checkpoint is remembered, the exit ends the level. */
+  private checkZones() {
+    const s = this.active;
+    if (this.done || !s?.active) return;
+    for (const z of this.zones) {
+      if (!inside(z, s)) continue;
+      if (z.kind === 'LevelExit') return this.complete();
+      if (this.checkpoint?.id === z.id) continue;
+      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: (this.time.now - this.startedAt) / 1000 };
+      this.flags.forEach((g, id) => this.drawFlag(g, id === z.id));
+      const note = text(this, s.x, s.y - 36, 'Checkpoint', { color: SLOWMO.gold }).setDepth(DEPTH.ui);
+      this.tweens.add({ targets: note, y: note.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => note.destroy() });
+    }
+  }
+
+  /** Reached the exit: progress saved (best time, next level unlocked), then the results over the paused level. */
+  private complete() {
+    this.done = true;
+    const time = (this.time.now - this.startedAt) / 1000, level = this.level;
+    const next = level && LEVELS[LEVELS.indexOf(level) + 1];
+    let best: number | undefined;
+    if (level) {
+      const save = loadSave() ?? newSave(LEVELS[0].id);
+      best = completeLevel(save, level.id, time, next?.id);
+      writeSave(save);
+    }
+    this.scene.pause();
+    this.scene.pause('hud');
+    this.scene.launch('complete', { name: level?.name ?? this.mapKey, level: level?.id, next: next?.id, time, best });
   }
 
   private flash(s: CharSprite, color: number) {
@@ -563,6 +647,7 @@ export class LevelScene extends Phaser.Scene {
       this.controller.consume('pause');
       return this.openPause();
     }
+    this.checkZones();
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {
       this.frozenUntil = 0;
