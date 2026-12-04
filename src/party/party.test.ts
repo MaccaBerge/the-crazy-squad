@@ -10,6 +10,16 @@ test('number keys pick a member', () => {
   expect(p.targetFor('swap3')).toBe(2);
 });
 
+test('previous / next swap goes round the squad, skipping anyone down', () => {
+  const p = new Party(SQUAD, { swapCooldown: 0, ...defaultStamina });
+  expect(p.targetFor('swapNext')).toBe(1);
+  expect(p.targetFor('swapPrev')).toBe(3);
+  p.health[1].hp = 0;
+  expect(p.targetFor('swapNext')).toBe(2);
+  for (const i of [2, 3]) p.health[i].hp = 0;
+  expect(p.targetFor('swapNext')).toBe(0); // nobody else up: stays, which trySwap reports as 'same'
+});
+
 test('a swap starts the cooldown, which blocks swapping until it runs out', () => {
   const p = new Party(SQUAD, { swapCooldown: 4, ...defaultStamina });
   expect(p.trySwap(1, fits)).toBe('ok');

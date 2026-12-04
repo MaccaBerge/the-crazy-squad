@@ -22,6 +22,7 @@ export class PauseScene extends Phaser.Scene {
     ], resume);
     this.input.keyboard!.on('keydown-P', resume);
     // The controls, so a friend picking up the game can learn them here.
-    ['WASD move   Shift sprint   J attack', 'E ability   1-4 swap   Esc pause'].forEach((l, i) => text(this, w / 2, h * 0.78 + i * 10, l, { color: 0x8a7f8f }));
+    ['WASD move   Shift sprint   J attack', 'E ability   1-4 swap   Esc pause', 'Pad: stick move  LT sprint  A attack', 'X ability  LB/RB swap  Start pause']
+      .forEach((l, i) => text(this, w / 2, h * 0.66 + i * 10 + (i > 1 ? 4 : 0), l, { color: 0x8a7f8f }));
   }
 }

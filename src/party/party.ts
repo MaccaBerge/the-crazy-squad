@@ -4,7 +4,7 @@ import { Health } from '../collision/hits';
 import type { Action } from '../input/actions';
 import { Stamina, type StaminaTuning } from './stamina';
 
-export const SWAP_ACTIONS = ['swap1', 'swap2', 'swap3', 'swap4'] as const satisfies readonly Action[];
+export const SWAP_ACTIONS = ['swap1', 'swap2', 'swap3', 'swap4', 'swapPrev', 'swapNext'] as const satisfies readonly Action[];
 export type SwapAction = (typeof SWAP_ACTIONS)[number];
 export type SwapResult = 'ok' | 'cooldown' | 'same' | 'no-room' | 'downed';
 
@@ -62,6 +62,7 @@ export class Party {
 
   /** The member index a swap action asks for. */
   targetFor(action: SwapAction): number {
+    if (action === 'swapPrev' || action === 'swapNext') return this.nextStanding(action === 'swapNext' ? 1 : -1) ?? this.activeIndex; // the next one standing, round the squad
     return Number(action.slice(4)) - 1;
   }
 
