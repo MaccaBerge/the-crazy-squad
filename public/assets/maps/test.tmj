@@ -17,8 +17,8 @@
  "tilewidth": 16,
  "tileheight": 16,
  "compressionlevel": -1,
- "nextlayerid": 9,
- "nextobjectid": 94,
+ "nextlayerid": 10,
+ "nextobjectid": 96,
  "layers": [
   {
    "id": 1,
@@ -12118,6 +12118,40 @@
      ],
      "width": 0,
      "height": 0
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Zones",
+   "type": "objectgroup",
+   "draworder": "topdown",
+   "opacity": 1,
+   "visible": true,
+   "x": 0,
+   "y": 0,
+   "objects": [
+    {
+     "id": 94,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "Checkpoint",
+     "x": 464,
+     "y": 208,
+     "width": 32,
+     "height": 32
+    },
+    {
+     "id": 95,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "LevelExit",
+     "x": 448,
+     "y": 40,
+     "width": 64,
+     "height": 32
     }
    ]
   }
