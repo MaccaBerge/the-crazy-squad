@@ -31,6 +31,8 @@ export class PreloadScene extends Phaser.Scene {
   create() {
     makeFont(this);
     createAnims(this, SQUAD);
-    this.scene.start(DEV_MAP ? 'level' : 'title', DEV_MAP ? { map: DEV_MAP } : undefined);
+    const dev = DEV_MAP && this.cache.tilemap.exists(DEV_MAP);
+    if (DEV_MAP && !dev) console.warn(`?map=${DEV_MAP}: no such map in public/assets/maps, showing the title instead`);
+    this.scene.start(dev ? 'level' : 'title', dev ? { map: DEV_MAP } : undefined);
   }
 }

@@ -41,6 +41,11 @@ export class LocalController {
     };
   }
 
+  /** Forget buffered presses but keep what's held, e.g. coming back from a menu with a movement key still down. */
+  clearPresses() {
+    this.buffer.clear();
+  }
+
   /** Mark a buffered press as used, so it fires once. */
   consume(action: Action) {
     this.buffer.delete(action);
