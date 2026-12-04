@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { SLOWMO } from '../abilities/slowmo';
 import { sfx } from '../audio/sound';
+import { type PadButton, PadReader } from '../input/gamepad';
 import { text } from './font';
 
 export type MenuItem = {
@@ -31,23 +32,36 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
       t.setText(i === at ? `> ${label} <`.toUpperCase() : label.toUpperCase()).setTint(i === at ? SLOWMO.gold : 0xf1e0c6);
     });
   const pick = (it: MenuItem) => (sfx(scene, 'ui-pick'), it.pick());
+  const act = (to: 'up' | 'down' | 'left' | 'right' | 'pick' | 'back') => {
+    const it = items[at];
+    if (to === 'up') at = (at + items.length - 1) % items.length;
+    else if (to === 'down') at = (at + 1) % items.length;
+    else if (to === 'left') it.change?.(-1);
+    else if (to === 'right') it.change?.(1);
+    else if (to === 'pick') return pick(it);
+    else if (back) return sfx(scene, 'ui-pick'), back();
+    if (to === 'up' || to === 'down') sfx(scene, 'ui-move'); // value changes make their own sound
+    draw();
+  };
   const onKey = (e: KeyboardEvent) => {
     if (seen.has(e)) return;
     seen.add(e);
     if (e.repeat && !UP.includes(e.code) && !DOWN.includes(e.code)) return;
-    const it = items[at];
-    if (UP.includes(e.code)) at = (at + items.length - 1) % items.length;
-    else if (DOWN.includes(e.code)) at = (at + 1) % items.length;
-    else if (LEFT.includes(e.code)) it.change?.(-1);
-    else if (RIGHT.includes(e.code)) it.change?.(1);
-    else if (PICK.includes(e.code)) return pick(it);
-    else if (BACK.includes(e.code) && back) return sfx(scene, 'ui-pick'), back();
-    else return;
-    if (UP.includes(e.code) || DOWN.includes(e.code)) sfx(scene, 'ui-move'); // value changes make their own sound
-    draw();
+    const to = UP.includes(e.code) ? 'up' : DOWN.includes(e.code) ? 'down' : LEFT.includes(e.code) ? 'left' : RIGHT.includes(e.code) ? 'right' : PICK.includes(e.code) ? 'pick' : BACK.includes(e.code) ? 'back' : undefined;
+    if (to) act(to);
   };
-  const off = () => scene.input.keyboard?.off('keydown', onKey);
+  // The gamepad: d-pad or stick to move, A picks, B or Start goes back. Polled each frame while the scene runs.
+  const pad = new PadReader();
+  pad.settle(); // the button that opened this menu is still down
+  const PAD: [PadButton[], Parameters<typeof act>[0]][] = [[['Up', 'StickUp'], 'up'], [['Down', 'StickDown'], 'down'], [['Left', 'StickLeft'], 'left'], [['Right', 'StickRight'], 'right'], [['A'], 'pick'], [['B', 'Start'], 'back']];
+  const onPad = () => {
+    const { pressed } = pad.read();
+    const hit = PAD.find(([bs]) => bs.some((b) => pressed.has(b)));
+    if (hit) act(hit[1]);
+  };
+  const off = () => (scene.input.keyboard?.off('keydown', onKey), scene.events.off(Phaser.Scenes.Events.UPDATE, onPad));
   scene.input.keyboard!.on('keydown', onKey);
+  scene.events.on(Phaser.Scenes.Events.UPDATE, onPad);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   draw();
   return { redraw: draw, destroy: () => (off(), labels.forEach((t) => t.destroy())) };

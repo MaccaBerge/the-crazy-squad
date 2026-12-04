@@ -136,6 +136,8 @@ Bindings are data in `src/input/bindings.ts`. They could be made rebindable late
 | ability2 | L | Y / Triangle |
 | interact | F | B / Circle |
 | swapTo1–4 | 1, 2, 3, 4 | (none) |
+| swap previous / next | (none) | LB / RB (L1 / R1) |
+| sprint (held) | Shift | LT / RT (L2 / R2) |
 | pause | Esc / P | Start |
 | tuning panel (dev) | T | (none) |
 | debug boxes (dev) | B | (none) |
@@ -144,6 +146,7 @@ Keyboard bindings use the **physical key position** (`KeyboardEvent.code`, such 
 
 ### Keyboard and gamepad together
 
+- **Built:** `src/input/gamepad.ts` reads the first pad with the browser's Gamepad API (no Phaser gamepad plugin needed); `LocalController` polls it in `getIntent`, menus and the title poll it each frame. Not yet: button prompts by last device, the "press any button" notice, more than one pad.
 - Both feed the same `LocalController`, so you can switch device at any time. The **last device used** decides which button prompts the HUD shows ("Press E" or "Press B").
 - **Analog movement:** stick input becomes a `move` vector shorter than 1 for a gentle push. A **radial deadzone** of 0.2 ignores stick drift. `stepVelocity` currently scales every input up to full length, so it changes to only *cap* the length at 1. Then keyboard diagonals still aren't faster, and a half-pushed stick walks at half speed.
 - Phaser's gamepad support is turned on with `input: { gamepad: true }`, with pads available as `pad1`–`pad4`. Browsers only report a gamepad **after its first button press**, so the game says "press any button" when it hears about one.

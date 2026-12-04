@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { text } from '../ui/font';
+import { PadReader } from '../input/gamepad';
 import { fadeTo } from '../ui/menu';
 
 /** Credits (game flow blueprint §2). Any key or click goes back to the title. */
@@ -15,6 +16,12 @@ export class CreditsScene extends Phaser.Scene {
     ['Made by', 'Marcus, Kristian, Christian and Jonas'].forEach((line, i) => text(this, w / 2, h * 0.45 + i * 12, line));
     text(this, w / 2, h * 0.8, 'Press any key', { color: 0x8a7f8f });
     const back = () => fadeTo(this, 'title', { menu: true });
-    this.time.delayedCall(300, () => (this.input.keyboard!.once('keydown', back), this.input.once('pointerdown', back)));
+    const pad = new PadReader();
+    this.time.delayedCall(300, () => {
+      pad.settle();
+      this.input.keyboard!.once('keydown', back);
+      this.input.once('pointerdown', back);
+      this.events.on(Phaser.Scenes.Events.UPDATE, () => pad.read().pressed.size && back());
+    });
   }
 }

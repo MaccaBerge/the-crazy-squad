@@ -3,6 +3,7 @@ import { SQUAD } from '../characters';
 import { LEVELS } from '../levels';
 import { loadSave, newSave, writeSave } from '../save/storage';
 import { playMusic } from '../audio/sound';
+import { PadReader } from '../input/gamepad';
 import { text } from '../ui/font';
 import { fadeTo, menu, type MenuItem } from '../ui/menu';
 
@@ -26,13 +27,16 @@ export class TitleScene extends Phaser.Scene {
     if (data?.menu) return this.mainMenu();
     const prompt = text(this, w / 2, h * 0.68, 'Press any key');
     const blink = this.time.addEvent({ delay: 500, loop: true, callback: () => prompt.setVisible(!prompt.visible) });
+    const pad = new PadReader();
+    const anyButton = () => pad.read().pressed.size && start();
     const start = () => {
-      this.input.keyboard!.off('keydown', start), this.input.off('pointerdown', start);
+      this.input.keyboard!.off('keydown', start), this.input.off('pointerdown', start), this.events.off(Phaser.Scenes.Events.UPDATE, anyButton);
       blink.remove(), prompt.destroy();
       this.time.delayedCall(0, () => this.mainMenu()); // next tick, so this press doesn't also pick an item
     };
     this.input.keyboard!.on('keydown', start);
     this.input.on('pointerdown', start);
+    this.events.on(Phaser.Scenes.Events.UPDATE, anyButton);
   }
 
   private mainMenu() {
