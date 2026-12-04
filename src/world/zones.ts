@@ -17,7 +17,7 @@ export function readZones(objects: TiledObject[]): Zone[] {
 export const inside = (z: Zone, p: Vec) => p.x >= z.x && p.x <= z.x + z.w && p.y >= z.y && p.y <= z.y + z.h;
 
 /** What a checkpoint remembers for this level run (game flow blueprint §4). */
-export type Checkpoint = { id: number; x: number; y: number; active: number; hp: number[]; time: number };
+export type Checkpoint = { id: number; x: number; y: number; active: number; hp: number[]; time: number; reached: number[] };
 
 /** Health to come back with at a checkpoint: as it was there, but anyone down then gets up at half. */
 export const reviveHp = (hp: number[], max: number[]) => hp.map((h, i) => (h > 0 ? h : Math.ceil(max[i] / 2)));

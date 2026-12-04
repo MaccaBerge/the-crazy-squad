@@ -140,7 +140,8 @@ export class LevelScene extends Phaser.Scene {
   private zones: Zone[] = [];
   private checkpoint?: Checkpoint; // the last one reached this run (game flow blueprint §4)
   private flags = new Map<number, Phaser.GameObjects.Graphics>(); // checkpoint id → its flag
-  private startedAt = 0; // scene time the run began, moved back by the time already played before a checkpoint
+  private runTime = 0; // s played this run, counted only while the level runs (not paused), carried over from a checkpoint
+  private reached = new Set<number>(); // checkpoints reached this run: each counts once, so walking back can't undo a later one
   private done = false; // reached the exit
 
   constructor() {
@@ -232,7 +233,8 @@ export class LevelScene extends Phaser.Scene {
       this.party.activeIndex = cp.active;
       reviveHp(cp.hp, this.party.health.map((h) => h.max)).forEach((hp, i) => (this.party.health[i].hp = hp));
     }
-    this.startedAt = this.time.now - (cp?.time ?? 0) * 1000;
+    this.runTime = cp?.time ?? 0;
+    this.reached = new Set(cp?.reached);
     this.drawZones();
     onStage(this.active, spawn.x, spawn.y);
     this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? []);
@@ -309,7 +311,7 @@ export class LevelScene extends Phaser.Scene {
     const away = () => this.openPause();
     this.game.events.on(Phaser.Core.Events.BLUR, away).on(Phaser.Core.Events.HIDDEN, away);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, away).off(Phaser.Core.Events.HIDDEN, away));
-    this.events.on(Phaser.Scenes.Events.RESUME, () => this.controller.clear()); // menu presses (J picks too) mustn't attack on return
+    this.events.on(Phaser.Scenes.Events.RESUME, () => this.controller.clearPresses()); // menu presses (J picks too) mustn't attack on return; held keys stay
   }
 
   private openPause() {
@@ -592,18 +594,21 @@ export class LevelScene extends Phaser.Scene {
     for (const z of this.zones) {
       const foot = z.y + z.h, g = this.add.graphics().setDepth(DEPTH.actors + foot);
       if (z.kind === 'Checkpoint') {
-        this.flags.set(z.id, g.setPosition(z.x + z.w / 2, foot));
-        this.drawFlag(g, this.checkpoint?.id === z.id);
+        this.flags.set(z.id, g.setPosition(z.x + z.w - 2, foot)); // at the side, so whoever stands in it doesn't hide it
+        this.drawFlag(g, this.reached.has(z.id));
       } else {
-        g.lineStyle(1, SLOWMO.gold).strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1);
-        this.tweens.add({ targets: g, alpha: 0.35, duration: 600, yoyo: true, repeat: -1 });
+        // A dark edge round the gold, so it reads on light sand as well as grass.
+        g.lineStyle(3, 0x3a3340).strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1).lineStyle(1, SLOWMO.gold).strokeRect(z.x + 0.5, z.y + 0.5, z.w - 1, z.h - 1);
+        this.tweens.add({ targets: g, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
         text(this, z.x + z.w / 2, z.y + z.h / 2, 'Exit', { color: SLOWMO.gold }).setDepth(DEPTH.actors + foot);
       }
     }
   }
 
+  /** A 24 px pole with an outlined pennant: red until reached, gold after. */
   private drawFlag(g: Phaser.GameObjects.Graphics, reached: boolean) {
-    g.clear().fillStyle(0x3a3340).fillRect(-1, -16, 2, 16).fillStyle(reached ? SLOWMO.gold : 0x8a7f8f).fillTriangle(1, -16, 9, -13, 1, -10);
+    g.clear().fillStyle(0x3a3340).fillRect(-1, -24, 2, 24).fillTriangle(0, -25, 12, -20, 0, -15)
+      .fillStyle(reached ? SLOWMO.gold : SLOWMO.red).fillTriangle(1, -23, 9, -20, 1, -17);
   }
 
   /** The active character's feet in a zone: a new checkpoint is remembered, the exit ends the level. */
@@ -613,9 +618,10 @@ export class LevelScene extends Phaser.Scene {
     for (const z of this.zones) {
       if (!inside(z, s)) continue;
       if (z.kind === 'LevelExit') return this.complete();
-      if (this.checkpoint?.id === z.id) continue;
-      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: (this.time.now - this.startedAt) / 1000 };
-      this.flags.forEach((g, id) => this.drawFlag(g, id === z.id));
+      if (this.reached.has(z.id)) continue;
+      this.reached.add(z.id);
+      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached] };
+      this.drawFlag(this.flags.get(z.id)!, true);
       const note = text(this, s.x, s.y - 36, 'Checkpoint', { color: SLOWMO.gold }).setDepth(DEPTH.ui);
       this.tweens.add({ targets: note, y: note.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => note.destroy() });
     }
@@ -624,17 +630,17 @@ export class LevelScene extends Phaser.Scene {
   /** Reached the exit: progress saved (best time, next level unlocked), then the results over the paused level. */
   private complete() {
     this.done = true;
-    const time = (this.time.now - this.startedAt) / 1000, level = this.level;
+    const time = this.runTime, level = this.level;
     const next = level && LEVELS[LEVELS.indexOf(level) + 1];
-    let best: number | undefined;
+    let best: number | undefined, saved = true;
     if (level) {
       const save = loadSave() ?? newSave(LEVELS[0].id);
       best = completeLevel(save, level.id, time, next?.id);
-      writeSave(save);
+      saved = writeSave(save);
     }
     this.scene.pause();
     this.scene.pause('hud');
-    this.scene.launch('complete', { name: level?.name ?? this.mapKey, level: level?.id, next: next?.id, time, best });
+    this.scene.launch('complete', { name: level?.name ?? this.mapKey, level: level?.id, next: next?.id, time, best, saved });
   }
 
   private flash(s: CharSprite, color: number) {
@@ -647,6 +653,7 @@ export class LevelScene extends Phaser.Scene {
       this.controller.consume('pause');
       return this.openPause();
     }
+    if (!this.done) this.runTime += delta / 1000;
     this.checkZones();
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {
