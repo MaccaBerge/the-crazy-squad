@@ -6,7 +6,10 @@ export type LevelDef = {
   music?: string; // a track in src/audio/sounds/, looping while the level plays
 };
 
-// shortcut: only the test yard until the first real level exists (backyard.tmj is a map, not a level yet).
-export const LEVELS: LevelDef[] = [{ id: 'test', map: 'test', name: 'Test Yard' }];
+// shortcut: two test maps until the first real level exists.
+export const LEVELS: LevelDef[] = [
+  { id: 'test', map: 'test', name: 'Test Yard' },
+  { id: 'backyard', map: 'backyard', name: 'The Backyard' },
+];
 
 export const levelById = (id: string) => LEVELS.find((l) => l.id === id);
