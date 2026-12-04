@@ -47,6 +47,7 @@ import { Shockwave, shockwaveAt } from '../fx/shockwave';
 // Dev: ?grass=20000 covers the map in that many blades, with an fps readout (nature blueprint §8, step 2).
 const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) || 0;
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
+const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
 const HURT = 0.18; // seconds a hit pushes you around before your input counts again
 const SPARK = 140; // ms a hit spark lasts
 const FADE_OUT = 120; // ms the slow-mo look takes to fade when it ends
@@ -148,7 +149,9 @@ export class LevelScene extends Phaser.Scene {
   private done = false; // reached the exit
   private runner?: Runner; // the cutscene playing, if any (cutscene blueprint §3)
   private endCutscene?: () => void;
-  private skipNote?: Phaser.GameObjects.BitmapText; // shown after the first skip press; the second skips
+  private skipNote?: Phaser.GameObjects.BitmapText;
+  private cutsceneAt = 0; // when the cutscene started or the last skip press came, for the skip guard
+  private cutsceneZone = 0; // the trigger the cutscene came from // shown after the first skip press; the second skips
   private played = new Set<number>(); // triggers already played: kept through restarts, so a death doesn't replay them
   private spots = new Map<number, Vec>(); // map object id → its centre, for cutscenes to look at
 
@@ -185,6 +188,7 @@ export class LevelScene extends Phaser.Scene {
   create() {
     // A restart (whole squad down) reuses this scene object, so everything per-run starts fresh here.
     this.party = new Party(SQUAD, tuning);
+    this.party.activeIndex = Math.max(0, SQUAD.findIndex((c) => c.attack)); // start with someone who can fight back
     this.brains = [];
     this.hurt = 0;
     this.swing = undefined;
@@ -238,7 +242,12 @@ export class LevelScene extends Phaser.Scene {
     this.zones = readZones(map.getObjectLayer('Zones')?.objects ?? []);
     this.spots = new Map(map.objects.flatMap((l) => l.objects.map((o) => [o.id, { x: (o.x ?? 0) + (o.width ?? 0) / 2, y: (o.y ?? 0) + (o.height ?? 0) / 2 }] as const)));
     this.done = false;
-    this.runner = undefined;
+    this.runner = this.skipNote = undefined;
+    // The dev key list shows only in the level, and only in dev builds; players get the controls in the pause menu.
+    const help = document.getElementById('help');
+    help?.style.setProperty('display', import.meta.env.DEV ? '' : 'none');
+    help?.style.setProperty('visibility', '');
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => help?.style.setProperty('display', 'none'));
     const cp = this.checkpoint;
     if (cp) {
       spawn = { x: cp.x, y: cp.y };
@@ -654,12 +663,16 @@ export class LevelScene extends Phaser.Scene {
   private playCutscene(z: Zone) {
     const steps = CUTSCENES[z.props.cutscene as string];
     if (!steps) return console.warn(`Trigger ${z.id}: unknown cutscene "${z.props.cutscene}"`);
-    this.played.add(z.id);
     const cam = this.cameras.main;
+    if (this.slowmo) this.endSlowmo(); // it zooms and darkens the view, and its clock can't run through the cutscene
+    this.swing = undefined; // a swing or knockback under way stops, so nothing hits or slides while it plays
+    this.hurt = 0;
+    this.controller.clearPresses(); // a press still buffered from fighting mustn't count as the first skip press
+    this.cutsceneAt = this.time.now;
     // shortcut: a reference to a dog looks where it stood on the map, not where it is now; track live actors with step 4's actor steps.
     const spot = (st: CutsceneStep) => (st.do === 'pan' ? this.spots.get(z.props[st.to] as number) : st.do === 'back' ? { x: this.active.x, y: this.active.y - 10 } : undefined);
     cam.stopFollow();
-    this.endCutscene = letterbox(this, this.scene.get('hud'));
+    this.endCutscene = letterbox(this.scene.get('hud'));
     this.runner = new Runner(steps, {
       play: (st) => {
         const p = spot(st);
@@ -672,6 +685,7 @@ export class LevelScene extends Phaser.Scene {
         if (st.do === 'back') this.rig.follow(this.active);
       },
     });
+    this.cutsceneZone = z.id;
   }
 
   /** Per frame while a cutscene plays: the skip presses, then the steps. */
@@ -679,11 +693,17 @@ export class LevelScene extends Phaser.Scene {
     const press = (['attack', 'interact', 'pause'] as const).find((a) => this.controller.getIntent(performance.now()).pressed.has(a));
     if (press) {
       this.controller.consume(press);
-      if (this.skipNote) runner.skip();
-      else this.skipNote = text(this, this.scale.width - 28, this.scale.height - 8, 'Skip >', { color: SLOWMO.gold }).setScrollFactor(0).setDepth(DEPTH.ui + 1);
+      const hud = this.scene.get('hud');
+      // A press counts only after a calm moment (since the start or the last press): mashing attack from a fight into a
+      // trigger never skips, two deliberate presses do.
+      const calm = this.time.now - this.cutsceneAt >= SKIP_CALM;
+      this.cutsceneAt = this.time.now;
+      if (calm && this.skipNote) runner.skip();
+      else if (calm) this.skipNote = text(hud, hud.scale.width - 28, hud.scale.height - 8, 'Skip >', { color: SLOWMO.gold });
     }
     runner.tick(ms);
     if (!runner.done) return;
+    this.played.add(this.cutsceneZone); // only once it played or was skipped: a restart halfway shows it again
     this.runner = undefined;
     this.skipNote = this.skipNote?.destroy() as undefined;
     this.endCutscene?.();
@@ -717,7 +737,7 @@ export class LevelScene extends Phaser.Scene {
       this.controller.consume('pause');
       return this.openPause();
     }
-    if (!this.done) this.runTime += delta / 1000;
+    if (!this.done && !this.runner) this.runTime += delta / 1000; // cutscenes don't count against best times
     this.checkZones();
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {
