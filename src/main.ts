@@ -60,6 +60,7 @@ const { panel, sync } = tuningPanel(tuning, {
   aimCone: [0, 90, 5],
   aimRange: [0, 40, 1],
   aimPull: [0, 30, 1],
+  ghostAlpha: [0.05, 1, 0.05],
   fxShockwave: [0, 1, 1],
   waveRadius: [40, 320, 10],
   waveStrength: [0, 12, 1],
