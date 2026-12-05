@@ -20,7 +20,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, built by four friend
 |---|---|
 | changing or adding code | [map/AGENTS.md](map/AGENTS.md), then the cards it points at |
 | designing how something should work | the matching blueprint in [docs/](docs/) |
-| adding a level | [map/objects/flow/levels.md](map/objects/flow/levels.md) |
+| adding a level | [map/processes/add-a-level.md](map/processes/add-a-level.md) |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
 
 ## Commands

@@ -1,6 +1,6 @@
 # How to walk the map
 
-1. Start at the cluster's `_index.md`: one line per card, with its status.
+1. For a change to one piece of code, start at its group's `_index.md`; for a whole flow (a run, a hit, a swap), start at [processes/](processes/_index.md). Each index has one line per card, with its status.
 2. Open only the cards your change touches. Each card says what it **Hits** and what it **Does not hit**.
 3. Follow the card's **See** link to the source. If a card and the code disagree, the code wins: fix the card.
 
@@ -20,6 +20,6 @@ The local play branch carries testing shortcuts (short ability cooldown, respawn
 
 ## Keeping it true
 
-- After adding or changing cards: `python3 -I map/_tools/index.py map/objects/flow map/objects/play map/objects/dogs map/objects/world map/objects/look`
+- After adding or changing cards: `python3 -I map/_tools/index.py map/objects/flow map/objects/play map/objects/dogs map/objects/world map/objects/look map/processes`
 - Before committing: `python3 -I map/_tools/links.py map` must pass.
 - Never edit an `_index.md` by hand.

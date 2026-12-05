@@ -6,8 +6,9 @@ Frontmatter:
 
 | Key | Values |
 |---|---|
-| `type` | `object` (a noun); `process` (a movement, later) |
-| `cluster` | `flow`, `play`, `dogs`, `world`, `look` |
+| `type` | `object` (a noun, in `objects/`); `process` (a movement, in `processes/`) |
+| `cluster` | objects only: `flow`, `play`, `dogs`, `world`, `look` |
+| `consumes`, `produces` | processes only: links to the object cards it reads and writes |
 | `universe` | `live`, `leftover`, `ghost` |
 | `status` | `stub`, `verified`, `stale` |
 | `verified` | `<date> <commit>`, required with `status: verified` |
