@@ -2,14 +2,45 @@
 type: object
 cluster: dogs
 universe: live
-status: stub
+status: verified
+verified: 2026-12-05 99f8182
 description: The dog state machine
 entity: src/ai/dogBrain.ts
 ---
 
 # Dog brain
 
-The dog state machine.
+`think` in `src/ai/dogBrain.ts`: the dog's decisions as a small state machine with no Phaser in it.
+
+## Why this shape
+
+idle → alert ("!") → chase → windup → attack → recover; losing sight leads to search → lost ("?") → idle. The alert pause is the player's moment to react. A windup always plays out, so it can be read and dodged. A dog can't be staggered again for 1 s after one ends, so mashing can't stun it for good.
+
+## Shape
+
+- `DOG_STATES`, `HUNTING`: `src/ai/dogBrain.ts:4`, `src/ai/dogBrain.ts:8`
+- `BrainDef` (distances in px, times in s): `src/ai/dogBrain.ts:11`
+- `Sense`: `src/ai/dogBrain.ts:30`
+- `staggers`, `hurt`: `src/ai/dogBrain.ts:41`, `src/ai/dogBrain.ts:49`
+- `think` returns the state it just entered, so effects start once: `src/ai/dogBrain.ts:55`
+- `decide`: `src/ai/dogBrain.ts:64`
+- tests: `src/ai/dogBrain.test.ts`
+
+## Connected to
+
+- **owned-by:** [dog-ai](dog-ai.md)
+- **joins:** [breeds](breeds.md) (the numbers)
+
+## If you change this
+
+- **Hits:** `HUNTING` decides which dogs get a spot in the pack ring. [dog-ai](dog-ai.md) starts effects on entered states (aim on windup, bark on alert).
+- **Does not hit:** movement; the brain only names a state.
+
+## Surfaces
+
+| Surface | Role |
+|---|---|
+| none | |
 
 ## See
 
