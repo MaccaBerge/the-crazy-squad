@@ -18,7 +18,8 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, built by four friend
 
 | If you are | Go to |
 |---|---|
-| changing or adding code | [map/AGENTS.md](map/AGENTS.md), then the cards it points at |
+| changing or adding code | [map/effects/CONTEXT.md](map/effects/CONTEXT.md): the cards to open first |
+| finding your way round the code | [map/AGENTS.md](map/AGENTS.md) |
 | designing how something should work | the matching blueprint in [docs/](docs/) |
 | adding a level | [map/processes/add-a-level.md](map/processes/add-a-level.md) |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |

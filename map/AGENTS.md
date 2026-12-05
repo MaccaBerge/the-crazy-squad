@@ -12,6 +12,7 @@ Notes on the game's code, so an agent can answer "what is X" and "what moves if 
 | [objects/world/](objects/world/_index.md) | maps, zones, collision, camera |
 | [objects/look/](objects/look/_index.md) | nature, effects, sprites, sound, menus and font, cutscenes |
 | [processes/](processes/_index.md) | how things move: playing a level, restarting, squad down, swapping, attacking, cutscenes, adding a level |
+| [effects/](effects/CONTEXT.md) | before a change: which cards to open, and what outside the code points in |
 | `_meta/`, `_templates/`, `_tools/` | the card schema, blank cards, the index and link scripts |
 
 How to walk it, and what the status words mean: [CONTEXT.md](CONTEXT.md).
