@@ -1,0 +1,29 @@
+# The Crazy Squad
+
+A top-down pixel-art game in Phaser 4, TypeScript and Vite, built by four friends. This file only routes.
+
+## Where things live
+
+| Folder | What it holds |
+|---|---|
+| `src/` | the game code; tests sit next to the file they test (`*.test.ts`) |
+| `docs/` | design blueprints: what each part should do and why |
+| `map/` | the system map: one note per piece of code, what it touches and what a change hits |
+| `public/assets/` | what the game loads: maps (`maps/*.tmj`), sprites, trees |
+| `art/` | art build scripts and PixelLab source sprites |
+| `tiled/` | the Tiled project for editing maps |
+| `.claude/agents/` | the game-tester agent |
+
+## Route by task
+
+| If you are | Go to |
+|---|---|
+| changing or adding code | [map/effects/CONTEXT.md](map/effects/CONTEXT.md): the cards to open first |
+| finding your way round the code | [map/AGENTS.md](map/AGENTS.md) |
+| designing how something should work | the matching blueprint in [docs/](docs/) |
+| adding a level | [map/processes/add-a-level.md](map/processes/add-a-level.md) |
+| adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
+
+## Commands
+
+`npm run dev` (port 5173; `?map=test` skips the title) · `npm test` · `npm run build` (type check and build, what CI runs) · `npm run art` (rebuild art)
