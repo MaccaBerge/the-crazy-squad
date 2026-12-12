@@ -3,7 +3,7 @@ import type { CharacterDef } from '../characters/types';
 import { FRAME } from './placeholders';
 
 /** `feet`: empty rows under the feet of the down-facing still. */
-export type AnimsFile = { feet?: number; anims: Record<string, { frames: number[]; frameRate: number }> };
+export type AnimsFile = { frameWidth: number; feet?: number; anims: Record<string, { frames: number[]; frameRate: number }> };
 
 /** Every sheet the characters use, with its frame size: their own, and any bigger attack sheet. */
 const sheets = (defs: CharacterDef[]) =>
@@ -19,8 +19,9 @@ export function preloadSprites(scene: Phaser.Scene, defs: CharacterDef[]) {
 
 /** Creates animations keyed `${sprite}/${anim}`, e.g. `christian/walk-side` (art blueprint §4). */
 export function createAnims(scene: Phaser.Scene, defs: CharacterDef[]) {
-  for (const { key: sprite } of sheets(defs)) {
-    const { anims } = scene.cache.json.get(`${sprite}-anims`) as AnimsFile;
+  for (const { key: sprite, size } of sheets(defs)) {
+    const { anims, frameWidth } = scene.cache.json.get(`${sprite}-anims`) as AnimsFile;
+    if (frameWidth !== size) console.error(`${sprite}: the sheet's frames are ${frameWidth} px, the character says ${size}`);
     for (const [name, a] of Object.entries(anims)) {
       const key = `${sprite}/${name}`;
       if (scene.anims.exists(key)) continue;

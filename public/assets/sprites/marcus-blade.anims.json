@@ -1,7 +1,7 @@
 {
-  "frameWidth": 56,
-  "frameHeight": 56,
-  "feet": 13,
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "feet": 17,
   "anims": {
     "idle-down": {
       "frames": [
@@ -33,6 +33,18 @@
       ],
       "frameRate": 1
     },
+    "slash-down-side": {
+      "frames": [
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "frameRate": 14
+    },
     "walk-down-side": {
       "frames": [
         8
@@ -44,6 +56,18 @@
         16
       ],
       "frameRate": 1
+    },
+    "slash-side": {
+      "frames": [
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ],
+      "frameRate": 14
     },
     "walk-side": {
       "frames": [
@@ -57,6 +81,18 @@
       ],
       "frameRate": 1
     },
+    "slash-up-side": {
+      "frames": [
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31
+      ],
+      "frameRate": 14
+    },
     "walk-up-side": {
       "frames": [
         24
@@ -68,6 +104,18 @@
         32
       ],
       "frameRate": 1
+    },
+    "slash-up": {
+      "frames": [
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39
+      ],
+      "frameRate": 14
     },
     "walk-up": {
       "frames": [
