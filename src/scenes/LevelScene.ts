@@ -820,10 +820,9 @@ export class LevelScene extends Phaser.Scene {
         // The bigger sheet over his spot, its feet on his: frame by how far into the swing, like below.
         const total = sw.def.windup + sw.def.active + sw.def.recovery, n = big.frames.length;
         const feet = (k: string) => (this.cache.json.get(`${k}-anims`) as AnimsFile).feet ?? 0;
-        const mirror = !!sw.def.mirror && (row === 'down' || row === 'up');
         this.attackView.setTexture(att.key, big.frames[Math.min(n - 1, Math.floor((sw.t / total) * n))].textureFrame);
         this.attackView.setOrigin(0.5, (att.size - feet(att.key) + feet(sprite)) / att.size);
-        this.attackView.setPosition(s.x, s.y).setFlipX(flip !== mirror).setDepth(s.depth).setAlpha(s.alpha);
+        this.attackView.setPosition(s.x, s.y).setFlipX(flip).setDepth(s.depth).setAlpha(s.alpha);
       } else if (sw && hit) {
         // The attack animation runs once over the swing, frame picked by how far into it we are.
         const total = sw.def.windup + sw.def.active + sw.def.recovery, n = hit.frames.length;

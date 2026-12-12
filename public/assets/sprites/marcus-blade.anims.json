@@ -21,44 +21,22 @@
       ],
       "frameRate": 14
     },
-    "walk-down": {
+    "backslash-down": {
       "frames": [
-        0
-      ],
-      "frameRate": 1
-    },
-    "idle-down-side": {
-      "frames": [
-        8
-      ],
-      "frameRate": 1
-    },
-    "slash-down-side": {
-      "frames": [
+        8,
         9,
         10,
         11,
         12,
         13,
-        14,
-        15
+        14
       ],
       "frameRate": 14
     },
-    "walk-down-side": {
+    "heavy-slash-down": {
       "frames": [
-        8
-      ],
-      "frameRate": 1
-    },
-    "idle-side": {
-      "frames": [
-        16
-      ],
-      "frameRate": 1
-    },
-    "slash-side": {
-      "frames": [
+        15,
+        16,
         17,
         18,
         19,
@@ -69,19 +47,19 @@
       ],
       "frameRate": 14
     },
-    "walk-side": {
+    "walk-down": {
       "frames": [
-        16
+        0
       ],
       "frameRate": 1
     },
-    "idle-up-side": {
+    "idle-down-side": {
       "frames": [
         24
       ],
       "frameRate": 1
     },
-    "slash-up-side": {
+    "slash-down-side": {
       "frames": [
         25,
         26,
@@ -93,33 +71,185 @@
       ],
       "frameRate": 14
     },
-    "walk-up-side": {
+    "backslash-down-side": {
       "frames": [
-        24
-      ],
-      "frameRate": 1
-    },
-    "idle-up": {
-      "frames": [
-        32
-      ],
-      "frameRate": 1
-    },
-    "slash-up": {
-      "frames": [
+        32,
         33,
         34,
         35,
         36,
         37,
-        38,
-        39
+        38
+      ],
+      "frameRate": 14
+    },
+    "heavy-slash-down-side": {
+      "frames": [
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47
+      ],
+      "frameRate": 14
+    },
+    "walk-down-side": {
+      "frames": [
+        24
+      ],
+      "frameRate": 1
+    },
+    "idle-side": {
+      "frames": [
+        48
+      ],
+      "frameRate": 1
+    },
+    "slash-side": {
+      "frames": [
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55
+      ],
+      "frameRate": 14
+    },
+    "backslash-side": {
+      "frames": [
+        56,
+        57,
+        58,
+        59,
+        60,
+        61,
+        62
+      ],
+      "frameRate": 14
+    },
+    "heavy-slash-side": {
+      "frames": [
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71
+      ],
+      "frameRate": 14
+    },
+    "walk-side": {
+      "frames": [
+        48
+      ],
+      "frameRate": 1
+    },
+    "idle-up-side": {
+      "frames": [
+        72
+      ],
+      "frameRate": 1
+    },
+    "slash-up-side": {
+      "frames": [
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79
+      ],
+      "frameRate": 14
+    },
+    "backslash-up-side": {
+      "frames": [
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86
+      ],
+      "frameRate": 14
+    },
+    "heavy-slash-up-side": {
+      "frames": [
+        87,
+        88,
+        89,
+        90,
+        91,
+        92,
+        93,
+        94,
+        95
+      ],
+      "frameRate": 14
+    },
+    "walk-up-side": {
+      "frames": [
+        72
+      ],
+      "frameRate": 1
+    },
+    "idle-up": {
+      "frames": [
+        96
+      ],
+      "frameRate": 1
+    },
+    "slash-up": {
+      "frames": [
+        97,
+        98,
+        99,
+        100,
+        101,
+        102,
+        103
+      ],
+      "frameRate": 14
+    },
+    "backslash-up": {
+      "frames": [
+        104,
+        105,
+        106,
+        107,
+        108,
+        109,
+        110
+      ],
+      "frameRate": 14
+    },
+    "heavy-slash-up": {
+      "frames": [
+        111,
+        112,
+        113,
+        114,
+        115,
+        116,
+        117,
+        118,
+        119
       ],
       "frameRate": 14
     },
     "walk-up": {
       "frames": [
-        32
+        96
       ],
       "frameRate": 1
     }
