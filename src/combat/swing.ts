@@ -17,6 +17,7 @@ export type Swing = {
   streak?: boolean; // drawn as a straight jab streak instead of an arc
   anim?: string; // sprite animation (e.g. 'jab'), played once over the whole swing
   saber?: boolean; // drawn as a glowing blade sweeping across the arc, every other step the other way (Marcus)
+  mirror?: boolean; // facing up or down, its animation plays mirrored: a backslash from the slash's frames
 };
 
 export type SwingPhase = 'windup' | 'active' | 'recovery' | 'done';

@@ -1,7 +1,7 @@
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
 import { characterTexture, FRAME, makePlaceholderTextures } from '../art/placeholders';
-import { createAnims } from '../art/sprites';
+import { type AnimsFile, createAnims } from '../art/sprites';
 import { defaultStamina } from '../party/stamina';
 import { CameraRig } from '../camera/cameraRig';
 import { SQUAD } from '../characters';
@@ -108,6 +108,8 @@ export class LevelScene extends Phaser.Scene {
   private sweat: { x: number; y: number; vx: number; vy: number; age: number }[] = [];
   private nextSweat = 0;
   private facingDot!: Phaser.GameObjects.Image;
+  private attackView!: Phaser.GameObjects.Sprite; // the active member's bigger attack sheet, shown over his spot while it plays
+  private bakedSwing = false; // the swing's blade is in the animation, so the code doesn't draw one
   private windView!: Phaser.GameObjects.Graphics;
   private grass?: Grass;
   private trees!: Trees;
@@ -295,6 +297,7 @@ export class LevelScene extends Phaser.Scene {
     this.hanging = new Hanging(this, map.getObjectLayer('Hanging')?.objects ?? []);
     this.look = new WeatherLook(this, tuning.light);
     this.facingDot = this.add.image(0, 0, 'dot');
+    this.attackView = this.add.sprite(0, 0, '__DEFAULT').setVisible(false);
     this.staminaBar = this.add.graphics().setDepth(DEPTH.effects);
     this.swingFx = this.add.graphics().setDepth(DEPTH.effects);
     this.droneFx = this.add.graphics().setDepth(DEPTH.effects);
@@ -809,7 +812,19 @@ export class LevelScene extends Phaser.Scene {
       const running = this.sprinting && this.anims.exists(run);
       const key = running ? run : `${sprite}/${speed > 5 ? 'walk' : 'idle'}-${row}`;
       const sw = this.swing, hit = sw?.def.anim && this.anims.get(`${sprite}/${sw.def.anim}-${row}`);
-      if (sw && hit) {
+      const att = this.party.active.attackSprite, big = sw?.def.anim && att && this.anims.get(`${att.key}/${sw.def.anim}-${row}`);
+      this.bakedSwing = !!(sw && big);
+      s.setVisible(!this.bakedSwing);
+      this.attackView.setVisible(this.bakedSwing);
+      if (sw && big && att) {
+        // The bigger sheet over his spot, its feet on his: frame by how far into the swing, like below.
+        const total = sw.def.windup + sw.def.active + sw.def.recovery, n = big.frames.length;
+        const feet = (k: string) => (this.cache.json.get(`${k}-anims`) as AnimsFile).feet ?? 0;
+        const mirror = !!sw.def.mirror && (row === 'down' || row === 'up');
+        this.attackView.setTexture(att.key, big.frames[Math.min(n - 1, Math.floor((sw.t / total) * n))].textureFrame);
+        this.attackView.setOrigin(0.5, (att.size - feet(att.key) + feet(sprite)) / att.size);
+        this.attackView.setPosition(s.x, s.y).setFlipX(flip !== mirror).setDepth(s.depth).setAlpha(s.alpha);
+      } else if (sw && hit) {
         // The attack animation runs once over the swing, frame picked by how far into it we are.
         const total = sw.def.windup + sw.def.active + sw.def.recovery, n = hit.frames.length;
         s.anims.stop();
@@ -893,6 +908,7 @@ export class LevelScene extends Phaser.Scene {
     const d = sw.def, into = sw.t - d.windup;
     const a = Math.atan2(this.facing.y, this.facing.x), f = this.facing;
     const sweep = Math.max(0, Math.min(1, into / d.active)), fade = into <= d.active ? 1 : 1 - (into - d.active) / d.recovery;
+    if (d.saber && this.bakedSwing) return;
     if (d.saber) return this.drawSaber(g, s, a, sw.step % 2 ? -1 : 1, d, sweep, fade, into > 0);
     if (into < 0) return;
     if (d.streak) {

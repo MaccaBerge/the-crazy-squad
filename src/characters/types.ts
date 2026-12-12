@@ -10,6 +10,11 @@ export type CharacterDef = {
   placeholder: { initial: 'M' | 'K' | 'C' | 'J'; color: number };
   /** Sprite sheet in public/assets/sprites, built from art/characters/<sprite>.mjs. Without it the placeholder is used. */
   sprite?: string;
+  /**
+   * A bigger sheet for attack animations (Marcus' blade sticks out of his 32 px frame): `size` px frames, built like
+   * `sprite`. Where it has the swing's animation for a direction, that plays instead of `sprite`'s, on the same feet.
+   */
+  attackSprite?: { key: string; size: number };
   /** Feet hitbox in px (collision blueprint §3). */
   body: { w: number; h: number };
   /** maxHp in points. speed and accel are multipliers on the shared movement tuning, so the T panel still tunes everyone at once. */

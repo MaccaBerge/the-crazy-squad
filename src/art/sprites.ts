@@ -2,21 +2,24 @@ import type * as Phaser from 'phaser';
 import type { CharacterDef } from '../characters/types';
 import { FRAME } from './placeholders';
 
-type AnimsFile = { anims: Record<string, { frames: number[]; frameRate: number }> };
+/** `feet`: empty rows under the feet of the down-facing still. */
+export type AnimsFile = { feet?: number; anims: Record<string, { frames: number[]; frameRate: number }> };
+
+/** Every sheet the characters use, with its frame size: their own, and any bigger attack sheet. */
+const sheets = (defs: CharacterDef[]) =>
+  defs.flatMap((d) => [...(d.sprite ? [{ key: d.sprite, size: FRAME }] : []), ...(d.attackSprite ? [d.attackSprite] : [])]);
 
 /** Loads the sheet and animation list for every character that has real art (built by `npm run art`). */
 export function preloadSprites(scene: Phaser.Scene, defs: CharacterDef[]) {
-  for (const { sprite } of defs) {
-    if (!sprite) continue;
-    scene.load.spritesheet(sprite, `assets/sprites/${sprite}.png`, { frameWidth: FRAME, frameHeight: FRAME });
-    scene.load.json(`${sprite}-anims`, `assets/sprites/${sprite}.anims.json`);
+  for (const { key, size } of sheets(defs)) {
+    scene.load.spritesheet(key, `assets/sprites/${key}.png`, { frameWidth: size, frameHeight: size });
+    scene.load.json(`${key}-anims`, `assets/sprites/${key}.anims.json`);
   }
 }
 
 /** Creates animations keyed `${sprite}/${anim}`, e.g. `christian/walk-side` (art blueprint §4). */
 export function createAnims(scene: Phaser.Scene, defs: CharacterDef[]) {
-  for (const { sprite } of defs) {
-    if (!sprite) continue;
+  for (const { key: sprite } of sheets(defs)) {
     const { anims } = scene.cache.json.get(`${sprite}-anims`) as AnimsFile;
     for (const [name, a] of Object.entries(anims)) {
       const key = `${sprite}/${name}`;
