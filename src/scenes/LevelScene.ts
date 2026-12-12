@@ -35,6 +35,7 @@ import { SLOWMO } from '../abilities/slowmo';
 import { type LevelDef, levelById, LEVELS } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
+import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
 import { playMusic, sfx } from '../audio/sound';
 import { text } from '../ui/font';
 import { CUTSCENES } from '../story/cutscenes';
@@ -155,6 +156,9 @@ export class LevelScene extends Phaser.Scene {
   private cutsceneZone = 0; // the trigger the cutscene came from // shown after the first skip press; the second skips
   private played = new Set<number>(); // triggers already played: kept through restarts, so a death doesn't replay them
   private spots = new Map<number, Vec>(); // map object id → its centre, for cutscenes to look at
+  private pickups: { id: number; kind: PickupKind; img: Phaser.GameObjects.Image }[] = [];
+  private taken = new Set<number>(); // pickups taken this run, kept by checkpoints
+  private treats: string[] = []; // the map's cat treats, by object id
 
   constructor() {
     super('level');
@@ -225,9 +229,21 @@ export class LevelScene extends Phaser.Scene {
 
     let spawn = { x: map.widthInPixels / 2, y: map.heightInPixels / 2 };
     this.dogs = new Dogs(this);
+    this.pickups = [];
+    this.taken = new Set(this.checkpoint?.taken);
+    this.treats = treatIds(this.cache.tilemap.get(this.mapKey).data);
+    const found = new Set(this.level && loadSave()?.completed[this.level.id]?.collectibles); // treats found in an earlier run
     spawnEntities(map, {
       PlayerSpawn: (o) => (spawn = { x: o.x ?? spawn.x, y: o.y ?? spawn.y }),
       CameraPoint: () => {}, // only looked at by cutscenes (this.spots)
+      Pickup: (o, p) => {
+        if (!isPickupKind(p.kind)) return console.warn(`Pickup ${o.id}: unknown kind "${p.kind}"`);
+        if (this.taken.has(o.id)) return;
+        const img = this.add.image(o.x ?? 0, o.y ?? 0, pickupTexture(p.kind)).setOrigin(0.5, 1).setDepth(DEPTH.actors + (o.y ?? 0));
+        if (found.has(String(o.id))) img.setAlpha(0.45); // found before: still there to take, but you can see it counts already
+        this.tweens.add({ targets: img, y: img.y - 2, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+        this.pickups.push({ id: o.id, kind: p.kind, img });
+      },
       Dog: (o, p) => {
         if (!isDogKind(p.kind)) return console.warn(`Dog ${o.id}: unknown kind "${p.kind}"`);
         if (p.ai === true) this.brains.push(new DogAI(this, p.kind, BREEDS[p.kind], o.x ?? 0, o.y ?? 0));
@@ -664,7 +680,7 @@ export class LevelScene extends Phaser.Scene {
       if (this.reached.has(z.id)) continue;
       this.reached.add(z.id);
       sfx(this, 'checkpoint');
-      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached] };
+      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken] };
       this.drawFlag(this.flags.get(z.id)!, true);
       const note = text(this, s.x, s.y - 36, 'Checkpoint', { color: SLOWMO.gold }).setDepth(DEPTH.ui);
       this.tweens.add({ targets: note, y: note.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => note.destroy() });
@@ -722,6 +738,25 @@ export class LevelScene extends Phaser.Scene {
     this.controller.clearPresses(); // presses made during it don't fire afterwards
   }
 
+  /** The active character's feet reach a pickup: a cat treat is found, a dog treat heals (left lying if already at full health). */
+  private checkPickups() {
+    const s = this.active, health = this.party.health[this.party.activeIndex];
+    if (this.done || this.runner || !s?.active) return;
+    for (const p of this.pickups) {
+      if (Phaser.Math.Distance.Between(s.x, s.y, p.img.x, p.img.y) > REACH) continue;
+      if (p.kind === 'heal' && health.hp >= health.max) continue;
+      if (p.kind === 'heal') health.hp = Math.min(health.max, health.hp + HEAL);
+      this.taken.add(p.id);
+      this.pickups = this.pickups.filter((q) => q !== p);
+      sfx(this, 'pickup');
+      this.tweens.killTweensOf(p.img);
+      this.tweens.add({ targets: p.img, y: p.img.y - 10, alpha: 0, scale: 1.5, duration: 250, onComplete: () => p.img.destroy() });
+      const got = this.treats.filter((id) => this.taken.has(Number(id))).length;
+      const note = text(this, s.x, s.y - 36, p.kind === 'treat' ? `Treat ${got}/${this.treats.length}` : `+${HEAL}`, { color: p.kind === 'treat' ? 0xf2a846 : 0x9bd36a }).setDepth(DEPTH.ui);
+      this.tweens.add({ targets: note, y: note.y - 12, alpha: 0, delay: 500, duration: 400, onComplete: () => note.destroy() });
+    }
+  }
+
   /** Reached the exit: progress saved (best time, next level unlocked), then the results over the paused level. */
   private complete() {
     this.done = true;
@@ -729,14 +764,17 @@ export class LevelScene extends Phaser.Scene {
     const time = this.runTime, level = this.level;
     const next = level && LEVELS[LEVELS.indexOf(level) + 1];
     let best: number | undefined, saved = true;
+    const foundNow = this.treats.filter((id) => this.taken.has(Number(id)));
+    let treats = foundNow.length;
     if (level) {
       const save = loadSave() ?? newSave(LEVELS[0].id);
-      best = completeLevel(save, level.id, time, next?.id);
+      best = completeLevel(save, level.id, time, next?.id, foundNow);
+      treats = save.completed[level.id].collectibles.length; // found over every finished run
       saved = writeSave(save);
     }
     this.scene.pause();
     this.scene.pause('hud');
-    this.scene.launch('complete', { name: level?.name ?? this.mapKey, level: level?.id, next: next?.id, time, best, saved });
+    this.scene.launch('complete', { name: level?.name ?? this.mapKey, level: level?.id, next: next?.id, time, best, saved, treats: this.treats.length ? [treats, this.treats.length] : undefined });
   }
 
   private flash(s: CharSprite, color: number) {
@@ -752,6 +790,7 @@ export class LevelScene extends Phaser.Scene {
     }
     if (!this.done && !this.runner) this.runTime += delta / 1000; // cutscenes don't count against best times
     this.checkZones();
+    this.checkPickups();
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {
       this.frozenUntil = 0;

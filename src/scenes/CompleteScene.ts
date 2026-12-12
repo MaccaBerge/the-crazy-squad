@@ -3,7 +3,7 @@ import { text } from '../ui/font';
 import { menu } from '../ui/menu';
 import type { LevelScene } from './LevelScene';
 
-type Result = { name: string; level?: string; next?: string; time: number; best?: number; saved: boolean };
+type Result = { name: string; level?: string; next?: string; time: number; best?: number; saved: boolean; treats?: [number, number] }; // treats: found (all runs), on the map
 /** m:ss.t, rounded to tenths first so 119.97 s shows 2:00.0, not 1:60.0. */
 export const clock = (s: number) => {
   const t = Math.round(s * 10) / 10, m = Math.floor(t / 60);
@@ -21,7 +21,7 @@ export class CompleteScene extends Phaser.Scene {
     this.add.rectangle(0, 0, w, h, 0x1d1a24, 0.85).setOrigin(0);
     text(this, w / 2, h * 0.25, 'Level complete', { scale: 2, color: 0xf0bc66 });
     text(this, w / 2, h * 0.36, r.name);
-    text(this, w / 2, h * 0.44, `Time ${clock(r.time)}`);
+    text(this, w / 2, h * 0.44, r.treats ? `Time ${clock(r.time)}   Treats ${r.treats[0]}/${r.treats[1]}` : `Time ${clock(r.time)}`);
     if (!r.saved) text(this, w / 2, h * 0.5, 'Progress could not be saved', { color: 0xe3723c });
     else if (r.best !== undefined) text(this, w / 2, h * 0.5, r.best < r.time ? `Best ${clock(r.best)}` : 'New best!', { color: r.best < r.time ? 0x8a7f8f : 0xf0bc66 });
     const go = (data: { level?: string }) => (this.scene.stop(), level.restartRun(data));

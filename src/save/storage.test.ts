@@ -75,3 +75,11 @@ test('an old save gets the level after each completed one unlocked (levels added
   const old = { version: 1, completed: { test: { bestTime: 40, collectibles: [] } }, unlocked: ['test'], story: {}, playTime: 40 };
   expect(validate(old)?.unlocked).toEqual(['test', 'backyard']);
 });
+
+test('collectibles found add up over finished runs, each once', () => {
+  const save = newSave('a');
+  completeLevel(save, 'a', 90, undefined, ['3', '7']);
+  completeLevel(save, 'a', 80, undefined, ['7', '9']);
+  completeLevel(save, 'a', 85);
+  expect(save.completed.a.collectibles).toEqual(['3', '7', '9']);
+});

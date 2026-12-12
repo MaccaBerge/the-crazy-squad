@@ -7,6 +7,7 @@ import { isWeather } from '../nature/weather';
 import { ENTITY_TYPES, MAP_LAYERS, TILE, TILESETS, ZONE_TYPES } from './constants';
 import { isDogKind } from '../dogs/dogs';
 import { CUTSCENES } from '../story/cutscenes';
+import { isPickupKind } from './pickups';
 
 type TiledLayer = { name: string; type: string; width?: number; height?: number; data?: unknown; encoding?: string; layers?: TiledLayer[]; objects?: { id: number; type?: string; template?: string; ellipse?: boolean; point?: boolean; width?: number; polygon?: unknown[]; properties?: { name: string; value: unknown }[] }[] };
 type TiledMap = { orientation: string; infinite: boolean; width: number; height: number; tilewidth: number; tileheight: number; layers: TiledLayer[]; tilesets: Record<string, unknown>[]; properties?: { name: string; value: unknown }[] };
@@ -77,6 +78,10 @@ describe.each(Object.entries(files))('%s', (_path, raw) => {
     for (const o of objects.filter((o) => o.type === 'Dog')) {
       const kind = (o.properties as { name: string; value: unknown }[] | undefined)?.find((p) => p.name === 'kind')?.value;
       expect(isDogKind(kind), `dog ${o.id} has unknown kind "${kind}"`).toBe(true);
+    }
+    for (const o of objects.filter((o) => o.type === 'Pickup')) {
+      const kind = o.properties?.find((p) => p.name === 'kind')?.value;
+      expect(isPickupKind(kind), `pickup ${o.id} has unknown kind "${kind}"`).toBe(true);
     }
   });
 

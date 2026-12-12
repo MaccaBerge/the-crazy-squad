@@ -18,7 +18,7 @@
  "tileheight": 16,
  "compressionlevel": -1,
  "nextlayerid": 10,
- "nextobjectid": 98,
+ "nextobjectid": 102,
  "layers": [
   {
    "id": 1,
@@ -12130,6 +12130,82 @@
      "point": true,
      "width": 0,
      "height": 0
+    },
+    {
+     "id": 98,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "Pickup",
+     "x": 424,
+     "y": 368,
+     "point": true,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "treat"
+      }
+     ]
+    },
+    {
+     "id": 99,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "Pickup",
+     "x": 560,
+     "y": 296,
+     "point": true,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "treat"
+      }
+     ]
+    },
+    {
+     "id": 100,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "Pickup",
+     "x": 480,
+     "y": 176,
+     "point": true,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "treat"
+      }
+     ]
+    },
+    {
+     "id": 101,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "type": "Pickup",
+     "x": 536,
+     "y": 368,
+     "point": true,
+     "width": 0,
+     "height": 0,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "heal"
+      }
+     ]
     }
    ]
   },
