@@ -15,6 +15,7 @@ export const DRONE = {
   apart: 16, // px drones keep from each other: closer, they push off
   idle: 22, // px from Marcus it loiters when there's nothing to hunt
   height: 18, // px it hovers above the ground
+  leaveSpeed: 260, // px/s it flies off at when the ability ends
   core: 0xe6fbff, // pale middle of a zap
   glow: 0x4fd8f0, // cyan: Marcus' screens on the concept art
   body: 0x2a3140,
@@ -32,6 +33,8 @@ export class Drone {
   vel: Vec = { x: 0, y: 0 };
   t = 0;
   target?: Vec;
+  /** Set once the ability ends: the way it flies off, out from its owner and up the screen. */
+  away?: Vec;
   private wait = DRONE.first;
 
   /** Its own way of flying, so several don't move in step: speed, how loosely it turns, which way and how fast it circles, its wobble. */
@@ -55,6 +58,7 @@ export class Drone {
    */
   tick(dt: number, owner: Vec, targets: Vec[], canHit: (i: number) => boolean = () => true, taken: Vec[] = [], others: Vec[] = []) {
     this.t += dt;
+    if (this.away) return this.flyOff(dt);
     const far = (p: Vec, q: Vec) => Math.hypot(p.x - q.x, p.y - q.y);
     const kept = this.target ? targets.indexOf(this.target) : -1;
     const free = closest(owner, targets, DRONE.hunt, (i) => canHit(i) && !taken.includes(targets[i]));
@@ -87,6 +91,23 @@ export class Drone {
     const i = closest(this.pos, targets, DRONE.range, canHit);
     if (i >= 0) this.wait = DRONE.every; // no dog in range: it keeps looking and zaps the moment one comes close
     return i;
+  }
+
+  /** The ability ended: it stops fighting and heads off, out from `owner` and up, each its own way. */
+  leave(owner: Vec) {
+    if (this.away) return;
+    const dx = this.pos.x - owner.x, dy = this.pos.y - owner.y, n = Math.hypot(dx, dy) || 1;
+    const side = n > 1 ? dx / n : Math.cos(this.phase * Math.PI * 2);
+    const x = side * 0.8, y = (n > 1 ? dy / n : 0) * 0.3 - 1, m = Math.hypot(x, y);
+    this.away = { x: x / m, y: y / m };
+    this.target = undefined;
+  }
+
+  private flyOff(dt: number) {
+    const k = Math.min(1, dt * 3), a = this.away!;
+    this.vel = { x: this.vel.x + (a.x * DRONE.leaveSpeed - this.vel.x) * k, y: this.vel.y + (a.y * DRONE.leaveSpeed - this.vel.y) * k };
+    this.pos = { x: this.pos.x + this.vel.x * dt, y: this.pos.y + this.vel.y * dt };
+    return -1;
   }
 }
 

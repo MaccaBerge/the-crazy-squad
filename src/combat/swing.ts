@@ -16,8 +16,7 @@ export type Swing = {
   shake?: boolean; // a small camera shake when it lands
   streak?: boolean; // drawn as a straight jab streak instead of an arc
   anim?: string; // sprite animation (e.g. 'jab'), played once over the whole swing
-  stun?: boolean; // staggers any dog it hits, however light the push (still not one guarded from its last stagger)
-  zap?: boolean; // drawn as a short cyan spark shooting out in front (Marcus' phone)
+  saber?: boolean; // drawn as a glowing blade sweeping across the arc, every other step the other way (Marcus)
 };
 
 export type SwingPhase = 'windup' | 'active' | 'recovery' | 'done';

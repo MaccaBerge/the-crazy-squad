@@ -51,6 +51,7 @@ const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) 
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
 const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
 const HURT = 0.18; // seconds a hit pushes you around before your input counts again
+const SABER = { glow: 0x2a63ff, edge: 0x6fa8ff, core: 0xf2f7ff }; // Marcus' blade: his blue
 const ZAP = 140; // ms a drone zap stays on screen
 const SPARK = 140; // ms a hit spark lasts
 const FADE_OUT = 120; // ms the slow-mo look takes to fade when it ends
@@ -381,7 +382,7 @@ export class LevelScene extends Phaser.Scene {
     if (intent.pressed.has('ability1') && (!ability || ability.start())) {
       this.controller.consume('ability1');
       if (ability?.def.id === 'slowmo') this.startSlowmo();
-      if (ability?.def.id === 'drone') (this.drones = Array.from({ length: DRONE.count }, (_, i) => new Drone(this.active, i / DRONE.count))), sfx(this, 'drone');
+      if (ability?.def.id === 'drone') this.drones.push(...Array.from({ length: DRONE.count }, (_, i) => new Drone(this.active, i / DRONE.count))), sfx(this, 'drone');
     }
     if (this.slowmo && !this.party.abilities.some((a) => a?.active)) this.endSlowmo();
     this.slow = this.slowmo ? this.slow + (tuning.slowmo - this.slow) * Math.min(1, dt / SLOW_IN) : 1;
@@ -472,7 +473,7 @@ export class LevelScene extends Phaser.Scene {
     for (const d of this.brains) {
       if (d.out || sw.hit.has(d) || !inArc(sw.def, s, f, d.sprite, BODY_PAD) || !this.seen(d)) continue;
       sw.hit.add(d);
-      if (!d.takeHit(sw.def.damage, { x: f.x * sw.def.knockback, y: f.y * sw.def.knockback }, sw.def.stun)) continue;
+      if (!d.takeHit(sw.def.damage, { x: f.x * sw.def.knockback, y: f.y * sw.def.knockback })) continue;
       sfx(this, 'hit');
       this.freeze((sw.def.hitstop ?? (sw.def.heavy ? tuning.heavyHitstop : tuning.hitstop)) / this.swingRate()); // faster swings, shorter stops: the flurry blurs instead of stuttering
       this.sparks.push({ x: d.sprite.x - f.x * 5, y: d.sprite.y - 10 - f.y * 3, at: this.time.now, big: !!sw.def.shake });
@@ -480,19 +481,23 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
-  /** Marcus' drones: each hunts a dog of its own near him and zaps it; they're gone when the ability runs out. */
+  /** Marcus' drones: each hunts a dog of its own near him and zaps it; when the ability ends they fly off screen and are gone. */
   private flyDrone(dt: number) {
-    if (!this.party.abilities.some((a) => a?.active && a.def.id === 'drone')) return void (this.drones = []);
+    const on = this.party.abilities.some((a) => a?.active && a.def.id === 'drone');
     const live = this.brains.filter((d) => !d.out), feet = live.map((d) => d.sprite);
+    const fighting = this.drones.filter((d) => !d.away);
     for (const drone of this.drones) {
-      const taken = this.drones.filter((o) => o !== drone && o.target).map((o) => o.target!);
-      const others = this.drones.filter((o) => o !== drone).map((o) => o.pos);
+      if (!on) drone.leave(this.active);
+      const taken = fighting.filter((o) => o !== drone && o.target).map((o) => o.target!);
+      const others = fighting.filter((o) => o !== drone).map((o) => o.pos);
       const i = drone.tick(dt, this.active, feet, (j) => this.seen(live[j]), taken, others);
       if (i < 0 || !live[i].takeHit(DRONE.damage, { x: 0, y: 0 })) continue;
       const from = { x: drone.pos.x, y: drone.pos.y - DRONE.height }, to = { x: live[i].sprite.x, y: live[i].sprite.y - 8 };
       this.zaps.push({ bolt: lightning(from, to, { depth: 3, jag: 0.25, fork: 0.2 }), at: this.time.now });
       sfx(this, 'zap');
     }
+    const view = Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(this.cameras.main.worldView), 24, 24 + DRONE.height);
+    this.drones = this.drones.filter((d) => !d.away || view.contains(d.pos.x, d.pos.y)); // gone once off screen
   }
 
   /**
@@ -886,16 +891,10 @@ export class LevelScene extends Phaser.Scene {
     this.drawSparks(g);
     if (!sw) return;
     const d = sw.def, into = sw.t - d.windup;
-    if (into < 0) return;
     const a = Math.atan2(this.facing.y, this.facing.x), f = this.facing;
-    const sweep = Math.min(1, into / d.active), fade = into <= d.active ? 1 : 1 - (into - d.active) / d.recovery;
-    if (d.zap) {
-      // Marcus' phone: a jagged cyan spark shooting out to full reach, flickering as it fades.
-      const y = s.y - 9, to = { x: s.x + f.x * d.radius * sweep, y: y + f.y * d.radius * sweep };
-      const bolt = lightning({ x: s.x + f.x * 4, y: y + f.y * 4 }, to, { depth: 3, jag: 0.2, fork: 0 });
-      g.lineStyle(3, DRONE.glow, 0.45 * fade).strokePoints(px(bolt.main)).lineStyle(1, DRONE.core, fade).strokePoints(px(bolt.main));
-      return;
-    }
+    const sweep = Math.max(0, Math.min(1, into / d.active)), fade = into <= d.active ? 1 : 1 - (into - d.active) / d.recovery;
+    if (d.saber) return this.drawSaber(g, s, a, sw.step % 2 ? -1 : 1, d, sweep, fade, into > 0);
+    if (into < 0) return;
     if (d.streak) {
       // A jab: a short straight streak shooting out in front.
       const from = 4, to = from + (d.radius - from) * sweep, y = s.y - 9;
@@ -925,6 +924,25 @@ export class LevelScene extends Phaser.Scene {
     g.fillStyle(0x10141c).fillRect(x - 5, y - 2, 1, 2).fillRect(x + 5, y - 2, 1, 2); // rotor arms
     g.fillStyle(0xc8d4e0, 0.8).fillRect(x - 7 + spin, y - 3, 4, 1).fillRect(x + 4 - spin, y - 3, 4, 1); // rotors blur
     g.fillStyle(Math.floor(now / 300) % 3 ? DRONE.glow : DRONE.core).fillRect(x, y, 1, 1); // its eye
+  }
+
+  /**
+   * Marcus' blade: held ready at the start of the arc in the windup, then it sweeps across (`dir` -1 the other way),
+   * leaving a fading trail of ghost blades, and fades out in recovery. A dark hilt in his hand, a white core, a blue glow.
+   */
+  private drawSaber(g: Phaser.GameObjects.Graphics, s: CharSprite, a: number, dir: number, d: Swing, k: number, fade: number, swung: boolean) {
+    const half = ((d.arc / 2) * Math.PI) / 180, hand = { x: s.x + Math.cos(a) * 3, y: s.y - 9 + Math.sin(a) * 2 }, len = d.radius - 5;
+    const at = (t: number) => a + dir * (-half + 2 * half * t);
+    const blade = (ang: number, alpha: number, core = true) => {
+      const c = Math.cos(ang), n = Math.sin(ang), x0 = hand.x + c * 2, y0 = hand.y + n * 2, x1 = hand.x + c * len, y1 = hand.y + n * len;
+      g.lineStyle(5, SABER.glow, 0.3 * alpha).lineBetween(x0, y0, x1, y1);
+      g.lineStyle(3, SABER.glow, alpha).lineBetween(x0, y0, x1, y1);
+      g.lineStyle(1, core ? SABER.core : SABER.edge, alpha).lineBetween(x0, y0, x1, y1);
+    };
+    if (swung) for (let i = 1; i <= 6; i++) blade(at(k * (1 - i / 7)), 0.45 * (1 - i / 7) * fade, false);
+    blade(at(k), Math.max(0, fade));
+    const ang = at(k);
+    g.lineStyle(2, 0x1a1c24, Math.max(0, fade)).lineBetween(hand.x - Math.cos(ang) * 1, hand.y - Math.sin(ang) * 1, hand.x + Math.cos(ang) * 2, hand.y + Math.sin(ang) * 2);
   }
 
   /** Hit sparks: a burst of short rays where a hit landed, growing and fading over SPARK ms. Big ones for kicks and the wrench. */

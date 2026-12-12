@@ -8,8 +8,12 @@ export const marcus: CharacterDef = {
   sprite: 'marcus',
   body: { w: 10, h: 6 },
   stats: { maxHp: 100, speed: 1, accel: 1 },
-  // Phone zap: a long, narrow spark that does little damage but stuns (characters blueprint §3). Aim help points it.
-  attack: [{ damage: 6, windup: 0.08, active: 0.08, recovery: 0.3, radius: 40, arc: 30, knockback: 0, hitstop: 40, stun: true, zap: true }],
+  // Blue energy blade (Christian's call): slash, backslash, then a wide heavy slash that knocks back.
+  attack: [
+    { damage: 10, windup: 0.06, active: 0.1, recovery: 0.16, radius: 22, arc: 150, knockback: 40, hitstop: 35, lunge: 3, saber: true },
+    { damage: 10, windup: 0.06, active: 0.1, recovery: 0.16, radius: 22, arc: 150, knockback: 40, hitstop: 35, lunge: 3, saber: true },
+    { damage: 16, windup: 0.1, active: 0.12, recovery: 0.3, radius: 24, arc: 200, knockback: 150, hitstop: 70, lunge: 5, shake: true, saber: true },
+  ],
   // Drone buddy: follows him and zaps the closest dog in range (src/abilities/drone.ts holds its numbers).
   ability1: { id: 'drone', cooldown: 14, duration: 8 },
 };

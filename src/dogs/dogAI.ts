@@ -85,15 +85,14 @@ export class DogAI {
   /**
    * A squad attack reached this dog (combat blueprint §6). Returns whether it landed.
    * `push` is the attacker's knockback in px/s; the breed's weight scales it and its poise decides the stagger.
-   * `stun` staggers it whatever the push and poise, unless it's still guarded from its last stagger.
    */
-  takeHit(damage: number, push: Vec, stun = false) {
+  takeHit(damage: number, push: Vec) {
     if (this.out || !this.health.take(damage, IFRAMES)) return false;
     const w = this.breed.weight * (this.timeScale < 1 ? SLOW_PUSH : 1);
     this.knock = { x: push.x * w, y: push.y * w };
     this.knockT = KNOCK;
     this.flashT = FLASH;
-    const staggered = staggers(stun ? Infinity : Math.hypot(push.x, push.y), this.breed.poise, this.staggerGuard);
+    const staggered = staggers(Math.hypot(push.x, push.y), this.breed.poise, this.staggerGuard);
     if (staggered) this.staggerGuard = this.breed.brain.stagger + STAGGER_GUARD;
     hurt(this.brain, staggered);
     if (this.health.down) {

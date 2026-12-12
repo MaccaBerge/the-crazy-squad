@@ -61,4 +61,13 @@ describe('Drone', () => {
     }
     expect(near).toBeGreaterThan(6);
   });
+
+  it('flies off once the ability ends, and stops zapping', () => {
+    const owner = { x: 0, y: 0 }, d = new Drone(owner), dog = [{ x: 20, y: 0 }];
+    fly(d, 1, owner, dog);
+    d.leave(owner);
+    expect(fly(d, 2, owner, dog)).toEqual([]);
+    expect(Math.hypot(d.pos.x, d.pos.y)).toBeGreaterThan(300);
+    expect(d.pos.y).toBeLessThan(0); // up the screen
+  });
 });
