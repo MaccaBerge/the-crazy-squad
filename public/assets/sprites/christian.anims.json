@@ -1,6 +1,7 @@
 {
   "frameWidth": 32,
   "frameHeight": 32,
+  "feet": 1,
   "anims": {
     "idle-down": {
       "frames": [

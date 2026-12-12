@@ -1,0 +1,43 @@
+import type { Vec } from '../movement';
+
+/** Dog shots and the blade's answers to them (docs/marcus-blade-plan.md, blocks). */
+export const SHOT = {
+  speed: 110, // px/s: slow enough to see coming and time a deflect
+  back: 200, // px/s once deflected
+  damage: 8,
+  backDamage: 14, // a deflected shot hurts the dog it hits this much
+  life: 3, // s before it fizzles out
+  radius: 7, // px from the target's middle that counts as a hit
+  every: 2.2, // s between a shooting dog's shots
+  minRange: 40, // px: closer than this a dog bites instead, so every shot can be seen coming
+  front: Math.cos((60 * Math.PI) / 180), // a guard covers 120° in front
+  deflect: 0.15, // s after pressing guard that a front shot is sent back instead of just stopped
+  guardSlow: 0.45, // walk speed while guarding
+};
+
+export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown };
+
+/** A shot from `from` at `to`'s current spot. */
+export function fire(from: Vec, to: Vec, owner?: unknown): Shot {
+  const dx = to.x - from.x, dy = to.y - from.y, l = Math.hypot(dx, dy) || 1;
+  return { pos: { ...from }, vel: { x: (dx / l) * SHOT.speed, y: (dy / l) * SHOT.speed }, t: 0, back: false, from: owner };
+}
+
+/**
+ * What happens to a shot reaching someone facing `facing`, who pressed guard `guardT` s ago (undefined: not guarding).
+ * Only shots from the front are stopped; the first `SHOT.deflect` s of a guard send them back.
+ */
+export function meet(shot: Shot, facing: Vec, guardT?: number): 'hit' | 'block' | 'deflect' {
+  if (guardT === undefined) return 'hit';
+  const l = Math.hypot(shot.vel.x, shot.vel.y) || 1;
+  const front = -(shot.vel.x * facing.x + shot.vel.y * facing.y) / l; // 1 when it flies straight at his face
+  if (front < SHOT.front) return 'hit';
+  return guardT <= SHOT.deflect ? 'deflect' : 'block';
+}
+
+/** Turn a shot round at `to` (the dog that fired it, or the nearest one), faster, now hurting dogs. */
+export function sendBack(shot: Shot, to?: Vec) {
+  const dir = to ? { x: to.x - shot.pos.x, y: to.y - shot.pos.y } : { x: -shot.vel.x, y: -shot.vel.y };
+  const l = Math.hypot(dir.x, dir.y) || 1;
+  Object.assign(shot, { vel: { x: (dir.x / l) * SHOT.back, y: (dir.y / l) * SHOT.back }, back: true, t: 0 });
+}

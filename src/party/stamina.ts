@@ -40,6 +40,13 @@ export class Stamina {
     this.restLeft = this.tuning.regenDelay;
   }
 
+  /** Use up `amount` of the bar at once (a move that costs stamina), like a burst of sprinting: refilling waits again. */
+  spend(amount: number) {
+    this.value = Math.max(0, this.value - amount);
+    this.restLeft = this.tuning.regenDelay;
+    if (this.value === 0) this.empty();
+  }
+
   /** `sprinting`: sprint held while moving. Returns whether the character actually sprints this step. */
   tick(dt: number, sprinting: boolean): boolean {
     const t = this.tuning;

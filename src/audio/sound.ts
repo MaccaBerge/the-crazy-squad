@@ -16,6 +16,11 @@ export const SFX = {
   pickup: 'a treat is picked up',
   complete: 'the level is complete',
   slowmo: "Christian's slow-mo starts",
+  drone: "Marcus' drone takes off",
+  zap: "Marcus' drone zaps a dog",
+  block: "a shot breaks on Marcus' guard",
+  deflect: "Marcus sends a shot back",
+  shot: 'a dog fires a shot',
 } as const;
 export type Sfx = keyof typeof SFX;
 

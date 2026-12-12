@@ -47,42 +47,43 @@ The **world verb** is what makes "only Jonas can do this" puzzles work. It ties 
 
 ---
 
-## 3. Turning real-life skills into characters
+## 3. The four of you: locked abilities
 
-Roles and basic attacks were agreed in the [combat blueprint](combat-blueprint.md). For each of you, fill in this table, ideally together, since it's the fun part:
+Locked on 2026-12-12 from Christian's game design document and Marcus' choices. Each friend has **a basic attack, one signature ability (E) and one puzzle action**. Variety comes from swapping, not from many keys. The numbers are starting values, to be tuned in play (the T panel). Personal traits, the always-on stats from real life, come later.
 
 | | Marcus | Kristian | Christian | Jonas |
 |---|---|---|---|---|
-| Real-life skill or trait | | | | |
-| Fantasy ("in the game, this means…") | | | | |
 | Role | Control | Bruiser | Fast fighter | Ranged |
-| Basic attack | Phone zap (short stun) | Wrench swing | Punch, punch, kick | Bandy shot (white ball) |
-| Ability 1 (signature) | Hack | Mechanic (to design) | Time-slow | Bandy (to design) |
-| Ability 2 | | | | |
-| Passive | | | | |
-| World verb | | | | |
+| Basic attack | Energy blade | Wrench swing | Punch, punch, kick | Ice ball (bandy stick) |
+| Ability (E) | Drone buddy | Scrap mini-gun | Slow-mo | Deep freeze |
+| Puzzle action | `hack` | `repair` | `speed` | `freeze` |
+| Swap to him when… | a pack surrounds you | a big dog needs breaking | you need to get away or reach something in time | dogs must be kept at a distance |
 
-**Process:**
-1. Start from the **fantasy**, not the mechanic. "Kristian is the strongest" leads to "Kristian shoves things and dogs around".
-2. Give the four of you **different roles**, so swapping matters. A common set:
+### Marcus: the hacker
+- **Basic: energy blade** (Christian's call, in Marcus' blue). Slash, backslash, then a wide heavy slash that knocks dogs back (10, 10 and 16 damage).
+- **E: drone buddy.** He launches three small drones that fly on their own for 8 s. Each one picks a different dog when there are enough, and they share when there aren't. Each drone hunts dogs up to about 110 px from him, drifts over to them, and zaps one every 0.6 s (6 damage each). When the ability ends, they fly off screen. With nothing to hunt it loiters near him, and it gives up on a dog more than 150 px from him. Cooldown 14 s.
+- **Puzzle: `hack`.** Opens terminals, electronic doors, cameras and security systems. In episode 3 he hacks the shield control terminal. Later on, hacking enemy drones fits the same verb.
 
-   | Role | Strong at | Typical tools |
-   |---|---|---|
-   | Bruiser | Up close, takes hits | Heavy melee, knockback, damage reduction |
-   | Ranged | Safe damage | Projectiles, piercing |
-   | Control | Managing packs | Stuns, slows, pulls, area effects |
-   | Mobility / utility | Getting places, puzzles | Dashes, traps, decoys, healing |
+### Kristian: the mechanic
+- **Basic: wrench swing.** Already in the game: slow, wide and heavy, with big knockback.
+- **E: scrap mini-gun.** He builds a mini-gun from scrap and fires for 4 s: 10 shots a second, 3 damage each, with a little spread. He walks at half speed while firing. Cooldown 15 s.
+- **Puzzle: `repair`.** Fixes broken machines, bridges, lifts and power units. In episode 3 he repairs the damaged power unit.
 
-3. Check each ability against **dogs, puzzles and swapping**: what is it good against, which puzzle needs it, and when would you swap *to* this character?
-4. Make the **inside jokes** visible: the animation, sound or name sells the reference, while the mechanics stay simple.
+### Christian: the speedster
+- **Basic: punch, punch, kick.** Already in the game.
+- **E: slow-mo.** Already in the game. He runs so fast that the world slows around him (dogs, shots and hazards, never teammates), with free sprint while it lasts. Cooldown 15 s.
+- **Puzzle: `speed`.** Timed switches, hazards he must outrun, and gaps only a sprint reaches. In episode 3 he hits the timed relay.
 
-**Examples** (placeholders, not decisions):
-- Sporty → **Tackle:** dash forward and knock dogs back, briefly invulnerable during the dash.
-- Gamer → **Hack:** take over a dog turret for 5 s. World verb `hack` opens electronic doors.
-- Musician → **Air horn:** a cone that stuns dogs and makes them flee.
-- Cook → **Snack drop:** drop a treat that distracts dogs, or heals whoever picks it up.
+### Jonas: the bandy player
+- **Basic: ice ball.** He shoots an ice ball with his bandy stick, replacing the old white ball: 15 damage (combat blueprint §3), and it slows the dog hit by 40% for 1.5 s.
+- **E: deep freeze.** A big ice ball that bursts on impact and freezes every dog within about 24 px solid for 3 s. Frozen dogs can't move or attack. Cooldown 12 s.
+- **Puzzle: `freeze`.** Freezes water into paths, cools overheating machines and jams moving parts. In episode 3 he freezes the cooling mechanism.
 
----
+### Rules that hold for all four
+1. **Abilities matter in fights and in puzzles.** Every episode has a few moments where only one of you gets past, and episode 3 has one puzzle that needs all four (Marcus hacks, Christian reaches the relay, Jonas freezes, Kristian repairs).
+2. **No reskins.** Each friend should feel different in rhythm as well as in look: Marcus hangs back, Kristian is slow and heavy, Christian is fast and close, Jonas keeps his distance.
+3. **The same verbs return in the final fight** (episode 5): Christian outruns spears, Jonas fires ice, Kristian holds the mini-gun, Marcus hacks Shadow's drones. They still fail there, on purpose: Shadow can't be beaten by force.
+4. **Ice, speed, tech and the mini-gun each get their own effect look** (VFX language), so you can tell at a glance whose power you're seeing.
 
 ## 4. Abilities
 

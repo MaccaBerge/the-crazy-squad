@@ -2,6 +2,8 @@ import * as Phaser from 'phaser';
 import { characterTexture, FRAME } from '../art/placeholders';
 import type { Party } from '../party/party';
 import { drawLightning, type Lightning, lightning, SLOWMO } from '../abilities/slowmo';
+import { DRONE } from '../abilities/drone';
+import type { AbilityDef } from '../abilities/ability';
 import { tuning } from './LevelScene';
 import { lastDevice } from '../input/gamepad';
 
@@ -11,6 +13,13 @@ const SLOT = 20; // ability slot, px square
 const READY_FLASH = 250; // ms the slot flashes when the ability comes back
 // The ability icon: a 9×13 lightning bolt (#: glow colour, o: core).
 const ICON = ['....###..', '...###...', '..###....', '.###.....', '###oo####', '.####oo##', '....###..', '...###...', '..###....', '.##......', '##.......', '#........', '.........'];
+// Marcus' drone: rotors, body and its eye, 11×9.
+const DRONE_ICON = ['###.....###', '.#.......#.', '.#########.', '..#######..', '..##ooo##..', '..#######..', '...#...#...', '..#.....#..', '...........'];
+/** Each ability's slot icon and colours: glow (#) and core (o). */
+const ICONS: Record<AbilityDef['id'], { rows: string[]; x: number; color: number; core: number }> = {
+  slowmo: { rows: ICON, x: 6, color: SLOWMO.gold, core: SLOWMO.core },
+  drone: { rows: DRONE_ICON, x: 5, color: DRONE.glow, core: DRONE.core },
+};
 // 3×5 pixel digits, drawn as pixels so they stay crisp at the game's low resolution.
 const DIGITS: Record<string, string[]> = {
   '0': ['###', '#.#', '#.#', '#.#', '###'],
@@ -102,7 +111,7 @@ export class HudScene extends Phaser.Scene {
       p.setAlpha(down ? 0.2 : i === activeIndex || cooldownLeft === 0 ? 1 : 0.4);
       // A dot in the corner for members with an ability: lit when it's ready, so you know when swapping to them pays.
       const a = this.party.abilities[i];
-      if (a && !down) b.fillStyle(0x241520).fillRect(x + FRAME - 5, 1, 4, 4).fillStyle(a.ready ? SLOWMO.gold : 0x6b5a5a).fillRect(x + FRAME - 4, 2, 2, 2);
+      if (a && !down) b.fillStyle(0x241520).fillRect(x + FRAME - 5, 1, 4, 4).fillStyle(a.ready ? ICONS[a.def.id].color : 0x6b5a5a).fillRect(x + FRAME - 4, 2, 2, 2);
     });
     if (ability) this.drawSlot(b, width + GAP, ability);
     this.drawEdges(this.party.abilities.find((a) => a?.active && a.def.id === 'slowmo')?.left ?? 0);
@@ -119,7 +128,8 @@ export class HudScene extends Phaser.Scene {
     drawDigit(g, lastDevice.pad ? 'X' : 'E', x + SLOT / 2 - 1, -8); // the button on the device used last
     g.fillStyle(0x241520).fillRect(x, y, SLOT, SLOT);
     const cooling = a.cooldownLeft > 0;
-    drawPattern(g, ICON, x + 6, y + 3, cooling ? { '#': 0x6b5a5a, o: 0x8a7a7a } : { '#': SLOWMO.gold, o: SLOWMO.core });
+    const icon = ICONS[a.def.id];
+    drawPattern(g, icon.rows, x + icon.x, y + 3 + (13 - icon.rows.length) / 2, cooling ? { '#': 0x6b5a5a, o: 0x8a7a7a } : { '#': icon.color, o: icon.core });
     if (cooling) {
       const h = Math.ceil((SLOT - 2) * a.cooldownFraction);
       g.fillStyle(0x000000, 0.55).fillRect(x + 1, y + 1, SLOT - 2, h);
@@ -127,11 +137,11 @@ export class HudScene extends Phaser.Scene {
       [...secs].forEach((d, i) => drawDigit(g, d, x + SLOT / 2 - secs.length * 2 + i * 4, y + SLOT / 2 - 2));
     }
     if (a.active && !(a.left < 1 && Math.floor(this.time.now / 100) % 2)) { // blinks in the last second: about to snap back
-      g.fillStyle(SLOWMO.gold).fillRect(x + 1, y + SLOT - 3, Math.max(1, Math.round((SLOT - 2) * (a.left / a.def.duration))), 2);
+      g.fillStyle(icon.color).fillRect(x + 1, y + SLOT - 3, Math.max(1, Math.round((SLOT - 2) * (a.left / a.def.duration))), 2);
     }
     const flash = 1 - (now - this.readyAt) / READY_FLASH;
     if (flash > 0) g.fillStyle(SLOWMO.core, flash * 0.8).fillRect(x + 1, y + 1, SLOT - 2, SLOT - 2);
-    g.lineStyle(1, a.ready || a.active ? SLOWMO.gold : 0x6b5a5a).strokeRect(x - 0.5, y - 0.5, SLOT + 1, SLOT + 1);
+    g.lineStyle(1, a.ready || a.active ? icon.color : 0x6b5a5a).strokeRect(x - 0.5, y - 0.5, SLOT + 1, SLOT + 1);
   }
 
   /**
