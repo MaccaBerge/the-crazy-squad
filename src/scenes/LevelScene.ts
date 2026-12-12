@@ -56,6 +56,7 @@ const SABER = { glow: 0x2a63ff, edge: 0x6fa8ff, core: 0xf2f7ff }; // Marcus' bla
 const ZAP = 140; // ms a drone zap stays on screen
 const SPARK = 140; // ms a hit spark lasts
 const DEFLECT_ANIM = 0.25; // s the deflect animation plays
+const SPIN_HOLD = 0.4; // s J is held before letting go spins
 const GUARD_UP = 0.12; // s the guard animation takes to raise the blade, then it holds the last frame
 const FADE_OUT = 120; // ms the slow-mo look takes to fade when it ends
 const SLOW_IN = 0.12; // s for the world to ease down into slow-mo (it snaps back at the end)
@@ -137,6 +138,7 @@ export class LevelScene extends Phaser.Scene {
   private swingFx!: Phaser.GameObjects.Graphics;
   private guardT?: number; // s since the guard went up, while it's held
   private deflectT = 0; // s left of the deflect animation
+  private charge = 0; // s the attack button has been held (spin slash)
   private shots: Shot[] = [];
   private shotFx!: Phaser.GameObjects.Graphics;
   private shooting = false; // dev: dogs that see you shoot (G)
@@ -224,6 +226,7 @@ export class LevelScene extends Phaser.Scene {
     this.reload.clear();
     this.guardT = undefined;
     this.deflectT = 0;
+    this.charge = 0;
     this.frozenUntil = 0;
     this.slowmo = false;
     this.slow = 1;
@@ -390,7 +393,7 @@ export class LevelScene extends Phaser.Scene {
 
   private step(dt: number) {
     // In a cutscene the squad stands still, can't be hurt and nothing counts down (cutscene blueprint §6).
-    const intent = this.runner ? { move: { x: 0, y: 0 }, sprint: false, guard: false, pressed: new Set() } : this.controller.getIntent(performance.now());
+    const intent = this.runner ? { move: { x: 0, y: 0 }, sprint: false, attackHeld: false, guard: false, pressed: new Set() } : this.controller.getIntent(performance.now());
     // Only drain while actually moving: holding Shift against a wall shouldn't tire you out.
     const moving = !!(intent.move.x || intent.move.y) && this.active.body.velocity.length() > 5;
     this.sprinting = !this.runner && this.party.tick(dt, intent.sprint && moving && !this.swing); // attacking you only creep: no sprint drain
@@ -433,6 +436,11 @@ export class LevelScene extends Phaser.Scene {
     const guard = intent.guard && !!this.party.active.block && !this.swing;
     this.guardT = guard ? (this.guardT === undefined ? 0 : this.guardT + dt) : undefined;
     this.deflectT = Math.max(0, this.deflectT - dt);
+    // Spin slash: held long enough, letting go spins (the press that started the hold still swung its slash meanwhile).
+    const spin = this.party.active.spin, ready = this.charge >= SPIN_HOLD;
+    this.charge = spin && intent.attackHeld ? this.charge + dt : 0;
+    if (spin && ready && !intent.attackHeld && !this.swing && this.guardT === undefined)
+      (this.swing = { def: spin, step: -1, t: 0, hit: new Set(), pull: 0, pulled: 0 }), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
     this.attack(intent.pressed.has('attack') && this.guardT === undefined, dt);
     if (!this.runner) this.flyDrone(dt), this.flyShots(dt);
     if (this.hurt > 0) {
@@ -465,7 +473,7 @@ export class LevelScene extends Phaser.Scene {
       sw.pulled += v * dt;
       b.setVelocity(this.facing.x * v, this.facing.y * v);
     }
-    const lunge = (sw?.def.lunge ?? 0) * tuning.lunge * this.swingRate();
+    const lunge = ((sw?.def.lunge ?? 0) * tuning.lunge + (sw?.def.dash ?? 0)) * this.swingRate();
     if (sw && lunge > 0 && phase === 'active') b.setVelocity((this.facing.x * lunge) / sw.def.active, (this.facing.y * lunge) / sw.def.active);
 
     // Facing is locked from windup to the end of recovery, so a swing can't turn mid-arc; and while guarding, so he can back off with the blade up.
@@ -483,8 +491,10 @@ export class LevelScene extends Phaser.Scene {
     if (!this.swing) this.combo.since += dt;
     if (pressed && !this.swing && this.hurt <= 0) {
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
+      const dash = this.sprinting && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
-      if (steps && step !== undefined) (this.swing = this.aim(steps[step], step)), sfx(this, 'swing');
+      if (dash) (this.swing = this.aim(dash, -1)), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
+      else if (steps && step !== undefined) (this.swing = this.aim(steps[step], step)), sfx(this, 'swing');
     }
     const sw = this.swing;
     if (!sw) return;
@@ -499,7 +509,10 @@ export class LevelScene extends Phaser.Scene {
     for (const d of this.brains) {
       if (d.out || sw.hit.has(d) || !inArc(sw.def, s, f, d.sprite, BODY_PAD) || !this.seen(d)) continue;
       sw.hit.add(d);
-      if (!d.takeHit(sw.def.damage, { x: f.x * sw.def.knockback, y: f.y * sw.def.knockback })) continue;
+      // A full spin pushes each dog straight away from him; other swings push along the facing.
+      const away = { x: d.sprite.x - s.x, y: d.sprite.y - s.y }, l = Math.hypot(away.x, away.y) || 1;
+      const push = sw.def.arc >= 360 ? { x: away.x / l, y: away.y / l } : f;
+      if (!d.takeHit(sw.def.damage, { x: push.x * sw.def.knockback, y: push.y * sw.def.knockback })) continue;
       sfx(this, 'hit');
       this.freeze((sw.def.hitstop ?? (sw.def.heavy ? tuning.heavyHitstop : tuning.hitstop)) / this.swingRate()); // faster swings, shorter stops: the flurry blurs instead of stuttering
       this.sparks.push({ x: d.sprite.x - f.x * 5, y: d.sprite.y - 10 - f.y * 3, at: this.time.now, big: !!sw.def.shake });
@@ -687,7 +700,9 @@ export class LevelScene extends Phaser.Scene {
         return false;
       }
       if (!near(shot.pos, chest)) return true;
-      const what = meet(shot, this.facing, this.guardT);
+      // Mid spin, every shot that reaches him is knocked away, from any side.
+      const sw = this.swing, spinning = !!sw && sw.def.arc >= 360 && swingPhase(sw.def, sw.t) === 'active';
+      const what = spinning ? 'deflect' : meet(shot, this.facing, this.guardT);
       if (what === 'hit') {
         const l = Math.hypot(shot.vel.x, shot.vel.y) / 80;
         this.hit({ x: shot.vel.x / l, y: shot.vel.y / l }, SHOT.damage);
@@ -699,7 +714,7 @@ export class LevelScene extends Phaser.Scene {
       const from = shot.from instanceof DogAI && !shot.from.out ? shot.from : this.brains.filter((d) => !d.out)
         .sort((a, b) => Phaser.Math.Distance.BetweenPoints(a.sprite, shot.pos) - Phaser.Math.Distance.BetweenPoints(b.sprite, shot.pos))[0];
       sendBack(shot, from && { x: from.sprite.x, y: from.sprite.y - 8 });
-      this.deflectT = DEFLECT_ANIM;
+      if (!spinning) this.deflectT = DEFLECT_ANIM;
       this.freeze(60);
       sfx(this, 'deflect');
       return true;
@@ -707,7 +722,10 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private drawShots() {
-    const g = this.shotFx.clear();
+    const g = this.shotFx.clear(), s = this.active;
+    // The spin slash is charged: a pulsing blue ring round his feet says letting go will spin.
+    if (this.charge >= SPIN_HOLD && !this.swing)
+      for (const [w, a] of [[3, 0.25], [1, 0.8]] as const) g.lineStyle(w, 0x6fa8ff, a * (0.7 + 0.3 * Math.sin(this.time.now / 60))).strokeEllipse(s.x, s.y - 1, 26, 10);
     for (const { pos, vel, back } of this.shots) {
       const l = Math.hypot(vel.x, vel.y), tail = { x: pos.x - (vel.x / l) * 6, y: pos.y - (vel.y / l) * 6 };
       // A short glowing bolt: red from the dogs, Marcus' blue once sent back.

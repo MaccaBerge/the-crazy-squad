@@ -35,7 +35,7 @@ test('clear releases everything (window lost focus)', () => {
   c.keyDown('KeyE', false, 0);
   c.keyDown('ShiftLeft', true, 0);
   c.clear();
-  expect(c.getIntent(0)).toEqual({ move: { x: 0, y: 0 }, sprint: false, guard: false, pressed: new Set() });
+  expect(c.getIntent(0)).toEqual({ move: { x: 0, y: 0 }, sprint: false, attackHeld: false, guard: false, pressed: new Set() });
 });
 
 test('sprint is on while either Shift key is held', () => {

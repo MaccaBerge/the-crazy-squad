@@ -24,6 +24,10 @@ export type CharacterDef = {
    * shortcut: only melee swings so far; the others get theirs in later build steps.
    */
   attack?: Swing[];
+  /** J while sprinting: a move of its own instead of the combo (Marcus' dash thrust). */
+  dash?: Swing;
+  /** Hold J, then let go: a move of its own (Marcus' spin slash). An arc of 360 hits all round and pushes dogs away from him. */
+  spin?: Swing;
   /** Guards with L (Y on a pad): stops shots from the front, and sends them back when pressed just in time. */
   block?: boolean;
   /** Signature ability on E (blueprint §2). */
