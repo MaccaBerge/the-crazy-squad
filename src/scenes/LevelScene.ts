@@ -486,7 +486,8 @@ export class LevelScene extends Phaser.Scene {
     const live = this.brains.filter((d) => !d.out), feet = live.map((d) => d.sprite);
     for (const drone of this.drones) {
       const taken = this.drones.filter((o) => o !== drone && o.target).map((o) => o.target!);
-      const i = drone.tick(dt, this.active, feet, (j) => this.seen(live[j]), taken);
+      const others = this.drones.filter((o) => o !== drone).map((o) => o.pos);
+      const i = drone.tick(dt, this.active, feet, (j) => this.seen(live[j]), taken, others);
       if (i < 0 || !live[i].takeHit(DRONE.damage, { x: 0, y: 0 })) continue;
       const from = { x: drone.pos.x, y: drone.pos.y - DRONE.height }, to = { x: live[i].sprite.x, y: live[i].sprite.y - 8 };
       this.zaps.push({ bolt: lightning(from, to, { depth: 3, jag: 0.25, fork: 0.2 }), at: this.time.now });

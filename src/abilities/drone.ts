@@ -11,7 +11,8 @@ export const DRONE = {
   first: 0.25, // s before the first zap, so it lifts off before it fights
   speed: 120, // px/s top speed
   steer: 3, // how quickly it turns towards where it wants to be (1/s): low is loose and drifty
-  hover: 14, // px it keeps from the dog it's zapping
+  hover: 16, // px it keeps from the dog it's zapping, circling round it
+  apart: 16, // px drones keep from each other: closer, they push off
   idle: 22, // px from Marcus it loiters when there's nothing to hunt
   height: 18, // px it hovers above the ground
   core: 0xe6fbff, // pale middle of a zap
@@ -21,8 +22,9 @@ export const DRONE = {
 
 /**
  * The drone itself, pure so it's tested without Phaser. `pos` is the point on the ground under it; it's drawn
- * DRONE.height px up. It picks the dog closest to its owner within DRONE.hunt and flies over to it with some drift,
- * keeping to it until it's out of reach or the leash; with nothing to hunt it loiters round its owner. Every DRONE.every
+ * DRONE.height px up. It picks the dog closest to its owner within DRONE.hunt and flies round it with some drift,
+ * keeping to it until it's out of reach or the leash; with nothing to hunt it loiters round its owner. Each drone has
+ * its own feel and spot on the circle, and pushes off the others. Every DRONE.every
  * s it zaps the closest dog within DRONE.range of itself.
  */
 export class Drone {
@@ -32,10 +34,18 @@ export class Drone {
   target?: Vec;
   private wait = DRONE.first;
 
-  /** `phase` (0–1) spreads several drones round their owner while they loiter. */
+  /** Its own way of flying, so several don't move in step: speed, how loosely it turns, which way and how fast it circles, its wobble. */
+  private readonly feel: { speed: number; steer: number; spin: number; wobble: number; reach: number };
+
+  /** `phase` (0–1) gives each drone its own spot round what it circles and its own feel (0, 1/3, 2/3 for three). */
   constructor(owner: Vec, private phase = 0) {
     this.pos = { x: owner.x, y: owner.y };
-    this.t = phase * ((Math.PI * 2) / 1.3);
+    const k = Math.round(phase * 3) % 3;
+    this.feel = [
+      { speed: 1, steer: 1, spin: 1.3, wobble: 5, reach: 1 },
+      { speed: 1.2, steer: 0.7, spin: -1.8, wobble: 7, reach: 1.25 }, // fast and swoopy, circles the other way
+      { speed: 0.85, steer: 1.4, spin: 0.8, wobble: 3.5, reach: 0.8 }, // slower, tighter, steadier
+    ][k];
   }
 
   /**
@@ -43,7 +53,7 @@ export class Drone {
    * (in sight). `taken` are the dogs other drones are on: it prefers a dog of its own, and shares only when there's none.
    * Returns the index zapped, or -1.
    */
-  tick(dt: number, owner: Vec, targets: Vec[], canHit: (i: number) => boolean = () => true, taken: Vec[] = []) {
+  tick(dt: number, owner: Vec, targets: Vec[], canHit: (i: number) => boolean = () => true, taken: Vec[] = [], others: Vec[] = []) {
     this.t += dt;
     const far = (p: Vec, q: Vec) => Math.hypot(p.x - q.x, p.y - q.y);
     const kept = this.target ? targets.indexOf(this.target) : -1;
@@ -53,14 +63,23 @@ export class Drone {
       const i = free >= 0 ? free : closest(owner, targets, DRONE.hunt, canHit);
       this.target = i >= 0 ? targets[i] : undefined;
     }
-    // Where it wants to be: beside its dog, on its own side; or loitering round its owner, slowly circling.
-    const a = this.t * 1.3, d = this.target, from = d && (far(this.pos, d) > 0.5 ? this.pos : owner);
-    const goal = d && from
-      ? { x: d.x + ((from.x - d.x) / (far(from, d) || 1)) * DRONE.hover, y: d.y + ((from.y - d.y) / (far(from, d) || 1)) * DRONE.hover }
-      : { x: owner.x + Math.cos(a) * DRONE.idle, y: owner.y + Math.sin(a) * DRONE.idle * 0.5 };
-    const gap = far(this.pos, goal), want = Math.min(DRONE.speed, gap * 3); // slows as it arrives
+    // Where it wants to be: on its own spot of a circle round its dog, or a wider one round its owner, going round at its own pace.
+    const f = this.feel, ang = this.phase * Math.PI * 2 + this.t * f.spin, d = this.target;
+    const [round, r] = d ? [d, DRONE.hover * f.reach] : [owner, DRONE.idle * f.reach];
+    const goal = { x: round.x + Math.cos(ang) * r, y: round.y + Math.sin(ang) * r * 0.6 };
+    const gap = far(this.pos, goal), want = Math.min(DRONE.speed * f.speed, gap * 3); // slows as it arrives
     const desired = gap > 0.01 ? { x: ((goal.x - this.pos.x) / gap) * want, y: ((goal.y - this.pos.y) / gap) * want } : { x: 0, y: 0 };
-    const k = Math.min(1, dt * DRONE.steer);
+    // A wobble of its own, and a push off any drone too close.
+    desired.x += Math.sin(this.t * f.wobble + this.phase * 9) * 12;
+    desired.y += Math.cos(this.t * f.wobble * 0.8 + this.phase * 5) * 8;
+    for (const o of others) {
+      const dx = this.pos.x - o.x, dy = this.pos.y - o.y, dist = Math.hypot(dx, dy);
+      if (dist >= DRONE.apart) continue;
+      const push = (1 - dist / DRONE.apart) * DRONE.speed * 1.5, n = dist > 0.01 ? dist : 1;
+      desired.x += dist > 0.01 ? (dx / n) * push : Math.cos(this.phase * 7) * push;
+      desired.y += dist > 0.01 ? (dy / n) * push : Math.sin(this.phase * 7) * push;
+    }
+    const k = Math.min(1, dt * DRONE.steer * f.steer);
     this.vel = { x: this.vel.x + (desired.x - this.vel.x) * k, y: this.vel.y + (desired.y - this.vel.y) * k };
     this.pos = { x: this.pos.x + this.vel.x * dt, y: this.pos.y + this.vel.y * dt };
     this.wait -= dt;

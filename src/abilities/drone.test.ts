@@ -44,10 +44,21 @@ describe('Drone', () => {
     const owner = { x: 0, y: 0 }, dogs = [{ x: 60, y: 0 }, { x: -60, y: 0 }];
     const drones = [0, 1, 2].map((i) => new Drone(owner, i / 3));
     for (let i = 0; i < 300; i++)
-      drones.forEach((d) => d.tick(0.01, owner, dogs, () => true, drones.filter((o) => o !== d && o.target).map((o) => o.target!)));
+      drones.forEach((d) => d.tick(0.01, owner, dogs, () => true, drones.filter((o) => o !== d && o.target).map((o) => o.target!), drones.filter((o) => o !== d).map((o) => o.pos)));
     const on = drones.map((d) => d.target);
     expect(on).toContain(dogs[0]);
     expect(on).toContain(dogs[1]);
     expect(on.every((t) => t)).toBe(true); // the third shares one rather than idling
+  });
+
+  it('keeps the drones apart while they share one dog', () => {
+    const owner = { x: 0, y: 0 }, dogs = [{ x: 50, y: 0 }];
+    const drones = [0, 1, 2].map((i) => new Drone(owner, i / 3));
+    let near = Infinity;
+    for (let i = 0; i < 400; i++) {
+      drones.forEach((d) => d.tick(0.01, owner, dogs, () => true, [], drones.filter((o) => o !== d).map((o) => o.pos)));
+      if (i > 100) for (const a of drones) for (const b of drones) if (a !== b) near = Math.min(near, Math.hypot(a.pos.x - b.pos.x, a.pos.y - b.pos.y));
+    }
+    expect(near).toBeGreaterThan(6);
   });
 });
