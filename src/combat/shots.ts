@@ -15,7 +15,28 @@ export const SHOT = {
   guardSlow: 0.45, // walk speed while guarding
 };
 
-export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown };
+/**
+ * `back`: it hurts dogs, not the squad (deflected, or one of the squad's own). `ice`: one of Jonas' balls, which
+ * chills the dog it hits ('ball') or bursts into a freeze ('big'); `life` overrides SHOT.life.
+ */
+export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown; ice?: 'ball' | 'big'; life?: number };
+
+/** Jonas' ice (characters blueprint §3, combat blueprint §3). */
+export const ICE = {
+  speed: 220, range: 160, damage: 15, // the basic ball
+  chill: 1.5, // s a hit dog is slowed
+  slow: 0.6, // a chilled dog moves at this share of its speed (40% slower)
+  bigSpeed: 170, bigRange: 150,
+  burst: 24, // px round the big ball's burst that freeze
+  freeze: 3, // s frozen solid
+  glow: 0x7fe3ff, core: 0xf0fdff,
+};
+
+/** One of Jonas' balls from `from` along the unit vector `dir`: hurts dogs, lives as long as its range. */
+export function iceBall(from: Vec, dir: Vec, big = false): Shot {
+  const speed = big ? ICE.bigSpeed : ICE.speed;
+  return { pos: { ...from }, vel: { x: dir.x * speed, y: dir.y * speed }, t: 0, back: true, ice: big ? 'big' : 'ball', life: (big ? ICE.bigRange : ICE.range) / speed };
+}
 
 /** A shot from `from` at `to`'s current spot. */
 export function fire(from: Vec, to: Vec, owner?: unknown): Shot {

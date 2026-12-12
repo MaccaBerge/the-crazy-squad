@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fire, meet, SHOT, sendBack } from './shots';
+import { fire, ICE, iceBall, meet, SHOT, sendBack } from './shots';
 
 describe('shots', () => {
   const down = { x: 0, y: 1 };
@@ -30,5 +30,14 @@ describe('shots', () => {
     sendBack(s, { x: 0, y: 100 });
     expect(s.back).toBe(true);
     expect(s.vel).toEqual({ x: 0, y: SHOT.back });
+  });
+});
+
+describe('ice balls', () => {
+  it('fly along the facing, hurt dogs and last as long as their range', () => {
+    const b = iceBall({ x: 0, y: 0 }, { x: 1, y: 0 });
+    expect(b).toMatchObject({ vel: { x: ICE.speed, y: 0 }, back: true, ice: 'ball' });
+    expect(b.life! * ICE.speed).toBeCloseTo(ICE.range);
+    expect(iceBall({ x: 0, y: 0 }, { x: 0, y: 1 }, true).ice).toBe('big');
   });
 });
