@@ -1,0 +1,44 @@
+---
+type: process
+status: verified
+verified: 2026-12-05 99f8182
+description: What a person does to add a level, and what checks it
+consumes: [../objects/world/map-constants.md]
+produces: [../objects/flow/levels.md]
+---
+
+# Add a level
+
+The steps a person follows to put a new level in the game.
+
+## Input → Movement → Output
+
+A map made in Tiled, using only the layer and object names the game knows. It goes in `public/assets/maps/`, gets one entry in `LEVELS`, and the tests check both. The level then appears in level select, unlocked once the one before it is finished.
+
+## Why this shape
+
+Adding a level is data, not code, so Christian can do it. The tests catch the mistakes that would otherwise only show in play: an unknown layer or class, a missing PlayerSpawn, a Trigger naming a cutscene that doesn't exist, a level entry with no map.
+
+## Steps
+
+1. Make the map in Tiled with the project in `tiled/`: 16 px tiles, embedded tilesets, names from `src/world/constants.ts:6`.
+2. Save it as `public/assets/maps/<map>.tmj`.
+3. Add `{ id, map, name, music? }` to `LEVELS` in route order: `src/levels.ts:10`.
+4. Run `npm test`: `src/world/maps.test.ts` checks the map, `src/levels.test.ts` checks every level has a map and ids are unique.
+5. Try it with `?map=<map>`, or from level select.
+
+## If you change this
+
+- **Hits:** where the entry goes decides what unlocks it. Changing an existing id drops it from saves.
+- **Does not hit:** any code, unless the map needs a new entity class, zone kind or tileset.
+
+## Surfaces
+
+| Surface | Role |
+|---|---|
+| Christian | makes maps |
+
+## See
+
+- Objects: [levels](../objects/flow/levels.md), [map-constants](../objects/world/map-constants.md), [map-loading](../objects/world/map-loading.md), [zones](../objects/world/zones.md)
+- Source: [src/levels.ts](../../src/levels.ts)

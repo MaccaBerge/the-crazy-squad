@@ -1,0 +1,46 @@
+---
+type: object
+cluster: play
+universe: live
+status: verified
+verified: 2026-12-05 99f8182
+description: The four squad members and their stats (SQUAD)
+entity: src/characters/index.ts
+---
+
+# Characters
+
+`SQUAD` in `src/characters/index.ts`: Marcus, Kristian, Christian and Jonas, in swap order (keys 1–4). Each is a `CharacterDef`: look, feet hitbox, stats, basic attack and signature ability.
+
+## Why this shape
+
+A character is data, not a class, so all four share one movement, combat and party code path. `speed` and `accel` are multipliers on the shared tuning, so the T panel tunes everyone at once. Stats and colours are placeholders until the characters table in the blueprint is filled in.
+
+## Shape
+
+- `CharacterDef`: `src/characters/types.ts:6`
+- `SQUAD` order: `src/characters/index.ts:7`
+- Kristian: one heavy swing: `src/characters/kristian.ts:12`
+- Christian: punch, punch, kick combo, and slow-mo on E (`cooldown: 15, duration: 10`): `src/characters/christian.ts:12`, `src/characters/christian.ts:19`
+- Marcus and Jonas: no attack or ability yet (`src/characters/marcus.ts`, `src/characters/jonas.ts`)
+
+## Connected to
+
+- **owned-by:** [party](party.md) (live state per member)
+- **joins:** [combat](combat.md) (`attack: Swing[]`), [abilities](abilities.md) (`ability1`), [movement](movement.md) (`stats`), [sprites](../look/sprites.md) (`sprite`, `placeholder`), [hud-scene](../flow/hud-scene.md)
+- **looks-like-but-is-not:** [party](party.md): this is who they are, the party is how they're doing right now.
+
+## If you change this
+
+- **Hits:** the run starts with the first member who has an `attack` (`src/scenes/LevelScene.ts:198`), so giving Marcus an attack changes who you start as. Reordering `SQUAD` changes keys 1–4 and the HUD order. `body` must fit through one-tile gaps.
+- **Does not hit:** the save; it stores no character data.
+
+## Surfaces
+
+| Surface | Role |
+|---|---|
+| Christian (the friend) | designs the abilities, see [docs/characters-abilities-blueprint.md](../../../docs/characters-abilities-blueprint.md) |
+
+## See
+
+- Source: [src/characters/index.ts](../../../src/characters/index.ts)

@@ -1,0 +1,46 @@
+---
+type: object
+cluster: dogs
+universe: live
+status: verified
+verified: 2026-12-05 99f8182
+description: Grid paths, line of sight, pack spacing
+entity: src/ai/path.ts
+---
+
+# Pathfinding
+
+`src/ai/path.ts` and `src/ai/separation.ts`: A* paths on the tile grid, line of sight, and how a pack spreads round its target.
+
+## Why this shape
+
+A* is enough for a few dogs, and paths are smoothed so dogs don't zigzag cell by cell. Packmates push apart softly and take evenly spread spots on a ring round you, keeping the order they stand in, so nobody crosses the circle.
+
+## Shape
+
+- `findPath` (limit 4000 cells): `src/ai/path.ts:15`
+- `clearLine` (can a feet box slide straight): `src/ai/path.ts:53`
+- `lineOfSight` (a thin ray every 4 px): `src/ai/path.ts:66`
+- `separation`: `src/ai/separation.ts:6`
+- `ringSlots`: `src/ai/separation.ts:29`
+- the level builds the grids (walls, trees, standing dogs): `src/scenes/LevelScene.ts:282`
+- tests: `src/ai/path.test.ts`, `src/ai/separation.test.ts`
+
+## Connected to
+
+- **joins:** [dog-ai](dog-ai.md), [collision](../world/collision.md) (`SolidAt`), [map-constants](../world/map-constants.md) (`TILE`), [tuning](../play/tuning.md) (`packSpace`, `packPush`, `packRing`)
+
+## If you change this
+
+- **Hits:** every fighting dog's movement and sight.
+- **Does not hit:** the squad's collision, which is Arcade physics.
+
+## Surfaces
+
+| Surface | Role |
+|---|---|
+| none | |
+
+## See
+
+- Source: [src/ai/path.ts](../../../src/ai/path.ts)
