@@ -295,7 +295,7 @@ export class LevelScene extends Phaser.Scene {
     this.pack = this.brains.map((d) => d.sprite);
     const blockers = [...colliders, ...this.trees.bodies, ...this.dogs.sprites];
     this.physics.add.collider(this.sprites, [...blockers]);
-    this.physics.add.collider(this.sprites, this.pack);
+    this.physics.add.collider(this.sprites, this.pack, undefined, () => !this.swing?.def.dash); // a dash goes through dogs
     this.physics.add.collider(this.pack, blockers);
     this.physics.add.collider(this.pack, this.pack); // dogs bump into each other: nobody gets pushed, the overlap is split
     // What dogs can't see through: tiles with blocksSight (default: colliding Walls tiles, see the world blueprint) and
@@ -493,7 +493,7 @@ export class LevelScene extends Phaser.Scene {
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
       const dash = this.sprinting && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
-      if (dash) (this.swing = this.aim(dash, -1)), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
+      if (dash) (this.swing = this.aim(dash, -1)), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing'), this.party.stamina[this.party.activeIndex].spend(dash.stamina ?? 0);
       else if (steps && step !== undefined) (this.swing = this.aim(steps[step], step)), sfx(this, 'swing');
     }
     const sw = this.swing;

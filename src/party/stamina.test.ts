@@ -58,3 +58,15 @@ test('running dry exhausts the character for exhaustTime, walking at exhaustSlow
   expect(s.speedFactor).toBe(1);
   expect(s.winded).toBe(true); // still can't sprint until recoverAt
 });
+
+test('spend takes a share of the bar at once, delays refilling, and running it dry winds the character', () => {
+  const s = new Stamina(T);
+  s.spend(0.25);
+  expect(s.value).toBeCloseTo(0.75);
+  run(s, 0.4, false);
+  expect(s.value).toBeCloseTo(0.75); // still inside regenDelay
+  s.spend(1);
+  expect(s.value).toBe(0);
+  expect(s.winded).toBe(true);
+  expect(s.exhausted).toBe(true);
+});

@@ -13,7 +13,8 @@ export type Swing = {
   heavy?: boolean; // longer hit freeze
   hitstop?: number; // ms the world freezes when it lands; default: the tuning's hitstop or heavyHitstop
   lunge?: number; // px the attacker steps forward during the active part, so the hit has weight behind it
-  dash?: number; // px stepped forward during the active part whatever the lunge tuning says: the move is the step (Marcus' thrust)
+  dash?: number; // px stepped forward during the active part whatever the lunge tuning says, passing through dogs (Marcus' thrust)
+  stamina?: number; // share of the sprint bar (0–1) it uses up when it starts
   shake?: boolean; // a small camera shake when it lands
   streak?: boolean; // drawn as a straight jab streak instead of an arc
   anim?: string; // sprite animation (e.g. 'jab'), played once over the whole swing

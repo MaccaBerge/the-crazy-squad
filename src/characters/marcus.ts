@@ -8,7 +8,7 @@ export const marcus: CharacterDef = {
   sprite: 'marcus',
   attackSprite: { key: 'marcus-blade', size: 64 }, // frameWidth in its anims.json
   block: true,
-  dash: { damage: 14, windup: 0.06, active: 0.14, recovery: 0.35, radius: 30, arc: 50, knockback: 120, hitstop: 50, dash: 28, saber: true, anim: 'thrust' },
+  dash: { damage: 14, windup: 0.06, active: 0.14, recovery: 0.35, radius: 30, arc: 50, knockback: 120, hitstop: 50, dash: 28, stamina: 0.2, saber: true, anim: 'thrust' },
   spin: { damage: 18, windup: 0.08, active: 0.25, recovery: 0.27, radius: 28, arc: 360, knockback: 160, hitstop: 60, shake: true, saber: true, anim: 'spin' },
   body: { w: 10, h: 6 },
   stats: { maxHp: 100, speed: 1, accel: 1 },
