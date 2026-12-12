@@ -61,7 +61,7 @@ Locked on 2026-12-12 from Christian's game design document and Marcus' choices. 
 
 ### Marcus: the hacker
 - **Basic: phone zap.** A short-range spark (about 40 px) that does little damage but stuns for 0.5 s.
-- **E: drone buddy.** He launches a small drone that follows him for 8 s and zaps the nearest dog within about 60 px every 0.6 s (6 damage each). Cooldown 14 s.
+- **E: drone buddy.** He launches a small drone that flies on its own for 8 s. It hunts dogs up to about 110 px from him, drifts over to them, and zaps one every 0.6 s (6 damage each). With nothing to hunt it loiters near him, and it gives up on a dog more than 150 px from him. Cooldown 14 s.
 - **Puzzle: `hack`.** Opens terminals, electronic doors, cameras and security systems. In episode 3 he hacks the shield control terminal. Later on, hacking enemy drones fits the same verb.
 
 ### Kristian: the mechanic

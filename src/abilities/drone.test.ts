@@ -11,24 +11,32 @@ describe('closest', () => {
 });
 
 describe('Drone', () => {
-  it('waits to lift off, then zaps every DRONE.every s while a dog is in range', () => {
-    const d = new Drone({ x: 0, y: 0 }), dog = [{ x: 30, y: 0 }];
+  const fly = (d: Drone, secs: number, owner: { x: number; y: number }, dogs: { x: number; y: number }[]) => {
     const zaps: number[] = [];
-    for (let i = 1; i <= 150; i++) if (d.tick(0.01, { x: 0, y: 0 }, dog) === 0) zaps.push(Math.round(i));
-    expect(zaps[0]).toBeGreaterThanOrEqual(DRONE.first * 100);
-    expect(zaps.length).toBe(3); // at ~0.25, 0.85 and 1.45 s
+    for (let i = 1; i <= secs * 100; i++) if (d.tick(0.01, owner, dogs) >= 0) zaps.push(i);
+    return zaps;
+  };
+
+  it('flies out to a dog away from its owner and zaps it every DRONE.every s', () => {
+    const d = new Drone({ x: 0, y: 0 }), dog = [{ x: 90, y: 0 }];
+    const zaps = fly(d, 3, { x: 0, y: 0 }, dog);
+    expect(d.target).toBe(dog[0]);
+    expect(Math.hypot(d.pos.x - 90, d.pos.y)).toBeLessThan(DRONE.range);
+    expect(zaps.length).toBeGreaterThan(2);
     expect(zaps[1] - zaps[0]).toBe(DRONE.every * 100);
   });
 
-  it('holds its zap until a dog comes in range, then fires at once', () => {
+  it('ignores dogs out of hunting range and stays round its owner', () => {
     const d = new Drone({ x: 0, y: 0 });
-    for (let i = 0; i < 100; i++) expect(d.tick(0.01, { x: 0, y: 0 }, [{ x: 200, y: 0 }])).toBe(-1);
-    expect(d.tick(0.01, { x: 0, y: 0 }, [{ x: 20, y: 0 }])).toBe(0);
+    expect(fly(d, 2, { x: 0, y: 0 }, [{ x: 200, y: 0 }])).toEqual([]);
+    expect(Math.hypot(d.pos.x, d.pos.y)).toBeLessThan(DRONE.idle + 6);
   });
 
-  it('stays close to its owner', () => {
-    const d = new Drone({ x: 0, y: 0 });
-    for (let i = 0; i < 200; i++) d.tick(0.01, { x: 100, y: 50 }, []);
-    expect(Math.hypot(d.pos.x - 100, d.pos.y - 50)).toBeLessThan(DRONE.orbit + 4);
+  it('drops its dog past the leash and comes back', () => {
+    const d = new Drone({ x: 0, y: 0 }), dog = [{ x: 80, y: 0 }];
+    fly(d, 2, { x: 0, y: 0 }, dog);
+    fly(d, 3, { x: -100, y: 0 }, dog); // owner walked away: the dog is 180 px off
+    expect(d.target).toBeUndefined();
+    expect(Math.hypot(d.pos.x + 100, d.pos.y)).toBeLessThan(DRONE.idle + 6);
   });
 });
