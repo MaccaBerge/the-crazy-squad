@@ -40,7 +40,7 @@ Agreed on 2026-11-18:
 | | Kristian | Jonas | Christian | Marcus |
 |---|---|---|---|---|
 | **Role** | Bruiser | Ranged | Fast fighter | Control |
-| **Basic attack** | **Wrench swing**: a wide arc in front, slow, heavy knockback | **Bandy shot**: hits the white ball in the facing direction | **Punch / punch / kick**: a fast 3-hit combo, the kick knocks back | **Phone zap**: a short-range beam that stuns a dog for a moment |
+| **Basic attack** | **Wrench swing**: a wide arc in front, slow, heavy knockback | **Ice ball**: shoots an ice ball with the bandy stick in the facing direction; it slows the dog it hits | **Punch / punch / kick**: a fast 3-hit combo, the kick knocks back | **Phone zap**: a short-range beam that stuns a dog for a moment |
 | **Ability 1** | Mechanic (to design) | Bandy (to design, e.g. a hard slapshot that pierces) | **Time-slow**: slows enemies, projectiles and hazards, never teammates; about 3–4 s, cooldown about 12–15 s, ends on swap | **Hack** (to design, e.g. take over a turret, open electronic doors) |
 | **Good against** | Tanks, shields (knockback breaks guard) | Snipers and bombers you can't reach | Groups, fast dogs, finishing off | Dangerous single dogs: stun them before their attack lands |
 | **Weak at** | Fast dogs, anything at range | Dogs right on top of him | Tanks (low damage per hit) | Raw damage |
@@ -52,7 +52,7 @@ The reference is **one basic hit ≈ 20 damage** against a normal dog with **70 
 | Attack | Damage | Windup | Active | Recovery | Range / shape | Knockback | Extra |
 |---|---|---|---|---|---|---|---|
 | Wrench swing | 30 | 0.15 s | 0.10 s | 0.35 s | Arc of 120°, 20 px | Heavy (staggers tanks) | Hits every dog in the arc |
-| Bandy shot | 15 | 0.10 s | — | 0.30 s | Ball, 220 px/s, about 160 px reach | Light | One ball out at a time to start; stops at walls |
+| Ice ball | 15 | 0.10 s | — | 0.30 s | Ball, 220 px/s, about 160 px reach | Light | One ball out at a time to start; stops at walls |
 | Punch, punch, kick | 10 / 10 / 18 | 0.05 s | 0.06 s | 0.12 s (0.3 s after the kick) | Small box, 14 px | None / none / medium (160) | Press again within 0.3 s to continue the combo |
 | Phone zap | 8 | 0.10 s | 0.12 s | 0.40 s | Line, 48 px | None | `stunned` for 0.6 s; the same dog can't be stunned again for 2 s |
 
