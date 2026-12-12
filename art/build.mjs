@@ -79,7 +79,7 @@ for (const id of fs.existsSync(plDir) ? fs.readdirSync(plDir) : []) {
   };
   // Columns per row: the still, then each animation's frames in its own block. Missing animations are left out of anims.json;
   // without an idle animation, idle is the still.
-  const ANIMS = { idle: 4, walk: 10, run: 16, jab: 12, cross: 24, kick: 16, slash: 14, backslash: 14, 'heavy-slash': 14 }; // frame rates; walk and run are at full speed, the game scales them with velocity; attacks are timed to the swing by the game
+  const ANIMS = { idle: 4, walk: 10, run: 16, jab: 12, cross: 24, kick: 16, slash: 14, backslash: 14, 'heavy-slash': 14, guard: 12, deflect: 16 }; // frame rates; walk and run are at full speed, the game scales them with velocity; attacks are timed to the swing by the game
   const rows = Object.entries(ROWS).map(([row, d]) => ({ row, still: stills[d], ...Object.fromEntries(Object.keys(ANIMS).map((a) => [a, animOf(a, d)])) }));
   if (stats.snapped) console.log(`  ${id}: snapped ${stats.snapped} animation pixels onto its own colors`);
   // PixelLab grows a custom animation's canvas round the character (48 px stills, 56 px slash), so every frame is

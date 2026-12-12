@@ -47,6 +47,26 @@
       ],
       "frameRate": 14
     },
+    "guard-down": {
+      "frames": [
+        24,
+        25,
+        26,
+        27,
+        28
+      ],
+      "frameRate": 12
+    },
+    "deflect-down": {
+      "frames": [
+        29,
+        30,
+        31,
+        32,
+        33
+      ],
+      "frameRate": 16
+    },
     "walk-down": {
       "frames": [
         0
@@ -55,61 +75,35 @@
     },
     "idle-down-side": {
       "frames": [
-        24
+        34
       ],
       "frameRate": 1
     },
     "slash-down-side": {
       "frames": [
-        25,
-        26,
-        27,
-        28,
-        29,
-        30,
-        31
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41
       ],
       "frameRate": 14
     },
     "backslash-down-side": {
       "frames": [
-        32,
-        33,
-        34,
-        35,
-        36,
-        37,
-        38
-      ],
-      "frameRate": 14
-    },
-    "heavy-slash-down-side": {
-      "frames": [
-        39,
-        40,
-        41,
         42,
         43,
         44,
         45,
         46,
-        47
+        47,
+        48
       ],
       "frameRate": 14
     },
-    "walk-down-side": {
-      "frames": [
-        24
-      ],
-      "frameRate": 1
-    },
-    "idle-side": {
-      "frames": [
-        48
-      ],
-      "frameRate": 1
-    },
-    "slash-side": {
+    "heavy-slash-down-side": {
       "frames": [
         49,
         50,
@@ -117,139 +111,245 @@
         52,
         53,
         54,
-        55
+        55,
+        56,
+        57
       ],
       "frameRate": 14
     },
-    "backslash-side": {
+    "guard-down-side": {
       "frames": [
-        56,
-        57,
         58,
         59,
         60,
         61,
         62
       ],
-      "frameRate": 14
+      "frameRate": 12
     },
-    "heavy-slash-side": {
+    "deflect-down-side": {
       "frames": [
         63,
         64,
         65,
         66,
-        67,
-        68,
+        67
+      ],
+      "frameRate": 16
+    },
+    "walk-down-side": {
+      "frames": [
+        34
+      ],
+      "frameRate": 1
+    },
+    "idle-side": {
+      "frames": [
+        68
+      ],
+      "frameRate": 1
+    },
+    "slash-side": {
+      "frames": [
         69,
         70,
-        71
+        71,
+        72,
+        73,
+        74,
+        75
       ],
       "frameRate": 14
     },
-    "walk-side": {
+    "backslash-side": {
       "frames": [
-        48
-      ],
-      "frameRate": 1
-    },
-    "idle-up-side": {
-      "frames": [
-        72
-      ],
-      "frameRate": 1
-    },
-    "slash-up-side": {
-      "frames": [
-        73,
-        74,
-        75,
         76,
         77,
         78,
-        79
+        79,
+        80,
+        81,
+        82
       ],
       "frameRate": 14
     },
-    "backslash-up-side": {
+    "heavy-slash-side": {
       "frames": [
-        80,
-        81,
-        82,
         83,
         84,
         85,
-        86
-      ],
-      "frameRate": 14
-    },
-    "heavy-slash-up-side": {
-      "frames": [
+        86,
         87,
         88,
         89,
         90,
-        91,
-        92,
-        93,
-        94,
-        95
+        91
       ],
       "frameRate": 14
     },
-    "walk-up-side": {
+    "guard-side": {
       "frames": [
-        72
-      ],
-      "frameRate": 1
-    },
-    "idle-up": {
-      "frames": [
+        92,
+        93,
+        94,
+        95,
         96
       ],
-      "frameRate": 1
+      "frameRate": 12
     },
-    "slash-up": {
+    "deflect-side": {
       "frames": [
         97,
         98,
         99,
         100,
-        101,
-        102,
-        103
+        101
       ],
-      "frameRate": 14
+      "frameRate": 16
     },
-    "backslash-up": {
+    "walk-side": {
       "frames": [
+        68
+      ],
+      "frameRate": 1
+    },
+    "idle-up-side": {
+      "frames": [
+        102
+      ],
+      "frameRate": 1
+    },
+    "slash-up-side": {
+      "frames": [
+        103,
         104,
         105,
         106,
         107,
         108,
-        109,
-        110
+        109
       ],
       "frameRate": 14
     },
-    "heavy-slash-up": {
+    "backslash-up-side": {
       "frames": [
+        110,
         111,
         112,
         113,
         114,
         115,
-        116,
-        117,
-        118,
-        119
+        116
       ],
       "frameRate": 14
     },
+    "heavy-slash-up-side": {
+      "frames": [
+        117,
+        118,
+        119,
+        120,
+        121,
+        122,
+        123,
+        124,
+        125
+      ],
+      "frameRate": 14
+    },
+    "guard-up-side": {
+      "frames": [
+        126,
+        127,
+        128,
+        129,
+        130
+      ],
+      "frameRate": 12
+    },
+    "deflect-up-side": {
+      "frames": [
+        131,
+        132,
+        133,
+        134,
+        135
+      ],
+      "frameRate": 16
+    },
+    "walk-up-side": {
+      "frames": [
+        102
+      ],
+      "frameRate": 1
+    },
+    "idle-up": {
+      "frames": [
+        136
+      ],
+      "frameRate": 1
+    },
+    "slash-up": {
+      "frames": [
+        137,
+        138,
+        139,
+        140,
+        141,
+        142,
+        143
+      ],
+      "frameRate": 14
+    },
+    "backslash-up": {
+      "frames": [
+        144,
+        145,
+        146,
+        147,
+        148,
+        149,
+        150
+      ],
+      "frameRate": 14
+    },
+    "heavy-slash-up": {
+      "frames": [
+        151,
+        152,
+        153,
+        154,
+        155,
+        156,
+        157,
+        158,
+        159
+      ],
+      "frameRate": 14
+    },
+    "guard-up": {
+      "frames": [
+        160,
+        161,
+        162,
+        163,
+        164
+      ],
+      "frameRate": 12
+    },
+    "deflect-up": {
+      "frames": [
+        165,
+        166,
+        167,
+        168,
+        169
+      ],
+      "frameRate": 16
+    },
     "walk-up": {
       "frames": [
-        96
+        136
       ],
       "frameRate": 1
     }
