@@ -24,6 +24,8 @@ export type CharacterDef = {
    * shortcut: only melee swings so far; the others get theirs in later build steps.
    */
   attack?: Swing[];
+  /** Guards with L (Y on a pad): stops shots from the front, and sends them back when pressed just in time. */
+  block?: boolean;
   /** Signature ability on E (blueprint §2). */
   ability1?: AbilityDef;
 };

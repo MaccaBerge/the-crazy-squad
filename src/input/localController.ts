@@ -50,6 +50,7 @@ export class LocalController {
       move,
       // On the pad, sprint only counts with the stick pushed well over: a gentle push plus a trigger shouldn't burn stamina crawling.
       sprint: SPRINT_KEYS.some((c) => this.held.has(c)) || (PAD_SPRINT.some((b) => pad.held.has(b)) && Math.hypot(move.x, move.y) > SPRINT_PUSH),
+      guard: ACTION_KEYS.ability2.some((c) => this.held.has(c)) || PAD_ACTIONS.ability2.some((b) => pad.held.has(b)),
       pressed: new Set(this.buffer.keys()),
     };
   }

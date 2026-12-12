@@ -7,6 +7,7 @@ export const marcus: CharacterDef = {
   placeholder: { initial: 'M', color: 0xffcc00 },
   sprite: 'marcus',
   attackSprite: { key: 'marcus-blade', size: 64 }, // frameWidth in its anims.json
+  block: true,
   body: { w: 10, h: 6 },
   stats: { maxHp: 100, speed: 1, accel: 1 },
   // Blue energy blade (Christian's call): slash, backslash, then a wide heavy slash that knocks back.
