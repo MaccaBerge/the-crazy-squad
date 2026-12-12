@@ -15,6 +15,8 @@ export const SFX = {
   checkpoint: 'a checkpoint is reached',
   complete: 'the level is complete',
   slowmo: "Christian's slow-mo starts",
+  drone: "Marcus' drone takes off",
+  zap: "Marcus' drone zaps a dog",
 } as const;
 export type Sfx = keyof typeof SFX;
 

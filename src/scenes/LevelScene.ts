@@ -31,7 +31,8 @@ import { comboStep, inArc, type Swing, swingPhase } from '../combat/swing';
 import { ringSlots, separation } from '../ai/separation';
 import { HUNTING } from '../ai/dogBrain';
 import { crossesRect, lineOfSight } from '../ai/path';
-import { SLOWMO } from '../abilities/slowmo';
+import { lightning, type Lightning, px, SLOWMO } from '../abilities/slowmo';
+import { Drone, DRONE } from '../abilities/drone';
 import { type LevelDef, levelById, LEVELS } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
@@ -50,6 +51,7 @@ const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) 
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
 const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
 const HURT = 0.18; // seconds a hit pushes you around before your input counts again
+const ZAP = 140; // ms a drone zap stays on screen
 const SPARK = 140; // ms a hit spark lasts
 const FADE_OUT = 120; // ms the slow-mo look takes to fade when it ends
 const SLOW_IN = 0.12; // s for the world to ease down into slow-mo (it snaps back at the end)
@@ -123,6 +125,9 @@ export class LevelScene extends Phaser.Scene {
   private aimed?: DogAI; // the dog the combo is on, so its next steps stay on it
   private combo = { step: -1, since: 0 }; // the last combo step swung, and s since it ended
   private sparks: { x: number; y: number; at: number; big: boolean }[] = []; // hit sparks, drawn for SPARK ms
+  private drone?: Drone; // Marcus' drone buddy, while it's out
+  private droneFx!: Phaser.GameObjects.Graphics;
+  private zaps: { bolt: Lightning; at: number }[] = []; // the drone's zaps, drawn for ZAP ms
   private swingFx!: Phaser.GameObjects.Graphics;
   private frozenUntil = 0;
   private frozenAt = 0; // when the current freeze began
@@ -201,6 +206,8 @@ export class LevelScene extends Phaser.Scene {
     this.swing = undefined;
     this.combo = { step: -1, since: 0 };
     this.sparks = [];
+    this.drone = undefined;
+    this.zaps = [];
     this.frozenUntil = 0;
     this.slowmo = false;
     this.slow = 1;
@@ -289,6 +296,7 @@ export class LevelScene extends Phaser.Scene {
     this.facingDot = this.add.image(0, 0, 'dot');
     this.staminaBar = this.add.graphics().setDepth(DEPTH.effects);
     this.swingFx = this.add.graphics().setDepth(DEPTH.effects);
+    this.droneFx = this.add.graphics().setDepth(DEPTH.effects);
 
     this.rig = new CameraRig(this.cameras.main, tuning);
     this.rig.follow(this.active);
@@ -373,6 +381,7 @@ export class LevelScene extends Phaser.Scene {
     if (intent.pressed.has('ability1') && (!ability || ability.start())) {
       this.controller.consume('ability1');
       if (ability?.def.id === 'slowmo') this.startSlowmo();
+      if (ability?.def.id === 'drone') (this.drone = new Drone(this.active)), sfx(this, 'drone');
     }
     if (this.slowmo && !this.party.abilities.some((a) => a?.active)) this.endSlowmo();
     this.slow = this.slowmo ? this.slow + (tuning.slowmo - this.slow) * Math.min(1, dt / SLOW_IN) : 1;
@@ -400,6 +409,7 @@ export class LevelScene extends Phaser.Scene {
     }
     if (!this.active.active) return; // squad wiped, restarting
     this.attack(intent.pressed.has('attack'), dt);
+    if (!this.runner) this.flyDrone(dt);
     if (this.hurt > 0) {
       // Knocked back: the push fades out and your input waits, so the hit reads.
       this.hurt = Math.max(0, this.hurt - dt);
@@ -462,12 +472,25 @@ export class LevelScene extends Phaser.Scene {
     for (const d of this.brains) {
       if (d.out || sw.hit.has(d) || !inArc(sw.def, s, f, d.sprite, BODY_PAD) || !this.seen(d)) continue;
       sw.hit.add(d);
-      if (!d.takeHit(sw.def.damage, { x: f.x * sw.def.knockback, y: f.y * sw.def.knockback })) continue;
+      if (!d.takeHit(sw.def.damage, { x: f.x * sw.def.knockback, y: f.y * sw.def.knockback }, sw.def.stun)) continue;
       sfx(this, 'hit');
       this.freeze((sw.def.hitstop ?? (sw.def.heavy ? tuning.heavyHitstop : tuning.hitstop)) / this.swingRate()); // faster swings, shorter stops: the flurry blurs instead of stuttering
       this.sparks.push({ x: d.sprite.x - f.x * 5, y: d.sprite.y - 10 - f.y * 3, at: this.time.now, big: !!sw.def.shake });
       if (sw.def.shake) this.shake(90, 0.006);
     }
+  }
+
+  /** Marcus' drone buddy: it follows him and zaps the closest dog it can see; it's gone when the ability runs out. */
+  private flyDrone(dt: number) {
+    if (!this.party.abilities.some((a) => a?.active && a.def.id === 'drone')) return void (this.drone = undefined);
+    const drone = this.drone;
+    if (!drone) return;
+    const live = this.brains.filter((d) => !d.out);
+    const i = drone.tick(dt, this.active, live.map((d) => d.sprite), (j) => this.seen(live[j]));
+    if (i < 0 || !live[i].takeHit(DRONE.damage, { x: 0, y: 0 })) return;
+    const from = { x: drone.pos.x, y: drone.pos.y - DRONE.height }, to = { x: live[i].sprite.x, y: live[i].sprite.y - 8 };
+    this.zaps.push({ bolt: lightning(from, to, { depth: 3, jag: 0.25, fork: 0.2 }), at: this.time.now });
+    sfx(this, 'zap');
   }
 
   /**
@@ -588,6 +611,7 @@ export class LevelScene extends Phaser.Scene {
     const { x: vx, y: vy } = from.body.velocity;
     this.swing = undefined; // swapping cancels whatever the old one was doing
     if (this.slowmo) this.endSlowmo(); // slow-mo is Christian's alone
+    for (const a of this.party.abilities) a?.end(); // and the drone Marcus'
     this.combo = { step: -1, since: 0 };
     offStage(from);
     onStage(to, from.x, from.y);
@@ -792,6 +816,7 @@ export class LevelScene extends Phaser.Scene {
     this.rig.update(s.body.velocity, this.moveParams(this.party.active, this.sprinting).maxSpeed, delta / 1000);
     this.drawStamina(s, delta / 1000);
     this.drawSwing(s);
+    this.drawDrone();
     this.drawSlowmo(s);
     this.drawShaders(s);
     if (this.windView.visible) this.drawWind();
@@ -862,6 +887,13 @@ export class LevelScene extends Phaser.Scene {
     if (into < 0) return;
     const a = Math.atan2(this.facing.y, this.facing.x), f = this.facing;
     const sweep = Math.min(1, into / d.active), fade = into <= d.active ? 1 : 1 - (into - d.active) / d.recovery;
+    if (d.zap) {
+      // Marcus' phone: a jagged cyan spark shooting out to full reach, flickering as it fades.
+      const y = s.y - 9, to = { x: s.x + f.x * d.radius * sweep, y: y + f.y * d.radius * sweep };
+      const bolt = lightning({ x: s.x + f.x * 4, y: y + f.y * 4 }, to, { depth: 3, jag: 0.2, fork: 0 });
+      g.lineStyle(3, DRONE.glow, 0.45 * fade).strokePoints(px(bolt.main)).lineStyle(1, DRONE.core, fade).strokePoints(px(bolt.main));
+      return;
+    }
     if (d.streak) {
       // A jab: a short straight streak shooting out in front.
       const from = 4, to = from + (d.radius - from) * sweep, y = s.y - 9;
@@ -870,6 +902,25 @@ export class LevelScene extends Phaser.Scene {
     }
     const half = ((d.arc / 2) * Math.PI) / 180;
     g.lineStyle(2, 0xe6faf6, 0.9 * fade).beginPath().arc(s.x, s.y - 6, d.radius - 6, a - half, a - half + 2 * half * sweep).strokePath();
+  }
+
+  /** The drone: a little dark body with a blinking cyan eye and flickering rotors, its shadow under it, and its zaps. */
+  private drawDrone() {
+    const g = this.droneFx.clear(), now = this.time.now;
+    this.zaps = this.zaps.filter((z) => now - z.at < ZAP);
+    for (const z of this.zaps) {
+      const k = 1 - (now - z.at) / ZAP;
+      g.lineStyle(3, DRONE.glow, 0.5 * k).strokePoints(px(z.bolt.main)).lineStyle(1, DRONE.core, k).strokePoints(px(z.bolt.main));
+      for (const f of z.bolt.forks) g.lineStyle(1, DRONE.glow, 0.8 * k).strokePoints(px(f));
+    }
+    const d = this.drone;
+    if (!d) return;
+    const x = Math.round(d.pos.x), y = Math.round(d.pos.y - DRONE.height + Math.sin(d.t * 6) * 1.5), spin = Math.floor(now / 50) % 2;
+    g.fillStyle(0x000000, 0.25).fillEllipse(x, Math.round(d.pos.y), 8, 3);
+    g.fillStyle(0x10141c).fillRect(x - 4, y - 1, 9, 4).fillStyle(DRONE.body).fillRect(x - 3, y - 1, 7, 3);
+    g.fillStyle(0x10141c).fillRect(x - 5, y - 2, 1, 2).fillRect(x + 5, y - 2, 1, 2); // rotor arms
+    g.fillStyle(0xc8d4e0, 0.8).fillRect(x - 7 + spin, y - 3, 4, 1).fillRect(x + 4 - spin, y - 3, 4, 1); // rotors blur
+    g.fillStyle(Math.floor(now / 300) % 3 ? DRONE.glow : DRONE.core).fillRect(x, y, 1, 1); // its eye
   }
 
   /** Hit sparks: a burst of short rays where a hit landed, growing and fading over SPARK ms. Big ones for kicks and the wrench. */

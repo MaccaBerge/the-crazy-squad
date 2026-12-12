@@ -64,7 +64,7 @@ export function grown(l: Lightning, g: number): Lightning {
 }
 
 type G = Phaser.GameObjects.Graphics;
-const px = (ps: Vec[], o: Vec) => ps.map((p) => ({ x: Math.round(p.x + o.x), y: Math.round(p.y + o.y) })) as Phaser.Math.Vector2[]; // strokePoints only reads x and y
+export const px = (ps: Vec[], o: Vec = { x: 0, y: 0 }) => ps.map((p) => ({ x: Math.round(p.x + o.x), y: Math.round(p.y + o.y) })) as Phaser.Math.Vector2[]; // strokePoints only reads x and y
 
 /**
  * Draws a bolt as the suit ramp, outside in: wide faint red, orange, gold, then a 1 px pale core. `glow` should be an
