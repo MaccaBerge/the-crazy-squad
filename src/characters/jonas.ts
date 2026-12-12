@@ -11,7 +11,7 @@ export const jonas: CharacterDef = {
   stats: { maxHp: 100, speed: 1.1, accel: 1 },
   // Ice ball (combat blueprint §3): a flick of the bandy stick; damage and range are in ICE.
   // The windup ends as the stick snaps forward in the shot animation (about its 3rd of 7 frames), when the ball leaves.
-  attack: [{ damage: 0, windup: 0.12, active: 0.02, recovery: 0.12, radius: 0, arc: 0, knockback: 0, ball: true, anim: 'shoot' }],
+  attack: [{ damage: 0, windup: 0.12, active: 0.02, recovery: 0.12, radius: 0, arc: 0, knockback: 0, slow: 0.8, ball: true, anim: 'shoot' }],
   // Deep freeze: a big ball that freezes dogs round where it bursts. Instant, so its duration only has to start the cooldown.
   ability1: { id: 'freeze', cooldown: 12, duration: 0.1 },
 };

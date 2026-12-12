@@ -14,6 +14,7 @@ export type Swing = {
   hitstop?: number; // ms the world freezes when it lands; default: the tuning's hitstop or heavyHitstop
   lunge?: number; // px the attacker steps forward during the active part, so the hit has weight behind it
   dash?: number; // px stepped forward during the active part whatever the lunge tuning says, passing through dogs (Marcus' thrust)
+  slow?: number; // share of walking speed while it runs, instead of the melee creep (Jonas kites at 0.8)
   ball?: boolean; // ranged: no arc, an ice ball leaves as the windup ends (Jonas)
   stamina?: number; // share of the sprint bar (0–1) it uses up when it starts
   shake?: boolean; // a small camera shake when it lands

@@ -461,7 +461,9 @@ export class LevelScene extends Phaser.Scene {
     this.charge = spin && intent.attackHeld ? this.charge + dt : 0;
     if (spin && ready && !intent.attackHeld && !this.swing && this.guardT === undefined)
       (this.swing = { def: spin, step: -1, t: 0, hit: new Set(), pull: 0, pulled: 0 }), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
-    this.attack(intent.pressed.has('attack') && this.guardT === undefined, dt);
+    // Jonas keeps firing while the button is held, not only on key repeat.
+    const autoFire = intent.attackHeld && !!this.party.active.attack?.[0]?.ball;
+    this.attack((intent.pressed.has('attack') || autoFire) && this.guardT === undefined, dt);
     if (!this.runner) this.flyDrone(dt), this.flyShots(dt);
     if (this.hurt > 0) {
       // Knocked back: the push fades out and your input waits, so the hit reads.
@@ -471,7 +473,7 @@ export class LevelScene extends Phaser.Scene {
     }
     const p = this.moveParams(this.party.active, this.sprinting && !this.swing);
     if (this.slowmo) (p.maxSpeed *= tuning.slowmoSpeed), (p.accel *= tuning.slowmoSpeed); // legs speed up too: animation follows speed
-    if (this.swing) p.maxSpeed *= ATTACK_SLOW;
+    if (this.swing) p.maxSpeed *= this.swing.def.slow ?? ATTACK_SLOW;
     if (this.guardT !== undefined) p.maxSpeed *= SHOT.guardSlow;
     // Exhausted (bar just ran dry): walk slower. Animation speed still compares to the normal walk, so the legs look heavy.
     p.maxSpeed *= this.party.stamina[this.party.activeIndex].speedFactor;
@@ -497,7 +499,8 @@ export class LevelScene extends Phaser.Scene {
     if (sw && lunge > 0 && phase === 'active') b.setVelocity((this.facing.x * lunge) / sw.def.active, (this.facing.y * lunge) / sw.def.active);
 
     // Facing is locked from windup to the end of recovery, so a swing can't turn mid-arc; and while guarding, so he can back off with the blade up.
-    if (this.swing || this.guardT !== undefined) return;
+    // Holding Jonas' shot keeps his facing too, so he can back away from a dog and keep shooting at it.
+    if (this.swing || this.guardT !== undefined || (intent.attackHeld && this.party.active.attack?.[0]?.ball)) return;
     if (intent.move.x || intent.move.y) {
       const len = Math.hypot(intent.move.x, intent.move.y);
       this.facing = { x: intent.move.x / len, y: intent.move.y / len };
@@ -509,8 +512,10 @@ export class LevelScene extends Phaser.Scene {
   private attack(pressed: boolean, dt: number) {
     const steps = this.party.active.attack;
     if (!this.swing) this.combo.since += dt;
-    const ballOut = !!steps?.[0]?.ball && this.shots.filter((x) => x.ice === 'ball').length >= ICE.out; // a few ice balls out at a time; the press waits in the buffer
-    if (pressed && !this.swing && this.hurt <= 0 && !ballOut) {
+    if (pressed && !this.swing && this.hurt <= 0) {
+      // A few ice balls out at a time: one more melts the oldest, so the button always answers.
+      const balls = steps?.[0]?.ball ? this.shots.filter((x) => x.ice === 'ball') : [];
+      if (balls.length >= ICE.out) this.shots.splice(this.shots.indexOf(balls[0]), 1);
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
       const dash = this.sprinting && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
@@ -736,7 +741,8 @@ export class LevelScene extends Phaser.Scene {
         const d = this.brains.find((d) => !d.out && near(shot.pos, { x: d.sprite.x, y: d.sprite.y - 8 }));
         if (!d) return true;
         if (shot.ice === 'big') return this.burst(shot.pos), false;
-        const k = (shot.ice ? 40 : 60) / Math.hypot(shot.vel.x, shot.vel.y); // an ice ball only nudges
+        const k = (shot.ice ? 80 : 60) / Math.hypot(shot.vel.x, shot.vel.y);
+        if (shot.ice) this.freeze(20); // a small pop per hit, short enough that a stream doesn't stutter
         if (d.takeHit(shot.ice ? ICE.damage : SHOT.backDamage, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
         if (shot.ice) d.chill(ICE.chill, ICE.slow);
         this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: !shot.ice });

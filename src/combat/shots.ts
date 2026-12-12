@@ -24,7 +24,7 @@ export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknow
 /** Jonas' ice (characters blueprint §3, combat blueprint §3). */
 export const ICE = {
   speed: 220, damage: 15, // the basic ball
-  life: 1.4, // s a basic ball flies, bouncing, before it melts
+  life: 0.9, // s a basic ball flies, bouncing, before it melts (about to the screen edge)
   bounces: 3, // walls and trunks it bounces off; the next one shatters it
   keep: 0.85, // share of its speed kept per bounce
   out: 3, // basic balls in the air at once
