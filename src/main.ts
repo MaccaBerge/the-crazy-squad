@@ -12,14 +12,14 @@ import { TitleScene } from './scenes/TitleScene';
 import { WEATHER } from './nature/weather';
 import { tuningPanel } from './tuning';
 
-// The shorter screen side always shows VIEW px of the world; the longer side shows more,
-// so the game fills any screen shape (phone, ultrawide) without black bars.
+// Each game pixel covers a whole number of screen pixels (in-between sizes draw pixels unevenly wide).
+// The shorter side shows at least VIEW px of the world, the longer side more, so any screen shape fills.
 const VIEW = 240;
-const viewSize = (): [number, number] => {
-  const s = Math.min(innerWidth, innerHeight) / VIEW;
-  return [Math.round(innerWidth / s), Math.round(innerHeight / s)];
+const viewSize = (): [number, number, number] => {
+  const dpr = devicePixelRatio, s = Math.max(1, Math.floor((Math.min(innerWidth, innerHeight) * dpr) / VIEW));
+  return [Math.floor((innerWidth * dpr) / s), Math.floor((innerHeight * dpr) / s), s / dpr];
 };
-const [width, height] = viewSize();
+const [width, height, zoom] = viewSize();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -28,11 +28,15 @@ const game = new Phaser.Game({
   pixelArt: true,
   roundPixels: true,
   backgroundColor: '#2d5a27',
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: Phaser.Scale.NONE, zoom, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade' },
   scene: [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene], // the first one starts
 });
-addEventListener('resize', () => game.scale.setGameSize(...viewSize()));
+addEventListener('resize', () => {
+  const [w, h, z] = viewSize();
+  game.scale.setGameSize(w, h);
+  game.scale.setZoom(z);
+});
 
 const { panel, sync } = tuningPanel(tuning, {
   walkSpeed: [20, 300, 5],
