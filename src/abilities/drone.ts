@@ -2,6 +2,7 @@ import type { Vec } from '../movement';
 
 /** Marcus' drone buddy (characters & abilities blueprint §3): look and numbers in one place. */
 export const DRONE = {
+  count: 3, // drones per launch
   range: 36, // px from the drone to a dog's feet it can zap
   hunt: 110, // px from Marcus it goes looking for dogs
   leash: 150, // px from Marcus it gives up on a dog and comes back
@@ -31,17 +32,25 @@ export class Drone {
   target?: Vec;
   private wait = DRONE.first;
 
-  constructor(owner: Vec) {
+  /** `phase` (0–1) spreads several drones round their owner while they loiter. */
+  constructor(owner: Vec, private phase = 0) {
     this.pos = { x: owner.x, y: owner.y };
+    this.t = phase * ((Math.PI * 2) / 1.3);
   }
 
-  /** Advances it. `targets` are the dogs' feet (the same objects each tick); `canHit(i)` says whether that one can be hit (in sight). Returns the index zapped, or -1. */
-  tick(dt: number, owner: Vec, targets: Vec[], canHit: (i: number) => boolean = () => true) {
+  /**
+   * Advances it. `targets` are the dogs' feet (the same objects each tick); `canHit(i)` says whether that one can be hit
+   * (in sight). `taken` are the dogs other drones are on: it prefers a dog of its own, and shares only when there's none.
+   * Returns the index zapped, or -1.
+   */
+  tick(dt: number, owner: Vec, targets: Vec[], canHit: (i: number) => boolean = () => true, taken: Vec[] = []) {
     this.t += dt;
     const far = (p: Vec, q: Vec) => Math.hypot(p.x - q.x, p.y - q.y);
-    const kept = this.target && targets.indexOf(this.target);
-    if (kept === undefined || kept < 0 || far(owner, this.target!) > DRONE.leash || !canHit(kept)) {
-      const i = closest(owner, targets, DRONE.hunt, canHit);
+    const kept = this.target ? targets.indexOf(this.target) : -1;
+    const free = closest(owner, targets, DRONE.hunt, (i) => canHit(i) && !taken.includes(targets[i]));
+    const lost = kept < 0 || far(owner, targets[kept]) > DRONE.leash || !canHit(kept);
+    if (lost || (taken.includes(targets[kept]) && free >= 0)) {
+      const i = free >= 0 ? free : closest(owner, targets, DRONE.hunt, canHit);
       this.target = i >= 0 ? targets[i] : undefined;
     }
     // Where it wants to be: beside its dog, on its own side; or loitering round its owner, slowly circling.

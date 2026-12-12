@@ -39,4 +39,15 @@ describe('Drone', () => {
     expect(d.target).toBeUndefined();
     expect(Math.hypot(d.pos.x + 100, d.pos.y)).toBeLessThan(DRONE.idle + 6);
   });
+
+  it('spreads over different dogs, and shares once there are more drones than dogs', () => {
+    const owner = { x: 0, y: 0 }, dogs = [{ x: 60, y: 0 }, { x: -60, y: 0 }];
+    const drones = [0, 1, 2].map((i) => new Drone(owner, i / 3));
+    for (let i = 0; i < 300; i++)
+      drones.forEach((d) => d.tick(0.01, owner, dogs, () => true, drones.filter((o) => o !== d && o.target).map((o) => o.target!)));
+    const on = drones.map((d) => d.target);
+    expect(on).toContain(dogs[0]);
+    expect(on).toContain(dogs[1]);
+    expect(on.every((t) => t)).toBe(true); // the third shares one rather than idling
+  });
 });

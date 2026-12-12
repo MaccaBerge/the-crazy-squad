@@ -125,7 +125,7 @@ export class LevelScene extends Phaser.Scene {
   private aimed?: DogAI; // the dog the combo is on, so its next steps stay on it
   private combo = { step: -1, since: 0 }; // the last combo step swung, and s since it ended
   private sparks: { x: number; y: number; at: number; big: boolean }[] = []; // hit sparks, drawn for SPARK ms
-  private drone?: Drone; // Marcus' drone buddy, while it's out
+  private drones: Drone[] = []; // Marcus' drone buddies, while they're out
   private droneFx!: Phaser.GameObjects.Graphics;
   private zaps: { bolt: Lightning; at: number }[] = []; // the drone's zaps, drawn for ZAP ms
   private swingFx!: Phaser.GameObjects.Graphics;
@@ -206,7 +206,7 @@ export class LevelScene extends Phaser.Scene {
     this.swing = undefined;
     this.combo = { step: -1, since: 0 };
     this.sparks = [];
-    this.drone = undefined;
+    this.drones = [];
     this.zaps = [];
     this.frozenUntil = 0;
     this.slowmo = false;
@@ -381,7 +381,7 @@ export class LevelScene extends Phaser.Scene {
     if (intent.pressed.has('ability1') && (!ability || ability.start())) {
       this.controller.consume('ability1');
       if (ability?.def.id === 'slowmo') this.startSlowmo();
-      if (ability?.def.id === 'drone') (this.drone = new Drone(this.active)), sfx(this, 'drone');
+      if (ability?.def.id === 'drone') (this.drones = Array.from({ length: DRONE.count }, (_, i) => new Drone(this.active, i / DRONE.count))), sfx(this, 'drone');
     }
     if (this.slowmo && !this.party.abilities.some((a) => a?.active)) this.endSlowmo();
     this.slow = this.slowmo ? this.slow + (tuning.slowmo - this.slow) * Math.min(1, dt / SLOW_IN) : 1;
@@ -480,17 +480,18 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
-  /** Marcus' drone buddy: it follows him and zaps the closest dog it can see; it's gone when the ability runs out. */
+  /** Marcus' drones: each hunts a dog of its own near him and zaps it; they're gone when the ability runs out. */
   private flyDrone(dt: number) {
-    if (!this.party.abilities.some((a) => a?.active && a.def.id === 'drone')) return void (this.drone = undefined);
-    const drone = this.drone;
-    if (!drone) return;
-    const live = this.brains.filter((d) => !d.out);
-    const i = drone.tick(dt, this.active, live.map((d) => d.sprite), (j) => this.seen(live[j]));
-    if (i < 0 || !live[i].takeHit(DRONE.damage, { x: 0, y: 0 })) return;
-    const from = { x: drone.pos.x, y: drone.pos.y - DRONE.height }, to = { x: live[i].sprite.x, y: live[i].sprite.y - 8 };
-    this.zaps.push({ bolt: lightning(from, to, { depth: 3, jag: 0.25, fork: 0.2 }), at: this.time.now });
-    sfx(this, 'zap');
+    if (!this.party.abilities.some((a) => a?.active && a.def.id === 'drone')) return void (this.drones = []);
+    const live = this.brains.filter((d) => !d.out), feet = live.map((d) => d.sprite);
+    for (const drone of this.drones) {
+      const taken = this.drones.filter((o) => o !== drone && o.target).map((o) => o.target!);
+      const i = drone.tick(dt, this.active, feet, (j) => this.seen(live[j]), taken);
+      if (i < 0 || !live[i].takeHit(DRONE.damage, { x: 0, y: 0 })) continue;
+      const from = { x: drone.pos.x, y: drone.pos.y - DRONE.height }, to = { x: live[i].sprite.x, y: live[i].sprite.y - 8 };
+      this.zaps.push({ bolt: lightning(from, to, { depth: 3, jag: 0.25, fork: 0.2 }), at: this.time.now });
+      sfx(this, 'zap');
+    }
   }
 
   /**
@@ -904,7 +905,7 @@ export class LevelScene extends Phaser.Scene {
     g.lineStyle(2, 0xe6faf6, 0.9 * fade).beginPath().arc(s.x, s.y - 6, d.radius - 6, a - half, a - half + 2 * half * sweep).strokePath();
   }
 
-  /** The drone: a little dark body with a blinking cyan eye and flickering rotors, its shadow under it, and its zaps. */
+  /** The drones: each a little dark body with a blinking cyan eye and flickering rotors, its shadow under it, and its zaps. */
   private drawDrone() {
     const g = this.droneFx.clear(), now = this.time.now;
     this.zaps = this.zaps.filter((z) => now - z.at < ZAP);
@@ -913,8 +914,10 @@ export class LevelScene extends Phaser.Scene {
       g.lineStyle(3, DRONE.glow, 0.5 * k).strokePoints(px(z.bolt.main)).lineStyle(1, DRONE.core, k).strokePoints(px(z.bolt.main));
       for (const f of z.bolt.forks) g.lineStyle(1, DRONE.glow, 0.8 * k).strokePoints(px(f));
     }
-    const d = this.drone;
-    if (!d) return;
+    for (const d of this.drones) this.drawOneDrone(g, d, now);
+  }
+
+  private drawOneDrone(g: Phaser.GameObjects.Graphics, d: Drone, now: number) {
     const x = Math.round(d.pos.x), y = Math.round(d.pos.y - DRONE.height + Math.sin(d.t * 6) * 1.5), spin = Math.floor(now / 50) % 2;
     g.fillStyle(0x000000, 0.25).fillEllipse(x, Math.round(d.pos.y), 8, 3);
     g.fillStyle(0x10141c).fillRect(x - 4, y - 1, 9, 4).fillStyle(DRONE.body).fillRect(x - 3, y - 1, 7, 3);
