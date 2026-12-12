@@ -33,7 +33,7 @@ import { HUNTING } from '../ai/dogBrain';
 import { crossesRect, lineOfSight } from '../ai/path';
 import { lightning, type Lightning, px, SLOWMO } from '../abilities/slowmo';
 import { Drone, DRONE } from '../abilities/drone';
-import { fire, ICE, iceBall, meet, type Shot, SHOT, sendBack } from '../combat/shots';
+import { bounceMove, fire, ICE, iceBall, meet, type Shot, SHOT, sendBack } from '../combat/shots';
 import { type LevelDef, levelById, LEVELS } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
@@ -509,7 +509,7 @@ export class LevelScene extends Phaser.Scene {
   private attack(pressed: boolean, dt: number) {
     const steps = this.party.active.attack;
     if (!this.swing) this.combo.since += dt;
-    const ballOut = !!steps?.[0]?.ball && this.shots.some((x) => x.ice === 'ball'); // one ice ball out at a time; the press waits in the buffer
+    const ballOut = !!steps?.[0]?.ball && this.shots.filter((x) => x.ice === 'ball').length >= ICE.out; // a few ice balls out at a time; the press waits in the buffer
     if (pressed && !this.swing && this.hurt <= 0 && !ballOut) {
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
       const dash = this.sprinting && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
@@ -574,7 +574,7 @@ export class LevelScene extends Phaser.Scene {
     if (def.ball) {
       // A shot turns him toward the best dog roughly in front within the ball's range, and never steps him in.
       const s = this.active, live = this.brains.filter((d) => !d.out && this.seen(d));
-      const target = live[pickTarget(s, this.facing, live.map((d) => d.sprite), { cone: tuning.aimCone, range: ICE.range })];
+      const target = live[pickTarget(s, this.facing, live.map((d) => d.sprite), { cone: tuning.aimCone, range: ICE.aim })];
       if (target) (this.facing = toward(s, target.sprite, this.facing)), (this.dir = snapDir(this.dir, this.facing));
       return swing;
     }
@@ -720,9 +720,15 @@ export class LevelScene extends Phaser.Scene {
     const near = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y) <= SHOT.radius;
     this.shots = this.shots.filter((shot) => {
       shot.t += dt * this.slow;
-      shot.pos.x += shot.vel.x * dt * this.slow;
-      shot.pos.y += shot.vel.y * dt * this.slow;
-      if (shot.t > (shot.life ?? SHOT.life) || this.solid(toTile(shot.pos.x), toTile(shot.pos.y + 8))) {
+      if (shot.ice === 'ball') {
+        // Ice balls bounce off walls and trunks, losing a little speed each time, and shatter on one bounce too many.
+        if (bounceMove(shot, dt * this.slow, (x, y) => this.blocked(x, y))) {
+          if (++shot.bounces! > ICE.bounces) return this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: false }), false;
+          (shot.vel.x *= ICE.keep), (shot.vel.y *= ICE.keep);
+          this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: false });
+        }
+      } else (shot.pos.x += shot.vel.x * dt * this.slow), (shot.pos.y += shot.vel.y * dt * this.slow);
+      if (shot.t > (shot.life ?? SHOT.life) || this.blocked(shot.pos.x, shot.pos.y)) {
         if (shot.ice === 'big') this.burst(shot.pos); // the big ball bursts wherever it ends
         return false; // fizzles, or hits a wall
       }
@@ -756,6 +762,12 @@ export class LevelScene extends Phaser.Scene {
       sfx(this, 'deflect');
       return true;
     });
+  }
+
+  /** Whether a shot flying at (x, y) is in a wall or a tree trunk. Shots fly about 8 px over their ground spot. */
+  private blocked(x: number, y: number) {
+    const gy = y + 8;
+    return this.solid(toTile(x), toTile(gy)) || this.trees.bodies.some((b) => x >= b.x && x <= b.right && gy >= b.y && gy <= b.bottom);
   }
 
   /** Where Jonas' ball leaves his stick: a little ahead of him, at knee height. */
