@@ -58,6 +58,7 @@ const ZAP = 140; // ms a drone zap stays on screen
 const SPARK = 140; // ms a hit spark lasts
 const DEFLECT_ANIM = 0.25; // s the deflect animation plays
 const BURST = 350; // ms a freeze burst's ring takes to grow and fade
+const TRUNK_PAD = 3; // px shots treat a tree trunk as wider than its body, to bounce off the trunk you see
 const SPIN_HOLD = 0.4; // s J is held before letting go spins
 const GUARD_UP = 0.12; // s the guard animation takes to raise the blade, then it holds the last frame
 const FADE_OUT = 120; // ms the slow-mo look takes to fade when it ends
@@ -143,6 +144,7 @@ export class LevelScene extends Phaser.Scene {
   private charge = 0; // s the attack button has been held (spin slash)
   private shots: Shot[] = [];
   private bursts: { x: number; y: number; at: number }[] = []; // deep freeze bursts, drawn for BURST ms
+  private chips: { x: number; y: number; vx: number; vy: number; at: number; life: number; c: number }[] = []; // ice chips and shards
   private shotFx!: Phaser.GameObjects.Graphics;
   private shooting = false; // dev: dogs that see you shoot (G)
   private reload = new Map<DogAI, number>(); // s until each dog's next shot
@@ -226,6 +228,7 @@ export class LevelScene extends Phaser.Scene {
     this.swing = undefined;
     this.combo = { step: -1, since: 0 };
     this.sparks = [];
+    this.chips = [];
     this.drones = [];
     this.zaps = [];
     this.shots = [];
@@ -515,7 +518,7 @@ export class LevelScene extends Phaser.Scene {
     if (pressed && !this.swing && this.hurt <= 0) {
       // A few ice balls out at a time: one more melts the oldest, so the button always answers.
       const balls = steps?.[0]?.ball ? this.shots.filter((x) => x.ice === 'ball') : [];
-      if (balls.length >= ICE.out) this.shots.splice(this.shots.indexOf(balls[0]), 1);
+      if (balls.length >= ICE.out) this.melt(this.shots.splice(this.shots.indexOf(balls[0]), 1)[0].pos);
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
       const dash = this.sprinting && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
@@ -532,7 +535,13 @@ export class LevelScene extends Phaser.Scene {
     }
     if (sw.def.ball && phase !== 'windup' && !sw.fired) {
       sw.fired = true;
-      this.shots.push(iceBall(this.stick(), this.facing)), sfx(this, 'ice');
+      const at = this.stick(), ball = iceBall(at, this.facing);
+      if (this.blocked(at.x, at.y)) {
+        // Pressed against a wall or trunk: the ball leaves from his own spot already bounced back, instead of dying in it.
+        (ball.pos = { x: this.active.x, y: this.active.y - 8 }), (ball.vel.x *= -ICE.keep), (ball.vel.y *= -ICE.keep), (ball.bounces = 1);
+      }
+      this.shots.push(ball), sfx(this, 'ice');
+      this.chip(ball.pos, this.facing, 4, 0.9, 50, 90); // a puff of ice off the stick
     }
     if (phase !== 'active' || sw.def.ball) return;
     const s = this.active, f = this.facing;
@@ -580,7 +589,11 @@ export class LevelScene extends Phaser.Scene {
       // A shot turns him toward the best dog roughly in front within the ball's range, and never steps him in.
       const s = this.active, live = this.brains.filter((d) => !d.out && this.seen(d));
       const target = live[pickTarget(s, this.facing, live.map((d) => d.sprite), { cone: tuning.aimCone, range: ICE.aim })];
-      if (target) (this.facing = toward(s, target.sprite, this.facing)), (this.dir = snapDir(this.dir, this.facing));
+      if (target) {
+        // Lead it: aim where the dog will be when the ball gets there, so a dog crossing in front still gets hit.
+        const v = (target.sprite.body as Phaser.Physics.Arcade.Body).velocity, t = Phaser.Math.Distance.BetweenPoints(s, target.sprite) / ICE.speed;
+        (this.facing = toward(s, { x: target.sprite.x + v.x * t, y: target.sprite.y + v.y * t }, this.facing)), (this.dir = snapDir(this.dir, this.facing));
+      }
       return swing;
     }
     // Only dogs you could step in and reach (pull keeps 2 px to land inside), that you can see (not through walls).
@@ -728,13 +741,14 @@ export class LevelScene extends Phaser.Scene {
       if (shot.ice === 'ball') {
         // Ice balls bounce off walls and trunks, losing a little speed each time, and shatter on one bounce too many.
         if (bounceMove(shot, dt * this.slow, (x, y) => this.blocked(x, y))) {
-          if (++shot.bounces! > ICE.bounces) return this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: false }), false;
+          if (++shot.bounces! > ICE.bounces) return this.chip(shot.pos, shot.vel, 6, Math.PI, 45, 160), false; // shatters
           (shot.vel.x *= ICE.keep), (shot.vel.y *= ICE.keep);
-          this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: false });
+          this.chip(shot.pos, shot.vel, 3, 0.8, 40, 110);
         }
       } else (shot.pos.x += shot.vel.x * dt * this.slow), (shot.pos.y += shot.vel.y * dt * this.slow);
       if (shot.t > (shot.life ?? SHOT.life) || this.blocked(shot.pos.x, shot.pos.y)) {
         if (shot.ice === 'big') this.burst(shot.pos); // the big ball bursts wherever it ends
+        if (shot.ice === 'ball') this.melt(shot.pos);
         return false; // fizzles, or hits a wall
       }
       if (shot.back) {
@@ -745,7 +759,8 @@ export class LevelScene extends Phaser.Scene {
         if (shot.ice) this.freeze(20); // a small pop per hit, short enough that a stream doesn't stutter
         if (d.takeHit(shot.ice ? ICE.damage : SHOT.backDamage, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
         if (shot.ice) d.chill(ICE.chill, ICE.slow);
-        this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: !shot.ice });
+        if (shot.ice) this.chip(shot.pos, shot.vel, 6, Math.PI / 3, 60, 150); // ice shards thrown on through the dog
+        else this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: true });
         return false;
       }
       if (!near(shot.pos, chest)) return true;
@@ -770,10 +785,27 @@ export class LevelScene extends Phaser.Scene {
     });
   }
 
-  /** Whether a shot flying at (x, y) is in a wall or a tree trunk. Shots fly about 8 px over their ground spot. */
+  /**
+   * Whether a shot flying at (x, y) is in a wall or a tree trunk. Shots fly about 8 px over their ground spot. Trunks count
+   * TRUNK_PAD px fatter than their bodies, which are only the narrow foot of the trunk you see.
+   */
   private blocked(x: number, y: number) {
-    const gy = y + 8;
-    return this.solid(toTile(x), toTile(gy)) || this.trees.bodies.some((b) => x >= b.x && x <= b.right && gy >= b.y && gy <= b.bottom);
+    const gy = y + 8, p = TRUNK_PAD;
+    return this.solid(toTile(x), toTile(gy)) || this.trees.bodies.some((b) => x >= b.x - p && x <= b.right + p && gy >= b.y - p && gy <= b.bottom + p);
+  }
+
+  /** Throws `n` 1 px ice chips from `at` along `dir`, spread ± `spread` rad, at about `speed` px/s, lasting `life` ms. */
+  private chip(at: Vec, dir: Vec, n: number, spread: number, speed: number, life: number) {
+    const a0 = Math.atan2(dir.y, dir.x);
+    for (let i = 0; i < n; i++) {
+      const a = a0 + (n > 1 ? (i / (n - 1) - 0.5) * 2 * spread : 0), v = speed * (0.6 + 0.4 * Math.random());
+      this.chips.push({ x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: this.time.now, life, c: i % 2 ? ICE.glow : ICE.core });
+    }
+  }
+
+  /** An ice ball melting away: a small ring of pale specks. */
+  private melt(at: Vec) {
+    for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) this.chips.push({ x: at.x, y: at.y, vx: x * 30, vy: y * 20, at: this.time.now, life: 90, c: ICE.core });
   }
 
   /** Where Jonas' ball leaves his stick: a little ahead of him, at knee height. */
@@ -804,9 +836,15 @@ export class LevelScene extends Phaser.Scene {
     }
     for (const { pos, vel, back, ice } of this.shots) {
       if (ice) {
-        // A round ice ball: pale glow, solid ice, a white glint.
-        const r = ice === 'big' ? 4 : 2;
-        g.fillStyle(ICE.glow, 0.35).fillCircle(pos.x, pos.y, r + 2).fillStyle(ICE.glow).fillCircle(pos.x, pos.y, r);
+        // A round ice ball: a shadow on the ground under it, a short fading trail, a dark rim so it reads on sand and grass,
+        // solid ice and a white glint.
+        const r = ice === 'big' ? 4 : 2, l = Math.hypot(vel.x, vel.y) || 1;
+        g.fillStyle(0x1a1c24, 0.35).fillEllipse(pos.x, pos.y + 8, r * 2 + 1, Math.max(1, r / 2) + 1);
+        for (let i = 1; i <= 3; i++) {
+          const d = (r + 1) * i + 1, w = i === 1 ? 2 : 1;
+          g.fillStyle(i === 3 ? 0x3b78c4 : ICE.glow, 0.8 - i * 0.2).fillRect(Math.round(pos.x - (vel.x / l) * d - w / 2), Math.round(pos.y - (vel.y / l) * d - w / 2), w, w);
+        }
+        g.fillStyle(0x1c3a6e).fillCircle(pos.x, pos.y, r + 1).fillStyle(ICE.glow).fillCircle(pos.x, pos.y, r);
         g.fillStyle(ICE.core).fillRect(Math.round(pos.x - r / 2), Math.round(pos.y - r / 2), Math.max(1, r / 2), Math.max(1, r / 2));
         continue;
       }
@@ -1034,7 +1072,11 @@ export class LevelScene extends Phaser.Scene {
         // The bigger sheet over his spot, its feet on his. Past the end it holds the last frame (the raised guard).
         const n = big.frames.length;
         const feet = (k: string) => (this.cache.json.get(`${k}-anims`) as AnimsFile).feet ?? 0;
-        this.attackView.setTexture(att.key, big.frames[Math.min(n - 1, Math.floor(pose.k * n))].textureFrame);
+        // A swing with a release frame lands that frame as its windup ends: the stick snaps just as the ball leaves.
+        const d = sw?.def, r = pose.anim === d?.anim ? d?.release : undefined;
+        const i = r === undefined || !sw || !d ? Math.floor(pose.k * n)
+          : sw.t < d.windup ? Math.floor((sw.t / d.windup) * r) : r + Math.floor(((sw.t - d.windup) / (d.active + d.recovery)) * (n - r));
+        this.attackView.setTexture(att.key, big.frames[Math.min(n - 1, i)].textureFrame);
         this.attackView.setOrigin(0.5, (att.size - feet(att.key) + feet(sprite)) / att.size);
         this.attackView.setPosition(s.x, s.y).setFlipX(flip).setDepth(s.depth).setAlpha(s.alpha);
       } else if (sw && hit) {
@@ -1177,6 +1219,21 @@ export class LevelScene extends Phaser.Scene {
 
   /** Hit sparks: a burst of short rays where a hit landed, growing and fading over SPARK ms. Big ones for kicks and the wrench. */
   private drawSparks(g: Phaser.GameObjects.Graphics) {
+    // Ice chips fly out, slow down and fall a little as they fade.
+    this.chips = this.chips.filter((c) => this.time.now - c.at < c.life);
+    for (const c of this.chips) {
+      const t = (this.time.now - c.at) / 1000, k = t / (c.life / 1000), d = t * (1 - k / 2);
+      g.fillStyle(c.c, 1 - k * k).fillRect(Math.round(c.x + c.vx * d), Math.round(c.y + c.vy * d + 40 * t * t), 1, 1);
+    }
+    // Jonas' stick snapping through: a short pale arc at his stick for two frames as the ball leaves.
+    const sw = this.swing;
+    if (sw?.def.ball && sw.t >= sw.def.windup && sw.t < sw.def.windup + 0.04) {
+      const at = this.stick(), a0 = Math.atan2(this.facing.y, this.facing.x);
+      for (let i = -3; i <= 3; i++) {
+        const a = a0 + i * 0.35;
+        g.fillStyle(Math.abs(i) < 2 ? ICE.core : ICE.glow, 0.9).fillRect(Math.round(at.x - this.facing.x * 3 + Math.cos(a) * 5), Math.round(at.y - this.facing.y * 2 + Math.sin(a) * 4), 1, 1);
+      }
+    }
     this.sparks = this.sparks.filter((p) => this.time.now - p.at < SPARK);
     for (const p of this.sparks) {
       const k = (this.time.now - p.at) / SPARK, r = (p.big ? 3 : 2) + k * (p.big ? 6 : 4), rays = p.big ? 8 : 6;

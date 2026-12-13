@@ -221,13 +221,21 @@ export class DogAI {
     const t = this.brain.t, w = this.breed.brain.windup;
     if (this.flashT > 0) s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else if (state === 'windup' && Math.floor(now / (t > w * 0.6 ? 50 : 100)) % 2 === 0) s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
-    else if (this.chillT > 0) s.setTint(0xa8e4ff).setTintMode(Phaser.TintModes.MULTIPLY); // chilled: a cold blue cast
+    else if (this.chillT > 0) s.setTint(0xc0d8ff).setTintMode(Phaser.TintModes.MULTIPLY); // chilled: a light blue cast (a stronger one turns brown fur green)
     else s.clearTint();
 
     const g = this.marks.clear();
     // Speech bubbles: "!" while it tells the pack it has seen you, "?" when your trail has gone cold.
     if (state === 'alert' || state === 'lost') this.bubble(g, Math.round(s.x), Math.round(s.y - (this.health.fraction < 1 ? 33 : 30)), state === 'alert' ? '!' : '?', this.brain.t);
     if (state === 'attack') this.swipe(g);
+    // Chilled: frost under its feet and specks of frost drifting down its sides, flickering as the chill wears off.
+    if (this.chillT > 0 && (this.chillT > 0.3 || Math.floor(now / 60) % 2 === 0)) {
+      g.fillStyle(0xd8f4ff, 0.7).fillRect(Math.round(s.x - 3), Math.round(s.y), 6, 1);
+      for (let i = 0; i < 2; i++) {
+        const p = (now / 600 + i / 2) % 1;
+        g.fillStyle(i ? 0x7fe3ff : 0xf0fdff, 1 - p).fillRect(Math.round(s.x + (i ? 6 : -7) + Math.sin(now / 200 + i) * 1.5), Math.round(s.y - 20 + p * 14), 1, 1);
+      }
+    }
     const hp = this.health.fraction;
     if (hp < 1) {
       // A small bar over the head once hurt, so you can see a fight going your way.
