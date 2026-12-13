@@ -1,7 +1,8 @@
-// Title art from the squad poster (art/concepts/ref/squad-panels.jpg) and its PixelLab cut-outs (ref/cutouts/):
-// each character's strip shrunk to game pixels and reduced to a few dozen colours, with the character on a layer
-// of its own so the title can lift and light them. Writes public/assets/title/*.png.
-// shortcut: needs `sips` (macOS) to read the .jpg; swap for a decoder package if someone builds art on Windows or Linux.
+// Title art: the squad standing full body (ChatGPT paintings in art/concepts/ref/squad-*.webp, on flat grey), cut
+// out by flood-filling the grey from the edges, shrunk to game pixels and reduced to a few dozen colours; a blue
+// hologram copy of each, baked with scanlines; the castle backdrop (PixelLab) and the logo (PixelLab cut-out).
+// Writes public/assets/title/*.png.
+// shortcut: needs `sips` (macOS) to read the .webp files; swap for a decoder package if someone builds art on Windows or Linux.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,9 +14,9 @@ const ref = path.join(root, 'art/concepts/ref');
 const out = path.join(root, 'public/assets/title');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'title-art-'));
 
-export const PANEL = { w: 76, h: 163, margin: 12 }; // the strip in game px; the margin is spare sky for a widened panel
-const STRIP = { y: 110, w: 256, h: 550 }; // in the poster: each character's strip, head to belt (the cut-outs match)
-const SHADOW = [21, 10, 36]; // the sky under a character goes this dark: their shadow when they step forward
+export const SQUAD = ['marcus', 'christian', 'kristian', 'jonas']; // left to right in the line-up
+const SCALE = 124 / 1480; // game px per painting px: the paintings frame each figure ~1480 px tall, in game ~124
+const HOLO = [[6, 22, 60], [20, 80, 190], [70, 190, 255], [200, 244, 255]]; // dark to light
 
 /** Area-average shrink, colour weighted by alpha so cut-out edges don't go dark. */
 export function shrink({ w, h, px }, tw, th) {
@@ -65,27 +66,79 @@ export function reduce(img, k) {
 const read = (file) => decode(fs.readFileSync(file));
 const write = (name, { w, h, px }) => fs.writeFileSync(path.join(out, `${name}.png`), png(w, h, px));
 
+/** Clears the flat grey backdrop: flood fill from the edges through grey-ish pixels, so grey inside the figure stays. */
+export function keyOut({ w, h, px }) {
+  const grey = (i) => {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    return Math.max(r, g, b) - Math.min(r, g, b) <= 14 && r > 95 && r < 165;
+  };
+  const seen = new Uint8Array(w * h), stack = []; // seen: cleared by the flood
+  for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+  while (stack.length) {
+    const i = stack.pop();
+    if (seen[i] || !grey(i)) continue;
+    seen[i] = 1;
+    px[i * 4 + 3] = 0;
+    const x = i % w;
+    if (x > 0) stack.push(i - 1);
+    if (x < w - 1) stack.push(i + 1);
+    if (i >= w) stack.push(i - w);
+    if (i < w * (h - 1)) stack.push(i + w);
+  }
+  // Grey shut in by the figure (between the legs, inside an arm): big patches of exactly the backdrop's grey go too.
+  const bg = [0, 1, 2].map((c) => px[c]), same = (i) => !seen[i] && [0, 1, 2].every((c) => Math.abs(px[i * 4 + c] - bg[c]) <= 9);
+  const done = new Uint8Array(w * h);
+  for (let start = 0; start < w * h; start++) {
+    if (done[start] || !same(start)) continue;
+    const patch = [], todo = [start];
+    done[start] = 1;
+    while (todo.length) {
+      const i = todo.pop(), x = i % w;
+      patch.push(i);
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !done[j] && same(j)) (done[j] = 1), todo.push(j);
+    }
+    if (patch.length > 400) for (const i of patch) px[i * 4 + 3] = 0;
+  }
+  return { w, h, px };
+}
+
+/** Crops to the opaque pixels. */
+function trim({ w, h, px }) {
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3]) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (y0 = Math.min(y0, y)), (y1 = Math.max(y1, y));
+  const tw = x1 - x0 + 1, th = y1 - y0 + 1, res = new Uint8Array(tw * th * 4);
+  for (let y = 0; y < th; y++) res.set(px.subarray(((y0 + y) * w + x0) * 4, ((y0 + y) * w + x1 + 1) * 4), y * tw * 4);
+  return { w: tw, h: th, px: res };
+}
+
+/** The hologram: brightness mapped to a blue ramp, every third row faint (scanlines), the rim lit. */
+export function hologram({ w, h, px }) {
+  const res = new Uint8Array(px.length), lum = (o) => (px[o] * 0.3 + px[o + 1] * 0.59 + px[o + 2] * 0.11) / 255;
+  const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && px[(y * w + x) * 4 + 3] > 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      if (!px[o + 3]) continue;
+      const rim = !solid(x - 1, y) || !solid(x + 1, y) || !solid(x, y - 1) || !solid(x, y + 1);
+      const t = rim ? 1 : Math.min(0.999, Math.pow(lum(o), 0.7) * 1.25) * (HOLO.length - 1), k = Math.floor(Math.min(t, HOLO.length - 1.001));
+      const c = HOLO[k].map((v, j) => Math.round(v + (HOLO[k + 1][j] - v) * (t - k)));
+      res.set([...c, y % 3 === 0 && !rim ? 90 : 220], o);
+    }
+  return { w, h, px: res };
+}
+
 function build() {
   fs.mkdirSync(out, { recursive: true });
-  const { w: pw, h: ph, margin: m } = PANEL;
-  for (let i = 0; i < 4; i++) {
-    const strip = path.join(tmp, `strip${i}.png`);
-    execFileSync('sips', ['-s', 'format', 'png', '-c', String(STRIP.h), String(STRIP.w), '--cropOffset', String(STRIP.y), String(i * STRIP.w), path.join(ref, 'squad-panels.jpg'), '--out', strip], { stdio: 'ignore' });
-    const char = shrink(read(path.join(ref, `cutouts/strip${i}-cut.png`)), pw, ph);
-    const sky = shrink(read(strip), pw, ph);
-    // The sky behind: the character darkened to a shadow, and the edges mirrored out into the spare margin.
-    const bg = { w: pw + 2 * m, h: ph, px: new Uint8Array((pw + 2 * m) * ph * 4) };
-    for (let y = 0; y < ph; y++)
-      for (let x = 0; x < pw + 2 * m; x++) {
-        let sx = x - m;
-        if (sx < 0) sx = -sx - 1;
-        if (sx >= pw) sx = 2 * pw - sx - 1;
-        const o = (y * pw + sx) * 4, t = (char.px[o + 3] / 255) * 0.85;
-        bg.px.set([0, 1, 2].map((c) => sky.px[o + c] + (SHADOW[c] - sky.px[o + c]) * t).concat(255), (y * bg.w + x) * 4);
-      }
-    write(`sky${i}`, reduce(bg, 32));
-    write(`char${i}`, reduce(char, 32));
+  for (const name of SQUAD) {
+    const file = path.join(tmp, `${name}.png`);
+    execFileSync('sips', ['-s', 'format', 'png', path.join(ref, `squad-${name}.webp`), '--out', file], { stdio: 'ignore' });
+    const full = keyOut(read(file));
+    const char = reduce(trim(shrink(full, Math.round(full.w * SCALE), Math.round(full.h * SCALE))), 48);
+    write(`squad-${name}`, char);
+    write(`holo-${name}`, hologram(char));
   }
+  fs.copyFileSync(path.join(ref, 'castle-pixellab.png'), path.join(out, 'castle.png'));
   const logo = read(path.join(ref, 'cutouts/logo-cut.png'));
   write('logo', reduce(shrink(logo, 128, Math.round((128 * logo.h) / logo.w)), 32));
 }
