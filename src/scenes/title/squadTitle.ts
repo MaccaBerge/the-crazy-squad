@@ -10,7 +10,9 @@ import { IMG, posterFit } from './fit';
  * view (view.ts `nativeView`), scaled only when the window can't show all four otherwise. It lives: Shadowpaw's eyes
  * burn, the spear crackles and rings the water, light shimmers on it, embers rise. Hover one of the four (or left /
  * right) and the light finds them: the rest dims, they glow in their colour with their own effect, their role and
- * abilities show bottom right. The logo sits on the water in the middle, the menu bottom left. Text and effects are drawn in chunky pixels (the camera zoomed, `uiView`) to match
+ * abilities show bottom right. The logo sits on the water in the middle, the menu bottom left. The four are cut out
+ * (PixelLab, `npm run art:title` fills the sky behind them) so they breathe, sway, follow the pointer a little and
+ * lean in when picked. Text and effects are drawn in chunky pixels (the camera zoomed, `uiView`) to match
  * the painting's.
  */
 
@@ -21,17 +23,23 @@ const LAPTOP = [330, 505];
 const IDLE_EYES = 20; // s without input before Shadowpaw's eyes flare and the world darkens
 const LOGO_AT = 1.0, INTRO_END = 1.3; // s into the intro: the logo slams, everything's in
 
-type Who = { name: string; role: string; color: number; lines: string[]; sound: Sfx; x: number; y: number; hit: number[] };
-const WHO: Who[] = [ // x, y: their chest; hit: x, y, w, h of what the pointer can hover; all in the painting's px
-  { name: 'Marcus', role: 'The hacker', color: 0x3fd8ff, lines: ['Hacking', 'Drone support', 'Shot deflect'], sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440] },
-  { name: 'Christian', role: 'The speedster', color: 0xff6a2a, lines: ['Super speed', 'Slow-mo', 'Never stops'], sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440] },
-  { name: 'Kristian', role: 'The fixer', color: 0xf0a030, lines: ['Repair', 'Build gear', 'Revive'], sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440] },
-  { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, lines: ['Ice shots', 'Deep freeze', 'Strong hits'], sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470] },
+type Who = { name: string; role: string; color: number; lines: string[]; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number };
+// x, y: their chest; hit: x, y, w, h of what the pointer can hover; cut: where their cut-out sits (as art/title.mjs CROP);
+// all in the painting's px. breath: breaths a second; sway: how far they rock, in radians.
+const WHO: Who[] = [
+  { name: 'Marcus', role: 'The hacker', color: 0x3fd8ff, lines: ['Hacking', 'Drone support', 'Shot deflect'], sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003 },
+  { name: 'Christian', role: 'The speedster', color: 0xff6a2a, lines: ['Super speed', 'Slow-mo', 'Never stops'], sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005 }, // restless
+  { name: 'Kristian', role: 'The fixer', color: 0xf0a030, lines: ['Repair', 'Build gear', 'Revive'], sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035 },
+  { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, lines: ['Ice shots', 'Deep freeze', 'Strong hits'], sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470], cut: [1135, 165], breath: 0.25, sway: 0.003 },
 ];
 
 export function preloadTitle(scene: Phaser.Scene) {
   scene.load.image('title-poster', 'assets/title/poster.webp');
   scene.load.image('title-logo', 'assets/title/logo.png');
+  for (const { name } of WHO) {
+    scene.load.image(`title-${name}`, `assets/title/${name.toLowerCase()}.png`);
+    scene.load.image(`title-${name}-fill`, `assets/title/${name.toLowerCase()}-fill.png`);
+  }
 }
 
 /** Soft round textures, made once: a glow (white, fading out) and a spotlight (clear middle, dark round it). */
@@ -59,6 +67,11 @@ type Member = {
   burst: number; // s since they took focus
   next: number; // s to their next spark or bolt
   bolts: { pts: number[][]; t: number }[];
+  body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
+  aura: Phaser.GameObjects.Image[]; // four copies in their colour, offset round them: an edge of light while lit
+  bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
+  lean: number; // eases to 1 while in focus: they lean in
+  flash: number;
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -100,6 +113,7 @@ export class SquadTitle {
   private landed = false;
   private idle = 0;
   private eyesOn = 0;
+  private parX = 0; // the pointer across the screen, -1–1: the four shift a little against the sky
   private pad = new PadReader();
 
   constructor(private scene: Phaser.Scene, quick: boolean) {
@@ -128,8 +142,9 @@ export class SquadTitle {
     this.menuY = water + 22;
     const capX = Phaser.Math.Clamp(this.wx(WHO[3].x), this.vw / 2 + 60, this.vw - 46);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [],
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], lean: 0, flash: 0,
       back: glow(who.color, 4),
+      ...this.layers(who),
       name: text(scene, this.wx(who.x), water + 9, who.name).setDepth(8).setVisible(this.wx(who.x) > 20 && this.wx(who.x) < this.vw - 20), // a narrow window cuts the outer two off
     }));
     this.caption = [0, 1, 2, 3].map((n) => text(scene, capX, this.menuY + n * 9 + (n ? 3 : 0), '').setDepth(8).setAlpha(0));
@@ -143,10 +158,41 @@ export class SquadTitle {
     // Mouse: hovering one of the four focuses them, anywhere else lets go. Any input wakes Shadowpaw's watch.
     scene.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       this.wake();
+      this.parX = Phaser.Math.Clamp((p.worldX / this.vw) * 2 - 1, -1, 1);
       const ix = (p.worldX * this.k - this.ox) / this.sc, iy = (p.worldY * this.k - this.oy) / this.sc;
       this.setFocus(WHO.findIndex(({ hit: [x, y, w, h] }) => ix >= x && ix < x + w && iy >= y && iy < y + h));
     });
     scene.input.keyboard!.on('keydown', () => this.wake());
+  }
+
+  /** Their sky patch (still) and their cut-out with its aura and lit copies (moving), anchored at the bottom middle. */
+  private layers(who: Who) {
+    const [x0, y0] = who.cut, key = `title-${who.name}`, base = this.sc / this.k;
+    this.scene.add.image(this.wx(x0), this.wy(y0), `${key}-fill`).setOrigin(0).setScale(base).setDepth(0.5);
+    const tex = this.scene.textures.get(key);
+    tex.setFilter(Phaser.Textures.FilterMode.LINEAR); // they're always a hair scaled or turned: smooth, not shimmering
+    const { width: w } = tex.getSourceImage(), ox = Math.floor(w / 2) / w; // a whole-pixel middle, so at rest they sit exactly on the painting
+    const copy = (depth: number) => this.scene.add.image(0, 0, key).setOrigin(ox, 1).setScale(base).setDepth(depth);
+    return {
+      aura: [0, 1, 2, 3].map(() => copy(0.55).setTint(who.color).setTintMode(Phaser.TintModes.FILL).setAlpha(0)),
+      body: copy(0.6),
+      bright: copy(0.65).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
+    };
+  }
+
+  /** Breathing, a slow sway, a lean in when picked, a little drift with the pointer. */
+  private pose(m: Member, i: number, dt: number) {
+    const who = m.who, [x0, y0] = who.cut, { width: w, height: h } = m.body.frame;
+    m.lean = ease(m.lean, this.focus === i ? 1 : 0, dt, 6);
+    m.flash = Math.max(0, m.flash - dt * 6);
+    const breath = (1 - Math.cos(this.t * who.breath * Math.PI * 2 + i * 1.3)) / 2, base = this.sc / this.k;
+    const sx = base * (1 + 0.004 * breath + 0.025 * m.lean), sy = base * (1 + 0.012 * breath + 0.025 * m.lean); // only ever grows: the painted original stays covered
+    const rot = who.sway * Math.sin(this.t * (0.5 + 0.1 * i) + i * 2) + 0.012 * m.lean; // they look right: leaning in turns them clockwise
+    const x = this.wx(x0 + Math.floor(w / 2)) - (this.parX * 4) / this.k, y = this.wy(y0 + h), o = 2 / this.k;
+    const place = (img: Phaser.GameObjects.Image, dx = 0, dy = 0) => img.setPosition(x + dx, y + dy).setScale(sx, sy).setRotation(rot);
+    place(m.body);
+    [[-o, 0], [o, 0], [0, -o], [0, o]].forEach(([dx, dy], n) => place(m.aura[n], dx, dy).setAlpha(m.light * (0.55 + 0.2 * Math.sin(this.t * 6))));
+    place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
   }
 
   /** The painting's px to the view's. */
@@ -306,6 +352,7 @@ export class SquadTitle {
     this.members.forEach((m, i) => {
       const focused = f === i;
       m.light = ease(m.light, focused ? 1 : 0, dt, 8);
+      this.pose(m, i, dt);
       const pulse = 0.35 + 0.08 * Math.sin(this.t * 5) + (m.burst < 0.3 ? 0.4 * (1 - m.burst / 0.3) : 0);
       m.back.setPosition(this.wx(m.who.x), this.wy(m.who.y)).setScale(this.ws(560) / 64).setAlpha(m.light * pulse);
       m.name.setTint(focused ? m.who.color : 0xf1e0c6).setAlpha(f < 0 || focused ? 1 : 0.5);
@@ -338,6 +385,7 @@ export class SquadTitle {
           let x = x0 + Math.random() * w;
           for (let y = y0 + Math.random() * h * 0.7, end = y + 10 + Math.random() * 25; y < end; y += 2) pts.push([Math.round(x), Math.round(y)]), (x += Math.round((Math.random() - 0.5) * 4));
           m.bolts.push({ pts, t: 0 });
+          m.flash = Math.max(m.flash, m.burst === 0 ? 1 : 0.5); // the bolt lights him up
         }
         m.next = 0.3 + Math.random() * 0.6;
       }
