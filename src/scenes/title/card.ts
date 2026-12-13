@@ -53,7 +53,7 @@ export class Card {
   private a = 0; // how far in it has come, 0–1
   private px: number;
 
-  constructor(scene: Phaser.Scene, vw: number, vh: number, who: { name: string; role: string; color: number }) {
+  constructor(scene: Phaser.Scene, vw: number, vh: number, who: { name: string; role: string; color: number }, pad: boolean) {
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.parts.push(o), o);
     this.veil = add(scene.add.rectangle(0, 0, vw, vh, 0x0a0412).setOrigin(0).setDepth(DEPTH).setAlpha(0));
     const key = `title-card-${who.name}`, tex = scene.textures.get(key), src = tex.getSourceImage();
@@ -76,7 +76,7 @@ export class Card {
     say(who.role, 0xf1e0c6, 12);
     for (const [head, body] of SAYS[who.name].lines) say(head, who.color, 3), say(body, 0xb8a8c8, 9);
     say(SAYS[who.name].swap, 0xf1e0c6, 0);
-    this.words.push(add(text(scene, vw / 2, vh - 8, '< >  the others     Esc  back', { color: 0x8a7aa0 }).setDepth(DEPTH).setAlpha(0)));
+    this.words.push(add(text(scene, vw / 2, vh - 8, `< >  the others     ${pad ? 'B' : 'Esc'}  back`, { color: 0x8a7aa0 }).setDepth(DEPTH).setAlpha(0)));
   }
 
   update(dt: number, t: number) {

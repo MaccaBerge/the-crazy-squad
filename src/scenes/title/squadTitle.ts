@@ -1,6 +1,6 @@
 import * as Phaser from 'phaser';
 import { sfx, type Sfx } from '../../audio/sound';
-import { PadReader } from '../../input/gamepad';
+import { lastDevice, PadReader } from '../../input/gamepad';
 import { text } from '../../ui/font';
 import { registerFilters } from '../../fx/filters';
 import { Wind } from '../../fx/wind';
@@ -109,7 +109,8 @@ export class SquadTitle {
   private spot: Phaser.GameObjects.Image;
   private spotRest: Phaser.GameObjects.Graphics; // the spotlight's dark beyond its texture
   private dark: Phaser.GameObjects.Rectangle; // the world darkens when Shadowpaw's eyes flare
-  private caption: Phaser.GameObjects.BitmapText[]; // role, then the abilities
+  private caption: Phaser.GameObjects.BitmapText[]; // role, then the abilities, then how to open their card
+  private hintPad?: boolean; // which device the card hint was last written for
   private logo: Phaser.GameObjects.Image;
   private shine: Phaser.GameObjects.Image;
   private embers: Dot[] = [];
@@ -159,7 +160,8 @@ export class SquadTitle {
       ...this.layers(who),
       name: text(scene, this.wx(who.x), water + 9, who.name).setDepth(8).setVisible(this.wx(who.x) > 20 && this.wx(who.x) < this.vw - 20), // a narrow window cuts the outer two off
     }));
-    this.caption = [0, 1, 2, 3].map((n) => text(scene, capX, this.menuY + n * 9 + (n ? 3 : 0), '').setDepth(8).setAlpha(0));
+    const capY = Math.min(this.menuY, this.vh - 46); // a short window: up, so the hint at the bottom still shows
+    this.caption = [0, 1, 2, 3, 4].map((n) => text(scene, capX, capY + n * 9 + (n ? 3 : 0) + (n === 4 ? 3 : 0), '').setDepth(8).setAlpha(0));
     const logoScale = Math.min(0.8 * this.sc, ((this.vh - water - 12) * this.k) / 216) / this.k; // as big as the water allows
     this.logo = scene.add.image(Math.round(this.vw / 2), Math.round(water + 8 + (216 * logoScale) / 2), 'title-logo').setScale(logoScale).setDepth(9);
     this.logo.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -179,10 +181,11 @@ export class SquadTitle {
       const i = this.hitAt(p);
       if (i >= 0) this.setFocus(i), this.openCard();
     });
-    // Keys: left / right flip the card (TitleScene moves the focus), anything else shuts it.
+    // Keys: C opens the card; with it open, left / right flip it (TitleScene moves the focus), anything else shuts it.
     scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
       this.wake();
-      if (this.card && !['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) this.shutCard();
+      if (!this.card && e.code === 'KeyC') this.cardKey();
+      else if (this.card && !['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) this.shutCard();
     });
   }
 
@@ -197,13 +200,19 @@ export class SquadTitle {
     return !!this.card || this.t - this.cardShut < 0.15;
   }
 
+  /** C or the pad's Y: the card of the one in focus, Marcus's if nobody is. */
+  private cardKey() {
+    if (this.focus < 0) this.setFocus(0);
+    this.openCard();
+  }
+
   private openCard() {
     if (this.focus < 0) return;
     this.skipIntro();
     const fresh = !this.card;
     this.card?.destroy();
     const who = WHO[this.focus];
-    this.card = new Card(this.scene, this.vw, this.vh, who);
+    this.card = new Card(this.scene, this.vw, this.vh, who, lastDevice.pad);
     if (fresh) sfx(this.scene, 'ui-pick'), this.onCard?.(true);
   }
 
@@ -301,6 +310,7 @@ export class SquadTitle {
     m.burst = 0;
     sfx(this.scene, m.who.sound);
     [m.who.role, ...m.who.lines].forEach((l, n) => this.caption[n].setText(l.toUpperCase()).setTint(n ? 0xf1e0c6 : m.who.color));
+    this.caption[4].setTint(0x8a7aa0);
     if (i === 1) this.scene.cameras.main.shake(140, 0.004); // Christian arrives like lightning
   }
 
@@ -331,6 +341,8 @@ export class SquadTitle {
     if (['Right', 'StickRight'].some((b) => pad.pressed.has(b as never))) this.move(1);
     if (pad.pressed.size) this.wake();
     if (this.card && ['A', 'B', 'Start'].some((b) => pad.pressed.has(b as never))) this.shutCard();
+    else if (!this.card && pad.pressed.has('Y')) this.cardKey();
+    if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.caption[4].setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
     this.card?.update(dt, this.t);
     const slam = (this.intro - LOGO_AT) / 0.18;
     if (!this.landed && slam >= 0) {
