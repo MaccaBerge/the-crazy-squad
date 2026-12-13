@@ -11,14 +11,8 @@ import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { TitleScene } from './scenes/TitleScene';
 import { WEATHER } from './nature/weather';
 import { tuningPanel } from './tuning';
+import { fitView, viewSize } from './view';
 
-// Each game pixel covers a whole number of screen pixels (in-between sizes draw pixels unevenly wide).
-// The shorter side shows at least VIEW px of the world, the longer side more, so any screen shape fills.
-const VIEW = 240;
-const viewSize = (): [number, number, number] => {
-  const dpr = devicePixelRatio, s = Math.max(1, Math.floor((Math.min(innerWidth, innerHeight) * dpr) / VIEW));
-  return [Math.floor((innerWidth * dpr) / s), Math.floor((innerHeight * dpr) / s), s / dpr];
-};
 const [width, height, zoom] = viewSize();
 
 const game = new Phaser.Game({
@@ -32,11 +26,7 @@ const game = new Phaser.Game({
   physics: { default: 'arcade' },
   scene: [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene], // the first one starts
 });
-addEventListener('resize', () => {
-  const [w, h, z] = viewSize();
-  game.scale.setGameSize(w, h);
-  game.scale.setZoom(z);
-});
+addEventListener('resize', () => fitView(game));
 
 const { panel, sync } = tuningPanel(tuning, {
   walkSpeed: [20, 300, 5],
