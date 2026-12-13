@@ -4,13 +4,13 @@ cluster: flow
 universe: live
 status: verified
 verified: 2026-12-05 99f8182
-description: Title, Press any key, the main menu
+description: Title (the squad poster, alive), Press any key, the main menu
 entity: src/scenes/TitleScene.ts
 ---
 
 # Title scene
 
-Scene key `'title'`: the game's name, the squad, "Press any key", then Continue / New game / Settings / Credits.
+Scene key `'title'`: the squad poster, alive (`src/scenes/title/squadTitle.ts`): the four in their own panels, hover or left / right to light one up, the logo under them, then "Press any key" and Continue / New game / Settings / Credits under the logo.
 
 ## Why this shape
 
@@ -18,15 +18,20 @@ Scene key `'title'`: the game's name, the squad, "Press any key", then Continue 
 
 ## Shape
 
-- `create({ menu })`: `menu: true` skips "Press any key" (coming back from other screens): `src/scenes/TitleScene.ts:22`
+- `create({ menu })`: `menu: true` skips the intro and "Press any key" (coming back from other screens): `src/scenes/TitleScene.ts:23`
 - starts title music: `src/scenes/TitleScene.ts:25`
-- main menu; Continue only when a save exists, goes to `'levels'`: `src/scenes/TitleScene.ts:44`
-- erase confirm: `src/scenes/TitleScene.ts:55`
-- new game writes a fresh save and starts level 1: `src/scenes/TitleScene.ts:67`
+- asks for a view of at least `NEED` game px (`src/view.ts`), gives the normal view back on shutdown, restarts on resize: `src/scenes/TitleScene.ts:26`
+- left / right (A / D, d-pad, stick) move the panel focus in both stages; they never count as "any key": `src/scenes/TitleScene.ts:38`
+- the first press during the intro only skips it
+- main menu; Continue only when a save exists, goes to `'levels'`: `src/scenes/TitleScene.ts:63`
+- erase confirm: `src/scenes/TitleScene.ts:75`
+- new game writes a fresh save and starts level 1: `src/scenes/TitleScene.ts:87`
+- the poster: `SquadTitle` at `src/scenes/title/squadTitle.ts:72`; panel widths from `panelLayout` (`src/scenes/title/layout.ts`, tested); art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:31`), built by `npm run art:title` (`art/title.mjs`) from `art/concepts/ref/squad-panels.jpg` and its PixelLab cut-outs in `art/concepts/ref/cutouts/`
+- Shadowpaw's eyes open after `IDLE_EYES` s with no input (mouse movement counts as input)
 
 ## Connected to
 
-- **joins:** [save](save.md) (reads, and writes on New game), [levels](levels.md) (the first level), [settings-scene](settings-scene.md) (launched over it, title paused), [level-select-scene](level-select-scene.md), [credits-scene](credits-scene.md), [ui](../look/ui.md) (menu, fade), [sound](../look/sound.md)
+- **joins:** [save](save.md) (reads, and writes on New game), [levels](levels.md) (the first level), [settings-scene](settings-scene.md) (launched over it, title paused), [level-select-scene](level-select-scene.md), [credits-scene](credits-scene.md), [ui](../look/ui.md) (menu, fade), [sound](../look/sound.md) (each member's focus sound), [preload-scene](preload-scene.md) (loads the title art), [boot](boot.md) (the view)
 
 ## If you change this
 
