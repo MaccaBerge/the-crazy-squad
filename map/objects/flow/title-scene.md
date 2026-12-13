@@ -4,13 +4,13 @@ cluster: flow
 universe: live
 status: verified
 verified: 2026-12-05 99f8182
-description: Title (the squad line-up, holograms that come alive), Press any key, the main menu
+description: Title (the Shadowpaw poster, alive, at its own size), Press any key, the main menu
 entity: src/scenes/TitleScene.ts
 ---
 
 # Title scene
 
-Scene key `'title'`: the squad line-up (`src/scenes/title/squadTitle.ts`): the four stand in formation (outer two nearer, a gap in the middle) as blue holograms before Shadowpaw's castle, which fills the screen; hover or left / right materialises one in full colour with their own effects; the logo above, then "Press any key" and Continue / New game / Settings / Credits under the formation.
+Scene key `'title'`: the Shadowpaw poster, alive (`src/scenes/title/squadTitle.ts`): a ChatGPT painting shown at its own size in the sharp view, with Shadowpaw's eyes burning, the spear crackling, the water shimmering; hover or left / right puts the light on one of the four (the rest dims, their role and abilities show bottom right); the logo on the water, "Press any key" then Continue / New game / Settings / Credits bottom left.
 
 ## Why this shape
 
@@ -20,18 +20,18 @@ Scene key `'title'`: the squad line-up (`src/scenes/title/squadTitle.ts`): the f
 
 - `create({ menu })`: `menu: true` skips the intro and "Press any key" (coming back from other screens): `src/scenes/TitleScene.ts:23`
 - starts title music: `src/scenes/TitleScene.ts:25`
-- asks for a view of at least `NEED` game px (`src/view.ts`), gives the normal view back on shutdown, restarts on resize: `src/scenes/TitleScene.ts:26`
+- switches to the sharp view (`nativeView`, `src/view.ts`: one game px per CSS px), gives the normal view back on shutdown, restarts on resize: `src/scenes/TitleScene.ts:26`
 - left / right (A / D, d-pad, stick) move the focus in both stages; they never count as "any key": `src/scenes/TitleScene.ts:38`
 - the first press during the intro only skips it
 - main menu; Continue only when a save exists, goes to `'levels'`: `src/scenes/TitleScene.ts:63`
 - erase confirm: `src/scenes/TitleScene.ts:75`
 - new game writes a fresh save and starts level 1: `src/scenes/TitleScene.ts:87`
-- the line-up: `SquadTitle` at `src/scenes/title/squadTitle.ts:78`; art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:31`), built by `npm run art:title` (`art/title.mjs`) from the ChatGPT paintings `art/concepts/ref/squad-*.webp` (grey keyed out, hologram copies baked), the PixelLab castle `art/concepts/ref/castle-pixellab.png` and the logo cut-out in `art/concepts/ref/cutouts/`
-- Shadowpaw's eyes open after `IDLE_EYES` s with no input (mouse movement counts as input)
+- the poster: `SquadTitle` at `src/scenes/title/squadTitle.ts:73`, its camera zoomed by `uiView` so text and effects stay chunky; where the painting goes on screen is `posterFit` (`src/scenes/title/fit.ts`, tested): its own size, scaled only to cover the screen or keep all four on it; art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:32`) from `public/assets/title/` (`poster.webp`, the ChatGPT painting; `logo.png`, a PixelLab cut-out)
+- Shadowpaw's eyes blaze and the world darkens after `IDLE_EYES` s with no input (mouse movement counts as input)
 
 ## Connected to
 
-- **joins:** [save](save.md) (reads, and writes on New game), [levels](levels.md) (the first level), [settings-scene](settings-scene.md) (launched over it, title paused), [level-select-scene](level-select-scene.md), [credits-scene](credits-scene.md), [ui](../look/ui.md) (menu, fade), [sound](../look/sound.md) (each member's focus sound), [preload-scene](preload-scene.md) (loads the title art), [boot](boot.md) (the view)
+- **joins:** [save](save.md) (reads, and writes on New game), [levels](levels.md) (the first level), [settings-scene](settings-scene.md) (launched over it, title paused; it zooms itself with `uiView` to read in the sharp view), [level-select-scene](level-select-scene.md), [credits-scene](credits-scene.md), [ui](../look/ui.md) (menu, fade), [sound](../look/sound.md) (each member's focus sound), [preload-scene](preload-scene.md) (loads the title art), [boot](boot.md) (the view)
 
 ## If you change this
 
