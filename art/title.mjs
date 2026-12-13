@@ -1,7 +1,12 @@
-// The title's moving squad: each of the four is a PixelLab cut-out of the poster (public/assets/title/<name>.png,
-// pixel-identical to the painting at the crop below). Under each, the title draws a patch of sky where they stand,
-// so a sway or lean never shows the painted original: this writes those patches, <name>-fill.png, filling each
-// silhouette (grown by GROW px) with the colours round it.
+// The title's moving squad, from the poster (public/assets/title/poster.webp) and PixelLab's cut-out of each of the four
+// (art/pixellab/title/<name>.png, used only for its shape: its pixels are the painting's). For each it writes to
+// public/assets/title/:
+//   <name>.png        them, cut out, fading softly at the bottom where the painting melts them into the clouds
+//   <name>-fill.png   the sky behind them (their shape grown by GROW px, filled with the colours round it), so a sway,
+//                     a lean or wind in the hair never shows the painted original
+//   <name>-blink.png  their eye shut (the lid's skin over it, the lash line at the bottom), laid over them to blink
+//   <name>-wind.png   how much wind moves each pixel (red) and which way (green, blue: x, y, 0.5 = none), for the
+//                     title's wind shader (src/fx/wind.ts)
 // shortcut: needs `sips` (macOS) to read the .webp; swap for a decoder package if someone builds art on Windows or Linux.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -10,8 +15,51 @@ import path from 'node:path';
 import { decode, png } from './png.mjs';
 
 const dir = path.resolve(import.meta.dirname, '../public/assets/title');
-export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815, 165], jonas: [1135, 165] }; // in the poster; src/scenes/title/squadTitle.ts has the same
-const GROW = 2;
+const src = path.resolve(import.meta.dirname, 'pixellab/title');
+// Where each cut-out sits in the poster: src/scenes/title/squadTitle.ts has the same.
+export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815, 165], jonas: [1135, 165] };
+const GROW = 5; // px: more than the wind moves anything, or the painted hair would show behind
+const FADE = 30; // px over which the bottom fades out
+// Below, all in each cut-out's own px.
+// PixelLab left out Christian's lower body where the clouds swallow it; this adds it back (but not Shadowpaw's paw on the spear).
+const ADD = { christian: [[240, 235], [247, 235], [246, 340], [238, 352], [238, 415], [200, 418], [150, 402], [128, 400], [110, 382], [120, 330], [200, 300]] };
+const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [169, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
+// Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
+// down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
+const WIND = {
+  marcus: [{ c: [165, 85], r0: 45, r1: 95, a0: 115, a1: 325, gain: 0.7 }],
+  christian: [
+    { c: [180, 80], r0: 38, r1: 70, a0: 185, a1: 330, gain: 0.6 },
+    { c: [138, 97], r0: 10, r1: 135, a0: 140, a1: 205, gain: 1 }, // the headband's tails
+  ],
+  kristian: [{ c: [125, 90], r0: 40, r1: 85, a0: 110, a1: 285, gain: 0.7 }],
+  jonas: [], // a backwards cap, no hair to blow
+};
+
+/** True if (x, y) is inside the polygon. */
+export function inside(poly, x, y) {
+  let hit = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}
+
+/** How much and which way the wind moves the pixel at (x, y): [weight 0–1, dx, dy], the strongest fan wins. */
+export function windAt(fans, x, y) {
+  let best = [0, 0, 0];
+  for (const { c, r0, r1, a0, a1, gain } of fans) {
+    const dx = x - c[0], dy = y - c[1], r = Math.hypot(dx, dy);
+    let a = (Math.atan2(dy, dx) * 180) / Math.PI;
+    if (a < a0) a += 360;
+    const edge = Math.min(a - a0, a1 - a); // degrees inside the fan
+    const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+    const w = gain * smooth((r - r0) / (r1 - r0)) * smooth(edge / 15);
+    if (w > best[0]) best = [w, -dy / (r || 1), dx / (r || 1)];
+  }
+  return best;
+}
 
 /** Fills every pixel where `hole` is set from the known pixels round it (push-pull: averages down, then back up). */
 export function fillHoles(w, h, rgb, hole) {
@@ -54,18 +102,52 @@ function build() {
   execFileSync('sips', ['-s', 'format', 'png', path.join(dir, 'poster.webp'), '--out', tmp], { stdio: 'ignore' });
   const poster = decode(fs.readFileSync(tmp));
   for (const [name, [x0, y0]] of Object.entries(CROP)) {
-    const cut = decode(fs.readFileSync(path.join(dir, `${name}.png`))), { w, h } = cut;
-    const solid = (x, y) => x >= 0 && y >= 0 && x < w && y < h && cut.px[(y * w + x) * 4 + 3] > 0;
-    const hole = new Uint8Array(w * h), rgb = new Uint8Array(w * h * 3);
+    const cut = decode(fs.readFileSync(path.join(src, `${name}.png`))), { w, h } = cut, n = w * h;
+    const solid = new Uint8Array(n);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = cut.px[(y * w + x) * 4 + 3] > 0 || (ADD[name] && inside(ADD[name], x, y)) ? 1 : 0;
+    let bottom = 0;
+    for (let i = 0; i < n; i++) if (solid[i]) bottom = Math.floor(i / w);
+    const fadeAt = bottom - FADE, at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
+    const out = new Uint8Array(n * 4), rgb = new Uint8Array(n * 3), hole = new Uint8Array(n);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        const o = ((y0 + y) * poster.w + x0 + x) * 4;
-        rgb.set(poster.px.subarray(o, o + 3), (y * w + x) * 3);
-        for (let dy = -GROW; dy <= GROW && !hole[y * w + x]; dy++) for (let dx = -GROW; dx <= GROW; dx++) if (solid(x + dx, y + dy)) hole[y * w + x] = 1;
+        const i = y * w + x, o = at(x, y);
+        rgb.set(poster.px.subarray(o, o + 3), i * 3);
+        if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * Math.min(1, Math.max(0, (bottom - y) / FADE)))], i * 4);
+        // The sky goes in only above the fade: there the painting under them is still them, so they melt into it.
+        for (let dy = -GROW; dy <= GROW && !hole[i] && y < fadeAt; dy++)
+          for (let dx = -GROW; dx <= GROW; dx++) {
+            const xx = x + dx, yy = y + dy;
+            if (xx >= 0 && yy >= 0 && xx < w && yy < h && solid[yy * w + xx]) { hole[i] = 1; break; }
+          }
       }
-    const fill = fillHoles(w, h, rgb, hole), out = new Uint8Array(w * h * 4);
-    for (let i = 0; i < w * h; i++) if (hole[i]) out.set([...fill.subarray(i * 3, i * 3 + 3)].map(Math.round).concat(255), i * 4);
-    fs.writeFileSync(path.join(dir, `${name}-fill.png`), png(w, h, out));
+    fs.writeFileSync(path.join(dir, `${name}.png`), png(w, h, out));
+    const fill = fillHoles(w, h, rgb, hole), sky = new Uint8Array(n * 4);
+    for (let i = 0; i < n; i++) if (hole[i]) sky.set([...fill.subarray(i * 3, i * 3 + 3)].map(Math.round).concat(255), i * 4);
+    fs.writeFileSync(path.join(dir, `${name}-fill.png`), png(w, h, sky));
+
+    const [ex, ey, ew, eh] = EYE[name], blink = new Uint8Array(n * 4);
+    // Shut: from the upper lid line down, the lid's skin (shading from the skin above to the cheek below), and the
+    // lid line itself, come down to the bottom; the ends half see-through so it doesn't read as a box.
+    const rgbAt = (x, y) => poster.px.subarray(at(x, y), at(x, y) + 3);
+    for (let x = ex; x < ex + ew; x++) {
+      const above = rgbAt(x, ey - 3), below = rgbAt(x, ey + eh + 1), lid = rgbAt(x, ey - 1);
+      const alpha = x === ex || x === ex + ew - 1 ? 140 : 255;
+      for (let y = ey - 1; y < ey + eh; y++) {
+        const t = (y - ey + 1) / eh, line = y === ey + eh - 1 ? 1 : y === ey + eh - 2 ? 0.35 : 0;
+        const col = [0, 1, 2].map((c) => Math.round((above[c] * (1 - t) + below[c] * t) * (1 - line) + lid[c] * line));
+        blink.set([...col, alpha], (y * w + x) * 4);
+      }
+    }
+    fs.writeFileSync(path.join(dir, `${name}-blink.png`), png(w, h, blink));
+
+    const wind = new Uint8Array(n * 4), enc = (v) => Math.round(127.5 + 127.5 * v);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const [k, dx, dy] = windAt(WIND[name], x, y);
+        wind.set([Math.round(255 * k), enc(dx), enc(dy), 255], (y * w + x) * 4);
+      }
+    fs.writeFileSync(path.join(dir, `${name}-wind.png`), png(w, h, wind));
   }
 }
 
