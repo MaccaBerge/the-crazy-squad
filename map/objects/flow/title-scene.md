@@ -10,7 +10,7 @@ entity: src/scenes/TitleScene.ts
 
 # Title scene
 
-Scene key `'title'`: the squad line-up (`src/scenes/title/squadTitle.ts`): the four stand in formation as blue holograms before Shadowpaw's castle; hover or left / right materialises one in full colour with their own effects; the logo above, then "Press any key" and Continue / New game / Settings / Credits under the formation.
+Scene key `'title'`: the squad line-up (`src/scenes/title/squadTitle.ts`): the four stand in formation (outer two nearer, a gap in the middle) as blue holograms before Shadowpaw's castle, which fills the screen; hover or left / right materialises one in full colour with their own effects; the logo above, then "Press any key" and Continue / New game / Settings / Credits under the formation.
 
 ## Why this shape
 
@@ -26,7 +26,7 @@ Scene key `'title'`: the squad line-up (`src/scenes/title/squadTitle.ts`): the f
 - main menu; Continue only when a save exists, goes to `'levels'`: `src/scenes/TitleScene.ts:63`
 - erase confirm: `src/scenes/TitleScene.ts:75`
 - new game writes a fresh save and starts level 1: `src/scenes/TitleScene.ts:87`
-- the line-up: `SquadTitle` at `src/scenes/title/squadTitle.ts:75`; art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:31`), built by `npm run art:title` (`art/title.mjs`) from the ChatGPT paintings `art/concepts/ref/squad-*.webp` (grey keyed out, hologram copies baked), the PixelLab castle `art/concepts/ref/castle-pixellab.png` and the logo cut-out in `art/concepts/ref/cutouts/`
+- the line-up: `SquadTitle` at `src/scenes/title/squadTitle.ts:78`; art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:31`), built by `npm run art:title` (`art/title.mjs`) from the ChatGPT paintings `art/concepts/ref/squad-*.webp` (grey keyed out, hologram copies baked), the PixelLab castle `art/concepts/ref/castle-pixellab.png` and the logo cut-out in `art/concepts/ref/cutouts/`
 - Shadowpaw's eyes open after `IDLE_EYES` s with no input (mouse movement counts as input)
 
 ## Connected to
