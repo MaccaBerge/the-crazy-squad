@@ -106,13 +106,15 @@ export class SquadTitle {
   private k: number; // screen px per view px
   private members: Member[];
   private fx: Phaser.GameObjects.Graphics; // the world's effects, under the spotlight
-  private top: Phaser.GameObjects.Graphics; // the focused one's effects, over it, and what's on the water's surface (not reflected)
+  private top: Phaser.GameObjects.Graphics; // what's on the water's surface (not reflected), and particles that fell below the horizon
+  private parts: Phaser.GameObjects.Graphics; // the particles and the focused one's effects, in the world: the water reflects them
   private glows: { sun: Phaser.GameObjects.Image; eyes: Phaser.GameObjects.Image[]; tip: Phaser.GameObjects.Image; laptop: Phaser.GameObjects.Image };
   private spot: Phaser.GameObjects.Image;
   private spotRest: Phaser.GameObjects.Graphics; // the spotlight's dark beyond its texture
   private dark: Phaser.GameObjects.Rectangle; // the world darkens when Shadowpaw's eyes flare
   private caption: Phaser.GameObjects.BitmapText[]; // role, then the abilities, then how to open their card
   private hintPad?: boolean; // which device the card hint was last written for
+  private hintFits = true; // a very short window has no room for it
   private logo: Phaser.GameObjects.Image;
   private shine: Phaser.GameObjects.Image;
   private embers: Dot[] = [];
@@ -148,6 +150,7 @@ export class SquadTitle {
     this.dark = scene.add.rectangle(0, 0, this.vw, this.vh, 0x0a0412).setOrigin(0).setAlpha(0).setDepth(2.5);
     this.spot = scene.add.image(0, 0, 'title-spot').setTint(0x0a0412).setDepth(3).setAlpha(0);
     this.spotRest = scene.add.graphics().setDepth(3);
+    this.parts = scene.add.graphics().setDepth(4.45);
     this.top = scene.add.graphics().setDepth(4.5);
     const shade = scene.add.graphics().setDepth(5); // the water darkens towards the bottom, so the text over it reads
     for (let y = Math.floor(this.wy(IMG.horizon) + 3); y < this.vh; y++) shade.fillStyle(0x0a0412, 0.6 * clamp01((y - this.wy(IMG.horizon)) / 30)).fillRect(0, y, this.vw, 1);
@@ -163,7 +166,8 @@ export class SquadTitle {
       ...this.layers(who),
       name: text(scene, this.wx(who.x), water + 9, who.name).setDepth(8).setVisible(this.wx(who.x) > 20 && this.wx(who.x) < this.vw - 20), // a narrow window cuts the outer two off
     }));
-    const capY = Math.min(this.menuY, this.vh - 46); // a short window: up, so the hint at the bottom still shows
+    const capY = Math.max(water + 17, Math.min(this.menuY, this.vh - 46)); // up in a short window, but never onto the names
+    this.hintFits = capY + 4 * 9 + 6 + 3 <= this.vh;
     this.caption = [0, 1, 2, 3, 4].map((n) => text(scene, capX, capY + n * 9 + (n ? 3 : 0) + (n === 4 ? 3 : 0), '').setDepth(8).setAlpha(0));
     const logoScale = Math.min(0.8 * this.sc, ((this.vh - water - 12) * this.k) / 216) / this.k; // as big as the water allows
     this.logo = scene.add.image(Math.round(this.vw / 2), Math.round(water + 8 + (216 * logoScale) / 2), 'title-logo').setScale(logoScale).setDepth(9);
@@ -367,6 +371,7 @@ export class SquadTitle {
 
     this.fx.clear();
     this.top.clear();
+    this.parts.clear();
     this.drawWorld(dt);
     this.drawFocus(dt);
     this.drawOver(dt);
@@ -446,7 +451,7 @@ export class SquadTitle {
     }
 
     const words = this.card ? 0 : 1; // the card says it all: the caption and name under it would show through
-    this.caption.forEach((c) => c.setAlpha(words * clamp01(this.spotAt.a / 0.7)));
+    this.caption.forEach((c, n) => c.setAlpha((n < 4 || this.hintFits ? words : 0) * clamp01(this.spotAt.a / 0.7)));
     this.members.forEach((m, i) => {
       const focused = f === i;
       m.light = ease(m.light, focused ? 1 : 0, dt, 8);
@@ -459,14 +464,14 @@ export class SquadTitle {
     });
     for (const d of this.dots) {
       d.vy += (d.g ?? 0) * dt, d.x += d.vx * dt, d.y += d.vy * dt, d.life -= dt;
-      this.top.fillStyle(d.color, clamp01((d.life / d.max) * 2)).fillRect(Math.round(d.x), Math.round(d.y), 1, 1);
+      this.spark(d.color, clamp01((d.life / d.max) * 2), d.x, d.y);
     }
     this.dots = this.dots.filter((d) => d.life > 0);
   }
 
   /** Each one's own energy round them while lit, and a ring of light the moment they're picked. */
   private signature(m: Member, i: number, dt: number) {
-    const g = this.top, k = m.light, c = m.who.color, [hx, hy, hw, hh] = m.who.hit;
+    const g = this.parts, k = m.light, c = m.who.color, [hx, hy, hw, hh] = m.who.hit;
     const x0 = this.wx(hx), y0 = this.wy(hy), w = this.ws(hw), h = this.ws(hh), cx = this.wx(m.who.x), cy = this.wy(m.who.y);
     if (m.burst < 0.5) {
       const r = 8 + m.burst * 120;
@@ -503,13 +508,20 @@ export class SquadTitle {
       dot({ x: x0 + Math.random() * w, y: y0 + Math.random() * h * 0.3, vx: (Math.random() - 0.5) * 16, vy: 8 + Math.random() * 10, life: 2, color: Math.random() < 0.3 ? 0xbfe8ff : 0xffffff });
   }
 
+  /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
+   * there, so it's drawn again over the water. */
+  private spark(color: number, a: number, x: number, y: number) {
+    x = Math.round(x), y = Math.round(y);
+    this.parts.fillStyle(color, a).fillRect(x, y, 1, 1);
+    if (this.reflect && y >= this.wy(IMG.horizon)) this.top.fillStyle(color, a).fillRect(x, y, 1, 1);
+  }
+
   /** Embers rising over everything, and the logo's shine. */
   private drawOver(dt: number) {
-    const g = this.top;
     if (Math.random() < dt * 10) this.ember(Math.random() * this.vw, this.wy(IMG.horizon) - Math.random() * 20, (Math.random() - 0.5) * 6, -6 - Math.random() * 12);
     for (const e of this.embers) {
       e.vx += Math.sin(this.t * 2 + e.max * 10) * 5 * dt, e.x += e.vx * dt, e.y += e.vy * dt, e.life -= dt;
-      g.fillStyle(e.color, Math.min(1, (e.life / e.max) * 2) * 0.9).fillRect(Math.round(e.x), Math.round(e.y), 1, 1);
+      this.spark(e.color, Math.min(1, (e.life / e.max) * 2) * 0.9, e.x, e.y);
     }
     this.embers = this.embers.filter((e) => e.life > 0 && e.y > -4);
     if (!this.landed) return this.shine.setVisible(false);
