@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { ShimmerNode } from './shimmer';
 import { ShockwaveNode } from './shockwave';
+import { WindNode } from './wind';
 
 const registered = new WeakSet<Phaser.Game>();
 
@@ -14,6 +15,7 @@ export function registerFilters(game: Phaser.Game) {
   const nodes = (game.renderer as Phaser.Renderer.WebGL.WebGLRenderer).renderNodes;
   nodes.addNodeConstructor('FilterShockwave', ShockwaveNode);
   nodes.addNodeConstructor('FilterShimmer', ShimmerNode);
+  nodes.addNodeConstructor('FilterWind', WindNode);
   registered.add(game);
   return true;
 }
