@@ -3,12 +3,12 @@ import type * as Phaser from 'phaser';
 // Each game pixel covers a whole number of screen pixels (in-between sizes draw pixels unevenly wide).
 // The shorter side shows at least VIEW px of the world, the longer side more, so any screen shape fills.
 const VIEW = 240;
-let need: [number, number] = [0, 0];
+let native = false;
 
-/** Game width, height and CSS zoom for this window: the biggest whole-number scale that still shows `need`. */
+/** Game width, height and CSS zoom for this window: the biggest whole-number scale that still shows VIEW px. */
 export function viewSize(): [number, number, number] {
   const dpr = devicePixelRatio, W = innerWidth * dpr, H = innerHeight * dpr;
-  const s = Math.max(1, Math.floor(Math.min(Math.min(W, H) / VIEW, need[0] ? W / need[0] : Infinity, need[1] ? H / need[1] : Infinity)));
+  const s = native ? Math.max(1, Math.floor(dpr)) : Math.max(1, Math.floor(Math.min(W, H) / VIEW));
   return [Math.floor(W / s), Math.floor(H / s), s / dpr];
 }
 
@@ -20,10 +20,22 @@ export function fitView(game: Phaser.Game) {
 }
 
 /**
- * A screen that must show at least `w` × `h` game pixels (the title's art): zooms out by whole steps until it fits.
- * `needView(game)` goes back to the normal view.
+ * The sharp view, for the title's painting: one game px per CSS px (a whole number of screen px), so a picture
+ * shows at its own size. `nativeView(game, false)` goes back to the normal view.
  */
-export function needView(game: Phaser.Game, w = 0, h = 0) {
-  need = [w, h];
+export function nativeView(game: Phaser.Game, on: boolean) {
+  native = on;
   fitView(game);
+}
+
+/**
+ * For a scene drawn in the sharp view: zooms its camera by a whole number so text and effects keep their usual
+ * chunky size, and returns the width and height to lay out in. In the normal view, just the view's size.
+ */
+export function uiView(scene: Phaser.Scene): [number, number] {
+  const { width, height } = scene.scale;
+  if (!native) return [width, height];
+  const k = Math.max(2, Math.round(Math.min(width / 480, height / 290)));
+  scene.cameras.main.setOrigin(0).setZoom(k);
+  return [width / k, height / k];
 }
