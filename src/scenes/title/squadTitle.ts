@@ -5,26 +5,28 @@ import { text } from '../../ui/font';
 
 /**
  * The title's line-up: the four stand in formation on the plaza before Shadowpaw's castle (art from
- * `npm run art:title`), each a flickering blue hologram over a projector pad. Hover one (or left / right) and they
+ * `npm run art:title`), the outer two nearer, a gap in the middle onto the castle gate, each a flickering blue
+ * hologram over a projector pad. The backdrop fills the screen, graded down and vignetted so the squad stands out;
+ * fog drifts between the rows and the camera sways slowly. Hover one (or left / right) and they
  * materialise, a scan sweeping up from the feet, into full colour with an outline, a glow and their own burst of
  * energy; the rest fade back. Pads power up one by one, then the logo slams down. Embers rise over it all; left
  * alone a while, Shadowpaw's eyes open in the sky.
  */
 
-const BG = { w: 458, h: 256 };
+const BG = { w: 458, h: 256, floor: 205 }; // floor: the plaza row the back row stands on
 const LOGO_H = 69;
+const MENU_H = 48; // under the front row's feet: the menu
 const IDLE_EYES = 20; // s without input before the eyes open
 const LOGO_AT = 1.0, INTRO_END = 1.3; // s into the intro: the logo slams, everything's in
-const MENU_Y = 250; // under the formation, from the top of the view
 /** The view the title needs, in game px. */
-export const NEED: [number, number] = [340, 296];
+export const NEED: [number, number] = [330, 304];
 
 type Who = { key: string; name: string; role: string; color: number; lines: string[]; sound: Sfx; x: number; feet: number };
-const WHO: Who[] = [ // left to right; the middle two stand nearer, so lower
-  { key: 'marcus', name: 'Marcus', role: 'Hacker', color: 0x3fd8ff, lines: ['Hacking', 'Drone support', 'Shot deflect'], sound: 'zap', x: -104, feet: 224 },
-  { key: 'christian', name: 'Christian', role: 'Speedster', color: 0xff6a2a, lines: ['Super speed', 'Slow-mo', 'Never stops'], sound: 'slowmo', x: -36, feet: 236 },
-  { key: 'kristian', name: 'Kristian', role: 'Fixer', color: 0xf0a030, lines: ['Repair', 'Build gear', 'Revive'], sound: 'swing', x: 36, feet: 236 },
-  { key: 'jonas', name: 'Jonas', role: 'Bandy player', color: 0x8fd8ff, lines: ['Ice shots', 'Deep freeze', 'Strong hits'], sound: 'shot', x: 104, feet: 224 },
+const WHO: Who[] = [ // left to right; x from the centre, feet up from the front row's (the outer two stand nearer)
+  { key: 'marcus', name: 'Marcus', role: 'Hacker', color: 0x3fd8ff, lines: ['Hacking', 'Drone support', 'Shot deflect'], sound: 'zap', x: -122, feet: 0 },
+  { key: 'christian', name: 'Christian', role: 'Speedster', color: 0xff6a2a, lines: ['Super speed', 'Slow-mo', 'Never stops'], sound: 'slowmo', x: -58, feet: 16 },
+  { key: 'kristian', name: 'Kristian', role: 'Fixer', color: 0xf0a030, lines: ['Repair', 'Build gear', 'Revive'], sound: 'swing', x: 58, feet: 16 },
+  { key: 'jonas', name: 'Jonas', role: 'Bandy player', color: 0x8fd8ff, lines: ['Ice shots', 'Deep freeze', 'Strong hits'], sound: 'shot', x: 122, feet: 0 },
 ];
 const HOLO = 0x4fc8ff;
 
@@ -45,6 +47,7 @@ type Member = {
   band: Phaser.GameObjects.Image; // a bright copy of the hologram, a few rows at a time: the scan running up
   outline: Phaser.GameObjects.Image[]; // four 1 px offset copies in their colour
   glow: Phaser.GameObjects.Image; // additive copy: energy and saturation
+  mirror: Phaser.GameObjects.Image; // upside down under their feet: the polished plaza reflects them once they're real
   ghosts: Phaser.GameObjects.Image[]; // burst copies (Marcus' glitch, Christian's afterimages)
   back: Phaser.GameObjects.Graphics; // pad, beam and effects behind them
   front: Phaser.GameObjects.Graphics; // effects in front
@@ -74,12 +77,13 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 export class SquadTitle {
   focus = -1; // the one in focus, -1 none
-  readonly top: number; // top of the title's area in the view
   readonly menuY: number; // where "Press any key" and the menu go
+  private front: number; // the front row's feet
   private members: Member[];
-  private sky: Phaser.GameObjects.Graphics;
   private castle: Phaser.GameObjects.Image;
-  private shade: Phaser.GameObjects.Graphics; // over the backdrop: edges fading out, the dark when the eyes open
+  private grade: number; // the backdrop's scale: a whole number, the smallest that covers the screen
+  private dark: Phaser.GameObjects.Rectangle; // over the backdrop: the shadow when the eyes open
+  private fog: Phaser.GameObjects.Graphics; // between the back row and the front
   private eyes: Phaser.GameObjects.Graphics;
   private over: Phaser.GameObjects.Graphics; // embers and the logo's glints
   private logo: Phaser.GameObjects.Image;
@@ -91,20 +95,25 @@ export class SquadTitle {
   private idle = 0;
   private eyesOn = 0;
   private par = { x: 0, y: 0 }; // pointer parallax, -1–1
+  private pan = 0; // the camera leaning towards the one in focus, -1–1
+  private cam = { x: 0, y: 0 }; // this frame's camera offset: slow sway + pan + pointer; near layers move more
   private pad = new PadReader();
 
   constructor(private scene: Phaser.Scene, quick: boolean) {
     const { width: W, height: H } = scene.scale;
-    this.top = Math.max(0, Math.floor((H - NEED[1]) / 2));
-    this.menuY = this.top + MENU_Y;
+    this.front = H - MENU_H - 4;
+    this.menuY = this.front + 10;
+    // shortcut: a backdrop smaller than the screen is blown up by whole steps (chunky pixels); a bigger painting fixes that
+    this.grade = Math.ceil(Math.max((W + 12) / BG.w, (H + 6) / BG.h));
     this.intro = quick ? INTRO_END : 0;
-    this.sky = scene.add.graphics().setDepth(-4); // the world sits under depth 0, where the menu draws
-    this.castle = scene.add.image(0, this.top, 'title-castle').setOrigin(0).setDepth(-3);
-    this.shade = scene.add.graphics().setDepth(-2);
+    this.castle = scene.add.image(0, 0, 'title-castle').setOrigin(0).setDepth(-3).setScale(this.grade).setTint(0x9a8cb4); // graded down: the squad is the brightest thing
+    this.vignette(scene.add.graphics().setDepth(-2), W, H);
+    this.dark = scene.add.rectangle(0, 0, W, H, 0x0c0716).setOrigin(0).setAlpha(0).setDepth(-1.5);
+    this.fog = scene.add.graphics().setDepth(2.6); // over the back row, under the front
     this.eyes = scene.add.graphics().setDepth(-1).setBlendMode(Phaser.BlendModes.ADD);
     this.members = WHO.map((who, i) => {
       const img = (key: string, depth: number) => scene.add.image(0, 0, key).setOrigin(0).setDepth(depth);
-      const real = `title-${who.key}`, holo = `title-holo-${who.key}`, d = who.feet / 100; // nearer ones in front
+      const real = `title-${who.key}`, holo = `title-holo-${who.key}`, d = who.feet ? 0 : 1; // nearer ones in front
       const tex = scene.textures.get(real).getSourceImage();
       return {
         who, x: 0, feet: 0, w: tex.width, h: tex.height, mat: 0, light: 0, burst: 99, dots: [], next: 1 + hash(i) * 2, bolts: [], power: quick ? 1 : 0,
@@ -115,13 +124,15 @@ export class SquadTitle {
         holo: img(holo, 2.2 + d), // drawn solid: added as light it washes out over the bright dome
         band: img(holo, 2.25 + d).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffffff).setTintMode(Phaser.TintModes.FILL),
         glow: img(real, 2.3 + d).setBlendMode(Phaser.BlendModes.ADD),
+        mirror: img(real, 2 + d).setFlipY(true),
         front: scene.add.graphics().setDepth(2.4 + d),
-        name: text(scene, 0, 0, who.name).setDepth(8),
+        name: text(scene, 0, 0, who.name).setDepth(8 + d),
         role: text(scene, 0, 0, who.role, { color: who.color }).setDepth(8),
         lines: who.lines.map((l) => text(scene, 0, 0, l, { color: 0xd8c8e8 }).setDepth(8)),
       };
     });
-    this.logo = scene.add.image(Math.round(W / 2), this.top + 2 + Math.floor(LOGO_H / 2), 'title-logo').setDepth(9);
+    const logoTop = Math.max(4, Math.round((this.front - 300) / 2)); // on a tall screen it comes down nearer the squad
+    this.logo = scene.add.image(Math.round(W / 2), logoTop + Math.floor(LOGO_H / 2), 'title-logo').setDepth(9);
     this.logo.setDisplayOrigin(Math.floor(this.logo.width / 2), Math.floor(this.logo.height / 2)); // a whole-pixel centre: 69 px tall would sit half a pixel off
     this.shine = scene.add.image(0, 0, 'title-logo').setDepth(9.5).setOrigin(0).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.over = scene.add.graphics().setDepth(7);
@@ -198,30 +209,34 @@ export class SquadTitle {
     }
 
     this.eyesOn = ease(this.eyesOn, this.idle > IDLE_EYES ? 0.7 : 0, dt, this.idle > IDLE_EYES ? 0.6 : 8);
+    this.pan = ease(this.pan, this.focus < 0 ? 0 : WHO[this.focus].x / 122, dt, 2.5);
+    this.cam = { x: Math.sin(this.t * 0.13) * 0.8 + this.pan * 0.8 + this.par.x * 0.6, y: Math.sin(this.t * 0.09) * 0.6 + this.par.y * 0.6 };
     this.drawWorld(W, H);
     this.members.forEach((m, i) => this.drawMember(m, i, W, dt));
     this.drawEyes(W);
     this.drawOver(W, H, dt);
   }
 
-  /** The sky behind, the castle (nudged by the pointer: it's far), its edges fading into the dark, the plaza below. */
+  /** The castle, blown up to cover the screen, its plaza under the squad; fog drifting between the rows. */
   private drawWorld(W: number, H: number) {
-    const g = this.sky.clear(), stops = [0x0c0716, 0x1a0e2c, 0x2a1234, 0x3a1632];
-    for (let y = 0; y < H; y++) {
-      const s = (y / H) * (stops.length - 1), k = Math.min(stops.length - 2, Math.floor(s));
-      g.fillStyle(mixColor(stops[k], stops[k + 1], s - k)).fillRect(0, y, W, 1);
+    const k = this.grade;
+    const y = Phaser.Math.Clamp(this.front - WHO[1].feet - BG.floor * k, H + 3 - BG.h * k, -3); // the back row on the plaza, the screen covered
+    this.castle.setPosition(Math.round((W - BG.w * k) / 2 - this.cam.x * 2), Math.round(y - this.cam.y * 2)); // far: moves least
+    this.dark.setAlpha(this.eyesOn * 0.75); // a shadow falls as the eyes open
+    const f = this.fog.clear(), back = this.front - WHO[1].feet;
+    for (let n = 0; n < 7; n++) {
+      const x = ((this.t * (4 + hash(n) * 6) + hash(n + 5) * 400) % (W + 160)) - 80 - this.cam.x * 3;
+      f.fillStyle(0xb8a0d8, 0.06).fillEllipse(x, back - 4 + (n % 3) * 4, 110 + hash(n + 2) * 60, 9 + (n % 2) * 4);
     }
-    const bx = Math.round(W / 2 - BG.w / 2 - this.par.x * 2), by = this.top + Math.round(-this.par.y);
-    this.castle.setPosition(bx, by);
-    const floor = by + BG.h; // the plaza goes on below the picture, darkening
-    for (let y = floor; y < H; y++) g.fillStyle(mixColor(0x2a2030, 0x0c0716, clamp01((y - floor) / 40))).fillRect(0, y, W, 1);
-    const s = this.shade.clear();
-    for (let k = 0; k < 24; k++) {
-      const a = (1 - k / 24) ** 2;
-      s.fillStyle(0x0c0716, a).fillRect(bx + k, by, 1, BG.h).fillRect(bx + BG.w - 1 - k, by, 1, BG.h); // the sides fade out
-      s.fillStyle(0x2a2030, a * 0.8).fillRect(bx, floor - 1 - k, BG.w, 1); // and the bottom edge into the plaza
+  }
+
+  /** Dark edges, darkest at the bottom where the menu sits: drawn once, over the backdrop and under the squad. */
+  private vignette(g: Phaser.GameObjects.Graphics, W: number, H: number) {
+    for (let k = 0; k < 40; k++) {
+      const a = 0.55 * (1 - k / 40) ** 2;
+      g.fillStyle(0x0c0716, a).fillRect(k, 0, 1, H).fillRect(W - 1 - k, 0, 1, H).fillRect(0, k, W, 1);
     }
-    if (this.eyesOn > 0.01) s.fillStyle(0x0c0716, this.eyesOn * 0.75).fillRect(0, 0, W, H); // a shadow falls as the eyes open
+    for (let y = 0; y < 80; y++) g.fillStyle(0x0c0716, 0.8 * (1 - y / 80) ** 1.5).fillRect(0, H - 1 - y, W, 1);
   }
 
   private drawMember(m: Member, i: number, W: number, dt: number) {
@@ -231,8 +246,9 @@ export class SquadTitle {
     m.light = ease(m.light, focused ? 1 : 0, dt, 8);
     m.mat = focused ? Math.min(1, m.mat + dt / 0.35) : Math.max(0, m.mat - dt / 0.25); // the scan up takes .35 s
     const bob = Math.round(Math.sin(this.t * 2.1 + i * 1.7) * 0.6); // breathing: a pixel, each on their own beat
-    m.x = Math.round(W / 2 + who.x - this.par.x * 4); // near: moves more than the castle
-    m.feet = this.top + who.feet - Math.round(this.par.y * 2);
+    const near = who.feet ? 4 : 5; // the front row moves most with the camera
+    m.x = Math.round(W / 2 + who.x - this.cam.x * near);
+    m.feet = this.front - who.feet - Math.round(this.cam.y * near * 0.5);
     const x = Math.round(m.x - m.w / 2), y = m.feet - m.h + bob - Math.round(m.light * 2), cut = Math.round(m.h * (1 - m.mat)); // rows above `cut` are hologram
     const shown = Math.round(m.h * m.power); // the intro scans the hologram in from the feet
 
@@ -268,6 +284,8 @@ export class SquadTitle {
     [[-1, 0], [1, 0], [0, -1], [0, 1]].forEach(([ox, oy], k) => clip(m.outline[k], x + ox, y + oy).setAlpha(m.light));
     const pulse = 0.18 + 0.1 * Math.sin(this.t * 6) + (m.burst < 0.3 ? 0.5 * (1 - m.burst / 0.3) : 0);
     clip(m.glow, x, y).setTint(who.color).setAlpha(m.light * pulse);
+    const R = 22; // rows of reflection: just the legs, fading out under the plaza's grade
+    m.mirror.setPosition(x, m.feet).setCrop(0, m.h - R, m.w, R).setAlpha(0.2 * m.mat).setVisible(m.mat > 0);
     if (m.mat > 0 && m.mat < 1) { // the scan line where hologram turns real
       f.fillStyle(0xffffff, 0.9).fillRect(x - 2, y + cut, m.w + 4, 1);
       f.fillStyle(who.color, 0.6).fillRect(x - 3, y + cut + 1, m.w + 6, 1);
@@ -288,11 +306,11 @@ export class SquadTitle {
     }
     m.dots = m.dots.filter((d) => d.life > 0);
 
-    // Name and role over their head, the ability lines above when in focus.
-    const head = y - 6, reveal = m.power >= 1;
-    m.role.setPosition(m.x, head).setVisible(reveal).setAlpha(dim ? 0.5 : 1);
-    m.name.setPosition(m.x, head - 8).setVisible(reveal).setTint(focused ? 0xffffff : mixColor(0x9fd8ff, 0x5a7898, dim ? 1 : 0));
-    m.lines.forEach((t, n) => t.setPosition(m.x, head - 18 - (m.lines.length - 1 - n) * 8).setVisible(reveal).setAlpha(clamp01(m.light * 1.6 - 0.6)));
+    // Just the name over their head; in focus the role under it and the ability lines above.
+    const head = y - 6, reveal = m.power >= 1, nameY = head - Math.round(8 * m.light);
+    m.role.setPosition(m.x, head).setVisible(reveal).setAlpha(clamp01(m.light * 2 - 1));
+    m.name.setPosition(m.x, nameY).setVisible(reveal).setTint(focused ? 0xffffff : mixColor(0x9fd8ff, 0x5a7898, dim ? 1 : 0));
+    m.lines.forEach((t, n) => t.setPosition(m.x, nameY - 10 - (m.lines.length - 1 - n) * 8).setVisible(reveal).setAlpha(clamp01(m.light * 1.6 - 0.6)));
     m.burst += dt;
   }
 
@@ -406,7 +424,7 @@ export class SquadTitle {
   private drawEyes(W: number) {
     const g = this.eyes.clear();
     if (this.eyesOn < 0.01) return;
-    const open = this.t % 5 < 0.15 ? 0.15 : 1, y = this.top + 40;
+    const open = this.t % 5 < 0.15 ? 0.15 : 1, y = this.logo.y;
     for (const side of [-1, 1]) {
       const ex = Math.round(W / 2 + side * 110);
       // Almond, column by column: pointed at the corners, the outer corner tilted up, a dark slit for the pupil.
