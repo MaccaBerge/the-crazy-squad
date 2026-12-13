@@ -18,7 +18,7 @@ const dir = path.resolve(import.meta.dirname, '../public/assets/title');
 const src = path.resolve(import.meta.dirname, 'pixellab/title');
 // Where each cut-out sits in the poster: src/scenes/title/squadTitle.ts has the same.
 export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815, 165], jonas: [1135, 165] };
-const GROW = 5; // px: more than the wind moves anything, or the painted hair would show behind
+const GROW = 7; // px: more than the wind moves anything, or the painted hair would show behind
 const FADE = 30; // px over which the bottom fades out
 // Below, all in each cut-out's own px.
 // PixelLab left out Christian's lower body where the clouds swallow it; this adds it back (but not Shadowpaw's paw on the spear).
