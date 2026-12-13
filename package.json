@@ -8,8 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "art": "node art/build.mjs && node art/tilesets.mjs && node art/trees/autumn.mjs && node art/dogs.mjs",
-    "art:title": "node art/title.mjs"
+    "art": "node art/build.mjs && node art/tilesets.mjs && node art/trees/autumn.mjs && node art/dogs.mjs"
   },
   "dependencies": {
     "phaser": "^4.2.1"
