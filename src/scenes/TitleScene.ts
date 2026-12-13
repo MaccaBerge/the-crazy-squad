@@ -9,7 +9,7 @@ import { needView } from '../view';
 import { NEED, SquadTitle } from './title/squadTitle';
 
 /**
- * Title (game flow blueprint §2): the squad poster, alive (title/squadTitle.ts), "Press any key" (which also lets
+ * Title (game flow blueprint §2): the squad line-up (title/squadTitle.ts), "Press any key" (which also lets
  * the browser play sound later), then Continue / New game / Settings / Credits.
  */
 let lastPick = ''; // label of the main menu item picked last
