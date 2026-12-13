@@ -5,6 +5,7 @@ import { text } from '../../ui/font';
 import { registerFilters } from '../../fx/filters';
 import { Wind } from '../../fx/wind';
 import { uiView } from '../../view';
+import { Card } from './card';
 import { IMG, posterFit } from './fit';
 
 /**
@@ -42,6 +43,7 @@ export function preloadTitle(scene: Phaser.Scene) {
   for (const { name } of WHO) {
     scene.load.image(`title-${name}`, `assets/title/${name.toLowerCase()}.png`);
     for (const part of ['fill', 'blink', 'wind']) scene.load.image(`title-${name}-${part}`, `assets/title/${name.toLowerCase()}-${part}.png`);
+    scene.load.image(`title-card-${name}`, `assets/title/card-${name.toLowerCase()}.png`);
   }
 }
 
@@ -122,6 +124,9 @@ export class SquadTitle {
   private eyesOn = 0;
   private parX = 0; // the pointer across the screen, -1–1: the four shift a little against the sky
   private pad = new PadReader();
+  private card?: Card; // the character card, while it's open
+  private cardShut = -1; // when it last closed (s): the press that closed it mustn't do anything else
+  onCard?: (open: boolean) => void; // the title makes room for the card: its menu goes while it's open
 
   constructor(private scene: Phaser.Scene, quick: boolean) {
     makeTextures(scene);
@@ -143,7 +148,7 @@ export class SquadTitle {
     const shade = scene.add.graphics().setDepth(5); // the water darkens towards the bottom, so the text over it reads
     for (let y = Math.floor(this.wy(IMG.horizon) + 3); y < this.vh; y++) shade.fillStyle(0x0a0412, 0.6 * clamp01((y - this.wy(IMG.horizon)) / 30)).fillRect(0, y, this.vw, 1);
 
-    // Over the water: the four names under them, the logo in the middle, the menu bottom left, the caption bottom right.
+    // Over the water: the name of the one in focus under them, the logo in the middle, the menu bottom left, the caption bottom right.
     const water = this.wy(IMG.horizon);
     this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
     this.menuY = water + 22;
@@ -162,14 +167,53 @@ export class SquadTitle {
     if (quick) this.land(false);
     else this.logo.setAlpha(0);
 
-    // Mouse: hovering one of the four focuses them, anywhere else lets go. Any input wakes Shadowpaw's watch.
+    // Mouse: hovering one of the four focuses them, anywhere else lets go; a click on one opens their card, and any
+    // click shuts it. Any input wakes Shadowpaw's watch.
     scene.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       this.wake();
       this.parX = Phaser.Math.Clamp((p.worldX / this.vw) * 2 - 1, -1, 1);
-      const ix = (p.worldX * this.k - this.ox) / this.sc, iy = (p.worldY * this.k - this.oy) / this.sc;
-      this.setFocus(WHO.findIndex(({ hit: [x, y, w, h] }) => ix >= x && ix < x + w && iy >= y && iy < y + h));
+      if (!this.card) this.setFocus(this.hitAt(p));
     });
-    scene.input.keyboard!.on('keydown', () => this.wake());
+    scene.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
+      if (this.card) return this.shutCard();
+      const i = this.hitAt(p);
+      if (i >= 0) this.setFocus(i), this.openCard();
+    });
+    // Keys: left / right flip the card (TitleScene moves the focus), anything else shuts it.
+    scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+      this.wake();
+      if (this.card && !['ArrowLeft', 'ArrowRight', 'KeyA', 'KeyD'].includes(e.code)) this.shutCard();
+    });
+  }
+
+  /** Which of the four the pointer is over, -1 none. */
+  private hitAt(p: Phaser.Input.Pointer) {
+    const ix = (p.worldX * this.k - this.ox) / this.sc, iy = (p.worldY * this.k - this.oy) / this.sc;
+    return WHO.findIndex(({ hit: [x, y, w, h] }) => ix >= x && ix < x + w && iy >= y && iy < y + h);
+  }
+
+  /** A card is open, or just shut by this very press: the title shouldn't act on it. */
+  get cardBusy() {
+    return !!this.card || this.t - this.cardShut < 0.15;
+  }
+
+  private openCard() {
+    if (this.focus < 0) return;
+    this.skipIntro();
+    const fresh = !this.card;
+    this.card?.destroy();
+    const who = WHO[this.focus];
+    this.card = new Card(this.scene, this.vw, this.vh, who);
+    if (fresh) sfx(this.scene, 'ui-pick'), this.onCard?.(true);
+  }
+
+  private shutCard() {
+    if (!this.card) return;
+    this.card.destroy();
+    this.card = undefined;
+    this.cardShut = this.t;
+    sfx(this.scene, 'ui-move');
+    this.onCard?.(false);
   }
 
   /** Their sky patch (still) and their cut-out with its aura and lit copies (moving), anchored at the bottom middle. */
@@ -242,10 +286,11 @@ export class SquadTitle {
     if (!this.landed) this.land(false);
   }
 
-  /** Left / right: moves the focus, starting from the end it came from. */
+  /** Left / right: moves the focus, starting from the end it came from; with a card open, to the next one's card. */
   move(dir: -1 | 1) {
     this.wake();
     this.setFocus(this.focus < 0 ? (dir > 0 ? 0 : 3) : (this.focus + dir + 4) % 4);
+    if (this.card) this.openCard();
   }
 
   private setFocus(i: number) {
@@ -285,6 +330,8 @@ export class SquadTitle {
     if (['Left', 'StickLeft'].some((b) => pad.pressed.has(b as never))) this.move(-1);
     if (['Right', 'StickRight'].some((b) => pad.pressed.has(b as never))) this.move(1);
     if (pad.pressed.size) this.wake();
+    if (this.card && ['A', 'B', 'Start'].some((b) => pad.pressed.has(b as never))) this.shutCard();
+    this.card?.update(dt, this.t);
     const slam = (this.intro - LOGO_AT) / 0.18;
     if (!this.landed && slam >= 0) {
       if (slam >= 1) this.land(true);
@@ -371,14 +418,15 @@ export class SquadTitle {
       r.fillRect(0, y - hy, x - hx, hy * 2).fillRect(x + hx, y - hy, this.vw, hy * 2);
     }
 
-    this.caption.forEach((c) => c.setAlpha(clamp01(this.spotAt.a / 0.7)));
+    const words = this.card ? 0 : 1; // the card says it all: the caption and name under it would show through
+    this.caption.forEach((c) => c.setAlpha(words * clamp01(this.spotAt.a / 0.7)));
     this.members.forEach((m, i) => {
       const focused = f === i;
       m.light = ease(m.light, focused ? 1 : 0, dt, 8);
       this.pose(m, i, dt);
       const pulse = 0.35 + 0.08 * Math.sin(this.t * 5) + (m.burst < 0.3 ? 0.4 * (1 - m.burst / 0.3) : 0);
       m.back.setPosition(this.wx(m.who.x), this.wy(m.who.y)).setScale(this.ws(560) / 64).setAlpha(m.light * pulse);
-      m.name.setTint(focused ? m.who.color : 0xf1e0c6).setAlpha(f < 0 || focused ? 1 : 0.5);
+      m.name.setTint(m.who.color).setAlpha(words * m.light); // only the one in focus is named
       if (m.light > 0.02) this.signature(m, i, dt);
       m.burst += dt;
     });

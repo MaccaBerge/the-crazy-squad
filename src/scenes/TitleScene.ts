@@ -25,6 +25,13 @@ export class TitleScene extends Phaser.Scene {
     playMusic(this); // a level's track stops on the way back here
     nativeView(this.game, true); // before drawing: the painting shows at its own size
     const squad = (this.squad = new SquadTitle(this, !!data?.menu));
+    // A character card covers the title: the menu goes while it's open and comes back after (next tick, so the
+    // press that shut the card doesn't also pick in it).
+    squad.onCard = (open) => {
+      if (!this.inMenu) return;
+      if (open) this.current?.destroy();
+      else this.time.delayedCall(0, () => this.mainMenu());
+    };
     const update = (_: number, dt: number) => squad.update(Math.min(dt, 100) / 1000);
     this.events.on(Phaser.Scenes.Events.UPDATE, update);
     const resize = () => this.scene.restart({ menu: this.inMenu }); // the layout is worked out for one screen size
@@ -43,10 +50,11 @@ export class TitleScene extends Phaser.Scene {
     const pad = new PadReader();
     const anyButton = () => {
       const pressed = [...pad.read().pressed].filter((b) => !['Left', 'Right', 'StickLeft', 'StickRight'].includes(b));
-      if (pressed.length) start();
+      if (pressed.length && !squad.cardBusy) start();
     };
     const start = (e?: KeyboardEvent | Phaser.Input.Pointer) => {
       if (e instanceof KeyboardEvent && FOCUS_KEYS[e.code]) return; // those move the focus
+      if (squad.cardBusy) return; // a click on one of the four opens their card instead, and any press shuts it
       if (squad.introRunning) return squad.skipIntro(); // the first press only skips the intro
       this.input.keyboard!.off('keydown', start), this.input.off('pointerdown', start), this.events.off(Phaser.Scenes.Events.UPDATE, anyButton);
       blink.remove(), prompt.destroy();
@@ -59,23 +67,25 @@ export class TitleScene extends Phaser.Scene {
 
   private squad!: SquadTitle;
   private inMenu = false;
+  private current?: { destroy: () => void }; // the list on screen, so a card can take it away
 
   private mainMenu() {
     this.inMenu = true;
     const save = loadSave();
-    const m = this.list([
+    const m = (this.current = this.list([
       ...(save ? [{ label: 'Continue', pick: () => fadeTo(this, 'levels') }] : []),
       // New game over real progress asks first: it can't be undone.
       { label: 'New game', pick: () => (save && Object.keys(save.completed).length ? (m.destroy(), this.confirmNew()) : this.newGame()) },
       { label: 'Settings', pick: () => (this.scene.pause(), this.scene.launch('settings', { from: 'title' })) },
       { label: 'Credits', pick: () => fadeTo(this, 'credits') },
-    ]);
+    ]));
   }
 
   private confirmNew() {
     const q = text(this, this.squad.menuX, this.squad.menuY, 'Erase saved progress?', { color: 0xe3723c }).setDepth(10);
     const back = () => (q.destroy(), m.destroy(), this.mainMenu());
     const m = this.list([{ label: 'No', pick: back }, { label: 'Yes, erase', pick: () => this.newGame() }], back, 14);
+    this.current = { destroy: () => (q.destroy(), m.destroy()) };
   }
 
   /** The cursor comes back to the item picked last (Credits, Settings), not the top. */

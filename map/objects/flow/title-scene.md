@@ -10,7 +10,7 @@ entity: src/scenes/TitleScene.ts
 
 # Title scene
 
-Scene key `'title'`: the Shadowpaw poster, alive (`src/scenes/title/squadTitle.ts`): a ChatGPT painting shown at its own size in the sharp view, with Shadowpaw's eyes burning, the spear crackling, the water shimmering, the four breathing, swaying, blinking, with wind in their hair (each a cut-out over a patch of filled-in sky); hover or left / right puts the light on one of the four (they lean in and glow at the edge, the rest dims, their role and abilities show bottom right); the logo on the water, "Press any key" then Continue / New game / Settings / Credits bottom left.
+Scene key `'title'`: the Shadowpaw poster, alive (`src/scenes/title/squadTitle.ts`): a ChatGPT painting shown at its own size in the sharp view, with Shadowpaw's eyes burning, the spear crackling, the water shimmering, the four breathing, swaying, blinking, with wind in their hair (each a cut-out over a patch of filled-in sky); hover or left / right puts the light on one of the four (they lean in and glow at the edge, their name shows under them, the rest dims, their role and abilities show bottom right); a click on one opens their character card (left / right flips it, any other press or click shuts it, and the menu steps aside while it's open); the logo on the water, "Press any key" then Continue / New game / Settings / Credits bottom left.
 
 ## Why this shape
 
@@ -26,7 +26,8 @@ Scene key `'title'`: the Shadowpaw poster, alive (`src/scenes/title/squadTitle.t
 - main menu; Continue only when a save exists, goes to `'levels'`: `src/scenes/TitleScene.ts:63`
 - erase confirm: `src/scenes/TitleScene.ts:75`
 - new game writes a fresh save and starts level 1: `src/scenes/TitleScene.ts:87`
-- the poster: `SquadTitle` at `src/scenes/title/squadTitle.ts:93`, its camera zoomed by `uiView` so text and effects stay chunky; where the painting goes on screen is `posterFit` (`src/scenes/title/fit.ts`, tested): its own size, scaled only to cover the screen or keep all four on it; art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:39`) from `public/assets/title/` (`poster.webp`, the ChatGPT painting; `logo.png`, a PixelLab cut-out; and, made by `npm run art:title` (`art/title.mjs`) from the painting and PixelLab's cut-outs in `art/pixellab/title/`, for each of the four `<name>.png` (them, cut out), `<name>-fill.png` (the sky behind), `<name>-blink.png` (eye shut) and `<name>-wind.png` (the [wind](../look/fx.md) map); rebuild them if the painting changes
+- the poster: `SquadTitle` at `src/scenes/title/squadTitle.ts:95`, its camera zoomed by `uiView` so text and effects stay chunky; where the painting goes on screen is `posterFit` (`src/scenes/title/fit.ts`, tested): its own size, scaled only to cover the screen or keep all four on it; art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:40`) from `public/assets/title/` (`poster.webp`, the ChatGPT painting; `logo.png`, a PixelLab cut-out; and, made by `npm run art:title` (`art/title.mjs`) from the painting and PixelLab's cut-outs in `art/pixellab/title/`, for each of the four `<name>.png` (them, cut out), `<name>-fill.png` (the sky behind), `<name>-blink.png` (eye shut) and `<name>-wind.png` (the [wind](../look/fx.md) map); rebuild them if the painting changes
+- the character card: `Card` (`src/scenes/title/card.ts`), its words from [the characters blueprint](../../../docs/characters-abilities-blueprint.md) §3, its portrait `card-<name>.png`, the full-body ChatGPT art from `art/concepts/ref/` with the grey keyed out by `npm run art:title`
 - Shadowpaw's eyes blaze and the world darkens after `IDLE_EYES` s with no input (mouse movement counts as input)
 
 ## Connected to
