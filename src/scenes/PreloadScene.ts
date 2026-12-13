@@ -8,6 +8,7 @@ import { preloadSounds } from '../audio/sound';
 import { makeFont } from '../ui/font';
 import { makePickupTextures } from '../world/pickups';
 import { preloadMap } from '../world/loadMap';
+import { preloadTitle } from './title/squadTitle';
 
 /** Dev: ?map=backyard skips the title and plays that map straight away. */
 export const DEV_MAP = new URLSearchParams(location.search).get('map');
@@ -29,6 +30,7 @@ export class PreloadScene extends Phaser.Scene {
     preloadDogs(this);
     preloadTrees(this);
     preloadSounds(this);
+    preloadTitle(this);
   }
 
   create() {

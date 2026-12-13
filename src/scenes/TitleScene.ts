@@ -1,15 +1,16 @@
 import * as Phaser from 'phaser';
-import { SQUAD } from '../characters';
 import { LEVELS } from '../levels';
 import { loadSave, newSave, writeSave } from '../save/storage';
 import { playMusic } from '../audio/sound';
 import { PadReader } from '../input/gamepad';
 import { text } from '../ui/font';
 import { fadeTo, menu, type MenuItem } from '../ui/menu';
+import { needView } from '../view';
+import { NEED, SquadTitle } from './title/squadTitle';
 
 /**
- * Title (game flow blueprint §2): the squad, "Press any key" (which also lets the browser play sound later),
- * then Continue / New game / Settings / Credits.
+ * Title (game flow blueprint §2): the squad poster, alive (title/squadTitle.ts), "Press any key" (which also lets
+ * the browser play sound later), then Continue / New game / Settings / Credits.
  */
 let lastPick = ''; // label of the main menu item picked last
 
@@ -20,18 +21,33 @@ export class TitleScene extends Phaser.Scene {
 
   /** `menu`: straight to the menu (coming back from Credits or the pause menu), no "Press any key". */
   create(data?: { menu?: boolean }) {
-    const { width: w, height: h } = this.scale;
-    this.cameras.main.setBackgroundColor(0x1d1a24).fadeIn(200);
+    this.cameras.main.setBackgroundColor(0x0c0716).fadeIn(200);
     playMusic(this); // a level's track stops on the way back here
-    const title = 'The Crazy Squad', fit = Math.floor((w - 16) / (title.length * 6)); // 6 px per letter: 3× where it fits
-    text(this, w / 2, h * 0.22, title, { scale: Math.max(1, Math.min(3, fit)), color: 0xf0bc66 });
-    SQUAD.forEach((c, i) => c.sprite && this.add.sprite(w / 2 + (i - 1.5) * 28, h * 0.5, c.sprite).setOrigin(0.5, 1).play(`${c.sprite}/idle-down`));
+    needView(this.game, ...NEED); // before drawing: this can change the screen size
+    const squad = (this.squad = new SquadTitle(this, !!data?.menu));
+    const update = (_: number, dt: number) => squad.update(Math.min(dt, 100) / 1000);
+    this.events.on(Phaser.Scenes.Events.UPDATE, update);
+    const resize = () => this.scene.restart({ menu: this.inMenu }); // the layout is worked out for one screen size
+    this.scale.once(Phaser.Scale.Events.RESIZE, resize);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.events.off(Phaser.Scenes.Events.UPDATE, update);
+      this.scale.off(Phaser.Scale.Events.RESIZE, resize);
+      needView(this.game); // other screens get the normal view back
+    });
+    // Left / right move the focus between the four, in "Press any key" and in the menu alike.
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => FOCUS_KEYS[e.code] && squad.move(FOCUS_KEYS[e.code]));
+    this.inMenu = !!data?.menu;
     if (data?.menu) return this.mainMenu();
-    const prompt = text(this, w / 2, h * 0.68, 'Press any key');
-    const blink = this.time.addEvent({ delay: 500, loop: true, callback: () => prompt.setVisible(!prompt.visible) });
+    const prompt = text(this, this.scale.width / 2, squad.menuY, 'Press any key').setDepth(10).setVisible(false);
+    const blink = this.time.addEvent({ delay: 500, loop: true, callback: () => prompt.setVisible(!squad.introRunning && !prompt.visible) });
     const pad = new PadReader();
-    const anyButton = () => pad.read().pressed.size && start();
-    const start = () => {
+    const anyButton = () => {
+      const pressed = [...pad.read().pressed].filter((b) => !['Left', 'Right', 'StickLeft', 'StickRight'].includes(b));
+      if (pressed.length) start();
+    };
+    const start = (e?: KeyboardEvent | Phaser.Input.Pointer) => {
+      if (e instanceof KeyboardEvent && FOCUS_KEYS[e.code]) return; // those move the focus
+      if (squad.introRunning) return squad.skipIntro(); // the first press only skips the intro
       this.input.keyboard!.off('keydown', start), this.input.off('pointerdown', start), this.events.off(Phaser.Scenes.Events.UPDATE, anyButton);
       blink.remove(), prompt.destroy();
       this.time.delayedCall(0, () => this.mainMenu()); // next tick, so this press doesn't also pick an item
@@ -41,7 +57,11 @@ export class TitleScene extends Phaser.Scene {
     this.events.on(Phaser.Scenes.Events.UPDATE, anyButton);
   }
 
+  private squad!: SquadTitle;
+  private inMenu = false;
+
   private mainMenu() {
+    this.inMenu = true;
     const save = loadSave();
     const m = this.list([
       ...(save ? [{ label: 'Continue', pick: () => fadeTo(this, 'levels') }] : []),
@@ -53,15 +73,15 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private confirmNew() {
-    const q = text(this, this.scale.width / 2, this.scale.height * 0.6, 'Erase saved progress?', { color: 0xe3723c });
+    const q = text(this, this.scale.width / 2, this.squad.menuY, 'Erase saved progress?', { color: 0xe3723c }).setDepth(10);
     const back = () => (q.destroy(), m.destroy(), this.mainMenu());
-    const m = this.list([{ label: 'No', pick: back }, { label: 'Yes, erase', pick: () => this.newGame() }], back);
+    const m = this.list([{ label: 'No', pick: back }, { label: 'Yes, erase', pick: () => this.newGame() }], back, 14);
   }
 
   /** The cursor comes back to the item picked last (Credits, Settings), not the top. */
-  private list(items: MenuItem[], back?: () => void) {
+  private list(items: MenuItem[], back?: () => void, below = 0) {
     const remembered = items.map((it) => ({ ...it, pick: () => ((lastPick = String(it.label)), it.pick()) }));
-    return menu(this, this.scale.width / 2, this.scale.height * 0.68, remembered, back, Math.max(0, items.findIndex((it) => it.label === lastPick)));
+    return menu(this, this.scale.width / 2, this.squad.menuY + below, remembered, back, Math.max(0, items.findIndex((it) => it.label === lastPick)));
   }
 
   private newGame() {
@@ -70,3 +90,5 @@ export class TitleScene extends Phaser.Scene {
     fadeTo(this, 'level', { level: LEVELS[0].id });
   }
 }
+
+const FOCUS_KEYS: Record<string, -1 | 1> = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
