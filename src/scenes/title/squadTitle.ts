@@ -3,6 +3,7 @@ import { sfx, type Sfx } from '../../audio/sound';
 import { lastDevice, PadReader } from '../../input/gamepad';
 import { text } from '../../ui/font';
 import { registerFilters } from '../../fx/filters';
+import { Reflect } from '../../fx/reflect';
 import { Wind } from '../../fx/wind';
 import { uiView } from '../../view';
 import { Card } from './card';
@@ -22,6 +23,7 @@ import { IMG, posterFit } from './fit';
 const EYES = [[677, 122], [857, 122]];
 const SPEAR = { x: 665, tip: 395, foot: 705 };
 const SUN = [690, 690];
+const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon + (MIRROR - y) * 0.58 (measured on Marcus)
 const LAPTOP = [330, 505];
 const IDLE_EYES = 20; // s without input before Shadowpaw's eyes flare and the world darkens
 const LOGO_AT = 1.0, INTRO_END = 1.3; // s into the intro: the logo slams, everything's in
@@ -104,7 +106,7 @@ export class SquadTitle {
   private k: number; // screen px per view px
   private members: Member[];
   private fx: Phaser.GameObjects.Graphics; // the world's effects, under the spotlight
-  private top: Phaser.GameObjects.Graphics; // the focused one's effects, over it
+  private top: Phaser.GameObjects.Graphics; // the focused one's effects, over it, and what's on the water's surface (not reflected)
   private glows: { sun: Phaser.GameObjects.Image; eyes: Phaser.GameObjects.Image[]; tip: Phaser.GameObjects.Image; laptop: Phaser.GameObjects.Image };
   private spot: Phaser.GameObjects.Image;
   private spotRest: Phaser.GameObjects.Graphics; // the spotlight's dark beyond its texture
@@ -126,6 +128,7 @@ export class SquadTitle {
   private parX = 0; // the pointer across the screen, -1–1: the four shift a little against the sky
   private pad = new PadReader();
   private card?: Card; // the character card, while it's open
+  private reflect?: Reflect; // the water mirrors the world live (none without WebGL: then the painted reflection shows)
   private cardShut = -1; // when it last closed (s): the press that closed it mustn't do anything else
   onCard?: (open: boolean) => void; // the title makes room for the card: its menu goes while it's open
 
@@ -168,6 +171,16 @@ export class SquadTitle {
     this.shine = scene.add.image(0, 0, 'title-logo').setScale(logoScale).setOrigin(0).setDepth(9.5).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     if (quick) this.land(false);
     else this.logo.setAlpha(0);
+
+    // The water mirrors everything under the effects drawn on it (the painting, the four, the glows, the spotlight),
+    // the way the painting's own reflection does: squashed, from a line just above the horizon.
+    if (registerFilters(scene.game)) {
+      const world = scene.children.list.filter((o) => (o as Phaser.GameObjects.Image).depth < 4.5);
+      const layer = scene.add.layer(world).setDepth(4.4);
+      this.reflect = layer.enableFilters().filters!.internal.add(new Reflect(layer.filterCamera)) as Reflect;
+      layer.filterCamera.setOrigin(0); // Phaser copies the camera's zoom to the filter's, not its origin (uiView zooms from the corner)
+      Object.assign(this.reflect, { horizon: this.oy + IMG.horizon * this.sc, mirror: this.oy + MIRROR * this.sc, pixel: this.k });
+    }
 
     // Mouse: hovering one of the four focuses them, anywhere else lets go; a click on one opens their card, and any
     // click shuts it. Any input wakes Shadowpaw's watch.
@@ -344,6 +357,7 @@ export class SquadTitle {
     else if (!this.card && pad.pressed.has('Y')) this.cardKey();
     if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.caption[4].setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
     this.card?.update(dt, this.t);
+    if (this.reflect) this.reflect.time = this.t;
     const slam = (this.intro - LOGO_AT) / 0.18;
     if (!this.landed && slam >= 0) {
       if (slam >= 1) this.land(true);
@@ -395,16 +409,17 @@ export class SquadTitle {
     this.rings = this.rings.map((a) => a + dt).filter((a) => a < 2.6);
     for (const a of this.rings) {
       const r = 3 + a * 28;
-      g.lineStyle(1, 0xff5ad0, 0.6 * (1 - a / 2.6)).strokeEllipse(sx, Math.round(foot), r * 2, Math.max(2, r * 0.22));
+      this.top.lineStyle(1, 0xff5ad0, 0.6 * (1 - a / 2.6)).strokeEllipse(sx, Math.round(foot), r * 2, Math.max(2, r * 0.22));
     }
 
-    // Shimmer: short bright streaks on the water, thickest near the horizon and in the sun's path.
+    // Shimmer: short bright streaks on the water, thickest near the horizon and in the sun's path. On the water's
+    // surface, so over its reflection, like the ripples.
     const water = this.wy(IMG.horizon);
     for (let n = 0; n < 46; n++) {
       const depth = hash(n + 3) ** 1.6, sun = 1 - Math.min(1, Math.abs(hash(n + 7) - 0.45) * 2.2);
       const x = this.wx(hash(n + 7) * IMG.w) + Math.sin(t * 0.3 + n) * 6, y = water + 2 + depth * (this.vh - water);
-      const a = (0.5 + 0.5 * Math.sin(t * (1 + hash(n) * 2) + n * 3)) * (1 - depth) * (0.25 + 0.5 * sun) * on;
-      g.fillStyle(n % 3 ? 0xffb060 : 0xff6ad0, a).fillRect(Math.round(x), Math.round(y), 3 + Math.floor(hash(n + 11) * 10 * (1 - depth)), 1);
+      const a = (0.5 + 0.5 * Math.sin(t * (1 + hash(n) * 2) + n * 3)) * (1 - depth) * (0.25 + 0.5 * sun) * on * (1 - this.spotAt.a); // over the spotlight now: it dims them itself
+      this.top.fillStyle(n % 3 ? 0xffb060 : 0xff6ad0, a).fillRect(Math.round(x), Math.round(y), 3 + Math.floor(hash(n + 11) * 10 * (1 - depth)), 1);
     }
 
     // Stars: a few twinkle in the dark at the top.
