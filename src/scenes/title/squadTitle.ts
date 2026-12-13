@@ -505,7 +505,7 @@ export class SquadTitle {
       for (let s = 0; s < n; s++) dot({ x: this.wx(872), y: this.wy(402), vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 50, g: 140, life: 0.6, color: [0xffffff, 0xffd27a, 0xff9a3a][s % 3] });
     }
     if (i === 3 && Math.random() < dt * 30 * k) // snow swirling round him
-      dot({ x: x0 + Math.random() * w, y: y0 + Math.random() * h * 0.3, vx: (Math.random() - 0.5) * 16, vy: 8 + Math.random() * 10, life: 2, color: Math.random() < 0.3 ? 0xbfe8ff : 0xffffff });
+      dot({ x: x0 + Math.random() * w, y: y0 + Math.random() * h * 0.3, vx: (Math.random() - 0.5) * 16, vy: 8 + Math.random() * 10, life: 4, color: Math.random() < 0.3 ? 0xbfe8ff : 0xffffff });
   }
 
   /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
