@@ -119,7 +119,8 @@ export class SquadTitle {
       };
     });
     this.eyes = scene.add.graphics().setDepth(2.5).setBlendMode(Phaser.BlendModes.ADD);
-    this.logo = scene.add.image(W / 2, this.top + PANEL.h + 4 + LOGO_H / 2, 'title-logo').setDepth(9);
+    this.logo = scene.add.image(Math.round(W / 2), this.top + PANEL.h + 4 + Math.round(LOGO_H / 2), 'title-logo').setDepth(9);
+    this.logo.setDisplayOrigin(Math.floor(this.logo.width / 2), Math.floor(this.logo.height / 2)); // a whole-pixel centre: 69 px tall would sit half a pixel off
     this.shine = scene.add.image(0, 0, 'title-logo').setDepth(9.5).setOrigin(0).setBlendMode(Phaser.BlendModes.ADD).setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     this.over = scene.add.graphics().setDepth(8);
     if (quick) this.land(false);
@@ -421,7 +422,7 @@ export class SquadTitle {
     this.embers = this.embers.filter((e) => e.life > 0 && e.y > -4);
     if (!this.landed) return this.shine.setVisible(false);
     // A shine sweeps the logo every few seconds.
-    const lx = Math.round(this.logo.x - this.logo.width / 2), ly = Math.round(this.logo.y - this.logo.height / 2);
+    const lx = this.logo.x - this.logo.displayOriginX, ly = this.logo.y - this.logo.displayOriginY;
     const sweep = ((this.t % 4) / 0.7) * (this.logo.width + 16) - 8;
     this.shine.setVisible(sweep < this.logo.width).setPosition(lx, ly).setAlpha(0.45).setCrop(Math.round(sweep), 0, 5, this.logo.height);
     const eye = 0.4 + 0.3 * Math.sin(this.t * 3);
