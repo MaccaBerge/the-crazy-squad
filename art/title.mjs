@@ -15,7 +15,9 @@ const out = path.join(root, 'public/assets/title');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'title-art-'));
 
 export const SQUAD = ['marcus', 'christian', 'kristian', 'jonas']; // left to right in the line-up
-const SCALE = 124 / 1480; // game px per painting px: the paintings frame each figure ~1480 px tall, in game ~124
+// Height in game px: the outer two stand nearer the camera, so taller.
+export const HEIGHT = { marcus: 132, christian: 116, kristian: 116, jonas: 132 };
+const RIM = { top: [190, 120, 255], side: [255, 150, 80] }; // light from the dome above and the fires either side
 const HOLO = [[6, 22, 60], [20, 80, 190], [70, 190, 255], [200, 244, 255]]; // dark to light
 
 /** Area-average shrink, colour weighted by alpha so cut-out edges don't go dark. */
@@ -112,6 +114,19 @@ function trim({ w, h, px }) {
   return { w: tw, h: th, px: res };
 }
 
+/** Edge pixels facing up or sideways catch the scene's light, so the figure sits in the castle's glow. */
+export function rimLight({ w, h, px }) {
+  const res = px.slice(), clear = (x, y) => x < 0 || y < 0 || x >= w || y >= h || !px[(y * w + x) * 4 + 3];
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const o = (y * w + x) * 4;
+      if (!px[o + 3]) continue;
+      const c = clear(x, y - 1) ? RIM.top : clear(x - 1, y) || clear(x + 1, y) ? RIM.side : null;
+      if (c) for (let j = 0; j < 3; j++) res[o + j] = Math.round(px[o + j] * 0.55 + c[j] * 0.45);
+    }
+  return { w, h, px: res };
+}
+
 /** The hologram: brightness mapped to a blue ramp, every third row faint (scanlines), the rim lit. */
 export function hologram({ w, h, px }) {
   const res = new Uint8Array(px.length), lum = (o) => (px[o] * 0.3 + px[o + 1] * 0.59 + px[o + 2] * 0.11) / 255;
@@ -133,8 +148,8 @@ function build() {
   for (const name of SQUAD) {
     const file = path.join(tmp, `${name}.png`);
     execFileSync('sips', ['-s', 'format', 'png', path.join(ref, `squad-${name}.webp`), '--out', file], { stdio: 'ignore' });
-    const full = keyOut(read(file));
-    const char = reduce(trim(shrink(full, Math.round(full.w * SCALE), Math.round(full.h * SCALE))), 48);
+    const full = trim(keyOut(read(file))), h = HEIGHT[name];
+    const char = rimLight(reduce(shrink(full, Math.round((full.w * h) / full.h), h), 48));
     write(`squad-${name}`, char);
     write(`holo-${name}`, hologram(char));
   }
