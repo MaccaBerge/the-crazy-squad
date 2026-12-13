@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fillHoles, inside, windAt } from './title.mjs';
+import { fillHoles, inside, keyGrey, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -25,4 +25,15 @@ test('windAt: nothing inside r0 or outside the fan, full past r1, moving across 
 test('inside: a point in a triangle, one out', () => {
   expect(inside([[0, 0], [10, 0], [0, 10]], 2, 2)).toBe(true);
   expect(inside([[0, 0], [10, 0], [0, 10]], 8, 8)).toBe(false);
+});
+
+test('keyGrey: clears the grey round a figure, keeps the figure and grey enclosed by it', () => {
+  const w = 7, h = 7, px = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) px.set([131, 131, 131, 255], i * 4);
+  for (let y = 1; y < 6; y++) for (let x = 1; x < 6; x++) px.set([20, 20, 60, 255], (y * w + x) * 4); // a dark square
+  px.set([131, 131, 131, 255], (3 * w + 3) * 4); // grey inside it
+  keyGrey(w, h, px);
+  expect(px[3]).toBe(0);
+  expect(px[(2 * w + 2) * 4 + 3]).toBe(255);
+  expect(px[(3 * w + 3) * 4 + 3]).toBe(255);
 });

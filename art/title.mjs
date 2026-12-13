@@ -5,6 +5,8 @@
 //   <name>-fill.png   the sky behind them (their shape grown by GROW px, filled with the colours round it), so a sway,
 //                     a lean or wind in the hair never shows the painted original
 //   <name>-blink.png  their eye shut (the lid's skin over it, the lash line at the bottom), laid over them to blink
+//   card-<name>.png   their full-body portrait for the character card (art/concepts/ref/squad-<name>.webp, ChatGPT,
+//                     on flat grey), the grey keyed out
 //   <name>-wind.png   how much wind moves each pixel (red) and which way (green, blue: x, y, 0.5 = none), for the
 //                     title's wind shader (src/fx/wind.ts)
 // shortcut: needs `sips` (macOS) to read the .webp; swap for a decoder package if someone builds art on Windows or Linux.
@@ -35,6 +37,40 @@ const WIND = {
   kristian: [{ c: [125, 90], r0: 40, r1: 85, a0: 110, a1: 285, gain: 0.7 }],
   jonas: [], // a backwards cap, no hair to blow
 };
+
+/**
+ * Keys out a flat grey background in place: grey reached from the edges goes clear, and so does any patch of it
+ * bigger than `hole` px shut in by them (between the legs); the pixels bordering it fade by how close to that grey
+ * they are, so outlines stay soft. Small grey inside them (a buckle, a shoe) stays.
+ */
+export function keyGrey(w, h, px, tol = 26, hole = 150) {
+  const bg = (i) => {
+    const r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+    return Math.max(r, g, b) - Math.min(r, g, b) < 14 && Math.abs((r + g + b) / 3 - 131) < tol;
+  };
+  const clear = new Uint8Array(w * h), seen = new Uint8Array(w * h);
+  for (let start = 0; start < w * h; start++) {
+    if (seen[start] || !bg(start)) continue;
+    const patch = [], stack = [start];
+    let edge = false;
+    seen[start] = 1;
+    while (stack.length) {
+      const i = stack.pop(), x = i % w;
+      patch.push(i);
+      if (x === 0 || x === w - 1 || i < w || i >= w * (h - 1)) edge = true;
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && !seen[j] && bg(j)) (seen[j] = 1), stack.push(j);
+    }
+    if (edge || patch.length > hole) for (const i of patch) clear[i] = 1;
+  }
+  for (let i = 0; i < w * h; i++) {
+    if (clear[i]) { px[i * 4 + 3] = 0; continue; }
+    const x = i % w, edge = (x > 0 && clear[i - 1]) || (x < w - 1 && clear[i + 1]) || (i >= w && clear[i - w]) || (i < w * (h - 1) && clear[i + w]);
+    if (!edge) continue;
+    const d = Math.hypot(px[i * 4] - 131, px[i * 4 + 1] - 131, px[i * 4 + 2] - 131);
+    px[i * 4 + 3] = Math.round(255 * Math.min(1, d / 60));
+  }
+  return px;
+}
 
 /** True if (x, y) is inside the polygon. */
 export function inside(poly, x, y) {
@@ -148,6 +184,11 @@ function build() {
         wind.set([Math.round(255 * k), enc(dx), enc(dy), 255], (y * w + x) * 4);
       }
     fs.writeFileSync(path.join(dir, `${name}-wind.png`), png(w, h, wind));
+
+    const card = path.join(path.dirname(tmp), `card-${name}.png`);
+    execFileSync('sips', ['-Z', '720', '-s', 'format', 'png', path.resolve(import.meta.dirname, `concepts/ref/squad-${name}.webp`), '--out', card], { stdio: 'ignore' });
+    const full = decode(fs.readFileSync(card));
+    fs.writeFileSync(path.join(dir, `card-${name}.png`), png(full.w, full.h, keyGrey(full.w, full.h, full.px)));
   }
 }
 
