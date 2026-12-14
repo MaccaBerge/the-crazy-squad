@@ -190,7 +190,13 @@ function build() {
       }
     fs.writeFileSync(path.join(dir, `${name}.png`), png(w, h, out));
     const fill = fillHoles(w, h, rgb, hole), sky = new Uint8Array(n * 4);
-    for (let i = 0; i < n; i++) if (hole[i]) sky.set([...fill.subarray(i * 3, i * 3 + 3)].map(Math.round).concat(255), i * 4);
+    // By the spear, the painting itself: he's see-through where the spear is, and when he drifts (up to ~5 px) the blur
+    // would show through; so 8 px past it too, or the line where blur meets painting would.
+    const bySpear = (i) => {
+      const x = x0 + (i % w) + 0.5, y = y0 + Math.floor(i / w) + 0.5;
+      return [0, 4, 8].some((d) => inside(SPEAR, x + d, y) || inside(PAW, x + d, y));
+    };
+    for (let i = 0; i < n; i++) if (hole[i]) sky.set([...(bySpear(i) ? rgb : fill).subarray(i * 3, i * 3 + 3)].map(Math.round).concat(255), i * 4);
     fs.writeFileSync(path.join(dir, `${name}-fill.png`), png(w, h, sky));
 
     const [ex, ey, ew, eh] = EYE[name], blink = new Uint8Array(n * 4);
