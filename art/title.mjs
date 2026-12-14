@@ -172,7 +172,8 @@ function build() {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = cut.px[(y * w + x) * 4 + 3] > 0 || (ADD[name] && inside(ADD[name], x, y)) ? 1 : 0;
     const low = new Int32Array(w); // each column's bottom
     for (let i = 0; i < n; i++) if (solid[i]) low[i % w] = Math.floor(i / w);
-    const lowest = Math.max(...low), bottomAt = (x) => (SLANT.has(name) ? low[x] : lowest);
+    // A column whose bottom is high up ends in something else (a headband tail's tip): that fades with the body.
+    const lowest = Math.max(...low), bottomAt = (x) => (SLANT.has(name) && low[x] > h * 0.6 ? low[x] : lowest);
     const at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
     const out = new Uint8Array(n * 4), rgb = new Uint8Array(n * 3), hole = new Uint8Array(n);
     for (let y = 0; y < h; y++)
