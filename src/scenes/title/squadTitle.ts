@@ -13,8 +13,8 @@ import { IMG, posterFit } from './fit';
  * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
  * `nativeView`), all of it, as big as the window allows, between black bars (fit.ts). It lives: Shadowpaw's eyes
  * burn, the spear crackles and rings the water, light shimmers on it, embers rise. Hover one of the four (or left /
- * right) and the light finds them: the rest dims, they glow in their colour with their own effect, their role and
- * abilities show bottom right. The logo sits on the water in the middle, the menu bottom left. The four are cut out
+ * right) and the light finds them: the rest dims, they glow in their colour with their own effect, their name and how to open
+ * their card show bottom right. The logo sits on the water in the middle, the menu bottom left. The four are cut out
  * (PixelLab, then `npm run art:title`: the sky behind them, their shut eyes, their wind maps) so they breathe, sway,
  * blink, have wind in their hair, follow the pointer a little and lean in when picked. Text and effects are drawn in chunky pixels (the camera zoomed, `uiView`) to match
  * the painting's.
@@ -28,15 +28,15 @@ const LAPTOP = [330, 505];
 const IDLE_EYES = 20; // s without input before Shadowpaw's eyes flare and the world darkens
 const LOGO_AT = 1.0, INTRO_END = 1.3; // s into the intro: the logo slams, everything's in
 
-type Who = { name: string; role: string; color: number; lines: string[]; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number; gust: number };
+type Who = { name: string; role: string; color: number; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number; gust: number };
 // x, y: their chest; hit: x, y, w, h of what the pointer can hover; cut: where their cut-out sits (as art/title.mjs CROP);
 // all in the painting's px. breath: breaths a second; sway: how far they rock, in radians; gust: px the wind moves
 // their hair's tips (Jonas: a cap).
 const WHO: Who[] = [
-  { name: 'Marcus', role: 'The hacker', color: 0x3fd8ff, lines: ['Hacking', 'Drone support', 'Shot deflect'], sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003, gust: 4 },
-  { name: 'Christian', role: 'The speedster', color: 0xff6a2a, lines: ['Super speed', 'Slow-mo', 'Never stops'], sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005, gust: 5.5 }, // restless
-  { name: 'Kristian', role: 'The fixer', color: 0xf0a030, lines: ['Repair', 'Build gear', 'Revive'], sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035, gust: 4 },
-  { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, lines: ['Ice shots', 'Deep freeze', 'Strong hits'], sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470], cut: [1123, 165], breath: 0.25, sway: 0.003, gust: 0 },
+  { name: 'Marcus', role: 'The hacker', color: 0x3fd8ff, sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003, gust: 4 },
+  { name: 'Christian', role: 'The speedster', color: 0xff6a2a, sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005, gust: 5.5 }, // restless
+  { name: 'Kristian', role: 'The fixer', color: 0xf0a030, sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035, gust: 4 },
+  { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470], cut: [1123, 165], breath: 0.25, sway: 0.003, gust: 0 },
 ];
 
 export function preloadTitle(scene: Phaser.Scene) {
@@ -113,9 +113,8 @@ export class SquadTitle {
   private spot: Phaser.GameObjects.Image;
   private spotRest: Phaser.GameObjects.Graphics; // the spotlight's dark beyond its texture
   private dark: Phaser.GameObjects.Rectangle; // the world darkens when Shadowpaw's eyes flare
-  private caption: Phaser.GameObjects.BitmapText[]; // role, then the abilities, then how to open their card
+  private hint: Phaser.GameObjects.BitmapText; // how to open their card, under their name (the card says the rest)
   private hintPad?: boolean; // which device the card hint was last written for
-  private hintFits = true; // a very short window has no room for it
   private logo: Phaser.GameObjects.Image;
   private shine: Phaser.GameObjects.Image;
   private embers: Dot[] = [];
@@ -164,7 +163,7 @@ export class SquadTitle {
     const shade = scene.add.graphics().setDepth(5); // the water darkens towards the bottom, so the text over it reads
     for (let y = Math.floor(this.wy(IMG.horizon) + 3); y < this.vh; y++) shade.fillStyle(0x0a0412, 0.6 * clamp01((y - this.wy(IMG.horizon)) / 30)).fillRect(0, y, this.vw, 1);
 
-    // Over the water: the logo in the middle, the menu bottom left, the name and caption of the one in focus bottom right.
+    // Over the water: the logo in the middle, the menu bottom left, the name of the one in focus and how to open their card bottom right.
     const water = this.wy(IMG.horizon);
     this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
     this.menuY = Math.min(water + 22, this.vh - 4 * 12 - 2); // all four items above the bottom bar
@@ -178,8 +177,7 @@ export class SquadTitle {
       ...this.layers(who),
       name: text(scene, capX, capY - 9, who.name).setDepth(8), // each one's name in the same place, over their role in the corner
     }));
-    this.hintFits = capY + 4 * 9 + 6 + 3 <= this.vh;
-    this.caption = [0, 1, 2, 3, 4].map((n) => text(scene, capX, capY + n * 9 + (n ? 3 : 0) + (n === 4 ? 3 : 0), '').setDepth(8).setAlpha(0));
+    this.hint = text(scene, capX, capY, '').setDepth(8).setAlpha(0).setTint(0x8a7aa0);
     const logoScale = Math.min(0.8 * this.sc, ((this.vh - water - 12) * this.k) / 216) / this.k; // as big as the water allows
     this.logo = scene.add.image(Math.round(this.vw / 2), Math.round(water + 8 + (216 * logoScale) / 2), 'title-logo').setScale(logoScale).setDepth(9);
     this.logo.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -340,8 +338,6 @@ export class SquadTitle {
     const m = this.members[i];
     m.burst = 0;
     sfx(this.scene, m.who.sound);
-    [m.who.role, ...m.who.lines].forEach((l, n) => this.caption[n].setText(l.toUpperCase()).setTint(n ? 0xf1e0c6 : m.who.color));
-    this.caption[4].setTint(0x8a7aa0);
   }
 
   private wake() {
@@ -371,7 +367,7 @@ export class SquadTitle {
     if (pad.pressed.size) this.wake();
     if (this.card && ['A', 'B', 'Start'].some((b) => pad.pressed.has(b as never))) this.shutCard();
     else if (!this.card && pad.pressed.has('Y')) this.cardKey();
-    if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.caption[4].setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
+    if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.hint.setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
     this.card?.update(dt, this.t);
     if (this.reflect) this.reflect.time = this.t;
     const slam = (this.intro - LOGO_AT) / 0.18;
@@ -462,8 +458,8 @@ export class SquadTitle {
       r.fillRect(0, y - hy, x - hx, hy * 2).fillRect(x + hx, y - hy, this.vw, hy * 2);
     }
 
-    const words = this.card ? 0 : 1; // the card says it all: the caption and name under it would show through
-    this.caption.forEach((c, n) => c.setAlpha((n < 4 || this.hintFits ? words : 0) * clamp01(this.spotAt.a / 0.7)));
+    const words = this.card ? 0 : 1; // the card says it all: the hint and name under it would show through
+    this.hint.setAlpha(words * clamp01(this.spotAt.a / 0.7));
     this.members.forEach((m, i) => {
       const focused = f === i;
       m.light = ease(m.light, focused ? 1 : 0, dt, 8);
