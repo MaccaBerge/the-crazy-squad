@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boxBlur, cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
+import { boxBlur, toneDown, cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -78,4 +78,13 @@ test('boxBlur keeps flat colour and spreads a dot evenly', () => {
   expect(out[12 * 3]).toBeCloseTo(10);
   expect(out[6 * 3]).toBeCloseTo(10); // diagonal neighbour
   expect(out[0]).toBeCloseTo(0);
+});
+
+test('toneDown takes yellow toward pink and leaves pink and f = 0 alone', () => {
+  const [r, g, b] = toneDown(255, 119, 34, 1);
+  expect(r).toBe(255);
+  expect(g).toBeLessThan(80);
+  expect(b).toBeGreaterThan(34);
+  expect(toneDown(255, 50, 100, 1)).toEqual([255, 50, 100]);
+  expect(toneDown(255, 119, 34, 0)).toEqual([255, 119, 34]);
 });

@@ -42,6 +42,9 @@ const SPEAR = [[665, 384], [655, 405], [642, 440], [636, 470], [636, 505], [646,
 // Shadowpaw's paw on it: its gold outline is near the colour of the clouds, so it goes by shape (and pawAlpha in it).
 const PAW = [[655, 522], [652, 526], [650, 530], [650, 539], [652, 544], [653, 552], [656, 554], [700, 554], [700, 522]];
 export const SPEAR_AT = [630, 384];
+// Bright cloud lumps toned from yellow to the clouds' warm pink, in poster px (middle x, y, half width, half height):
+// the one under the end of Christian's gold stripe reads as a bit of the stripe left behind when he leans in.
+const DIM = { christian: [[478, 566, 30, 18]] };
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [181, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
 // down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
@@ -186,6 +189,12 @@ export function cloudy(x, y) {
   return 0.65 * at(x, y, 14) + 0.35 * at(x, y, 6);
 }
 
+/** A cloud colour toned from yellow toward warm pink, by f (0..1): less green, a little more blue. */
+export function toneDown(r, g, b, f) {
+  const yellow = Math.max(0, Math.min(1, (g - 60) / 60)) * f;
+  return [r, g - yellow * (g - 60) * 0.8, b + yellow * 35];
+}
+
 /** An rgb image box-blurred r px each way (rows then columns), edges clamped. */
 export function boxBlur(w, h, rgb, r) {
   const pass = (src, dx, dy) => {
@@ -278,6 +287,15 @@ function build() {
           if (k > 0) sky.set([...soft.subarray(i * 3, i * 3 + 3)].map(Math.round).concat(Math.round(255 * 0.85 * k)), i * 4);
         }
     }
+    for (const [cx, cy, rx, ry] of DIM[name] ?? [])
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const d = Math.hypot((x0 + x - cx) / rx, (y0 + y - cy) / ry), i = y * w + x;
+          if (d >= 1 || hole[i] || bySpear(i)) continue;
+          const f = (1 - d) * (1 - d) * (3 - 2 * (1 - d)), a = sky[i * 4 + 3] / 255; // smooth to 0 at the edge
+          const c = [0, 1, 2].map((k) => rgb[i * 3 + k] * (1 - a) + sky[i * 4 + k] * a); // what shows there now
+          sky.set([...toneDown(...c, f)].map(Math.round).concat(255), i * 4);
+        }
     fs.writeFileSync(path.join(dir, `${name}-fill.png`), png(w, h, sky));
 
     const [ex, ey, ew, eh] = EYE[name], blink = new Uint8Array(n * 4);
