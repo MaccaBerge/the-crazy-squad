@@ -48,6 +48,9 @@ const DIM = { christian: [[478, 566, 30, 18]] };
 // The end of Christian's gold stripe below the crease by his elbow, in poster px (from, to, half width): it runs on into
 // the clouds and showed as a yellow blob when he leaned in; retouched into the dark suit beside it (retouchStripe).
 const STRIPE_END = { from: [505, 541], to: [531, 572], r: 14 };
+// Below the crease the stripe's end splits in two points, like blades, poking into the clouds: their red goes into the
+// clouds round them (blendBlades), more the lower, in this box of poster px (x0, y0, x1, y1).
+const BLADES = [503, 549, 540, 576];
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [181, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
 // down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
@@ -232,6 +235,30 @@ export function retouchStripe(poster, end) {
   for (const [o, c] of out) px.set(c.map(Math.round), o);
 }
 
+/** The red, blue-less points of the stripe's end in the box filled in from the clouds round them, by how low they are
+ * (none at the top, all at the bottom) and how red: the shapes dissolve into the clouds. Changes poster in place. */
+export function blendBlades(poster, [bx0, by0, bx1, by1]) {
+  const M = 8, cx = bx0 - M, cy = by0 - M, cw = bx1 - bx0 + 1 + 2 * M, ch = by1 - by0 + 1 + 2 * M;
+  const { w, px } = poster, rgb = new Uint8Array(cw * ch * 3), hole = new Uint8Array(cw * ch), red = new Float32Array(cw * ch);
+  const ramp = (t) => Math.max(0, Math.min(1, t)), smooth = (t) => ramp(t) * ramp(t) * (3 - 2 * ramp(t));
+  for (let y = 0; y < ch; y++)
+    for (let x = 0; x < cw; x++) {
+      const i = y * cw + x, o = ((cy + y) * w + cx + x) * 4, [r, , b] = px.subarray(o, o + 3);
+      rgb.set(px.subarray(o, o + 3), i * 3);
+      const inBox = cx + x >= bx0 && cx + x <= bx1 && cy + y >= by0 && cy + y <= by1;
+      red[i] = inBox ? ramp((r - 110) / 40) * ramp((0.4 - b / Math.max(1, r)) / 0.15) : 0;
+      hole[i] = red[i] > 0 ? 1 : 0;
+    }
+  const fill = fillHoles(cw, ch, rgb, hole);
+  for (let y = 0; y < ch; y++)
+    for (let x = 0; x < cw; x++) {
+      const i = y * cw + x, k = red[i] * smooth((cy + y - by0) / ((by1 - by0) * 0.7));
+      if (k <= 0) continue;
+      const o = ((cy + y) * w + cx + x) * 4;
+      px.set([0, 1, 2].map((j) => Math.round(rgb[i * 3 + j] + (fill[i * 3 + j] - rgb[i * 3 + j]) * k)), o);
+    }
+}
+
 /** A cloud colour toned from yellow toward warm pink, by f (0..1): less green, a little more blue. */
 export function toneDown(r, g, b, f) {
   const yellow = Math.max(0, Math.min(1, (g - 60) / 60)) * f;
@@ -250,7 +277,10 @@ function build() {
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'title-art-')), 'poster.png');
   execFileSync('sips', ['-s', 'format', 'png', path.join(dir, 'poster.webp'), '--out', tmp], { stdio: 'ignore' });
   const poster = decode(fs.readFileSync(tmp));
-  retouchStripe(poster, STRIPE_END); // in memory: the poster file is untouched, the cut-out and the sky behind use this
+  // In memory: the poster file is untouched; the cut-outs and the sky behind them use the retouched one.
+  const painted = poster.px.slice();
+  retouchStripe(poster, STRIPE_END);
+  blendBlades(poster, BLADES);
   for (const [name, [x0, y0]] of Object.entries(CROP)) {
     const cut = padSides(decode(fs.readFileSync(path.join(src, `${name}.png`))), PAD[name] ?? 0), { w, h } = cut, n = w * h;
     const solid = new Uint8Array(n);
@@ -305,12 +335,12 @@ function build() {
     };
     for (let i = 0; i < n; i++) if (hole[i]) sky.set([...(bySpear(i) ? rgb : fill).subarray(i * 3, i * 3 + 3)].map(Math.round).concat(255), i * 4);
     // Where the poster is retouched, the sky behind shows the retouched one, whole, so the original can't show through.
-    if (name === 'christian')
-      for (let i = 0; i < n; i++) {
-        if (hole[i] || stripeWeight(STRIPE_END, x0 + (i % w), y0 + Math.floor(i / w)) <= 0) continue;
-        const a = sky[i * 4 + 3] / 255;
-        sky.set([0, 1, 2].map((k) => Math.round(rgb[i * 3 + k] * (1 - a) + sky[i * 4 + k] * a)).concat(255), i * 4);
-      }
+    for (let i = 0; i < n; i++) {
+      const o = ((y0 + Math.floor(i / w)) * poster.w + x0 + (i % w)) * 4;
+      if (hole[i] || [0, 1, 2].every((k) => poster.px[o + k] === painted[o + k])) continue;
+      const a = sky[i * 4 + 3] / 255;
+      sky.set([0, 1, 2].map((k) => Math.round(rgb[i * 3 + k] * (1 - a) + sky[i * 4 + k] * a)).concat(255), i * 4);
+    }
     for (const [cx, cy, rx, ry] of DIM[name] ?? [])
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {

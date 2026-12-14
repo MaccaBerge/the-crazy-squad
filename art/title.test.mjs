@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { retouchStripe, stripeWeight, toneDown, cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
+import { blendBlades, retouchStripe, stripeWeight, toneDown, cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -94,4 +94,15 @@ test('retouchStripe darkens gold toward the dark beside it and leaves the rest',
   expect(at(20, 45)[1]).toBeLessThan(40); // the gold near the tip is dark now
   expect(at(20, 5)).toEqual([250, 140, 40]); // above the crease, as it was
   expect(at(5, 45)).toEqual([90, 10, 30]); // the suit, as it was
+});
+
+test('blendBlades fills red points in from the plum round them, the lower the more', () => {
+  const w = 60, h = 60, px = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) px.set(i % w >= 28 && i % w < 32 && i / w < 46 ? [230, 50, 30, 255] : [150, 10, 80, 255], i * 4); // a point ending in plum
+  const at = (x, y) => [...px.subarray((y * w + x) * 4, (y * w + x) * 4 + 3)];
+  blendBlades({ w, h, px }, [20, 15, 40, 45]);
+  expect(at(30, 10)).toEqual([230, 50, 30]); // above the box, as it was
+  expect(at(30, 15)).toEqual([230, 50, 30]); // the box's top: not yet
+  expect(at(30, 44)[2]).toBeGreaterThan(60); // near the bottom: plum
+  expect(at(10, 44)).toEqual([150, 10, 80]); // the clouds, as they were
 });
