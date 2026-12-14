@@ -76,7 +76,7 @@ type Member = {
   next: number; // s to their next spark or bolt
   bolts: { pts: number[][]; t: number }[];
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
-  aura: Phaser.GameObjects.Image[]; // four copies in their colour, offset round them: an edge of light while lit
+  aura: Phaser.GameObjects.Image; // a blurred copy in their colour behind them: light spilling round them while lit
   bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
   blink: Phaser.GameObjects.Image; // their eye shut, shown for a moment
   winds: Wind[]; // one per moving copy (none without WebGL, or for Jonas)
@@ -260,7 +260,8 @@ export class SquadTitle {
       return img;
     };
     return {
-      aura: [0, 1, 2, 3].map(() => copy(0.55).setTint(who.color).setTintMode(Phaser.TintModes.FILL).setAlpha(0)),
+      // Blurred, not a hard outline: a flat edge in a cool colour reads as a sticker against the warm sky.
+      aura: ((img) => (img.enableFilters().filters!.internal.addBlur(1, 2, 2, 1, 0xffffff, 4), img))(copy(0.55).setTint(who.color).setTintMode(Phaser.TintModes.FILL).setAlpha(0)),
       body: copy(0.6),
       blink: copy(0.62, `${key}-blink`, false).setVisible(false),
       bright: copy(0.65).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
@@ -283,11 +284,11 @@ export class SquadTitle {
     const breath = (1 - Math.cos(this.t * who.breath * Math.PI * 2 + i * 1.3)) / 2, base = this.sc / this.k;
     const sx = base * (1 + 0.004 * breath + 0.025 * m.lean), sy = base * (1 + 0.012 * breath + 0.025 * m.lean); // only ever grows: the painted original stays covered
     const rot = who.sway * Math.sin(this.t * (0.5 + 0.1 * i) + i * 2) + 0.012 * m.lean; // they look right: leaning in turns them clockwise
-    const x = this.wx(x0 + Math.floor(w / 2)) - (this.parX * 3) / this.k, y = this.wy(y0 + h), o = 2 / this.k;
+    const x = this.wx(x0 + Math.floor(w / 2)) - (this.parX * 3) / this.k, y = this.wy(y0 + h);
     const place = (img: Phaser.GameObjects.Image, dx = 0, dy = 0) => img.setPosition(x + dx, y + dy).setScale(sx, sy).setRotation(rot);
     place(m.body);
     place(m.blink).setVisible(m.blinkFor > 0);
-    [[-o, 0], [o, 0], [0, -o], [0, o]].forEach(([dx, dy], n) => place(m.aura[n], dx, dy).setAlpha(m.light * (0.55 + 0.2 * Math.sin(this.t * 6))));
+    place(m.aura).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
     place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
   }
 
