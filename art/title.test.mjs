@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { boxBlur, toneDown, cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
+import { retouchStripe, stripeWeight, toneDown, cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -70,16 +70,6 @@ test('cloudy is smooth noise in 0..1', () => {
   }
 });
 
-test('boxBlur keeps flat colour and spreads a dot evenly', () => {
-  const w = 5, h = 5, flat = new Uint8Array(w * h * 3).fill(90);
-  expect(boxBlur(w, h, flat, 1)[12 * 3]).toBeCloseTo(90);
-  const dot = new Uint8Array(w * h * 3); dot[12 * 3] = 90;
-  const out = boxBlur(w, h, dot, 1);
-  expect(out[12 * 3]).toBeCloseTo(10);
-  expect(out[6 * 3]).toBeCloseTo(10); // diagonal neighbour
-  expect(out[0]).toBeCloseTo(0);
-});
-
 test('toneDown takes yellow toward pink and leaves pink and f = 0 alone', () => {
   const [r, g, b] = toneDown(255, 119, 34, 1);
   expect(r).toBe(255);
@@ -87,4 +77,21 @@ test('toneDown takes yellow toward pink and leaves pink and f = 0 alone', () => 
   expect(b).toBeGreaterThan(34);
   expect(toneDown(255, 50, 100, 1)).toEqual([255, 50, 100]);
   expect(toneDown(255, 119, 34, 0)).toEqual([255, 119, 34]);
+});
+
+test('stripeWeight is 0 before the crease and to the sides, 1 down the middle near the tip', () => {
+  const end = { from: [0, 0], to: [0, 100], r: 10 };
+  expect(stripeWeight(end, 0, -5)).toBe(0);
+  expect(stripeWeight(end, 0, 80)).toBe(1);
+  expect(stripeWeight(end, 12, 80)).toBe(0);
+});
+
+test('retouchStripe darkens gold toward the dark beside it and leaves the rest', () => {
+  const w = 40, h = 60, px = new Uint8Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) px.set(i % w >= 18 && i % w < 22 ? [250, 140, 40, 255] : [90, 10, 30, 255], i * 4);
+  const poster = { w, h, px }, at = (x, y) => [...px.subarray((y * w + x) * 4, (y * w + x) * 4 + 3)];
+  retouchStripe(poster, { from: [20, 10], to: [20, 50], r: 8 });
+  expect(at(20, 45)[1]).toBeLessThan(40); // the gold near the tip is dark now
+  expect(at(20, 5)).toEqual([250, 140, 40]); // above the crease, as it was
+  expect(at(5, 45)).toEqual([90, 10, 30]); // the suit, as it was
 });

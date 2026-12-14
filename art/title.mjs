@@ -45,6 +45,9 @@ export const SPEAR_AT = [630, 384];
 // Bright cloud lumps toned from yellow to the clouds' warm pink, in poster px (middle x, y, half width, half height):
 // the one under the end of Christian's gold stripe reads as a bit of the stripe left behind when he leans in.
 const DIM = { christian: [[478, 566, 30, 18]] };
+// The end of Christian's gold stripe below the crease by his elbow, in poster px (from, to, half width): it runs on into
+// the clouds and showed as a yellow blob when he leaned in; retouched into the dark suit beside it (retouchStripe).
+const STRIPE_END = { from: [505, 541], to: [531, 572], r: 14 };
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [181, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
 // down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
@@ -189,25 +192,50 @@ export function cloudy(x, y) {
   return 0.65 * at(x, y, 14) + 0.35 * at(x, y, 6);
 }
 
+/** How much the stripe's end retouch acts at poster px x, y (0..1): from nothing at the crease to all at the tip,
+ * fading out to the sides. */
+export function stripeWeight({ from, to, r }, x, y) {
+  const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+  const [ax, ay] = from, dx = to[0] - ax, dy = to[1] - ay, len = Math.hypot(dx, dy);
+  const t = ((x - ax) * dx + (y - ay) * dy) / (len * len), side = Math.abs((x - ax) * dy - (y - ay) * dx) / len;
+  if (t < 0 || t > 1.15) return 0;
+  return smooth(t / 0.6) * smooth((1.15 - t) / 0.15) * smooth(1 - side / r);
+}
+
+/** The gold (and bright orange) of the stripe's end blended into the dark suit beside it: each gold pixel goes toward
+ * the darker, non-gold colours round it (weighted the darker and the bluer the more), a little darker and plum still,
+ * by stripeWeight and by how gold it is; what's already darker (the crease) stays. Changes poster in place. */
+export function retouchStripe(poster, end) {
+  const ramp = (t) => Math.max(0, Math.min(1, t));
+  const { w, h, px } = poster, gold = (o) => ramp((px[o] - 150) / 60) * ramp((px[o + 1] - 20) / 40); // bright orange to gold
+  const [x0, x1] = [Math.min(end.from[0], end.to[0]) - end.r - 2, Math.max(end.from[0], end.to[0]) + end.r + 2];
+  const [y0, y1] = [Math.min(end.from[1], end.to[1]) - end.r - 2, Math.max(end.from[1], end.to[1]) + end.r + 2];
+  const src = px.slice(), R = 5, out = [];
+  for (let y = Math.max(R, y0); y <= Math.min(h - 1 - R, y1); y++)
+    for (let x = Math.max(R, x0); x <= Math.min(w - 1 - R, x1); x++) {
+      const o = (y * w + x) * 4, k = stripeWeight(end, x, y) * gold(o);
+      if (k <= 0) continue;
+      let m = [0, 0, 0], sum = 0;
+      for (let v = -R; v <= R; v++)
+        for (let u = -R; u <= R; u++) {
+          const q = ((y + v) * w + x + u) * 4, lum = (src[q] * 0.3 + src[q + 1] * 0.59 + src[q + 2] * 0.11) / 255;
+          const blue = ramp(src[q + 2] / Math.max(1, src[q]) / 0.4); // the suit's maroon, the plum: what's round it has blue
+          const wt = (1 - ramp((src[q] - 150) / 60) * ramp((src[q + 1] - 20) / 40)) * (1 - lum) ** 3 * (0.3 + blue);
+          m = m.map((c, j) => c + src[q + j] * wt), (sum += wt);
+        }
+      if (sum <= 0) continue;
+      const [r, g, b] = m.map((c) => c / sum), to = [r * 0.85, g * 0.85, Math.max(b, 0.3 * r) * 0.85]; // crimson-plum, a bit darker
+      const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+      if (lum(src.subarray(o, o + 3)) <= lum(to)) continue; // already darker (the crease): it stays a thin line
+      out.push([o, [0, 1, 2].map((j) => src[o + j] + (to[j] - src[o + j]) * k)]);
+    }
+  for (const [o, c] of out) px.set(c.map(Math.round), o);
+}
+
 /** A cloud colour toned from yellow toward warm pink, by f (0..1): less green, a little more blue. */
 export function toneDown(r, g, b, f) {
   const yellow = Math.max(0, Math.min(1, (g - 60) / 60)) * f;
   return [r, g - yellow * (g - 60) * 0.8, b + yellow * 35];
-}
-
-/** An rgb image box-blurred r px each way (rows then columns), edges clamped. */
-export function boxBlur(w, h, rgb, r) {
-  const pass = (src, dx, dy) => {
-    const out = new Float32Array(w * h * 3);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++)
-        for (let d = -r; d <= r; d++) {
-          const u = Math.min(w - 1, Math.max(0, x + d * dx)), v = Math.min(h - 1, Math.max(0, y + d * dy)), j = (v * w + u) * 3;
-          for (let k = 0; k < 3; k++) out[(y * w + x) * 3 + k] += src[j + k] / (2 * r + 1);
-        }
-    return out;
-  };
-  return pass(pass(rgb, 1, 0), 0, 1);
 }
 
 /** An image with p clear px added left and right. */
@@ -222,6 +250,7 @@ function build() {
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'title-art-')), 'poster.png');
   execFileSync('sips', ['-s', 'format', 'png', path.join(dir, 'poster.webp'), '--out', tmp], { stdio: 'ignore' });
   const poster = decode(fs.readFileSync(tmp));
+  retouchStripe(poster, STRIPE_END); // in memory: the poster file is untouched, the cut-out and the sky behind use this
   for (const [name, [x0, y0]] of Object.entries(CROP)) {
     const cut = padSides(decode(fs.readFileSync(path.join(src, `${name}.png`))), PAD[name] ?? 0), { w, h } = cut, n = w * h;
     const solid = new Uint8Array(n);
@@ -275,18 +304,13 @@ function build() {
       return [0, 4, 8].some((d) => inside(SPEAR, x + d, y) || inside(PAW, x + d, y));
     };
     for (let i = 0; i < n; i++) if (hole[i]) sky.set([...(bySpear(i) ? rgb : fill).subarray(i * 3, i * 3 + 3)].map(Math.round).concat(255), i * 4);
-    // Where a slanted bottom melts into the clouds, the clouds there go a little soft: strongest at their bottom,
-    // fading out up through the fade and BELOW px down into the sharp painting.
-    if (SLANT.has(name)) {
-      const soft = boxBlur(w, h, boxBlur(w, h, rgb, 1), 1), BELOW = 14;
-      for (let x = tails; x < w; x++)
-        for (let y = 0; y < h; y++) {
-          const i = y * w + x, up = upAt(x, y);
-          if (hole[i] || bySpear(i) || up > 1) continue;
-          const k = Math.min(1, Math.max(0, up >= 0 ? 1 - up : 1 + (up * FADE * 1.5) / BELOW));
-          if (k > 0) sky.set([...soft.subarray(i * 3, i * 3 + 3)].map(Math.round).concat(Math.round(255 * 0.85 * k)), i * 4);
-        }
-    }
+    // Where the poster is retouched, the sky behind shows the retouched one, whole, so the original can't show through.
+    if (name === 'christian')
+      for (let i = 0; i < n; i++) {
+        if (hole[i] || stripeWeight(STRIPE_END, x0 + (i % w), y0 + Math.floor(i / w)) <= 0) continue;
+        const a = sky[i * 4 + 3] / 255;
+        sky.set([0, 1, 2].map((k) => Math.round(rgb[i * 3 + k] * (1 - a) + sky[i * 4 + k] * a)).concat(255), i * 4);
+      }
     for (const [cx, cy, rx, ry] of DIM[name] ?? [])
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
