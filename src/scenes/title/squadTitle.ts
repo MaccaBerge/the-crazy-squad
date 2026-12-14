@@ -164,20 +164,20 @@ export class SquadTitle {
     const shade = scene.add.graphics().setDepth(5); // the water darkens towards the bottom, so the text over it reads
     for (let y = Math.floor(this.wy(IMG.horizon) + 3); y < this.vh; y++) shade.fillStyle(0x0a0412, 0.6 * clamp01((y - this.wy(IMG.horizon)) / 30)).fillRect(0, y, this.vw, 1);
 
-    // Over the water: the name of the one in focus under them, the logo in the middle, the menu bottom left, the caption bottom right.
+    // Over the water: the logo in the middle, the menu bottom left, the name and caption of the one in focus bottom right.
     const water = this.wy(IMG.horizon);
     this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
     this.menuY = Math.min(water + 22, this.vh - 4 * 12 - 2); // all four items above the bottom bar
     const capX = Phaser.Math.Clamp(this.wx(WHO[3].x), this.vw / 2 + 60, this.vw - 46);
+    const capY = Math.max(water + 17, Math.min(this.menuY, this.vh - 46)); // up in a short window, but leaving room for the name above
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
       who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
-      name: text(scene, this.wx(who.x), water + 9, who.name).setDepth(8).setVisible(this.wx(who.x) > 20 && this.wx(who.x) < this.vw - 20), // a narrow window cuts the outer two off
+      name: text(scene, capX, capY - 9, who.name).setDepth(8), // each one's name in the same place, over their role in the corner
     }));
-    const capY = Math.max(water + 17, Math.min(this.menuY, this.vh - 46)); // up in a short window, but never onto the names
     this.hintFits = capY + 4 * 9 + 6 + 3 <= this.vh;
     this.caption = [0, 1, 2, 3, 4].map((n) => text(scene, capX, capY + n * 9 + (n ? 3 : 0) + (n === 4 ? 3 : 0), '').setDepth(8).setAlpha(0));
     const logoScale = Math.min(0.8 * this.sc, ((this.vh - water - 12) * this.k) / 216) / this.k; // as big as the water allows
