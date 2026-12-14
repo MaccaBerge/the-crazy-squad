@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { cloudAlpha, fillHoles, inside, keyGrey, windAt } from './title.mjs';
+import { fillHoles, inside, keyGrey, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -36,13 +36,4 @@ test('keyGrey: clears the grey round a figure, keeps the figure and grey enclose
   expect(px[3]).toBe(0);
   expect(px[(2 * w + 2) * 4 + 3]).toBe(255);
   expect(px[(3 * w + 3) * 4 + 3]).toBe(255);
-});
-
-test('cloudAlpha: solid in the core, nothing past its edges, and towards them the bright puffs before the dark', () => {
-  const b = { x: [0, 100], top: 0, core: 40, bot: 60, end: 80 };
-  expect(cloudAlpha(b, 50, 50, 0)).toBe(1);
-  expect(cloudAlpha(b, 50, 0, 1)).toBe(0);
-  expect(cloudAlpha(b, 0, 50, 1)).toBe(0);
-  expect(cloudAlpha(b, 50, 20, 0.9)).toBe(1);
-  expect(cloudAlpha(b, 50, 20, 0.2)).toBe(0);
 });

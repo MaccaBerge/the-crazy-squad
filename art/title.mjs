@@ -9,8 +9,6 @@
 //                     on flat grey), the grey keyed out
 //   <name>-wind.png   how much wind moves each pixel (red) and which way (green, blue: x, y, 0.5 = none), for the
 //                     title's wind shader (src/fx/wind.ts)
-//   <name>-clouds.png clouds in front of their lower body (CLOUD), so they rise out of them and the cut-out's bottom
-//                     never shows
 // shortcut: needs `sips` (macOS) to read the .webp; swap for a decoder package if someone builds art on Windows or Linux.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -25,8 +23,11 @@ export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815,
 const GROW = 7; // px: more than the wind moves anything, or the painted hair would show behind
 const FADE = 30; // px over which the bottom fades out
 // Below, all in each cut-out's own px.
-// PixelLab left out Christian's lower body where the clouds swallow it; this adds it back (but not Shadowpaw's paw on the spear).
-const ADD = { christian: [[240, 235], [247, 235], [246, 340], [238, 352], [238, 415], [200, 418], [150, 402], [128, 400], [110, 382], [120, 330], [200, 300]] };
+// PixelLab left out Christian's lower body where the clouds swallow it; this adds it back, down into the clouds, as the
+// others' outlines go, so he melts into them as they do.
+const ADD = { christian: [[236, 215], [236, 428], [60, 428], [52, 395], [47, 355], [50, 300], [120, 290], [200, 270]] };
+// x, y: right of x from y down is Shadowpaw's spear, in front of Christian: his cut-out and the sky behind it keep off it.
+const CLIP = { christian: [236, 215] };
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [169, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
 // down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
@@ -39,53 +40,6 @@ const WIND = {
   kristian: [{ c: [125, 90], r0: 40, r1: 85, a0: 110, a1: 285, gain: 0.7 }],
   jonas: [], // a backwards cap, no hair to blow
 };
-
-// Clouds in front of their lower body, in poster px: across x, wisps from `top`, solid from `core` to `bot`, gone by
-// `end`. The clouds are the painting's own: from the sky below them (`below`: its first row, and rows per row, under 1
-// so they're puffier, as clouds higher up are) or, with no clear sky below, a strip of sky at the same height (`win`,
-// mirrored to fill). Kristian needs none: Shadowpaw's cape is in front of him.
-// src/scenes/title/squadTitle.ts has each one's x[0], top.
-export const CLOUD = {
-  marcus: { x: [95, 385], top: 520, core: 565, bot: 606, end: 622, below: [612, 0.76] },
-  christian: { x: [435, 652], top: 495, core: 540, bot: 584, end: 600, below: [600, 0.86] },
-  jonas: { x: [1150, 1400], top: 545, core: 592, bot: 632, end: 648, win: [1385, 1536] },
-};
-
-/** How solid a cloud pixel of brightness L (0–1) is at x, y: solid in the core; towards its edges only the brighter
- * puffs, so the edge follows the clouds' own shapes, and lumpy, so it's never a straight line. */
-export function cloudAlpha(b, x, y, L) {
-  const side = Math.min(1, (x - b.x[0]) / 40, (b.x[1] - 1 - x) / 40);
-  const vert = y < b.core ? (y - b.top) / (b.core - b.top) : y < b.bot ? 1 : (b.end - y) / (b.end - b.bot);
-  const c = Math.max(0, Math.min(side, vert));
-  return c >= 1 ? 1 : Math.max(0, Math.min(1, (c * (0.5 + lumps(x / 14, y / 7)) + L - 1) * 6));
-}
-
-/** Smooth noise, 0–1: a grid of random heights, eased between. */
-function lumps(x, y) {
-  const h = (i, j) => (Math.sin(i * 127.1 + j * 311.7) * 43758.5453) % 1 + (Math.sin(i * 127.1 + j * 311.7) < 0 ? 1 : 0);
-  const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, s = (t) => t * t * (3 - 2 * t);
-  const a = h(i, j) + (h(i + 1, j) - h(i, j)) * s(u), c = h(i, j + 1) + (h(i + 1, j + 1) - h(i, j + 1)) * s(u);
-  return a + (c - a) * s(v);
-}
-
-function clouds(poster, b) {
-  const W = poster.w, w = b.x[1] - b.x[0], h = b.end - b.top, out = new Uint8Array(w * h * 4);
-  const rgb = (x, y) => poster.px.subarray((y * W + x) * 4, (y * W + x) * 4 + 3);
-  const span = b.win && b.win[1] - b.win[0];
-  const src = (x, y) => {
-    if (b.below) return [x, Math.round(b.below[0] + (y - b.top) * b.below[1])];
-    let k = (x - b.x[0]) % (2 * span);
-    if (k >= span) k = 2 * span - 1 - k;
-    return [b.win[0] + k, y];
-  };
-  for (let y = b.top; y < b.end; y++) {
-    for (let x = b.x[0]; x < b.x[1]; x++) {
-      const col = rgb(...src(x, y)), a = cloudAlpha(b, x, y, (0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2]) / 255);
-      out.set([...col, Math.round(255 * a)], ((y - b.top) * w + x - b.x[0]) * 4);
-    }
-  }
-  return png(w, h, out);
-}
 
 /**
  * Keys out a flat grey background in place: grey reached from the edges goes clear, and so does any patch of it
@@ -189,7 +143,8 @@ function build() {
   for (const [name, [x0, y0]] of Object.entries(CROP)) {
     const cut = decode(fs.readFileSync(path.join(src, `${name}.png`))), { w, h } = cut, n = w * h;
     const solid = new Uint8Array(n);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = cut.px[(y * w + x) * 4 + 3] > 0 || (ADD[name] && inside(ADD[name], x, y)) ? 1 : 0;
+    const clipped = (x, y) => CLIP[name] && x >= CLIP[name][0] && y >= CLIP[name][1];
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = (cut.px[(y * w + x) * 4 + 3] > 0 || (ADD[name] && inside(ADD[name], x, y))) && !clipped(x, y) ? 1 : 0;
     let bottom = 0;
     for (let i = 0; i < n; i++) if (solid[i]) bottom = Math.floor(i / w);
     const fadeAt = bottom - FADE, at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
@@ -200,7 +155,7 @@ function build() {
         rgb.set(poster.px.subarray(o, o + 3), i * 3);
         if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * Math.min(1, Math.max(0, (bottom - y) / FADE)))], i * 4);
         // The sky goes in only above the fade: there the painting under them is still them, so they melt into it.
-        for (let dy = -GROW; dy <= GROW && !hole[i] && y < fadeAt; dy++)
+        for (let dy = -GROW; dy <= GROW && !hole[i] && y < fadeAt && !clipped(x, y); dy++)
           for (let dx = -GROW; dx <= GROW; dx++) {
             const xx = x + dx, yy = y + dy;
             if (xx >= 0 && yy >= 0 && xx < w && yy < h && solid[yy * w + xx]) { hole[i] = 1; break; }
@@ -233,7 +188,6 @@ function build() {
         wind.set([Math.round(255 * k), enc(dx), enc(dy), 255], (y * w + x) * 4);
       }
     fs.writeFileSync(path.join(dir, `${name}-wind.png`), png(w, h, wind));
-    if (CLOUD[name]) fs.writeFileSync(path.join(dir, `${name}-clouds.png`), clouds(poster, CLOUD[name]));
 
     const card = path.join(path.dirname(tmp), `card-${name}.png`);
     execFileSync('sips', ['-Z', '720', '-s', 'format', 'png', path.resolve(import.meta.dirname, `concepts/ref/squad-${name}.webp`), '--out', card], { stdio: 'ignore' });
