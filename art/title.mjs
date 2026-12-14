@@ -33,7 +33,7 @@ const SLANT = new Set(['christian']);
 // only the spear itself is kept, by spearAlpha, so Christian shows (and lights up) right up to it. squadTitle.ts lays
 // it in front of him from SPEAR_AT.
 const SPEAR = [[665, 384], [655, 405], [642, 440], [636, 470], [636, 505], [646, 512], [646, 605], [700, 605], [700, 384]];
-// Shadowpaw's paw on it: its gold outline is the colour of the clouds, so it goes by shape.
+// Shadowpaw's paw on it: its gold outline is near the colour of the clouds, so it goes by shape (and pawAlpha in it).
 const PAW = [[655, 522], [652, 526], [650, 530], [650, 539], [652, 544], [653, 552], [656, 554], [700, 554], [700, 522]];
 export const SPEAR_AT = [630, 384];
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [169, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
@@ -55,12 +55,19 @@ export function spearAlpha(r, g, b) {
   return Math.max(0, Math.min(1, (b / Math.max(1, r) - 0.4) / 0.3));
 }
 
+/** How much a pixel by Shadowpaw's paw is the paw: its gold rim (yellower than Christian's suit), its shading (darker
+ * than his lit red) or the spear; his bright red round it isn't. */
+export function pawAlpha(r, g, b) {
+  const ramp = (t) => Math.max(0, Math.min(1, t));
+  return Math.max(ramp((g - 95) / 20), ramp((225 - r) / 20), spearAlpha(r, g, b));
+}
+
 /** How much the poster's pixel x, y is the spear. */
 function spearAt(poster, x, y) {
-  if (inside(PAW, x + 0.5, y + 0.5)) return 1;
-  if (!inside(SPEAR, x + 0.5, y + 0.5)) return 0;
   const o = (y * poster.w + x) * 4;
   const [r, g, b] = poster.px.subarray(o, o + 3);
+  if (inside(PAW, x + 0.5, y + 0.5)) return pawAlpha(r, g, b);
+  if (!inside(SPEAR, x + 0.5, y + 0.5)) return 0;
   // Dark is the shaft too (its gold binding, its shadows), right of where he reaches; nearer him, only from the
   // crossguard down and a little purple, as his dark red shadows by the spear head aren't.
   if (r + g + b < 200 && (x >= 655 || (x >= 650 && y >= 440 && b > 0.3 * r))) return 1;
