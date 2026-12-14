@@ -36,7 +36,7 @@ const WHO: Who[] = [
   { name: 'Marcus', role: 'The hacker', color: 0x3fd8ff, lines: ['Hacking', 'Drone support', 'Shot deflect'], sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003, gust: 4 },
   { name: 'Christian', role: 'The speedster', color: 0xff6a2a, lines: ['Super speed', 'Slow-mo', 'Never stops'], sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005, gust: 5.5 }, // restless
   { name: 'Kristian', role: 'The fixer', color: 0xf0a030, lines: ['Repair', 'Build gear', 'Revive'], sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035, gust: 4 },
-  { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, lines: ['Ice shots', 'Deep freeze', 'Strong hits'], sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470], cut: [1135, 165], breath: 0.25, sway: 0.003, gust: 0 },
+  { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, lines: ['Ice shots', 'Deep freeze', 'Strong hits'], sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470], cut: [1123, 165], breath: 0.25, sway: 0.003, gust: 0 },
 ];
 
 export function preloadTitle(scene: Phaser.Scene) {
@@ -45,7 +45,7 @@ export function preloadTitle(scene: Phaser.Scene) {
   scene.load.image('title-spear', 'assets/title/spear.png');
   for (const { name } of WHO) {
     scene.load.image(`title-${name}`, `assets/title/${name.toLowerCase()}.png`);
-    for (const part of ['fill', 'blink', 'wind']) scene.load.image(`title-${name}-${part}`, `assets/title/${name.toLowerCase()}-${part}.png`);
+    for (const part of ['fill', 'lit', 'blink', 'wind']) scene.load.image(`title-${name}-${part}`, `assets/title/${name.toLowerCase()}-${part}.png`);
     scene.load.image(`title-card-${name}`, `assets/title/card-${name.toLowerCase()}.png`);
   }
 }
@@ -251,6 +251,7 @@ export class SquadTitle {
     this.scene.add.image(this.wx(x0), this.wy(y0), `${key}-fill`).setOrigin(0).setScale(base).setDepth(0.5);
     const tex = this.scene.textures.get(key);
     tex.setFilter(Phaser.Textures.FilterMode.LINEAR); // they're always a hair scaled or turned: smooth, not shimmering
+    this.scene.textures.get(`${key}-lit`).setFilter(Phaser.Textures.FilterMode.LINEAR);
     const { width: w } = tex.getSourceImage(), ox = Math.floor(w / 2) / w; // a whole-pixel middle, so at rest they sit exactly on the painting
     const wind = who.gust > 0 && registerFilters(this.scene.game), winds: Wind[] = [];
     if (wind) this.scene.textures.get(`${key}-wind`).setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -261,10 +262,11 @@ export class SquadTitle {
     };
     return {
       // Blurred, not a hard outline: a flat edge in a cool colour reads as a sticker against the warm sky.
-      aura: ((img) => (img.enableFilters().filters!.internal.addBlur(1, 2, 2, 1, 0xffffff, 4), img))(copy(0.55).setTint(who.color).setTintMode(Phaser.TintModes.FILL).setAlpha(0)),
+      aura: ((img) => (img.enableFilters().filters!.internal.addBlur(1, 2, 2, 1, 0xffffff, 4), img))(copy(0.55, `${key}-lit`).setTint(who.color).setTintMode(Phaser.TintModes.FILL).setAlpha(0)),
       body: copy(0.6),
       blink: copy(0.62, `${key}-blink`, false).setVisible(false),
-      bright: copy(0.65).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
+      // Their light is drawn from -lit, which fades out above where they melt into the clouds, so no tint shows there.
+      bright: copy(0.65, `${key}-lit`).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
       winds,
     };
   }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fillHoles, inside, keyGrey, pawAlpha, spearAlpha, windAt } from './title.mjs';
+import { fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -51,4 +51,12 @@ test('pawAlpha keeps the paw\'s gold rim and shading, not Christian\'s red round
   expect(pawAlpha(97, 0, 16)).toBe(1); // shading
   expect(pawAlpha(250, 41, 25)).toBe(0); // his suit
   expect(pawAlpha(254, 76, 25)).toBe(0); // his suit, lighter
+});
+
+test('padSides adds clear px left and right and keeps the image in the middle', () => {
+  const im = { w: 2, h: 1, px: Uint8Array.from([1, 2, 3, 255, 4, 5, 6, 255]) };
+  const out = padSides(im, 1);
+  expect([out.w, out.h]).toEqual([4, 1]);
+  expect([...out.px]).toEqual([0, 0, 0, 0, 1, 2, 3, 255, 4, 5, 6, 255, 0, 0, 0, 0]);
+  expect(padSides(im, 0)).toEqual(im);
 });

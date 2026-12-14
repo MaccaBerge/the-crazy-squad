@@ -4,6 +4,8 @@
 //   <name>.png        them, cut out, fading softly at the bottom where the painting melts them into the clouds
 //   <name>-fill.png   the sky behind them (their shape grown by GROW px, filled with the colours round it), so a sway,
 //                     a lean or wind in the hair never shows the painted original
+//   <name>-lit.png    them again, fading out above where they melt: what their light (hover glow) is drawn from, so
+//                     no cool colour shows through where they're see-through over the clouds
 //   <name>-blink.png  their eye shut (the lid's skin over it, the lash line at the bottom), laid over them to blink
 //   card-<name>.png   their full-body portrait for the character card (art/concepts/ref/squad-<name>.webp, ChatGPT,
 //                     on flat grey), the grey keyed out
@@ -20,7 +22,10 @@ import { decode, png } from './png.mjs';
 const dir = path.resolve(import.meta.dirname, '../public/assets/title');
 const src = path.resolve(import.meta.dirname, 'pixellab/title');
 // Where each cut-out sits in the poster: src/scenes/title/squadTitle.ts has the same.
-export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815, 165], jonas: [1135, 165] };
+export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815, 165], jonas: [1123, 165] };
+// px of room added each side of PixelLab's cut-out (CROP is the padded corner): Jonas's sleeve touches his crop's edge,
+// so the sky behind him and his glow would end there in a straight line.
+const PAD = { jonas: 12 };
 const GROW = 7; // px: more than the wind moves anything, or the painted hair would show behind
 const TAIL_GROW = 2; // px, round Christian's headband tails (their columns end high up, see tail() in build)
 const FADE = 30; // px over which the bottom fades out
@@ -37,7 +42,7 @@ const SPEAR = [[665, 384], [655, 405], [642, 440], [636, 470], [636, 505], [646,
 // Shadowpaw's paw on it: its gold outline is near the colour of the clouds, so it goes by shape (and pawAlpha in it).
 const PAW = [[655, 522], [652, 526], [650, 530], [650, 539], [652, 544], [653, 552], [656, 554], [700, 554], [700, 522]];
 export const SPEAR_AT = [630, 384];
-const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [169, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
+const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [181, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
 // down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
 const WIND = {
@@ -170,12 +175,20 @@ export function fillHoles(w, h, rgb, hole) {
   return levels[0].p;
 }
 
+/** An image with p clear px added left and right. */
+export function padSides({ w, h, px }, p) {
+  if (!p) return { w, h, px };
+  const out = new Uint8Array((w + 2 * p) * h * 4);
+  for (let y = 0; y < h; y++) out.set(px.subarray(y * w * 4, (y + 1) * w * 4), (y * (w + 2 * p) + p) * 4);
+  return { w: w + 2 * p, h, px: out };
+}
+
 function build() {
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'title-art-')), 'poster.png');
   execFileSync('sips', ['-s', 'format', 'png', path.join(dir, 'poster.webp'), '--out', tmp], { stdio: 'ignore' });
   const poster = decode(fs.readFileSync(tmp));
   for (const [name, [x0, y0]] of Object.entries(CROP)) {
-    const cut = decode(fs.readFileSync(path.join(src, `${name}.png`))), { w, h } = cut, n = w * h;
+    const cut = padSides(decode(fs.readFileSync(path.join(src, `${name}.png`))), PAD[name] ?? 0), { w, h } = cut, n = w * h;
     const solid = new Uint8Array(n);
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = cut.px[(y * w + x) * 4 + 3] > 0 || (ADD[name] && inside(ADD[name], x, y)) ? 1 : 0;
     const low = new Int32Array(w); // each column's bottom
@@ -188,7 +201,7 @@ function build() {
     // How far the sky behind grows: TAIL_GROW by the tails, widening to GROW past them, so the edge has no step.
     const growAt = (x) => (tails <= 0 ? GROW : Math.min(GROW, Math.round(TAIL_GROW + Math.max(0, x - tails + 1) / 3)));
     const at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
-    const out = new Uint8Array(n * 4), rgb = new Uint8Array(n * 3), hole = new Uint8Array(n);
+    const out = new Uint8Array(n * 4), lit = new Uint8Array(n * 4), rgb = new Uint8Array(n * 3), hole = new Uint8Array(n);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = y * w + x, o = at(x, y);
@@ -196,7 +209,11 @@ function build() {
         // The spear, in front of Christian, is no part of him: he's see-through as much as it's solid, and the painting
         // (the spear) stays under him there, so no copy of it moves or lights up with him.
         const spear = spearAt(poster, x0 + x, y0 + y);
-        if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * (1 - spear) * Math.min(1, Math.max(0, (bottomAt(x) - y) / FADE)))], i * 4);
+        if (solid[i]) {
+          const up = (bottomAt(x) - y) / FADE; // 0 at their bottom, 1 where the fade ends
+          out.set([...poster.px.subarray(o, o + 3), Math.round(255 * (1 - spear) * Math.min(1, Math.max(0, up)))], i * 4);
+          lit.set([...poster.px.subarray(o, o + 3), Math.round(255 * (1 - spear) * Math.min(1, Math.max(0, up - 1)))], i * 4);
+        }
         // The sky goes in only above the fade: there the painting under them is still them, so they melt into it.
         // Round a headband tail the sky is grown only a little and round: its outline follows the painting, and a
         // square GROW of blur round its tip shows as a soft patch in the sharp clouds.
@@ -209,6 +226,7 @@ function build() {
           }
       }
     fs.writeFileSync(path.join(dir, `${name}.png`), png(w, h, out));
+    fs.writeFileSync(path.join(dir, `${name}-lit.png`), png(w, h, lit));
     const fill = fillHoles(w, h, rgb, hole), sky = new Uint8Array(n * 4);
     // By the spear, the painting itself: he's see-through where the spear is, and when he drifts (up to ~5 px) the blur
     // would show through; so 8 px past it too, or the line where blur meets painting would.
