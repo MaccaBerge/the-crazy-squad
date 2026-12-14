@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
+import { cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -59,4 +59,13 @@ test('padSides adds clear px left and right and keeps the image in the middle', 
   expect([out.w, out.h]).toEqual([4, 1]);
   expect([...out.px]).toEqual([0, 0, 0, 0, 1, 2, 3, 255, 4, 5, 6, 255, 0, 0, 0, 0]);
   expect(padSides(im, 0)).toEqual(im);
+});
+
+test('cloudy is smooth noise in 0..1', () => {
+  for (let k = 0; k < 200; k++) {
+    const x = k * 3.7, y = k * 1.3, v = cloudy(x, y);
+    expect(v).toBeGreaterThanOrEqual(0);
+    expect(v).toBeLessThanOrEqual(1);
+    expect(Math.abs(cloudy(x + 1, y) - v)).toBeLessThan(0.25); // no jumps between neighbours
+  }
 });

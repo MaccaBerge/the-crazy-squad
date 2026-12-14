@@ -175,6 +175,17 @@ export function fillHoles(w, h, rgb, hole) {
   return levels[0].p;
 }
 
+/** Smooth value noise in 0..1 at poster px x, y: two sizes of soft lumps, like the clouds' edges. */
+export function cloudy(x, y) {
+  const hash = (i, j) => { const t = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return t - Math.floor(t); };
+  const at = (x, y, s) => {
+    const i = Math.floor(x / s), j = Math.floor(y / s), fx = x / s - i, fy = y / s - j;
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), mix = (a, b, t) => a + (b - a) * t;
+    return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v);
+  };
+  return 0.65 * at(x, y, 14) + 0.35 * at(x, y, 6);
+}
+
 /** An image with p clear px added left and right. */
 export function padSides({ w, h, px }, p) {
   if (!p) return { w, h, px };
@@ -198,6 +209,11 @@ function build() {
     const tails = SLANT.has(name) ? low.findIndex((b) => b > h * 0.6) : 0, tail = (x) => x < tails;
     const lowest = Math.max(...low);
     const bottomAt = (x) => (tail(x) ? lowest : SLANT.has(name) ? low[x] : lowest);
+    // How far up from their bottom, in fades: 0 at the bottom, 1 where the fade ends. A slanted bottom fades longer and
+    // along a cloudy, uneven line: a straight one shows as a cut when he leans in and lights up.
+    const upAt = SLANT.has(name)
+      ? (x, y) => (bottomAt(x) - y + 16 * (cloudy(x0 + x, y0 + y) - 0.5)) / (FADE * 1.5)
+      : (x, y) => (bottomAt(x) - y) / FADE;
     // How far the sky behind grows: TAIL_GROW by the tails, widening to GROW past them, so the edge has no step.
     const growAt = (x) => (tails <= 0 ? GROW : Math.min(GROW, Math.round(TAIL_GROW + Math.max(0, x - tails + 1) / 3)));
     const at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
@@ -210,7 +226,7 @@ function build() {
         // (the spear) stays under him there, so no copy of it moves or lights up with him.
         const spear = spearAt(poster, x0 + x, y0 + y);
         if (solid[i]) {
-          const up = (bottomAt(x) - y) / FADE; // 0 at their bottom, 1 where the fade ends
+          const up = upAt(x, y);
           out.set([...poster.px.subarray(o, o + 3), Math.round(255 * (1 - spear) * Math.min(1, Math.max(0, up)))], i * 4);
           lit.set([...poster.px.subarray(o, o + 3), Math.round(255 * (1 - spear) * Math.min(1, Math.max(0, up - 1)))], i * 4);
         }
@@ -218,7 +234,7 @@ function build() {
         // Round a headband tail the sky is grown only a little and round: its outline follows the painting, and a
         // square GROW of blur round its tip shows as a soft patch in the sharp clouds.
         const g = growAt(x);
-        for (let dy = -g; dy <= g && !hole[i] && y < bottomAt(x) - FADE && spear < 0.05; dy++)
+        for (let dy = -g; dy <= g && !hole[i] && upAt(x, y) > 1 && spear < 0.05; dy++)
           for (let dx = -g; dx <= g; dx++) {
             if (g < GROW && dx * dx + dy * dy > g * g) continue;
             const xx = x + dx, yy = y + dy;
