@@ -29,10 +29,11 @@ const FADE = 30; // px over which the bottom fades out
 const ADD = { christian: [[47, 350], [55, 387], [115, 401], [175, 413], [235, 425], [254, 427], [254, 233], [240, 240]] };
 // Who fades out up from their own bottom edge, column by column, not up from their lowest row: Christian's slants.
 const SLANT = new Set(['christian']);
-// Shadowpaw's spear beside Christian, in poster px: its left edge (a hair outside the glow) top to bottom, then out to
-// the right well past the spear; squadTitle.ts lays it in front of him from SPEAR_AT.
-const SPEAR = [[667, 386], [661, 405], [650, 443], [653, 458], [644, 488], [652, 505], [655, 512], [649, 520], [649, 555], [654, 560], [654, 605], [700, 605], [700, 386]];
-export const SPEAR_AT = [640, 384];
+// Shadowpaw's spear beside Christian, in poster px: where it may be (well round it, its lightning barbs too); in there
+// only the spear itself is kept, by spearAlpha, so Christian shows (and lights up) right up to it. squadTitle.ts lays
+// it in front of him from SPEAR_AT.
+const SPEAR = [[667, 384], [658, 405], [645, 440], [636, 470], [636, 505], [646, 512], [646, 605], [700, 605], [700, 384]];
+export const SPEAR_AT = [630, 384];
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [169, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
 // down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
@@ -45,6 +46,14 @@ const WIND = {
   kristian: [{ c: [125, 90], r0: 40, r1: 85, a0: 110, a1: 285, gain: 0.7 }],
   jonas: [], // a backwards cap, no hair to blow
 };
+
+/** How much a pixel is the spear: its glow is magenta and its shaft and Shadowpaw's paw dark purple, both bluer
+ * against their red than Christian's suit or the clouds. `shaftSide`: right of his body, where anything dark is
+ * shaft or paw (left of it, dark is his own shadow). */
+export function spearAlpha(r, g, b, shaftSide = false) {
+  if (shaftSide && r + g + b < 200) return 1;
+  return Math.max(0, Math.min(1, (b / Math.max(1, r) - 0.4) / 0.3));
+}
 
 /**
  * Keys out a flat grey background in place: grey reached from the edges goes clear, and so does any patch of it
@@ -204,7 +213,8 @@ function build() {
   for (let y = 0; y < sh; y++)
     for (let x = 0; x < sw; x++) {
       const o = ((sy + y) * poster.w + sx + x) * 4;
-      if (inside(SPEAR, sx + x + 0.5, sy + y + 0.5)) spear.set([...poster.px.subarray(o, o + 3), 255], (y * sw + x) * 4);
+      const [r, g, b] = poster.px.subarray(o, o + 3);
+      if (inside(SPEAR, sx + x + 0.5, sy + y + 0.5)) spear.set([r, g, b, Math.round(255 * spearAlpha(r, g, b, sx + x >= 650))], (y * sw + x) * 4);
     }
   fs.writeFileSync(path.join(dir, 'spear.png'), png(sw, sh, spear));
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { fillHoles, inside, keyGrey, windAt } from './title.mjs';
+import { fillHoles, inside, keyGrey, spearAlpha, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -36,4 +36,13 @@ test('keyGrey: clears the grey round a figure, keeps the figure and grey enclose
   expect(px[3]).toBe(0);
   expect(px[(2 * w + 2) * 4 + 3]).toBe(255);
   expect(px[(3 * w + 3) * 4 + 3]).toBe(255);
+});
+
+test('spearAlpha keeps the spear\'s glow and shaft, not Christian\'s red suit or the orange clouds', () => {
+  expect(spearAlpha(255, 208, 255)).toBe(1); // glow
+  expect(spearAlpha(56, 0, 49)).toBe(1); // shaft
+  expect(spearAlpha(60, 2, 10, true)).toBe(1); // dark paw
+  expect(spearAlpha(60, 2, 10)).toBe(0); // his dark shadow
+  expect(spearAlpha(236, 7, 71)).toBe(0); // his suit
+  expect(spearAlpha(253, 39, 27)).toBe(0); // cloud
 });

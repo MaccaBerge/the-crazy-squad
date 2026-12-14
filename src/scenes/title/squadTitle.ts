@@ -21,7 +21,7 @@ import { IMG, posterFit } from './fit';
  */
 
 const EYES = [[677, 122], [857, 122]];
-const SPEAR = { x: 665, tip: 395, foot: 705, front: [640, 384] }; // front: where spear.png sits (art/title.mjs SPEAR_AT)
+const SPEAR = { x: 665, tip: 395, foot: 705, front: [630, 384] }; // front: where spear.png sits (art/title.mjs SPEAR_AT)
 const SUN = [690, 690];
 const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon + (MIRROR - y) * 0.58 (measured on Marcus)
 const LAPTOP = [330, 505];
