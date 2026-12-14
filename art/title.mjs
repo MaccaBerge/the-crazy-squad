@@ -9,6 +9,7 @@
 //                     on flat grey), the grey keyed out
 //   <name>-wind.png   how much wind moves each pixel (red) and which way (green, blue: x, y, 0.5 = none), for the
 //                     title's wind shader (src/fx/wind.ts)
+//   spear.png         Shadowpaw's spear and paw beside Christian, laid in front of him so he moves behind it
 // shortcut: needs `sips` (macOS) to read the .webp; swap for a decoder package if someone builds art on Windows or Linux.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -23,11 +24,15 @@ export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815,
 const GROW = 7; // px: more than the wind moves anything, or the painted hair would show behind
 const FADE = 30; // px over which the bottom fades out
 // Below, all in each cut-out's own px.
-// PixelLab left out Christian's lower body where the clouds swallow it; this adds it back, down into the clouds, as the
-// others' outlines go, so he melts into them as they do.
-const ADD = { christian: [[236, 215], [236, 428], [60, 428], [52, 395], [47, 355], [50, 300], [120, 290], [200, 270]] };
-// x, y: right of x from y down is Shadowpaw's spear, in front of Christian: his cut-out and the sky behind it keep off it.
-const CLIP = { christian: [236, 215] };
+// PixelLab left out Christian's lower body where the clouds swallow it; this adds it back: his arm's edge on the left,
+// his body on the right up under the spear, and along the bottom the slant where the painting melts him into the clouds.
+const ADD = { christian: [[47, 350], [55, 387], [115, 401], [175, 413], [235, 425], [254, 427], [254, 233], [240, 240]] };
+// Who fades out up from their own bottom edge, column by column, not up from their lowest row: Christian's slants.
+const SLANT = new Set(['christian']);
+// Shadowpaw's spear beside Christian, in poster px: its left edge (a hair outside the glow) top to bottom, then out to
+// the right well past the spear; squadTitle.ts lays it in front of him from SPEAR_AT.
+const SPEAR = [[667, 386], [661, 405], [650, 443], [653, 458], [644, 488], [652, 505], [655, 512], [649, 520], [649, 555], [654, 560], [654, 605], [700, 605], [700, 386]];
+export const SPEAR_AT = [640, 384];
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [169, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
 // down), moving across the fan (so spikes sway sideways, the headband's tails wave up and down); gain scales it.
@@ -143,19 +148,19 @@ function build() {
   for (const [name, [x0, y0]] of Object.entries(CROP)) {
     const cut = decode(fs.readFileSync(path.join(src, `${name}.png`))), { w, h } = cut, n = w * h;
     const solid = new Uint8Array(n);
-    const clipped = (x, y) => CLIP[name] && x >= CLIP[name][0] && y >= CLIP[name][1];
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = (cut.px[(y * w + x) * 4 + 3] > 0 || (ADD[name] && inside(ADD[name], x, y))) && !clipped(x, y) ? 1 : 0;
-    let bottom = 0;
-    for (let i = 0; i < n; i++) if (solid[i]) bottom = Math.floor(i / w);
-    const fadeAt = bottom - FADE, at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) solid[y * w + x] = cut.px[(y * w + x) * 4 + 3] > 0 || (ADD[name] && inside(ADD[name], x, y)) ? 1 : 0;
+    const low = new Int32Array(w); // each column's bottom
+    for (let i = 0; i < n; i++) if (solid[i]) low[i % w] = Math.floor(i / w);
+    const lowest = Math.max(...low), bottomAt = (x) => (SLANT.has(name) ? low[x] : lowest);
+    const at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
     const out = new Uint8Array(n * 4), rgb = new Uint8Array(n * 3), hole = new Uint8Array(n);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
         const i = y * w + x, o = at(x, y);
         rgb.set(poster.px.subarray(o, o + 3), i * 3);
-        if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * Math.min(1, Math.max(0, (bottom - y) / FADE)))], i * 4);
+        if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * Math.min(1, Math.max(0, (bottomAt(x) - y) / FADE)))], i * 4);
         // The sky goes in only above the fade: there the painting under them is still them, so they melt into it.
-        for (let dy = -GROW; dy <= GROW && !hole[i] && y < fadeAt && !clipped(x, y); dy++)
+        for (let dy = -GROW; dy <= GROW && !hole[i] && y < bottomAt(x) - FADE; dy++)
           for (let dx = -GROW; dx <= GROW; dx++) {
             const xx = x + dx, yy = y + dy;
             if (xx >= 0 && yy >= 0 && xx < w && yy < h && solid[yy * w + xx]) { hole[i] = 1; break; }
@@ -194,6 +199,14 @@ function build() {
     const full = decode(fs.readFileSync(card));
     fs.writeFileSync(path.join(dir, `card-${name}.png`), png(full.w, full.h, keyGrey(full.w, full.h, full.px)));
   }
+
+  const [sx, sy] = SPEAR_AT, sw = 700 - sx, sh = 605 - sy, spear = new Uint8Array(sw * sh * 4);
+  for (let y = 0; y < sh; y++)
+    for (let x = 0; x < sw; x++) {
+      const o = ((sy + y) * poster.w + sx + x) * 4;
+      if (inside(SPEAR, sx + x + 0.5, sy + y + 0.5)) spear.set([...poster.px.subarray(o, o + 3), 255], (y * sw + x) * 4);
+    }
+  fs.writeFileSync(path.join(dir, 'spear.png'), png(sw, sh, spear));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) build();

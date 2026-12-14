@@ -21,7 +21,7 @@ import { IMG, posterFit } from './fit';
  */
 
 const EYES = [[677, 122], [857, 122]];
-const SPEAR = { x: 665, tip: 395, foot: 705 };
+const SPEAR = { x: 665, tip: 395, foot: 705, front: [640, 384] }; // front: where spear.png sits (art/title.mjs SPEAR_AT)
 const SUN = [690, 690];
 const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon + (MIRROR - y) * 0.58 (measured on Marcus)
 const LAPTOP = [330, 505];
@@ -42,6 +42,7 @@ const WHO: Who[] = [
 export function preloadTitle(scene: Phaser.Scene) {
   scene.load.image('title-poster', 'assets/title/poster.webp');
   scene.load.image('title-logo', 'assets/title/logo.png');
+  scene.load.image('title-spear', 'assets/title/spear.png');
   for (const { name } of WHO) {
     scene.load.image(`title-${name}`, `assets/title/${name.toLowerCase()}.png`);
     for (const part of ['fill', 'blink', 'wind']) scene.load.image(`title-${name}-${part}`, `assets/title/${name.toLowerCase()}-${part}.png`);
@@ -160,6 +161,8 @@ export class SquadTitle {
     this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
     this.menuY = water + 22;
     const capX = Phaser.Math.Clamp(this.wx(WHO[3].x), this.vw / 2 + 60, this.vw - 46);
+    // The spear is in front of Christian: he leans, sways and glows behind it.
+    scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
       who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
