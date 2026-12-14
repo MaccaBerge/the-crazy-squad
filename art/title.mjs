@@ -22,6 +22,7 @@ const src = path.resolve(import.meta.dirname, 'pixellab/title');
 // Where each cut-out sits in the poster: src/scenes/title/squadTitle.ts has the same.
 export const CROP = { marcus: [100, 165], christian: [405, 165], kristian: [815, 165], jonas: [1135, 165] };
 const GROW = 7; // px: more than the wind moves anything, or the painted hair would show behind
+const TAIL_GROW = 2; // px, round Christian's headband tails (their columns end high up, see tail() in build)
 const FADE = 30; // px over which the bottom fades out
 // Below, all in each cut-out's own px.
 // PixelLab left out Christian's lower body where the clouds swallow it; this adds it back: his arm's edge on the left,
@@ -180,7 +181,12 @@ function build() {
     const low = new Int32Array(w); // each column's bottom
     for (let i = 0; i < n; i++) if (solid[i]) low[i % w] = Math.floor(i / w);
     // A column whose bottom is high up ends in something else (a headband tail's tip): that fades with the body.
-    const lowest = Math.max(...low), bottomAt = (x) => (SLANT.has(name) && low[x] > h * 0.6 ? low[x] : lowest);
+    // His headband tails: the run of columns from his left edge that end high up.
+    const tails = SLANT.has(name) ? low.findIndex((b) => b > h * 0.6) : 0, tail = (x) => x < tails;
+    const lowest = Math.max(...low);
+    const bottomAt = (x) => (tail(x) ? lowest : SLANT.has(name) ? low[x] : lowest);
+    // How far the sky behind grows: TAIL_GROW by the tails, widening to GROW past them, so the edge has no step.
+    const growAt = (x) => (tails <= 0 ? GROW : Math.min(GROW, Math.round(TAIL_GROW + Math.max(0, x - tails + 1) / 3)));
     const at = (x, y) => ((y0 + y) * poster.w + x0 + x) * 4;
     const out = new Uint8Array(n * 4), rgb = new Uint8Array(n * 3), hole = new Uint8Array(n);
     for (let y = 0; y < h; y++)
@@ -192,8 +198,12 @@ function build() {
         const spear = spearAt(poster, x0 + x, y0 + y);
         if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * (1 - spear) * Math.min(1, Math.max(0, (bottomAt(x) - y) / FADE)))], i * 4);
         // The sky goes in only above the fade: there the painting under them is still them, so they melt into it.
-        for (let dy = -GROW; dy <= GROW && !hole[i] && y < bottomAt(x) - FADE && spear < 0.05; dy++)
-          for (let dx = -GROW; dx <= GROW; dx++) {
+        // Round a headband tail the sky is grown only a little and round: its outline follows the painting, and a
+        // square GROW of blur round its tip shows as a soft patch in the sharp clouds.
+        const g = growAt(x);
+        for (let dy = -g; dy <= g && !hole[i] && y < bottomAt(x) - FADE && spear < 0.05; dy++)
+          for (let dx = -g; dx <= g; dx++) {
+            if (g < GROW && dx * dx + dy * dy > g * g) continue;
             const xx = x + dx, yy = y + dy;
             if (xx >= 0 && yy >= 0 && xx < w && yy < h && solid[yy * w + xx]) { hole[i] = 1; break; }
           }
