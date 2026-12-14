@@ -4,7 +4,7 @@ cluster: look
 universe: live
 status: verified
 verified: 2026-12-05 99f8182
-description: Shader filters: shimmer, shockwave, wind, reflection, rim light
+description: Shader filters: shimmer, shockwave, wind, reflection
 entity: src/fx/filters.ts
 ---
 
@@ -23,13 +23,12 @@ Filters are registered once per game. Without WebGL (the Canvas fallback) `regis
 - `Shimmer`: `src/fx/shimmer.ts:4`
 - `Wind`: `src/fx/wind.ts:8`, on the title's cut-outs in `SquadTitle.layers` (`src/scenes/title/squadTitle.ts`)
 - `Reflect`: `src/fx/reflect.ts:8`, on the title's world layer (everything under depth 4.5); a Layer's filter copies the camera's zoom but not its origin, so the title sets that itself
-- `Rim`: `src/fx/rim.ts:9`, a line of light just outside an image's edge, with a band that can sweep down it; on the title, being tried on Christian's hover (the lift, `LIFT` in `src/scenes/title/squadTitle.ts`)
 - added to the level camera: `src/scenes/LevelScene.ts:364`
 - tests: `src/fx/shockwave.test.ts`
 
 ## Connected to
 
-- **owned-by:** [level-scene](../flow/level-scene.md), [title-scene](../flow/title-scene.md) (wind, reflection, rim light)
+- **owned-by:** [level-scene](../flow/level-scene.md), [title-scene](../flow/title-scene.md) (wind, reflection)
 - **joins:** [abilities](../play/abilities.md) (slow-mo starts and ends them), [tuning](../play/tuning.md) (`fxShockwave`, `waveRadius`, `waveStrength`, `waveMs`, `fxShimmer`, `shimmerStrength`)
 - **looks-like-but-is-not:** slow-mo's lightning and afterimages, which are drawn with graphics in `src/abilities/` ([abilities](../play/abilities.md)).
 
