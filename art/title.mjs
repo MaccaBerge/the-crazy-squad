@@ -50,10 +50,10 @@ const WIND = {
 };
 
 /** How much a pixel is the spear: its glow is magenta and its shaft and Shadowpaw's paw dark purple, both bluer
- * against their red than Christian's suit or the clouds. `shaftSide`: right of his body, where anything dark is
- * shaft or paw (left of it, dark is his own shadow). */
+ * against their red than Christian's suit or the clouds. `shaftSide`: by the shaft, where dark purple is shaft or paw
+ * (elsewhere dark is his own shadow). */
 export function spearAlpha(r, g, b, shaftSide = false) {
-  if (shaftSide && r + g + b < 200) return 1;
+  if (shaftSide && r + g + b < 200 && b > 0.3 * r) return 1; // dark and a little purple: his red shadows aren't
   return Math.max(0, Math.min(1, (b / Math.max(1, r) - 0.4) / 0.3));
 }
 
