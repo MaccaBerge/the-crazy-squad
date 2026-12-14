@@ -230,7 +230,7 @@ export class SquadTitle {
     if (this.focus < 0) return;
     this.skipIntro();
     const fresh = !this.card;
-    this.scene.cameras.main.shakeEffect.reset(); // a click on Christian shook the title: the card opens still
+    this.scene.cameras.main.shakeEffect.reset(); // opened during the intro, the logo's slam shook the title: the card opens still
     this.card?.destroy();
     const who = WHO[this.focus];
     this.card = new Card(this.scene, this.vw, this.vh, who, lastDevice.pad);
@@ -335,7 +335,6 @@ export class SquadTitle {
     sfx(this.scene, m.who.sound);
     [m.who.role, ...m.who.lines].forEach((l, n) => this.caption[n].setText(l.toUpperCase()).setTint(n ? 0xf1e0c6 : m.who.color));
     this.caption[4].setTint(0x8a7aa0);
-    if (i === 1 && !this.card) this.scene.cameras.main.shake(140, 0.004); // Christian arrives like lightning (not on his card: it'd twitch)
   }
 
   private wake() {
