@@ -186,6 +186,21 @@ export function cloudy(x, y) {
   return 0.65 * at(x, y, 14) + 0.35 * at(x, y, 6);
 }
 
+/** An rgb image box-blurred r px each way (rows then columns), edges clamped. */
+export function boxBlur(w, h, rgb, r) {
+  const pass = (src, dx, dy) => {
+    const out = new Float32Array(w * h * 3);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++)
+        for (let d = -r; d <= r; d++) {
+          const u = Math.min(w - 1, Math.max(0, x + d * dx)), v = Math.min(h - 1, Math.max(0, y + d * dy)), j = (v * w + u) * 3;
+          for (let k = 0; k < 3; k++) out[(y * w + x) * 3 + k] += src[j + k] / (2 * r + 1);
+        }
+    return out;
+  };
+  return pass(pass(rgb, 1, 0), 0, 1);
+}
+
 /** An image with p clear px added left and right. */
 export function padSides({ w, h, px }, p) {
   if (!p) return { w, h, px };
@@ -251,6 +266,18 @@ function build() {
       return [0, 4, 8].some((d) => inside(SPEAR, x + d, y) || inside(PAW, x + d, y));
     };
     for (let i = 0; i < n; i++) if (hole[i]) sky.set([...(bySpear(i) ? rgb : fill).subarray(i * 3, i * 3 + 3)].map(Math.round).concat(255), i * 4);
+    // Where a slanted bottom melts into the clouds, the clouds there go a little soft: strongest at their bottom,
+    // fading out up through the fade and BELOW px down into the sharp painting.
+    if (SLANT.has(name)) {
+      const soft = boxBlur(w, h, boxBlur(w, h, rgb, 1), 1), BELOW = 14;
+      for (let x = tails; x < w; x++)
+        for (let y = 0; y < h; y++) {
+          const i = y * w + x, up = upAt(x, y);
+          if (hole[i] || bySpear(i) || up > 1) continue;
+          const k = Math.min(1, Math.max(0, up >= 0 ? 1 - up : 1 + (up * FADE * 1.5) / BELOW));
+          if (k > 0) sky.set([...soft.subarray(i * 3, i * 3 + 3)].map(Math.round).concat(Math.round(255 * 0.85 * k)), i * 4);
+        }
+    }
     fs.writeFileSync(path.join(dir, `${name}-fill.png`), png(w, h, sky));
 
     const [ex, ey, ew, eh] = EYE[name], blink = new Uint8Array(n * 4);

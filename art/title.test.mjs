@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
+import { boxBlur, cloudy, fillHoles, inside, keyGrey, padSides, pawAlpha, spearAlpha, windAt } from './title.mjs';
 
 test('fillHoles fills a hole with the colours round it and leaves the rest alone', () => {
   const w = 5, h = 5, rgb = new Uint8Array(w * h * 3), hole = new Uint8Array(w * h);
@@ -68,4 +68,14 @@ test('cloudy is smooth noise in 0..1', () => {
     expect(v).toBeLessThanOrEqual(1);
     expect(Math.abs(cloudy(x + 1, y) - v)).toBeLessThan(0.25); // no jumps between neighbours
   }
+});
+
+test('boxBlur keeps flat colour and spreads a dot evenly', () => {
+  const w = 5, h = 5, flat = new Uint8Array(w * h * 3).fill(90);
+  expect(boxBlur(w, h, flat, 1)[12 * 3]).toBeCloseTo(90);
+  const dot = new Uint8Array(w * h * 3); dot[12 * 3] = 90;
+  const out = boxBlur(w, h, dot, 1);
+  expect(out[12 * 3]).toBeCloseTo(10);
+  expect(out[6 * 3]).toBeCloseTo(10); // diagonal neighbour
+  expect(out[0]).toBeCloseTo(0);
 });
