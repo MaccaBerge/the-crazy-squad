@@ -230,7 +230,6 @@ export class SquadTitle {
     if (this.focus < 0) return;
     this.skipIntro();
     const fresh = !this.card;
-    this.scene.cameras.main.shakeEffect.reset(); // opened during the intro, the logo's slam shook the title: the card opens still
     this.card?.destroy();
     const who = WHO[this.focus];
     this.card = new Card(this.scene, this.vw, this.vh, who, lastDevice.pad);
@@ -341,12 +340,11 @@ export class SquadTitle {
     this.idle = 0;
   }
 
-  /** The logo hits: a shake and a puff of embers, unless coming back quietly. */
+  /** The logo hits: a puff of embers, unless coming back quietly. */
   private land(loud: boolean) {
     this.landed = true;
     this.logo.setAlpha(1).setScale(this.shine.scaleX);
     if (!loud) return;
-    this.scene.cameras.main.shake(160, 0.006);
     for (let n = 0; n < 30; n++) this.ember(this.logo.x + (hash(n) - 0.5) * 100, this.logo.y, (hash(n + 50) - 0.5) * 50, -15 - hash(n + 9) * 35);
   }
 
