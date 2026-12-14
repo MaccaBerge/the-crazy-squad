@@ -5,6 +5,7 @@ import { text } from '../../ui/font';
 import { registerFilters } from '../../fx/filters';
 import { Reflect } from '../../fx/reflect';
 import { Wind } from '../../fx/wind';
+import { Rim } from '../../fx/rim';
 import { uiView } from '../../view';
 import { Card } from './card';
 import { IMG, posterFit } from './fit';
@@ -66,6 +67,9 @@ function makeTextures(scene: Phaser.Scene) {
   radial('title-spot', 256, [[0, 0], [0.3, 0], [0.55, 1], [1, 1]]);
 }
 
+/** Who the lift (rim light and a shadow, in place of the ring) is being tried on. */
+const LIFT = 'Christian';
+
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number };
 type Member = {
   who: Who;
@@ -78,6 +82,7 @@ type Member = {
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
   aura: Phaser.GameObjects.Image; // a blurred copy in their colour behind them: light spilling round them while lit
   bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
+  lift?: { shadow: Phaser.GameObjects.Image; rim?: Rim; edge: Phaser.GameObjects.Image }; // being tried on Christian: picked, he lifts off the painting with a rim of light
   blink: Phaser.GameObjects.Image; // their eye shut, shown for a moment
   winds: Wind[]; // one per moving copy (none without WebGL, or for Jonas)
   lean: number; // eases to 1 while in focus: they lean in
@@ -274,8 +279,20 @@ export class SquadTitle {
       blink: copy(0.62, `${key}-blink`, false).setVisible(false),
       // Their light is drawn from -lit, which fades out above where they melt into the clouds, so no tint shows there.
       bright: copy(0.65, `${key}-lit`).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
+      lift: who.name === LIFT ? this.liftLayers(who, copy) : undefined,
       winds,
     };
+  }
+
+  /** The lift being tried: a soft dark copy behind them (their shadow on the painting) and a rim of light round them. */
+  private liftLayers(who: Who, copy: (depth: number, tex?: string, blow?: boolean) => Phaser.GameObjects.Image) {
+    const key = `title-${who.name}-lit`;
+    const shadow = copy(0.54, key).setTint(0x0a0412).setTintMode(Phaser.TintModes.FILL).setAlpha(0);
+    shadow.enableFilters().filters!.internal.addBlur(1, 2, 2, 1.5, 0xffffff, 4);
+    const edge = copy(0.63, key).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0);
+    const rim = edge.filters ? (edge.filters.internal.add(new Rim(edge.filterCamera)) as Rim) : undefined;
+    if (rim) rim.color = [(who.color >> 16) / 255, ((who.color >> 8) & 255) / 255, (who.color & 255) / 255].map((c) => Math.min(1, c * 0.5 + 0.5)); // toward white: a rim of light, not paint
+    return { shadow, rim, edge };
   }
 
   /** Breathing, a slow sway, blinks, wind in the hair in gusts, a lean in when picked, a little drift with the pointer. */
@@ -295,10 +312,16 @@ export class SquadTitle {
     const rot = who.sway * Math.sin(this.t * (0.5 + 0.1 * i) + i * 2) + 0.012 * m.lean; // they look right: leaning in turns them clockwise
     const x = this.wx(x0 + Math.floor(w / 2)) - (this.parX * 3) / this.k, y = this.wy(y0 + h);
     const place = (img: Phaser.GameObjects.Image, dx = 0, dy = 0) => img.setPosition(x + dx, y + dy).setScale(sx, sy).setRotation(rot);
-    place(m.body);
-    place(m.blink).setVisible(m.blinkFor > 0);
-    place(m.aura).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
-    place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
+    const lift = m.lift ? -(4 * m.lean) / this.k : 0; // screen px up, so he comes off the painting
+    if (m.lift) {
+      place(m.lift.shadow, (3 * m.lean) / this.k, (5 * m.lean) / this.k).setAlpha(0.6 * m.lean);
+      place(m.lift.edge, 0, lift).setAlpha(m.lift.rim ? 1 : 0);
+      if (m.lift.rim) (m.lift.rim.rest = 0.9 * m.light), (m.lift.rim.sweep = this.focus === i && m.burst < 0.9 ? m.burst / 0.9 : -1);
+    }
+    place(m.body, 0, lift);
+    place(m.blink, 0, lift).setVisible(m.blinkFor > 0);
+    place(m.aura, 0, lift).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
+    place(m.bright, 0, lift).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
   }
 
   /** The painting's px to the view's. */
@@ -482,7 +505,7 @@ export class SquadTitle {
   private signature(m: Member, i: number, dt: number) {
     const g = this.parts, k = m.light, c = m.who.color, [hx, hy, hw, hh] = m.who.hit;
     const x0 = this.wx(hx), y0 = this.wy(hy), w = this.ws(hw), h = this.ws(hh), cx = this.wx(m.who.x), cy = this.wy(m.who.y);
-    if (m.burst < 0.5) {
+    if (m.burst < 0.5 && !m.lift) { // the lift being tried has its rim sweep instead
       const r = 8 + m.burst * 120;
       g.lineStyle(2, c, 1 - m.burst / 0.5).strokeEllipse(cx, cy, r * 2, r * 2.2);
     }
