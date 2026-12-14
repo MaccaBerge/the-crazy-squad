@@ -49,11 +49,9 @@ const WIND = {
   jonas: [], // a backwards cap, no hair to blow
 };
 
-/** How much a pixel is the spear: its glow is magenta and its shaft and Shadowpaw's paw dark purple, both bluer
- * against their red than Christian's suit or the clouds. `shaftSide`: by the shaft, where dark purple is shaft or paw
- * (elsewhere dark is his own shadow). */
-export function spearAlpha(r, g, b, shaftSide = false) {
-  if (shaftSide && r + g + b < 200 && b > 0.3 * r) return 1; // dark and a little purple: his red shadows aren't
+/** How much a pixel is the spear by its colour: its glow is magenta and its metal dark purple, both bluer against
+ * their red than Christian's suit or the clouds. */
+export function spearAlpha(r, g, b) {
   return Math.max(0, Math.min(1, (b / Math.max(1, r) - 0.4) / 0.3));
 }
 
@@ -62,7 +60,11 @@ function spearAt(poster, x, y) {
   if (inside(PAW, x + 0.5, y + 0.5)) return 1;
   if (!inside(SPEAR, x + 0.5, y + 0.5)) return 0;
   const o = (y * poster.w + x) * 4;
-  return spearAlpha(poster.px[o], poster.px[o + 1], poster.px[o + 2], x >= 650);
+  const [r, g, b] = poster.px.subarray(o, o + 3);
+  // Dark is the shaft too (its gold binding, its shadows), right of where he reaches; nearer him, only from the
+  // crossguard down and a little purple, as his dark red shadows by the spear head aren't.
+  if (r + g + b < 200 && (x >= 655 || (x >= 650 && y >= 440 && b > 0.3 * r))) return 1;
+  return spearAlpha(r, g, b);
 }
 
 /**

@@ -41,9 +41,7 @@ test('keyGrey: clears the grey round a figure, keeps the figure and grey enclose
 test('spearAlpha keeps the spear\'s glow and shaft, not Christian\'s red suit or the orange clouds', () => {
   expect(spearAlpha(255, 208, 255)).toBe(1); // glow
   expect(spearAlpha(56, 0, 49)).toBe(1); // shaft
-  expect(spearAlpha(60, 2, 30, true)).toBe(1); // dark paw
-  expect(spearAlpha(150, 10, 38, true)).toBe(0); // his dark red shadow by the spear
-  expect(spearAlpha(60, 2, 10)).toBe(0); // his dark shadow
   expect(spearAlpha(236, 7, 71)).toBe(0); // his suit
+  expect(spearAlpha(60, 2, 10)).toBe(0); // his dark shadow
   expect(spearAlpha(253, 39, 27)).toBe(0); // cloud
 });
