@@ -32,7 +32,9 @@ const SLANT = new Set(['christian']);
 // Shadowpaw's spear beside Christian, in poster px: where it may be (well round it, its lightning barbs too); in there
 // only the spear itself is kept, by spearAlpha, so Christian shows (and lights up) right up to it. squadTitle.ts lays
 // it in front of him from SPEAR_AT.
-const SPEAR = [[667, 384], [658, 405], [645, 440], [636, 470], [636, 505], [646, 512], [646, 605], [700, 605], [700, 384]];
+const SPEAR = [[665, 384], [655, 405], [642, 440], [636, 470], [636, 505], [646, 512], [646, 605], [700, 605], [700, 384]];
+// Shadowpaw's paw on it: its gold outline is the colour of the clouds, so it goes by shape.
+const PAW = [[655, 522], [652, 526], [650, 530], [650, 539], [652, 544], [653, 552], [656, 554], [700, 554], [700, 522]];
 export const SPEAR_AT = [630, 384];
 const EYE = { marcus: [198, 90, 12, 6], christian: [214, 87, 9, 5], kristian: [158, 79, 13, 5], jonas: [169, 85, 10, 5] }; // x, y, w, h of the open eye under the lid line
 // Wind: fans round a centre: nothing inside r0, full at r1 and beyond, between angles a0–a1 (degrees, 0 = right, 90 =
@@ -53,6 +55,14 @@ const WIND = {
 export function spearAlpha(r, g, b, shaftSide = false) {
   if (shaftSide && r + g + b < 200) return 1;
   return Math.max(0, Math.min(1, (b / Math.max(1, r) - 0.4) / 0.3));
+}
+
+/** How much the poster's pixel x, y is the spear. */
+function spearAt(poster, x, y) {
+  if (inside(PAW, x + 0.5, y + 0.5)) return 1;
+  if (!inside(SPEAR, x + 0.5, y + 0.5)) return 0;
+  const o = (y * poster.w + x) * 4;
+  return spearAlpha(poster.px[o], poster.px[o + 1], poster.px[o + 2], x >= 650);
 }
 
 /**
@@ -167,9 +177,12 @@ function build() {
       for (let x = 0; x < w; x++) {
         const i = y * w + x, o = at(x, y);
         rgb.set(poster.px.subarray(o, o + 3), i * 3);
-        if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * Math.min(1, Math.max(0, (bottomAt(x) - y) / FADE)))], i * 4);
+        // The spear, in front of Christian, is no part of him: he's see-through as much as it's solid, and the painting
+        // (the spear) stays under him there, so no copy of it moves or lights up with him.
+        const spear = spearAt(poster, x0 + x, y0 + y);
+        if (solid[i]) out.set([...poster.px.subarray(o, o + 3), Math.round(255 * (1 - spear) * Math.min(1, Math.max(0, (bottomAt(x) - y) / FADE)))], i * 4);
         // The sky goes in only above the fade: there the painting under them is still them, so they melt into it.
-        for (let dy = -GROW; dy <= GROW && !hole[i] && y < bottomAt(x) - FADE; dy++)
+        for (let dy = -GROW; dy <= GROW && !hole[i] && y < bottomAt(x) - FADE && spear < 0.05; dy++)
           for (let dx = -GROW; dx <= GROW; dx++) {
             const xx = x + dx, yy = y + dy;
             if (xx >= 0 && yy >= 0 && xx < w && yy < h && solid[yy * w + xx]) { hole[i] = 1; break; }
@@ -213,8 +226,7 @@ function build() {
   for (let y = 0; y < sh; y++)
     for (let x = 0; x < sw; x++) {
       const o = ((sy + y) * poster.w + sx + x) * 4;
-      const [r, g, b] = poster.px.subarray(o, o + 3);
-      if (inside(SPEAR, sx + x + 0.5, sy + y + 0.5)) spear.set([r, g, b, Math.round(255 * spearAlpha(r, g, b, sx + x >= 650))], (y * sw + x) * 4);
+      spear.set([...poster.px.subarray(o, o + 3), Math.round(255 * spearAt(poster, sx + x, sy + y))], (y * sw + x) * 4);
     }
   fs.writeFileSync(path.join(dir, 'spear.png'), png(sw, sh, spear));
 }
