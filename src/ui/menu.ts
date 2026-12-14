@@ -22,7 +22,7 @@ const seen = new WeakSet<KeyboardEvent>();
 export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void, start = 0) {
   let at = start;
   const labels = items.map((it, i) =>
-    text(scene, x, y + i * 12, '').setInteractive({ useHandCursor: true })
+    text(scene, x, y + i * 12, '').setDepth(10).setInteractive({ useHandCursor: true }) // over the title's painting and its reflection
       .on('pointerover', () => at !== i && ((at = i), sfx(scene, 'ui-move'), draw()))
       .on('pointerdown', () => ((at = i), draw(), pick(it))),
   );

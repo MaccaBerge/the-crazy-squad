@@ -167,7 +167,7 @@ export class SquadTitle {
     // Over the water: the name of the one in focus under them, the logo in the middle, the menu bottom left, the caption bottom right.
     const water = this.wy(IMG.horizon);
     this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
-    this.menuY = water + 22;
+    this.menuY = Math.min(water + 22, this.vh - 4 * 12 - 2); // all four items above the bottom bar
     const capX = Phaser.Math.Clamp(this.wx(WHO[3].x), this.vw / 2 + 60, this.vw - 46);
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
