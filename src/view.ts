@@ -30,10 +30,11 @@ export function nativeView(game: Phaser.Game, on: boolean) {
 
 /**
  * For a scene drawn in the sharp view: zooms its camera by a whole number so text and effects keep their usual
- * chunky size, and returns the width and height to lay out in. In the normal view, just the view's size.
+ * chunky size, and returns the width and height to lay out in. In the normal view, just the view's size. `size`: the
+ * camera's own size in screen px, when it's smaller than the screen (the title's poster between black bars).
  */
-export function uiView(scene: Phaser.Scene): [number, number] {
-  const { width, height } = scene.scale;
+export function uiView(scene: Phaser.Scene, size?: [number, number]): [number, number] {
+  const [width, height] = size ?? [scene.scale.width, scene.scale.height];
   if (!native) return [width, height];
   const k = Math.max(2, Math.round(Math.min(width / 480, height / 290)));
   scene.cameras.main.setOrigin(0).setZoom(k);

@@ -1,15 +1,11 @@
 /** The title's painting (public/assets/title/poster.webp), in its own px. */
 export const IMG = { w: 1536, h: 1024, horizon: 705 };
-const KEEP = { x0: 90, x1: 1480, y0: 45 }; // always on screen: all four, and Shadowpaw's face
 
 /**
- * Where the painting goes on a W × H screen (screen px): at its own size, unless the screen is bigger (scaled up to
- * cover it) or too narrow for all four (scaled down, as far as covering allows). Always covers: no bars.
+ * Where the painting goes on a W × H screen (screen px): all of it, as big as fits, in the middle; black bars fill
+ * the rest (top and bottom on a tall window, the sides on a wide one). Returns its scale and its rectangle.
  */
 export function posterFit(W: number, H: number) {
-  const cover = Math.max(W / IMG.w, H / IMG.h), fit = W / (KEEP.x1 - KEEP.x0);
-  const sc = Math.min(Math.max(1, cover), Math.max(cover, fit));
-  const ox = Math.round(Math.min(0, Math.max(W - IMG.w * sc, W / 2 - ((KEEP.x0 + KEEP.x1) / 2) * sc)));
-  const oy = -Math.round(Math.min(IMG.h * sc - H, KEEP.y0 * sc)); // spare height comes off the top first: more water for the menu
-  return { sc, ox, oy };
+  const sc = Math.min(W / IMG.w, H / IMG.h), w = Math.round(IMG.w * sc), h = Math.round(IMG.h * sc);
+  return { sc, x: Math.floor((W - w) / 2), y: Math.floor((H - h) / 2), w, h };
 }

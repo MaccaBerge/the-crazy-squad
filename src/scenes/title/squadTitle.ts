@@ -10,8 +10,8 @@ import { Card } from './card';
 import { IMG, posterFit } from './fit';
 
 /**
- * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) at its own size in the sharp
- * view (view.ts `nativeView`), scaled only when the window can't show all four otherwise. It lives: Shadowpaw's eyes
+ * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
+ * `nativeView`), all of it, as big as the window allows, between black bars (fit.ts). It lives: Shadowpaw's eyes
  * burn, the spear crackles and rings the water, light shimmers on it, embers rise. Hover one of the four (or left /
  * right) and the light finds them: the rest dims, they glow in their colour with their own effect, their role and
  * abilities show bottom right. The logo sits on the water in the middle, the menu bottom left. The four are cut out
@@ -102,7 +102,7 @@ export class SquadTitle {
   private vw: number;
   private vh: number;
   private sc: number; // painting px to screen px
-  private ox: number; // where the painting's corner sits, in screen px
+  private ox: number; // where the painting's corner sits, in the camera's screen px (0: the camera is the painting)
   private oy: number;
   private k: number; // screen px per view px
   private members: Member[];
@@ -137,10 +137,18 @@ export class SquadTitle {
 
   constructor(private scene: Phaser.Scene, quick: boolean) {
     makeTextures(scene);
-    [this.vw, this.vh] = uiView(scene);
-    const W = scene.scale.width, H = scene.scale.height;
-    this.k = W / this.vw;
-    ({ sc: this.sc, ox: this.ox, oy: this.oy } = posterFit(W, H));
+    // All of the painting, as big as fits, between black bars: the title is laid out in the painting's rectangle (0, 0
+    // to vw, vh), the camera scrolled so that sits in the middle of the screen. (Not a camera viewport: the water's
+    // reflection filter draws shifted inside one.)
+    const fit = posterFit(scene.scale.width, scene.scale.height);
+    [this.vw, this.vh] = uiView(scene, [fit.w, fit.h]);
+    this.k = fit.w / this.vw;
+    scene.cameras.main.setScroll(-fit.x / this.k, -fit.y / this.k);
+    [this.sc, this.ox, this.oy] = [fit.sc, 0, 0];
+    const far = Math.max(scene.scale.width, scene.scale.height) / this.k; // past the screen's edge, whatever the shape
+    scene.add.graphics().setDepth(100).fillStyle(0x000000)
+      .fillRect(-far, -far, this.vw + 2 * far, far).fillRect(-far, this.vh, this.vw + 2 * far, far) // top, bottom
+      .fillRect(-far, 0, far, this.vh).fillRect(this.vw, 0, far, this.vh); // left, right
     const poster = scene.add.image(this.wx(0), this.wy(0), 'title-poster').setOrigin(0).setScale(this.sc / this.k);
     if (this.sc !== 1) poster.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     this.intro = quick ? INTRO_END : 0;
@@ -186,7 +194,7 @@ export class SquadTitle {
       const layer = scene.add.layer(world).setDepth(4.4);
       this.reflect = layer.enableFilters().filters!.internal.add(new Reflect(layer.filterCamera)) as Reflect;
       layer.filterCamera.setOrigin(0); // Phaser copies the camera's zoom to the filter's, not its origin (uiView zooms from the corner)
-      Object.assign(this.reflect, { horizon: this.oy + IMG.horizon * this.sc, mirror: this.oy + MIRROR * this.sc, pixel: this.k });
+      Object.assign(this.reflect, { horizon: fit.y + IMG.horizon * this.sc, mirror: fit.y + MIRROR * this.sc, pixel: this.k }); // screen px
     }
 
     // Mouse: hovering one of the four focuses them, anywhere else lets go; a click on one opens their card, and any

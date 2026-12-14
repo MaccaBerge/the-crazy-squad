@@ -23,7 +23,7 @@ export class TitleScene extends Phaser.Scene {
   create(data?: { menu?: boolean }) {
     this.cameras.main.setBackgroundColor(0x0c0716).fadeIn(200);
     playMusic(this); // a level's track stops on the way back here
-    nativeView(this.game, true); // before drawing: the painting shows at its own size
+    nativeView(this.game, true); // before drawing: the painting shows sharp
     const squad = (this.squad = new SquadTitle(this, !!data?.menu));
     // A character card covers the title: the menu goes while it's open and comes back after (next tick, so the
     // press that shut the card doesn't also pick in it).

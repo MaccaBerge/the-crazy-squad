@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { posterFit } from './fit';
 
-const covers = (W: number, H: number) => {
-  const { sc, ox, oy } = posterFit(W, H);
-  return ox <= 0 && oy <= 0 && ox + 1536 * sc >= W - 1 && oy + 1024 * sc >= H - 1;
-};
-
 describe('posterFit', () => {
-  it('shows the painting at its own size when it covers the screen and all four fit', () => {
-    expect(posterFit(1440, 860).sc).toBe(1);
+  it('shows all of the painting, in its own shape, inside any screen, in the middle', () => {
+    for (const [W, H] of [[1440, 860], [1280, 800], [2560, 1440], [800, 1055], [1920, 1080], [1366, 768], [545, 757], [3000, 600]]) {
+      const { sc, x, y, w, h } = posterFit(W, H);
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(y).toBeGreaterThanOrEqual(0);
+      expect(x + w).toBeLessThanOrEqual(W);
+      expect(y + h).toBeLessThanOrEqual(H);
+      expect(Math.abs(w - 1536 * sc)).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(h - 1024 * sc)).toBeLessThanOrEqual(0.5);
+      expect(Math.min(W - w, H - h)).toBeLessThanOrEqual(1); // as big as fits: one side touches the edges
+      expect(Math.abs(W - w - 2 * x)).toBeLessThanOrEqual(1); // in the middle
+      expect(Math.abs(H - h - 2 * y)).toBeLessThanOrEqual(1);
+    }
   });
 
-  it('covers every screen shape, never leaving bars', () => {
-    for (const [W, H] of [[1440, 860], [1280, 800], [2560, 1440], [800, 1055], [1920, 1080], [1366, 768]]) expect(covers(W, H)).toBe(true);
-  });
-
-  it('shrinks on a narrow window so all four stay on screen', () => {
-    const { sc, ox } = posterFit(1280, 800);
-    expect(sc).toBeLessThan(1);
-    expect(ox + 90 * sc).toBeGreaterThanOrEqual(-1); // Marcus' left edge, to the rounded pixel
-    expect(ox + 1480 * sc).toBeLessThanOrEqual(1281); // Jonas' right edge
+  it('bars a tall window top and bottom, a wide one at the sides', () => {
+    expect(posterFit(800, 1055)).toMatchObject({ x: 0, w: 800 });
+    expect(posterFit(3000, 600)).toMatchObject({ y: 0, h: 600 });
   });
 });

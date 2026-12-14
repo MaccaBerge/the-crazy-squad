@@ -13,4 +13,4 @@
 - [Preload scene](preload-scene.md) - Loads every asset, then the title (or a ?map= dev map) (verified)
 - [Save](save.md) - Progress and settings in localStorage (verified)
 - [Settings scene](settings-scene.md) - Music, effects and screen-shake settings (verified)
-- [Title scene](title-scene.md) - Title (the Shadowpaw poster, alive, at its own size), Press any key, the main menu (verified)
+- [Title scene](title-scene.md) - Title (the Shadowpaw poster, alive, between black bars), Press any key, the main menu (verified)
