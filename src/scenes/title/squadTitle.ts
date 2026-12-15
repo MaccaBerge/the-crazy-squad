@@ -732,9 +732,8 @@ export class SquadTitle {
         this.dots.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 50, vy: -10 - Math.random() * 35, g: 280, life, max: life, color: [0xffffff, 0xffd27a, 0xff9a3a][n % 3], fine: true });
       }
       const arc = 0.6 + 0.4 * Math.random(); // a welding arc: blue-white and never steady
-      g.fillStyle(0x9fd8ff, 0.3 * arc * k).fillCircle(hx, hy, 8);
-      g.fillStyle(0xd8f0ff, 0.6 * arc * k).fillCircle(hx, hy, 4);
-      g.fillStyle(0xffffff, arc * k).fillCircle(hx, hy, 2.2);
+      g.fillStyle(0x6fb8ff, 0.15 * arc * k).fillCircle(hx, hy, 4.5); // a faint blue haze, not a lamp
+      g.fillStyle(0xffffff, arc * k).fillCircle(hx, hy, 1.6);
     }
     for (const t of m.torches)
       for (let j = 1; j < t.seam.length; j++) {
