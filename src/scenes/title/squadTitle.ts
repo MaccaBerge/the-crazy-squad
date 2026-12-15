@@ -78,7 +78,7 @@ const EDGES = 'Christian';
  */
 type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: number; t: number; struck?: number; stepIn: number; shape: number[]; shapeIn: number; flick: number; flickIn: number; gone: number };
 
-type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number };
+type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number; fine?: boolean }; // fine: about half a view px, for the lightning's sparks
 type Member = {
   who: Who;
   back: Phaser.GameObjects.Image; // their glow, in their colour
@@ -512,7 +512,7 @@ export class SquadTitle {
     });
     for (const d of this.dots) {
       d.vy += (d.g ?? 0) * dt, d.x += d.vx * dt, d.y += d.vy * dt, d.life -= dt;
-      this.spark(d.color, clamp01((d.life / d.max) * 2), d.x, d.y);
+      this.spark(d.color, clamp01((d.life / d.max) * 2), d.x, d.y, d.fine ? Math.max(1, Math.round(this.k / 2)) / this.k : 1);
     }
     this.dots = this.dots.filter((d) => d.life > 0);
   }
@@ -570,7 +570,7 @@ export class SquadTitle {
               const [ex, ey] = b.path[b.s], other = nearestOther(paths, b.path, ex, ey);
               if (!other) { // nowhere to go: it discharges off the end in a spray of sparks, then strikes
                 const [hx, hy] = view(b.path[b.s]);
-                for (let n = 0; n < 6; n++) this.dots.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60 - 10, g: 60, life: 0.35, max: 0.35, color: n % 2 ? color : 0xfff4d8 });
+                for (let n = 0; n < 6; n++) this.dots.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60 - 10, g: 60, life: 0.35, max: 0.35, color: n % 2 ? color : 0xfff4d8, fine: true });
                 b.struck = b.t;
                 break;
               }
@@ -601,7 +601,7 @@ export class SquadTitle {
       for (; b.gone < from; b.gone++) // where it dies back, it crumbles into sparks, still crackling with its energy
         if (Math.random() < 0.45) {
           const p = pts[b.gone], t = Math.random() * Math.PI * 2, v = 15 + Math.random() * 35, life = 0.2 + Math.random() * 0.25;
-          this.dots.push({ x: p.x, y: p.y, vx: Math.cos(t) * v, vy: Math.sin(t) * v - 8, g: 30, life, max: life, color: Math.random() < 0.5 ? color : 0xfff4d8 });
+          this.dots.push({ x: p.x, y: p.y, vx: Math.cos(t) * v, vy: Math.sin(t) * v - 8, g: 30, life, max: life, color: Math.random() < 0.5 ? color : 0xfff4d8, fine: true });
         }
       pts.splice(0, from);
       const strike = since >= 0 && since < 0.06;
@@ -619,10 +619,10 @@ export class SquadTitle {
 
   /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
    * there, so it's drawn again over the water. */
-  private spark(color: number, a: number, x: number, y: number) {
-    x = Math.round(x), y = Math.round(y);
-    this.parts.fillStyle(color, a).fillRect(x, y, 1, 1);
-    if (this.reflect && y >= this.wy(IMG.horizon)) this.top.fillStyle(color, a).fillRect(x, y, 1, 1);
+  private spark(color: number, a: number, x: number, y: number, size = 1) {
+    x = Math.round(x / size) * size, y = Math.round(y / size) * size; // on whole pixels of its own size
+    this.parts.fillStyle(color, a).fillRect(x, y, size, size);
+    if (this.reflect && y >= this.wy(IMG.horizon)) this.top.fillStyle(color, a).fillRect(x, y, size, size);
   }
 
   /** Embers rising over everything, and the logo's shine. */
