@@ -299,7 +299,7 @@ export class SquadTitle {
   private edgeLayer(who: Who, img: Phaser.GameObjects.Image) {
     if (!img.filters) return void img.destroy(); // no WebGL: no lines
     const fx = img.filters.internal.add(new Edges(img.filterCamera)) as Edges;
-    fx.color = [who.color >> 16, (who.color >> 8) & 255, who.color & 255].map((c) => Math.min(1, (c / 255) * 0.5 + 0.5)); // toward white: light, not paint
+    fx.color = [who.color >> 16, (who.color >> 8) & 255, who.color & 255].map((c) => Math.min(1, (c / 255) * 0.8 + 0.2)); // mostly their colour, a touch toward white so it reads as light
     return { img, fx };
   }
 
@@ -334,7 +334,10 @@ export class SquadTitle {
     place(m.blink).setVisible(m.blinkFor > 0);
     if (m.edges) {
       place(m.edges.img);
-      m.edges.fx.rest = 0.3 * m.light; // a faint base: the lightning runs along these lines
+      // The lines glow in his colour, flickering like unsteady electric light: a new level every 50 ms, now and then a
+      // dip, and a jump with each strike of his lightning.
+      const step = Math.floor(this.t * 20), level = hash(step * 3 + 11) < 0.12 ? 0.35 : 0.7 + 0.3 * hash(step);
+      m.edges.fx.rest = m.light * (0.6 * level + 0.5 * m.flash);
     }
     place(m.aura).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
     place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
