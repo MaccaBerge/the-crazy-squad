@@ -15,7 +15,48 @@ export const SHOT = {
   guardSlow: 0.45, // walk speed while guarding
 };
 
-export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown };
+/**
+ * `back`: it hurts dogs, not the squad (deflected, or one of the squad's own). `ice`: one of Jonas' balls, which
+ * chills the dog it hits ('ball') or bursts into a freeze ('big'); `life` overrides SHOT.life.
+ */
+export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown; ice?: 'ball' | 'big'; life?: number; bounces?: number };
+
+/** Jonas' ice (characters blueprint §3, combat blueprint §3). */
+export const ICE = {
+  speed: 220, damage: 15, // the basic ball
+  life: 0.9, // s a basic ball flies, bouncing, before it melts (about to the screen edge)
+  bounces: 3, // walls and trunks it bounces off; the next one shatters it
+  keep: 0.85, // share of its speed kept per bounce
+  out: 3, // basic balls in the air at once
+  aim: 160, // px: aim help turns him toward a dog this close
+  chill: 1.5, // s a hit dog is slowed
+  slow: 0.6, // a chilled dog moves at this share of its speed (40% slower)
+  bigSpeed: 170, bigRange: 150,
+  burst: 24, // px round the big ball's burst that freeze
+  freeze: 3, // s frozen solid
+  glow: 0x7fe3ff, core: 0xf0fdff,
+};
+
+/** One of Jonas' balls from `from` along the unit vector `dir`: hurts dogs, lives as long as its range. */
+export function iceBall(from: Vec, dir: Vec, big = false): Shot {
+  const speed = big ? ICE.bigSpeed : ICE.speed;
+  return { pos: { ...from }, vel: { x: dir.x * speed, y: dir.y * speed }, t: 0, back: true, ice: big ? 'big' : 'ball', life: big ? ICE.bigRange / speed : ICE.life, bounces: 0 };
+}
+
+/**
+ * Moves a shot `dt` s, axis by axis, bouncing off whatever `solid(x, y)` says is solid: the axis that would enter it
+ * flips, so a ball glances off corners. Returns whether it bounced.
+ */
+export function bounceMove(shot: Shot, dt: number, solid: (x: number, y: number) => boolean) {
+  let hit = false;
+  const nx = shot.pos.x + shot.vel.x * dt;
+  if (solid(nx, shot.pos.y)) (shot.vel.x = -shot.vel.x), (hit = true);
+  else shot.pos.x = nx;
+  const ny = shot.pos.y + shot.vel.y * dt;
+  if (solid(shot.pos.x, ny)) (shot.vel.y = -shot.vel.y), (hit = true);
+  else shot.pos.y = ny;
+  return hit;
+}
 
 /** A shot from `from` at `to`'s current spot. */
 export function fire(from: Vec, to: Vec, owner?: unknown): Shot {

@@ -59,6 +59,8 @@ export class DogAI {
   private staggerGuard = 0; // s until it can be staggered again (world time)
   /** World speed for this dog: 1 normal, below 1 in slow-mo. Its movement, timers and animation all run this much slower. */
   timeScale = 1;
+  private chillT = 0; // s left slowed by Jonas' ice ball
+  private frozenT = 0; // s left frozen solid by his deep freeze
   /** Seconds since being knocked out, or -1 while still in the fight. */
   private ko = -1;
 
@@ -103,6 +105,22 @@ export class DogAI {
     return true;
   }
 
+  /** Jonas' ice ball: slowed to `slow` of its speed for `s` seconds (a new chill never shortens one running). */
+  chill(s: number, slow: number) {
+    this.chillT = Math.max(this.chillT, s);
+    this.chillSlow = slow;
+  }
+  private chillSlow = 1;
+
+  /** Jonas' deep freeze: can't move, think or bite for `s` seconds. */
+  freeze(s: number) {
+    this.frozenT = Math.max(this.frozenT, s);
+  }
+
+  get frozen() {
+    return this.frozenT > 0 && !this.out;
+  }
+
   /**
    * Fixed physics step: think, then move. `onHit` fires once per attack that reaches the target, with the push and damage.
    * What the pack gives it: `crowd` is the push away from packmates (separation), mixed into its steering. `slot` is its
@@ -114,7 +132,10 @@ export class DogAI {
     // Hit immunity and the hit flash stay in real time, so Christian's fast combos still connect in slow-mo.
     this.health.tick(dt);
     this.flashT = Math.max(0, this.flashT - dt);
-    const ts = this.timeScale;
+    this.chillT = Math.max(0, this.chillT - dt);
+    this.frozenT = Math.max(0, this.frozenT - dt * this.timeScale);
+    if (this.frozen) return void s.body.setVelocity(0, 0); // its brain's clock stops too: a bite it was winding up waits
+    const ts = this.timeScale * (this.chillT > 0 ? this.chillSlow : 1);
     dt *= ts;
     this.staggerGuard = Math.max(0, this.staggerGuard - dt);
     if (this.out) return void (this.ko += dt);
@@ -181,6 +202,8 @@ export class DogAI {
     const squash = this.flashT > 0 && !this.out; // squashed by the hit for a moment (flashT stops counting once knocked out)
     s.setScale(squash ? 1.2 : 1, squash ? 0.85 : 1);
     if (this.out) return this.knockedOut(now);
+    if (this.frozen) return this.iced();
+    s.anims.resume(); // thawed
     const speed = s.body.velocity.length();
     const anim = speed > 5 && (state === 'chase' || state === 'search') ? 'walk' : 'idle';
     const { dir, flip } = animDir(this.dir);
@@ -191,18 +214,28 @@ export class DogAI {
     }
     s.setFlipX(flip);
     if (this.scene.anims.exists(key)) s.play(key, true);
-    s.anims.timeScale = (anim === 'walk' ? Phaser.Math.Clamp(speed / this.timeScale / 50, 0.5, 2) : 1) * this.timeScale;
+    const ts = this.timeScale * (this.chillT > 0 ? this.chillSlow : 1);
+    s.anims.timeScale = (anim === 'walk' ? Phaser.Math.Clamp(speed / ts / 50, 0.5, 2) : 1) * ts;
 
     // Windup telegraph: flash white, faster as the hit gets close.
     const t = this.brain.t, w = this.breed.brain.windup;
     if (this.flashT > 0) s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else if (state === 'windup' && Math.floor(now / (t > w * 0.6 ? 50 : 100)) % 2 === 0) s.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    else if (this.chillT > 0) s.setTint(0xc0d8ff).setTintMode(Phaser.TintModes.MULTIPLY); // chilled: a light blue cast (a stronger one turns brown fur green)
     else s.clearTint();
 
     const g = this.marks.clear();
     // Speech bubbles: "!" while it tells the pack it has seen you, "?" when your trail has gone cold.
     if (state === 'alert' || state === 'lost') this.bubble(g, Math.round(s.x), Math.round(s.y - (this.health.fraction < 1 ? 33 : 30)), state === 'alert' ? '!' : '?', this.brain.t);
     if (state === 'attack') this.swipe(g);
+    // Chilled: frost under its feet and specks of frost drifting down its sides, flickering as the chill wears off.
+    if (this.chillT > 0 && (this.chillT > 0.3 || Math.floor(now / 60) % 2 === 0)) {
+      g.fillStyle(0xd8f4ff, 0.7).fillRect(Math.round(s.x - 3), Math.round(s.y), 6, 1);
+      for (let i = 0; i < 2; i++) {
+        const p = (now / 600 + i / 2) % 1;
+        g.fillStyle(i ? 0x7fe3ff : 0xf0fdff, 1 - p).fillRect(Math.round(s.x + (i ? 6 : -7) + Math.sin(now / 200 + i) * 1.5), Math.round(s.y - 20 + p * 14), 1, 1);
+      }
+    }
     const hp = this.health.fraction;
     if (hp < 1) {
       // A small bar over the head once hurt, so you can see a fight going your way.
@@ -212,6 +245,19 @@ export class DogAI {
     }
 
     this.label.setVisible(showDebug).setText(`${state} ${this.health.hp}`).setPosition(Math.round(s.x), Math.round(s.y - 35));
+  }
+
+  /** Frozen solid: still, blue, in a pale block of ice that cracks in its last half second. */
+  private iced() {
+    const s = this.sprite, g = this.marks.clear(), left = this.frozenT;
+    s.anims.pause();
+    s.setTint(this.flashT > 0 ? 0xffffff : 0x8fd8ff).setTintMode(this.flashT > 0 ? Phaser.TintModes.FILL : Phaser.TintModes.MULTIPLY);
+    const x = Math.round(s.x - 9), y = Math.round(s.y - 22);
+    g.fillStyle(0xc8f2ff, 0.28).fillRect(x, y, 18, 23);
+    g.lineStyle(1, 0xe6faff, 0.85).strokeRect(x + 0.5, y + 0.5, 17, 22);
+    g.fillStyle(0xffffff, 0.8).fillRect(x + 2, y + 2, 1, 6).fillRect(x + 3, y + 2, 3, 1); // glint
+    if (left < 0.5) g.lineStyle(1, 0xffffff, 0.9).lineBetween(x + 4, y + 6, x + 9, y + 12).lineBetween(x + 9, y + 12, x + 7, y + 18).lineBetween(x + 9, y + 12, x + 14, y + 10);
+    this.label.setVisible(false);
   }
 
   /** Knocked out: spin in place with stars over the head, then poof into a ring of dust and disappear. */
