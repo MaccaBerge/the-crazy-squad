@@ -723,7 +723,7 @@ export class SquadTitle {
     m.bolts = m.bolts.filter((b) => b.struck === undefined || b.t - b.struck < 0.4);
   }
 
-  /** Marcus: the classic hacker screen on him, columns of green code raining down over his own silhouette (never the
+  /** Marcus: the classic hacker screen on him, columns of code in his cyan raining down over his own silhouette (never the
    * sky round him), a bright head and a fading trail, the glyphs flickering to new ones as they fall. */
   private codeRain(m: Member, dt: number) {
     const pic = (m.pic ??= this.picture(`title-${m.who.name}`)), k = m.light, g = this.parts, view = viewOf(m);
@@ -746,7 +746,7 @@ export class SquadTitle {
       for (let n = 0; n < r.len; n++) { // n 0 is the head, at the bottom
         const gy = Math.floor(r.y / 12) * 12 - n * 12; // they step down a glyph at a time, like a terminal
         if (!on(r.x + 3, gy + 5)) continue;
-        const head = n === 0, a = k * (head ? 1 : 0.75 * (1 - n / r.len)), c = head ? 0xd8ffe8 : n < 3 ? 0x5dff9a : 0x1fbf5f;
+        const head = n === 0, a = k * (head ? 1 : 0.75 * (1 - n / r.len)), c = head ? 0xe0faff : n < 3 ? 0x8fe8ff : m.who.color; // in his cyan
         g.fillStyle(c, a);
         GLYPHS[r.glyphs[n]].forEach((row, yy) => {
           for (let xx = 0; xx < 3; xx++) if (row & (4 >> xx)) {
