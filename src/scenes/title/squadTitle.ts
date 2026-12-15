@@ -540,8 +540,8 @@ export class SquadTitle {
   }
 
   /** Lightning running along the lines of their picture: a few bolts at a time while lit, a burst as they're picked.
-   * Each grows along the lines in jerks, leaping across to a nearby line at a line's end, then strikes and flickers
-   * out: a thin zigzag with a glow in their colour, a white-hot core and now and then a fork. */
+   * Each grows along the lines in jerks, leaping across to a nearby line at a line's end (or, with none near,
+   * discharging off it in sparks), then strikes and dies back from where it started to its tip: a thin zigzag with a glow in their colour, a white-hot core and now and then a fork. */
   private lightning(m: Member, dt: number) {
     const paths = m.paths!, g = this.parts, k = m.light, color = m.who.color;
     const spawn = () => {
@@ -568,7 +568,12 @@ export class SquadTitle {
             const next = b.s + b.dir;
             if (next < 0 || next >= b.path.length) { // a line's end: leap onto a nearby line, or strike here
               const [ex, ey] = b.path[b.s], other = nearestOther(paths, b.path, ex, ey);
-              if (!other) { b.struck = b.t; break; }
+              if (!other) { // nowhere to go: it discharges off the end in a spray of sparks, then strikes
+                const [hx, hy] = view(b.path[b.s]);
+                for (let n = 0; n < 6; n++) this.dots.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 60, vy: (Math.random() - 0.5) * 60 - 10, g: 60, life: 0.35, max: 0.35, color: n % 2 ? color : 0xfff4d8 });
+                b.struck = b.t;
+                break;
+              }
               (b.path = other.path), (b.s = other.i), (b.dir = other.dir);
             } else b.s = next;
             b.pts.push(b.path[b.s]), b.shape.push(kink(b.shape[b.shape.length - 1]));
@@ -584,13 +589,15 @@ export class SquadTitle {
       }
       if ((b.flickIn -= dt) <= 0) (b.flick = [1, 1, 1, 0.55, 0.2][Math.floor(Math.random() * 5)]), (b.flickIn = 0.03 + Math.random() * 0.04);
       const since = b.struck === undefined ? -1 : b.t - b.struck;
-      const a = k * (since < 0 ? 0.8 * b.flick : since < 0.06 ? 1 : Math.max(0, 1 - (since - 0.06) / 0.34) * b.flick);
-      if (b.pts.length < 2 || a <= 0) continue;
+      // After the strike it doesn't vanish at once: it dies back from where it started towards its tip, flickering.
+      const a = k * (since < 0 ? 0.8 * b.flick : since < 0.06 ? 1 : 0.85 * b.flick * Math.min(1, (0.4 - since) / 0.08));
+      const from = since < 0.06 ? 0 : Math.floor(b.pts.length * Math.min(1, (since - 0.06) / 0.3));
+      if (b.pts.length - from < 2 || a <= 0) continue;
       const pts = b.pts.map((p, j) => {
         const [vx, vy] = view(p), [nx, ny] = view(b.pts[Math.min(j + 1, b.pts.length - 1)]), [px, py] = view(b.pts[Math.max(j - 1, 0)]);
         const dx = nx - px, dy = ny - py, len = Math.hypot(dx, dy) || 1;
         return new Phaser.Math.Vector2(vx - (dy / len) * b.shape[j], vy + (dx / len) * b.shape[j]); // kinked sideways to the line
-      });
+      }).slice(from);
       const strike = since >= 0 && since < 0.06;
       g.lineStyle(strike ? 3 : 2, color, (strike ? 0.4 : 0.2) * a).strokePoints(pts); // glow
       g.lineStyle(1, color, 0.85 * a).strokePoints(pts);
