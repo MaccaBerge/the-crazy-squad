@@ -886,6 +886,13 @@ export class SquadTitle {
       const [ax, ay] = view(loop[(j - 1 + L) % L]), [bx, by] = view(loop[(j + 1) % L]), l = Math.hypot(bx - ax, by - ay) || 1;
       return [(by - ay) / l, -(bx - ax) / l];
     };
+    for (let d = 0; d < L / 2 - 1; d++) { // a cold blue tint over the stick, a slice across it at a time behind the fronts
+      const t = since(start + d + 1);
+      if (t < 0) break;
+      const p0 = view(loop[(start + d) % L]), p1 = view(loop[(start + d + 1) % L]), q0 = view(loop[(start - d + L) % L]), q1 = view(loop[(start - d - 1 + L) % L]);
+      g.fillStyle(0x4aa6ff, 0.42 * Math.min(1, t / 1.5) * a);
+      g.fillTriangle(p0[0], p0[1], p1[0], p1[1], q1[0], q1[1]).fillTriangle(p0[0], p0[1], q1[0], q1[1], q0[0], q0[1]);
+    }
     for (let j = 0; j < L; j++) { // the rime coat, uneven and thickening
       const t = since(j), t2 = since((j + 1) % L);
       if (t < 0 || t2 < 0) continue;
