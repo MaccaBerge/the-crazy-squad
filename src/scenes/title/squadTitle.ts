@@ -795,7 +795,7 @@ export class SquadTitle {
   }
 
   /** Marcus: pulses of data stream out of his laptop along his lines like signals on a circuit, a bright square head
-   * and a trail of pixels, leaping across to a nearby line at a line's end; a burst of them as he's picked. */
+   * and a trail of cyan pixels, leaping across to a nearby line at a line's end; a burst of them as he's picked. */
   private pulses(m: Member, dt: number) {
     const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m), px = 1 / this.k;
     if (!m.starts) { // the points on his lines by the laptop, and which way leads away from it
@@ -828,7 +828,7 @@ export class SquadTitle {
       p.tail.length = Math.min(p.tail.length, 10);
       const a = k * Math.min(1, p.life * 4);
       p.tail.forEach((q, j) => {
-        const [vx, vy] = view(q), size = j === 0 ? 2 * px : px, c = j === 0 ? 0xeaffff : j % 3 === 2 ? 0x2bd67b : m.who.color;
+        const [vx, vy] = view(q), size = j === 0 ? 2 * px : px, c = j === 0 ? 0xeaffff : j < 3 ? 0x8fe8ff : m.who.color; // all his cyan, like his code rain
         g.fillStyle(c, a * (1 - j / 10)).fillRect(Math.round(vx / px) * px - size / 2, Math.round(vy / px) * px - size / 2, size, size); // on whole screen px: digital, not smooth
       });
     }
