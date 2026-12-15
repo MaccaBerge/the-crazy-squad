@@ -25,6 +25,9 @@ import { edgePaths, nearestOther, regionOutline } from './paths';
 const EYES = [[677, 122], [857, 122]];
 /** Shadowpaw's head in the sky, in the painting's px: the part cut out to blow in the wind, and its face's middle, which stays still. */
 const CAT = { x: 520, y: 0, w: 500, h: 285, cx: 767, cy: 140, rx: 235, ry: 150 };
+/** Shadowpaw's cape, in the painting's px: the part cut out to blow in the wind, and where it hangs from his shoulder. */
+const CAPE = { x: 800, y: 515, w: 260, h: 190, ax: 815, ay: 525,
+  around: [[815, 525], [860, 548], [940, 558], [1010, 575], [1055, 605], [1055, 700], [880, 700], [848, 640], [830, 580]] }; // clear of his body and Kristian's arm
 const SPEAR = { x: 665, tip: 395, foot: 705, front: [630, 384] }; // front: where spear.png sits (art/title.mjs SPEAR_AT)
 const SUN = [690, 690];
 const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon + (MIRROR - y) * 0.58 (measured on Marcus)
@@ -143,6 +146,17 @@ type Member = {
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Whether (x, y) is inside the polygon `poly`. */
+const inside = (poly: number[][], x: number, y: number) => {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+/** 0 below a, 1 above b, easing between. */
+const smooth = (a: number, b: number, v: number) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ease = (v: number, to: number, dt: number, rate = 10) => v + (to - v) * (1 - Math.exp(-rate * dt));
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 /** Cheap repeatable noise in 0–1. */
@@ -207,6 +221,7 @@ export class SquadTitle {
   private dots: Dot[] = []; // the focused one's particles
   private bleed = 0; // how much a strike on the spear brightens its light in the water
   private catWind?: Wind; // the wind in Shadowpaw's fur
+  private capeWind?: Wind; // and in his cape
   private spear!: Sparker; // lightning on Shadowpaw's spear, the way Christian's runs, in the spear's purple
   private spotAt = { x: 0, y: 0, a: 0 };
   private t = 0;
@@ -237,7 +252,11 @@ export class SquadTitle {
       .fillRect(-far, 0, far, this.vh).fillRect(this.vw, 0, far, this.vh); // left, right
     const poster = scene.add.image(this.wx(0), this.wy(0), 'title-poster').setOrigin(0).setScale(this.sc / this.k);
     if (this.sc !== 1) poster.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    if (registerFilters(scene.game)) this.catWind = this.catFur(poster.texture.getSourceImage() as HTMLImageElement);
+    if (registerFilters(scene.game)) {
+      const src = poster.texture.getSourceImage() as HTMLImageElement;
+      this.catWind = this.catFur(src);
+      this.capeWind = this.cape(src);
+    }
     this.intro = quick ? INTRO_END : 0;
 
     const glow = (color: number, depth: number) => scene.add.image(0, 0, 'title-glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).setAlpha(0);
@@ -431,26 +450,61 @@ export class SquadTitle {
     return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
   }
 
-  /** Shadowpaw's head, cut out of the painting over itself, with the wind in its fur: still in the middle of his
-   * face, his fur swaying outward more the further out it is, and nothing at the cut-out's edges, so no seam shows. */
-  private catFur(src: HTMLImageElement) {
-    const { x: x0, y: y0, w, h } = CAT, head = document.createElement('canvas'), map = document.createElement('canvas');
-    [head.width, head.height, map.width, map.height] = [w, h, w, h];
-    head.getContext('2d')!.drawImage(src, x0, y0, w, h, 0, 0, w, h);
-    const g = map.getContext('2d')!, img = g.createImageData(w, h), enc = (v: number) => Math.round(127.5 + 127.5 * v);
-    const step = (a: number, b: number, v: number) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  /** A part of the painting cut out over itself to blow in the wind: `at` says, for each of its px (and the
+   * painting's colour there), how much the wind moves it (0 to 1) and which way. */
+  private blow(src: HTMLImageElement, key: string, r: { x: number; y: number; w: number; h: number }, at: (x: number, y: number, px: Uint8ClampedArray) => number[]) {
+    const { x: x0, y: y0, w, h } = r, part = document.createElement('canvas'), map = document.createElement('canvas');
+    [part.width, part.height, map.width, map.height] = [w, h, w, h];
+    const pg = part.getContext('2d', { willReadFrequently: true })!;
+    pg.drawImage(src, x0, y0, w, h, 0, 0, w, h);
+    const px = pg.getImageData(0, 0, w, h).data, g = map.getContext('2d')!, img = g.createImageData(w, h), enc = (v: number) => Math.round(127.5 + 127.5 * v);
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        const dx = (x + x0 - CAT.cx) / CAT.rx, dy = (y + y0 - CAT.cy) / CAT.ry, e = Math.hypot(dx, dy) || 1;
-        const edge = Math.min(x, w - 1 - x, h - 1 - y, y + 30) / 25; // the top is the painting's own edge: it may move there
-        const k = step(0.42, 0.95, e) * clamp01(edge);
-        img.data.set([Math.round(255 * k), enc((dx / e) * 0.9), enc((dy / e) * 0.5), 255], (y * w + x) * 4); // outward, flatter up and down
+        const [k, dx, dy] = at(x, y, px);
+        img.data.set([Math.round(255 * clamp01(k)), enc(dx), enc(dy), 255], (y * w + x) * 4);
       }
     g.putImageData(img, 0, 0);
-    this.scene.textures.addCanvas('title-cat', head)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    this.scene.textures.addCanvas('title-cat-wind', map);
-    const cat = this.scene.add.image(this.wx(x0), this.wy(y0), 'title-cat').setOrigin(0).setScale(this.sc / this.k).setDepth(0.1);
-    return cat.enableFilters().filters!.internal.add(new Wind(cat.filterCamera, 'title-cat-wind')) as Wind;
+    this.scene.textures.addCanvas(key, part)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.scene.textures.addCanvas(`${key}-wind`, map);
+    const img2 = this.scene.add.image(this.wx(x0), this.wy(y0), key).setOrigin(0).setScale(this.sc / this.k).setDepth(0.1);
+    return img2.enableFilters().filters!.internal.add(new Wind(img2.filterCamera, `${key}-wind`)) as Wind;
+  }
+
+  /** Shadowpaw's head in the sky: still in the middle of his face, his fur swaying outward more the further out it
+   * is, and nothing at the cut-out's edges, so no seam shows. */
+  private catFur(src: HTMLImageElement) {
+    const { x: x0, y: y0, w, h } = CAT;
+    return this.blow(src, 'title-cat', CAT, (x, y) => {
+      const dx = (x + x0 - CAT.cx) / CAT.rx, dy = (y + y0 - CAT.cy) / CAT.ry, e = Math.hypot(dx, dy) || 1;
+      const edge = Math.min(x, w - 1 - x, h - 1 - y, y + 30) / 25; // the top is the painting's own edge: it may move there
+      return [smooth(0.42, 0.95, e) * clamp01(edge), (dx / e) * 0.9, (dy / e) * 0.5]; // outward, flatter up and down
+    });
+  }
+
+  /** Shadowpaw's cape: still where it hangs from his shoulder, fluttering more towards its tattered ends, mostly up
+   * and down. Only its dark purple, softened a few px outward so its edges flutter over the sky without the sky
+   * warping. */
+  private cape(src: HTMLImageElement) {
+    const { x: x0, y: y0, w, h } = CAPE, R = 4;
+    const cloth = (px: Uint8ClampedArray, x: number, y: number) => {
+      const i = (y * w + x) * 4, [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+      return inside(CAPE.around, x + x0, y + y0) && r < 150 && g < 90 && b > g + 15 ? 1 : 0; // dark purple, not the orange sky
+    };
+    let mask: Float32Array | undefined;
+    return this.blow(src, 'title-cape', CAPE, (x, y, px) => {
+      if (!mask) { // softened once: an average over a little square round each px
+        mask = new Float32Array(w * h);
+        for (let yy = 0; yy < h; yy++)
+          for (let xx = 0; xx < w; xx++) {
+            let sum = 0, n = 0;
+            for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (xx + dx >= 0 && yy + dy >= 0 && xx + dx < w && yy + dy < h) (sum += cloth(px, xx + dx, yy + dy)), n++;
+            mask[yy * w + xx] = sum / n;
+          }
+      }
+      const far = smooth(0, 1, Math.hypot(x + x0 - CAPE.ax, (y + y0 - CAPE.ay) * 0.6) / 190); // from his shoulder out
+      const edge = clamp01(Math.min(x, w - 1 - x, h - 1 - y, y) / 15);
+      return [Math.min(1, mask[y * w + x] * 1.5) * far * edge, 0.3, 0.95];
+    });
   }
 
   /** Marcus's laptop light, as a texture of his own picture: cyan, falling off from the laptop's screen, on what
@@ -589,6 +643,7 @@ export class SquadTitle {
     if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.hint.setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
     this.card?.update(dt, this.t);
     if (this.reflect) this.reflect.time = this.t;
+    if (this.capeWind) (this.capeWind.time = this.t * 1.3), (this.capeWind.amp = 3.5 * (0.6 + 0.4 * Math.sin(this.t * 0.37 + 1) * Math.sin(this.t * 0.19))); // cloth flutters faster than fur
     if (this.catWind) (this.catWind.time = this.t * 0.6), (this.catWind.amp = 3 * (0.6 + 0.4 * Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17 + 2))); // slow gusts in his fur
     const slam = (this.intro - LOGO_AT) / 0.18;
     if (!this.landed && slam >= 0) {
