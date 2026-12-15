@@ -84,6 +84,15 @@ type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { 
 /** Where Marcus's laptop screen lights him from, in his picture's px: between its lid and base, facing him. */
 const SCREEN_AT = [190, 368];
 
+/** Tiny 3 × 5 pixel glyphs for Marcus's code rain: 0-9, A-F and a few symbols, a row a number (3 bits, left is 4). */
+const GLYPHS = [
+  [7, 5, 5, 5, 7], [2, 6, 2, 2, 7], [7, 1, 7, 4, 7], [7, 1, 3, 1, 7], [5, 5, 7, 1, 1], [7, 4, 7, 1, 7], [7, 4, 7, 5, 7], [7, 1, 2, 2, 2],
+  [7, 5, 7, 5, 7], [7, 5, 7, 1, 7], [2, 5, 7, 5, 5], [6, 5, 6, 5, 6], [7, 4, 4, 4, 7], [6, 5, 5, 5, 6], [7, 4, 6, 4, 7], [7, 4, 6, 4, 4],
+  [5, 2, 5, 2, 5], [0, 2, 7, 2, 0], [1, 2, 2, 2, 4], [7, 0, 7, 0, 7],
+];
+/** A column of Marcus's code rain: where (picture px), how fast, how long, and its glyphs, which keep changing. */
+type Rain = { x: number; y: number; speed: number; len: number; glyphs: number[]; swap: number };
+
 /** A frost needle on Jonas's stick: at loop point `j`, pointing out from the edge, `turn` off square, `len` long (view px), with side branches. */
 type Needle = { j: number; turn: number; len: number; branches: number[][] }; // a branch: where along it (0 to 1), which side (±1), how long
 /** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
@@ -115,6 +124,7 @@ type Member = {
   aura: Phaser.GameObjects.Image; // a blurred copy in their colour behind them: light spilling round them while lit
   bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
   screen?: Phaser.GameObjects.Image; // Marcus: his laptop's light on him
+  rain: Rain[]; // Marcus's code rain
   starts?: number[][]; // Marcus: where on his lines pulses leave the laptop: path index, point index, direction away
   edges?: { img: Phaser.GameObjects.Image; fx: Edges }; // the lines of their picture, lit in their colour while they're in focus
   blink: Phaser.GameObjects.Image; // their eye shut, shown for a moment
@@ -242,7 +252,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], clean: -1, snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], rain: [], torches: [], dirt: [], clean: -1, snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -629,10 +639,7 @@ export class SquadTitle {
       g.lineStyle(2, c, 1 - m.burst / 0.5).strokeEllipse(cx, cy, r * 2, r * 2.2);
     }
     const dot = (d: Omit<Dot, 'max'>) => this.dots.push({ ...d, max: d.life });
-    if (i === 0 && Math.random() < dt * 25 * k) { // code rising off his laptop's screen
-      const [lx, ly] = viewOf(m)([SCREEN_AT[0] + (Math.random() - 0.5) * 50, SCREEN_AT[1] + (Math.random() - 0.5) * 12]);
-      dot({ x: lx, y: ly, vx: (Math.random() - 0.5) * 6, vy: -10 - Math.random() * 14, life: 1 + Math.random() * 0.6, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
-    }
+    if (i === 0) this.codeRain(m, dt);
     if (i === 3) (this.snowfall(m, dt), this.iceStick(m, dt));
     else if (m.paths?.length) [this.pulses, this.lightning, this.weld][i].call(this, m, dt);
     if (i === 2) this.grime(m, dt);
@@ -714,6 +721,42 @@ export class SquadTitle {
       }
     }
     m.bolts = m.bolts.filter((b) => b.struck === undefined || b.t - b.struck < 0.4);
+  }
+
+  /** Marcus: the classic hacker screen on him, columns of green code raining down over his own silhouette (never the
+   * sky round him), a bright head and a fading trail, the glyphs flickering to new ones as they fall. */
+  private codeRain(m: Member, dt: number) {
+    const pic = (m.pic ??= this.picture(`title-${m.who.name}`)), k = m.light, g = this.parts, view = viewOf(m);
+    const on = (x: number, y: number) => {
+      const xi = Math.round(x), yi = Math.round(y);
+      return xi >= 0 && yi >= 0 && xi < pic.w && yi < pic.h && pic.d[(yi * pic.w + xi) * 4 + 3] > 200;
+    };
+    const glyph = () => Math.floor(Math.random() * GLYPHS.length);
+    const spawn = (y = -Math.random() * 60) => {
+      const len = 4 + Math.floor(Math.random() * 7);
+      m.rain.push({ x: 4 + Math.floor(Math.random() * (pic.w / 9 - 1)) * 9, y, speed: 50 + Math.random() * 60, len, glyphs: Array.from({ length: len }, glyph), swap: 0 });
+    };
+    if (m.burst === 0) { m.rain = []; for (let n = 0; n < 10; n++) spawn(Math.random() * pic.h * 0.8); }
+    if (k > 0.3 && m.rain.length < 12 && Math.random() < dt * 6) spawn();
+    const [ox, oy] = view([0, 0]), [ux, uy] = view([1, 0]), cell = Math.hypot(ux - ox, uy - oy); // one picture px, on screen
+    for (const r of m.rain) {
+      r.y += r.speed * dt;
+      r.swap -= dt;
+      if (r.swap <= 0) (r.glyphs[Math.floor(Math.random() * r.len)] = glyph()), (r.swap = 0.05 + Math.random() * 0.15);
+      for (let n = 0; n < r.len; n++) { // n 0 is the head, at the bottom
+        const gy = Math.floor(r.y / 12) * 12 - n * 12; // they step down a glyph at a time, like a terminal
+        if (!on(r.x + 3, gy + 5)) continue;
+        const head = n === 0, a = k * (head ? 1 : 0.75 * (1 - n / r.len)), c = head ? 0xd8ffe8 : n < 3 ? 0x5dff9a : 0x1fbf5f;
+        g.fillStyle(c, a);
+        GLYPHS[r.glyphs[n]].forEach((row, yy) => {
+          for (let xx = 0; xx < 3; xx++) if (row & (4 >> xx)) {
+            const [px, py] = view([r.x + xx * 2 + 0.5, gy + yy * 2 + 0.5]); // each glyph pixel 2 picture px
+            g.fillRect(px - cell, py - cell, cell * 2, cell * 2);
+          }
+        });
+      }
+    }
+    m.rain = m.rain.filter((r) => r.y - r.len * 12 < pic.h);
   }
 
   /** Marcus: pulses of data stream out of his laptop along his lines like signals on a circuit, a bright square head
