@@ -61,3 +61,27 @@ export function nearestOther(paths: number[][][], from: number[][], x: number, y
   }
   return best;
 }
+
+/**
+ * The outline of one part of a picture, such as a stick: flood out from every pixel `seed` picks, through pixels `grow`
+ * allows (both see r, g, b, x, y of opaque pixels only), then trace round the region found.
+ */
+export function regionPaths(
+  rgba: Uint8ClampedArray, w: number, h: number,
+  seed: (r: number, g: number, b: number, x: number, y: number) => boolean,
+  grow: (r: number, g: number, b: number, x: number, y: number) => boolean,
+): number[][][] {
+  const ok = (test: typeof seed, x: number, y: number) => {
+    const i = (y * w + x) * 4;
+    return rgba[i + 3] > 200 && test(rgba[i], rgba[i + 1], rgba[i + 2], x, y);
+  };
+  const mask = new Uint8ClampedArray(w * h * 4), todo: number[] = [];
+  const take = (x: number, y: number) => (mask.set([255, 255, 255, 255], (y * w + x) * 4), todo.push(x, y));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ok(seed, x, y)) take(x, y);
+  while (todo.length) {
+    const y = todo.pop()!, x = todo.pop()!;
+    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
+      if (nx >= 0 && ny >= 0 && nx < w && ny < h && !mask[(ny * w + nx) * 4 + 3] && ok(grow, nx, ny)) take(nx, ny);
+  }
+  return edgePaths(mask, w, h, 2, 0.35, 4);
+}

@@ -9,7 +9,7 @@ import { Edges } from '../../fx/edges';
 import { uiView } from '../../view';
 import { Card } from './card';
 import { IMG, posterFit } from './fit';
-import { edgePaths, nearestOther } from './paths';
+import { edgePaths, nearestOther, regionPaths } from './paths';
 
 /**
  * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
@@ -97,6 +97,8 @@ type Member = {
   pulses: Pulse[]; // Marcus's data running along his lines
   torches: Torch[]; // Kristian's welding torches
   snow: Flake[]; // Jonas's snow
+  stick?: { paths: number[][][]; spikes: number[][][] }; // the outline of Jonas's bandy stick, and ice crystals along it
+  ice: number; // how long his stick has been icing over
   dirt: Smudge[]; // Kristian getting grubby
   pic?: { d: Uint8ClampedArray; w: number; h: number }; // his picture's pixels, to keep dirt on him
   weldPaths?: number[][][]; // Kristian's lines below his chin: no welds on his face
@@ -231,7 +233,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], snow: [], glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], snow: [], ice: 0, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -593,7 +595,7 @@ export class SquadTitle {
     const dot = (d: Omit<Dot, 'max'>) => this.dots.push({ ...d, max: d.life });
     if (i === 0 && Math.random() < dt * 40 * k) // code drifting up round him
       dot({ x: x0 + Math.random() * w, y: y0 + h * (0.4 + Math.random() * 0.6), vx: 0, vy: -12 - Math.random() * 12, life: 1.2, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
-    if (i === 3) this.snowfall(m, dt);
+    if (i === 3) (this.snowfall(m, dt), this.iceStick(m, dt));
     else if (m.paths?.length) [this.pulses, this.lightning, this.weld][i].call(this, m, dt);
     if (i === 2) this.grime(m, dt);
     if (i === 2) { // sparks off the wrench on his sleeve
@@ -844,6 +846,45 @@ export class SquadTitle {
       this.spark(f.near > 0.85 ? 0xffffff : 0xdff2ff, a, f.x, f.y, size);
     }
     m.snow = m.snow.filter((f) => f.y < f.end && (k > 0.01 || f.age < 0.4));
+  }
+
+  /** Jonas: ice creeps all the way round the edge of his bandy stick, crystals growing in behind it, then holds and
+   * glints while he's in focus. The stick is found once, by its orange shaft and the tape on its blade. */
+  private iceStick(m: Member, dt: number) {
+    const k = m.light, g = this.parts, view = viewOf(m);
+    if (!m.stick) {
+      const { d, w, h } = this.picture(`title-${m.who.name}`);
+      const orange = (r: number, gr: number, b: number) => r > 140 && r - gr > 45 && b < 130;
+      const tape = (r: number, gr: number, b: number) => r > 170 && gr > 145 && b > 135;
+      const paths = regionPaths(d, w, h,
+        (r, gr, b, x, y) => x > 150 && y > 340 && orange(r, gr, b), // the shaft, below the 7 on his shirt
+        (r, gr, b, x) => x > 150 && (orange(r, gr, b) || tape(r, gr, b)));
+      m.stick = { paths, spikes: paths.map((p) => p.flatMap((_, j) => (j % 3 === 1 ? [[j, Math.random() * Math.PI * 2, 1.2 + Math.random() * 2]] : []))) }; // point, angle, length
+    }
+    if (k < 0.01) return void (m.ice = 0);
+    m.ice += dt;
+    const f = Math.min(1, m.ice / 2.5), a = k * Math.min(1, m.ice * 3);
+    m.stick.paths.forEach((p, n) => {
+      const to = Math.round(f * (p.length - 1));
+      for (let j = 0; j < to; j++) {
+        const [ax, ay] = view(p[j]), [bx, by] = view(p[j + 1]);
+        if (Math.hypot(bx - ax, by - ay) > 4) continue;
+        g.lineStyle(2.5, 0xbfe8ff, 0.25 * a).lineBetween(ax, ay, bx, by);
+        g.lineStyle(0.9, 0xeaf8ff, 0.85 * a).lineBetween(ax, ay, bx, by);
+      }
+      for (const [j, ang, len] of m.stick!.spikes[n]) {
+        const l = len * clamp01((to - j) / 6); // crystals grow in behind the front
+        if (l <= 0) continue;
+        const [sx, sy] = view(p[j]);
+        g.lineStyle(0.6, 0xd8f2ff, 0.8 * a).lineBetween(sx, sy, sx + Math.cos(ang) * l, sy + Math.sin(ang) * l);
+        if (Math.random() < dt * 0.3) this.spark(0xffffff, a, sx, sy, 1 / this.k); // a glint
+      }
+      if (f < 1 && to > 0) { // the front, frosting as it goes
+        const [fx, fy] = view(p[to]);
+        g.fillStyle(0xffffff, 0.9 * a).fillCircle(fx, fy, 0.9);
+        if (Math.random() < dt * 20) this.dots.push({ x: fx, y: fy, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10, life: 0.4, max: 0.4, color: 0xdff6ff, fine: true });
+      }
+    });
   }
 
   private flake(m: Member, x0: number, y: number, w: number, h: number) {

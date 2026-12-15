@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgePaths, nearestOther } from './paths';
+import { edgePaths, nearestOther, regionPaths } from './paths';
 
 /** A w × h picture: a bright square from (a, a) to (b, b), transparent round it. */
 const square = (w: number, a: number, b: number) => {
@@ -37,5 +37,18 @@ describe('nearestOther', () => {
   it('never lands back on the path it came from, nor jumps further than it reaches', () => {
     expect(nearestOther([a], a, 6, 0)).toBeUndefined();
     expect(nearestOther([a, c], a, 6, 0, 12)).toBeUndefined();
+  });
+});
+
+describe('regionPaths', () => {
+  it('traces only the region grown from the seeds, not a separate shape of the same colour', () => {
+    const w = 60, px = new Uint8ClampedArray(w * w * 4);
+    for (let y = 10; y < 20; y++) for (let x = 10; x < 50; x++) px.set([255, 120, 40, 255], (y * w + x) * 4); // an orange bar
+    for (let y = 40; y < 50; y++) for (let x = 10; x < 50; x++) px.set([255, 120, 40, 255], (y * w + x) * 4); // another, apart
+    const orange = (r: number, g: number, b: number) => r > 200 && b < 100;
+    const paths = regionPaths(px, w, w, (r, g, b, x, y) => orange(r, g, b) && y < 30, orange);
+    const pts = paths.flat();
+    expect(pts.length).toBeGreaterThan(20);
+    for (const [, y] of pts) expect(y).toBeLessThan(25);
   });
 });
