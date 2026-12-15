@@ -68,15 +68,19 @@ function makeTextures(scene: Phaser.Scene) {
   radial('title-spot', 256, [[0, 0], [0.3, 0], [0.55, 1], [1, 1]]);
 }
 
-/** Who the lit lines (in place of the ring) are being tried on. */
-const EDGES = 'Christian';
-
 /**
  * A bolt growing along the lines: its head at `s` on `path`, moving `dir`, the channel it has lit so far in `pts`
  * (picture px; a jump between lines is a straight leap). It steps forward in jerks until `max` points long, then
  * strikes (`struck`: its age then) and flickers out. `shape` is each point's sideways kink, re-formed now and then.
  */
 type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: number; t: number; struck?: number; stepIn: number; shape: number[]; shapeIn: number; flick: number; flickIn: number; gone: number };
+
+/** A pulse of data racing along a line: its head at `s`, a tail of the last points it passed. */
+type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: number[][]; life: number };
+/** A welding torch crawling along a line, leaving a seam of points that cool (their age in s). */
+type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
+/** Frost spreading both ways along a line from `at`, `reach` points so far, then melting back. Crystals stick out of it. */
+type Frost = { path: number[][]; at: number; reach: number; max: number; t: number; hold: number; spikes: number[][] };
 
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number; fine?: boolean }; // fine: about half a view px, for the lightning's sparks
 type Member = {
@@ -87,12 +91,16 @@ type Member = {
   burst: number; // s since they took focus
   next: number; // s to their next spark or bolt
   bolts: Bolt[]; // Christian's lightning, running along the lines of his picture
-  paths?: number[][][]; // those lines, in his picture's px (paths.ts)
+  paths?: number[][][]; // the lines of their picture, in its px (paths.ts): their energy runs along them
+  pulses: Pulse[]; // Marcus's data running along his lines
+  torches: Torch[]; // Kristian's welding torches
+  frost: Frost[]; // Jonas's frost creeping along his lines
+  glitch: number; // s left of Marcus's lines jumping sideways
   at: { x: number; y: number; sx: number; sy: number; rot: number; ax: number; h: number }; // where his picture is drawn this frame: its px to the view's
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
   aura: Phaser.GameObjects.Image; // a blurred copy in their colour behind them: light spilling round them while lit
   bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
-  edges?: { img: Phaser.GameObjects.Image; fx: Edges }; // being tried on Christian: the lines of his picture light up in his colour, in place of the ring
+  edges?: { img: Phaser.GameObjects.Image; fx: Edges }; // the lines of their picture, lit in their colour while they're in focus
   blink: Phaser.GameObjects.Image; // their eye shut, shown for a moment
   winds: Wind[]; // one per moving copy (none without WebGL, or for Jonas)
   lean: number; // eases to 1 while in focus: they lean in
@@ -108,6 +116,22 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const hash = (n: number) => {
   const s = Math.sin(n * 127.1) * 43758.5453;
   return s - Math.floor(s);
+};
+
+/** One of the lines, at random: the long ones (an outline, a stripe) much more often than the short. */
+const pickPath = (paths: number[][][]) => {
+  let r = Math.random() * paths.reduce((n, p) => n + p.length ** 2, 0);
+  for (const p of paths) if ((r -= p.length ** 2) < 0) return p;
+  return paths[0];
+};
+
+/** Their picture's px to the view's, where it's drawn this frame (breathing, leaning, swaying). */
+const viewOf = (m: { at: { x: number; y: number; sx: number; sy: number; rot: number; ax: number; h: number } }) => {
+  const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
+  return ([px, py]: number[]) => {
+    const lx = (px - ax) * sx, ly = (py - h) * sy;
+    return [x + lx * cos - ly * sin, y + lx * sin + ly * cos];
+  };
 };
 
 export class SquadTitle {
@@ -188,7 +212,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], frost: [], glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -289,13 +313,30 @@ export class SquadTitle {
       blink: copy(0.62, `${key}-blink`, false).setVisible(false),
       // Their light is drawn from -lit, which fades out above where they melt into the clouds, so no tint shows there.
       bright: copy(0.65, `${key}-lit`).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
-      edges: who.name === EDGES ? this.edgeLayer(who, copy(0.66).setBlendMode(Phaser.BlendModes.ADD)) : undefined,
-      paths: who.name === EDGES ? this.picturePaths(key) : undefined,
+      edges: this.edgeLayer(who, copy(0.66).setBlendMode(Phaser.BlendModes.ADD)),
+      paths: this.picturePaths(key),
       winds,
     };
   }
 
-  /** The lit lines being tried: an added copy of them that the Edges filter turns into their lines, in light. */
+  /**
+   * How bright their lines glow, in their own way. Christian: unsteady electric light, a new level every 50 ms, a dip
+   * now and then, a jump with each strike. Marcus: a digital on / off, and now and then a glitch. Kristian: heat,
+   * pulsing slowly. Jonas: ice, a slow cold shimmer.
+   */
+  private lineLight(m: Member, i: number, dt: number) {
+    const t = this.t, step = Math.floor(t * 20);
+    if (i === 1) return 0.6 * (hash(step * 3 + 11) < 0.12 ? 0.35 : 0.7 + 0.3 * hash(step)) + 0.5 * m.flash;
+    if (i === 0) {
+      m.glitch -= dt;
+      if (m.light > 0.5 && Math.random() < dt * 0.6) m.glitch = 0.08 + Math.random() * 0.06;
+      return m.glitch > 0 ? 0.9 : hash(Math.floor(t * 12) + 5) < 0.15 ? 0.25 : 0.55;
+    }
+    if (i === 2) return 0.55 + 0.15 * Math.sin(t * 3.1) + 0.06 * Math.sin(t * 7.7);
+    return 0.4 + 0.12 * Math.sin(t * 1.3) * Math.sin(t * 0.7 + 1);
+  }
+
+  /** The lines lit: an added copy of them that the Edges filter turns into their lines, in light. */
   private edgeLayer(who: Who, img: Phaser.GameObjects.Image) {
     if (!img.filters) return void img.destroy(); // no WebGL: no lines
     const fx = img.filters.internal.add(new Edges(img.filterCamera)) as Edges;
@@ -333,11 +374,8 @@ export class SquadTitle {
     place(m.body);
     place(m.blink).setVisible(m.blinkFor > 0);
     if (m.edges) {
-      place(m.edges.img);
-      // The lines glow in his colour, flickering like unsteady electric light: a new level every 50 ms, now and then a
-      // dip, and a jump with each strike of his lightning.
-      const step = Math.floor(this.t * 20), level = hash(step * 3 + 11) < 0.12 ? 0.35 : 0.7 + 0.3 * hash(step);
-      m.edges.fx.rest = m.light * (0.6 * level + 0.5 * m.flash);
+      place(m.edges.img, m.glitch > 0 ? (Math.random() < 0.5 ? -2 : 2) / this.k : 0); // Marcus's glitch jolts them sideways
+      m.edges.fx.rest = m.light * this.lineLight(m, i, dt);
     }
     place(m.aura).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
     place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
@@ -524,14 +562,14 @@ export class SquadTitle {
   private signature(m: Member, i: number, dt: number) {
     const g = this.parts, k = m.light, c = m.who.color, [hx, hy, hw, hh] = m.who.hit;
     const x0 = this.wx(hx), y0 = this.wy(hy), w = this.ws(hw), h = this.ws(hh), cx = this.wx(m.who.x), cy = this.wy(m.who.y);
-    if (m.burst < 0.5 && !m.paths) { // the lightning along his lines being tried bursts out instead
+    if (m.burst < 0.5 && !m.paths?.length) { // with their lines, their own energy bursts along them instead
       const r = 8 + m.burst * 120;
       g.lineStyle(2, c, 1 - m.burst / 0.5).strokeEllipse(cx, cy, r * 2, r * 2.2);
     }
     const dot = (d: Omit<Dot, 'max'>) => this.dots.push({ ...d, max: d.life });
     if (i === 0 && Math.random() < dt * 40 * k) // code drifting up round him
       dot({ x: x0 + Math.random() * w, y: y0 + h * (0.4 + Math.random() * 0.6), vx: 0, vy: -12 - Math.random() * 12, life: 1.2, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
-    if (i === 1 && m.paths?.length) this.lightning(m, dt);
+    if (m.paths?.length) [this.pulses, this.lightning, this.weld, this.freeze][i].call(this, m, dt);
     if (i === 2) { // sparks off the wrench on his sleeve
       m.next -= dt;
       const n = m.burst === 0 ? 30 : m.next <= 0 ? 4 : 0;
@@ -548,19 +586,13 @@ export class SquadTitle {
   private lightning(m: Member, dt: number) {
     const paths = m.paths!, g = this.parts, k = m.light, color = m.who.color;
     const spawn = () => {
-      let r = Math.random() * paths.reduce((n, p) => n + p.length ** 2, 0), path = paths[0];
-      for (const p of paths) if ((r -= p.length ** 2) < 0) { path = p; break; } // the long lines (his outline, the stripes) get most
-      const s = Math.floor(Math.random() * path.length);
+      const path = pickPath(paths), s = Math.floor(Math.random() * path.length);
       m.bolts.push({ path, s, dir: Math.random() < 0.5 ? -1 : 1, pts: [path[s]], max: 18 + Math.random() * 30, t: 0, stepIn: 0, shape: [0], shapeIn: 0, flick: 1, flickIn: 0, gone: 0 });
     };
     if (m.burst === 0) for (let n = 0; n < 8; n++) spawn(), (m.flash = 1);
     m.next -= dt;
     while (k > 0.3 && m.bolts.length < Math.round(7 * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
-    const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
-    const view = ([px, py]: number[]) => {
-      const lx = (px - ax) * sx, ly = (py - h) * sy;
-      return [x + lx * cos - ly * sin, y + lx * sin + ly * cos];
-    };
+    const view = viewOf(m);
     const kink = (prev: number) => prev * 0.55 + (Math.random() - 0.5) * 2.4; // a zigzag that wanders, not noise
     for (const b of m.bolts) {
       b.t += dt;
@@ -618,6 +650,115 @@ export class SquadTitle {
       }
     }
     m.bolts = m.bolts.filter((b) => b.struck === undefined || b.t - b.struck < 0.4);
+  }
+
+  /** Marcus: pulses of data race along his lines like signals on a circuit, a bright square head and a trail of
+   * pixels, leaping across to a nearby line at a line's end; a burst of them as he's picked. */
+  private pulses(m: Member, dt: number) {
+    const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m), px = 1 / this.k;
+    const spawn = () => {
+      const path = pickPath(paths);
+      m.pulses.push({ path, s: Math.floor(Math.random() * path.length), dir: Math.random() < 0.5 ? -1 : 1, speed: 40 + Math.random() * 60, tail: [], life: 1 + Math.random() * 1.2 });
+    };
+    if (m.burst === 0) for (let n = 0; n < 10; n++) spawn();
+    m.next -= dt;
+    while (k > 0.3 && m.pulses.length < Math.round(8 * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.15);
+    for (const p of m.pulses) {
+      p.life -= dt;
+      for (let n = Math.floor(p.speed * dt + Math.random()); n > 0; n--) {
+        const next = p.s + p.dir;
+        if (next < 0 || next >= p.path.length) {
+          const [ex, ey] = p.path[p.s], other = nearestOther(paths, p.path, ex, ey);
+          if (!other) { p.life = Math.min(p.life, 0.15); break; }
+          (p.path = other.path), (p.s = other.i), (p.dir = other.dir);
+        } else p.s = next;
+        p.tail.unshift(p.path[p.s]);
+      }
+      p.tail.length = Math.min(p.tail.length, 10);
+      const a = k * Math.min(1, p.life * 4);
+      p.tail.forEach((q, j) => {
+        const [vx, vy] = view(q), size = j === 0 ? 2 * px : px, c = j === 0 ? 0xeaffff : j % 3 === 2 ? 0x2bd67b : m.who.color;
+        g.fillStyle(c, a * (1 - j / 10)).fillRect(Math.round(vx / px) * px - size / 2, Math.round(vy / px) * px - size / 2, size, size); // on whole screen px: digital, not smooth
+      });
+    }
+    m.pulses = m.pulses.filter((p) => p.life > 0);
+  }
+
+  /** Kristian: a welding torch or two crawl along his lines in a spray of sparks, leaving a seam that cools from
+   * white-hot through orange to dark red, and fades. */
+  private weld(m: Member, dt: number) {
+    const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m);
+    const spawn = () => {
+      const path = pickPath(paths);
+      m.torches.push({ path, s: Math.floor(Math.random() * path.length), dir: Math.random() < 0.5 ? -1 : 1, speed: 10 + Math.random() * 8, seam: [], life: 2 + Math.random() * 1.5 });
+    };
+    if (m.burst === 0) for (let n = 0; n < 3; n++) spawn();
+    if (k > 0.3 && m.torches.filter((t) => t.life > 0).length < 2) spawn();
+    const heat = (age: number): [number, number] => // the seam's colour and strength as it cools
+      age < 0.25 ? [0xfff4d8, 1] : age < 0.9 ? [0xffb040, 0.9] : age < 2 ? [0xd04010, 0.7] : [0x801808, Math.max(0, 0.5 * (1 - (age - 2) / 1.2))];
+    for (const t of m.torches) {
+      t.life -= dt;
+      for (const q of t.seam) q.age += dt;
+      t.seam = t.seam.filter((q) => q.age < 3.2);
+      if (t.life <= 0) continue;
+      for (let n = Math.floor(t.speed * dt + Math.random()); n > 0; n--) {
+        const next = t.s + t.dir;
+        if (next < 0 || next >= t.path.length) {
+          const [ex, ey] = t.path[t.s], other = nearestOther(paths, t.path, ex, ey);
+          if (!other) { t.life = 0; break; }
+          (t.path = other.path), (t.s = other.i), (t.dir = other.dir);
+        } else t.s = next;
+        t.seam.push({ p: t.path[t.s], age: 0 });
+      }
+      const [hx, hy] = view(t.path[t.s]);
+      for (let n = Math.random() < dt * 40 ? 2 : 0; n > 0; n--) { // the spray
+        const life = 0.25 + Math.random() * 0.3, a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 40;
+        this.dots.push({ x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 15, g: 160, life, max: life, color: [0xffffff, 0xffd27a, 0xff9a3a][n % 3], fine: true });
+      }
+      g.fillStyle(0xffc060, 0.35 * k).fillCircle(hx, hy, 3.5); // the torch's point, flaring
+      g.fillStyle(0xffffff, k * (0.7 + 0.3 * Math.random())).fillCircle(hx, hy, 1.3);
+    }
+    for (const t of m.torches)
+      for (let j = 1; j < t.seam.length; j++) {
+        const [c, s] = heat(t.seam[j].age), [ax, ay] = view(t.seam[j - 1].p), [bx, by] = view(t.seam[j].p);
+        if (Math.hypot(bx - ax, by - ay) > 3) continue; // a leap to another line: no seam across the gap
+        g.lineStyle(2.5, c, 0.3 * s * k).lineBetween(ax, ay, bx, by); // its glow
+        g.lineStyle(1.2, c, s * k).lineBetween(ax, ay, bx, by);
+      }
+    m.torches = m.torches.filter((t) => t.life > 0 || t.seam.length);
+  }
+
+  /** Jonas: frost spreads along his lines from a few spots, growing little ice crystals as it goes, glitters, holds a
+   * moment, then melts back. */
+  private freeze(m: Member, dt: number) {
+    const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m);
+    const spawn = () => {
+      const path = pickPath(paths), spikes: number[][] = [];
+      for (let j = 0; j < path.length; j++) if (Math.random() < 0.3) spikes.push([j, Math.random() * Math.PI * 2, 1.5 + Math.random() * 2.5]); // point, angle, length (view px)
+      m.frost.push({ path, at: Math.floor(Math.random() * path.length), reach: 0, max: 8 + Math.random() * 20, t: 0, hold: 1.2 + Math.random() * 1.5, spikes });
+    };
+    if (m.burst === 0) for (let n = 0; n < 5; n++) spawn();
+    if (k > 0.3 && m.frost.length < Math.round(5 * k) && Math.random() < dt * 3) spawn();
+    for (const f of m.frost) {
+      f.t += dt;
+      const grow = 14; // points a second, each way
+      const spread = f.t < f.max / grow + f.hold ? Math.min(f.max, f.t * grow) : Math.max(0, f.max - (f.t - f.max / grow - f.hold) * grow * 0.7); // grows, holds, melts back
+      f.reach = spread;
+      const from = Math.max(0, Math.round(f.at - spread)), to = Math.min(f.path.length - 1, Math.round(f.at + spread));
+      const a = k * Math.min(1, f.t * 4);
+      for (let j = from; j < to; j++) {
+        const [ax, ay] = view(f.path[j]), [bx, by] = view(f.path[j + 1]);
+        g.lineStyle(0.7, 0xdff6ff, 0.85 * a).lineBetween(ax, ay, bx, by);
+      }
+      for (const [j, ang, len] of f.spikes) {
+        if (j < from || j > to) continue;
+        const edge = Math.min(j - f.at + spread, f.at + spread - j), l = len * Math.min(1, edge / 4); // crystals grow in behind the front
+        const [sx, sy] = view(f.path[j]);
+        g.lineStyle(0.5, 0xbfe8ff, 0.8 * a).lineBetween(sx, sy, sx + Math.cos(ang) * l, sy + Math.sin(ang) * l);
+        if (Math.random() < dt * 0.8) this.dots.push({ x: sx, y: sy, vx: 0, vy: 0, life: 0.25, max: 0.25, color: 0xffffff, fine: true }); // a glint
+      }
+    }
+    m.frost = m.frost.filter((f) => f.reach > 0 || f.t < 0.2);
   }
 
   /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
