@@ -47,36 +47,46 @@ const DEPTH = 20; // over everything on the title, the menu included
 export class Card {
   private parts: Phaser.GameObjects.GameObject[] = [];
   private veil: Phaser.GameObjects.Rectangle;
-  private glow: Phaser.GameObjects.Image;
-  private portrait: Phaser.GameObjects.Image;
+  private glow!: Phaser.GameObjects.Image;
+  private portrait!: Phaser.GameObjects.Image;
   private words: Phaser.GameObjects.BitmapText[] = [];
   private a = 0; // how far in it has come, 0–1
-  private px: number;
+  private px = 0;
 
   constructor(scene: Phaser.Scene, vw: number, vh: number, who: { name: string; role: string; color: number }, pad: boolean) {
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.parts.push(o), o);
     this.veil = add(scene.add.rectangle(0, 0, vw, vh, 0x0a0412).setOrigin(0).setDepth(DEPTH).setAlpha(0));
     const key = `title-card-${who.name}`, tex = scene.textures.get(key), src = tex.getSourceImage();
     tex.setFilter(Phaser.Textures.FilterMode.LINEAR); // shown at whatever size fits: smooth
-    const ph = Math.round(vh * 0.88), scale = ph / src.height, pw = src.width * scale, gap = 14;
-    const colW = Math.min(220, vw - pw - gap - 24);
-    this.px = Math.round(vw / 2 - (pw + gap + colW) / 2 + pw / 2);
-    this.glow = add(scene.add.image(this.px, vh * 0.5, 'title-glow').setTint(who.color).setBlendMode(Phaser.BlendModes.ADD).setScale((ph * 1.1) / 64).setDepth(DEPTH).setAlpha(0));
-    this.portrait = add(scene.add.image(this.px, Math.round(vh * 0.95), key).setOrigin(0.5, 1).setScale(scale).setDepth(DEPTH).setAlpha(0));
-
-    // The words, top down in a column right of them.
-    const x = Math.round(this.px + pw / 2 + gap);
-    let y = Math.round(vh * 0.16);
-    const say = (str: string, color: number, gapAfter: number, scale = 1) => {
-      const t = add(text(scene, x, y, str, { color, scale }).setOrigin(0).setMaxWidth(colW / scale).setDepth(DEPTH).setAlpha(0));
-      this.words.push(t);
-      y += Math.round(t.height) + gapAfter; // height is already scaled
-    };
-    say(who.name, who.color, 4, 2);
-    say(who.role, 0xf1e0c6, 12);
-    for (const [head, body] of SAYS[who.name].lines) say(head, who.color, 3), say(body, 0xb8a8c8, 9);
-    say(SAYS[who.name].swap, 0xf1e0c6, 0);
-    this.words.push(add(text(scene, vw / 2, vh - 8, `< >  the others     ${pad ? 'B' : 'Esc'}  back`, { color: 0x8a7aa0 }).setDepth(DEPTH).setAlpha(0)));
+    const foot = add(text(scene, vw / 2, vh - 8, `< >  the others     ${pad ? 'B' : 'Esc'}  back`, { color: 0x8a7aa0 }).setDepth(DEPTH).setAlpha(0));
+    // Laid out big first; on a small screen (a narrow window, a phone) with a smaller portrait so the words get
+    // more room, then without the details, last without when to swap, until it all fits above the footer.
+    const top = foot.y - foot.height / 2 - 4; // the footer's top, with a little room
+    const probe = text(scene, 0, 0, who.name, { scale: 2 }), wide = probe.width; // the name, big
+    probe.destroy();
+    const tries = [[0.88, true, true], [0.7, true, true], [0.55, true, true], [0.6, false, true], [0.6, false, false]] as const;
+    for (const [tall, details, swap] of tries) {
+      const ph = Math.round(vh * tall), scale = ph / src.height, pw = src.width * scale, gap = 14;
+      const colW = Math.min(220, vw - pw - gap - 24);
+      this.px = Math.round(vw / 2 - (pw + gap + colW) / 2 + pw / 2);
+      const x = Math.round(this.px + pw / 2 + gap), words: Phaser.GameObjects.BitmapText[] = [];
+      let y = Math.round(vh * (details ? 0.16 : 0.08));
+      const say = (str: string, color: number, gapAfter: number, size = 1) => {
+        const t = text(scene, x, y, str, { color, scale: size }).setOrigin(0).setMaxWidth(colW / size).setDepth(DEPTH).setAlpha(0);
+        words.push(t);
+        y += Math.round(t.height) + gapAfter; // height is already scaled
+      };
+      say(who.name, who.color, 4, wide > colW ? 1 : 2); // smaller if it wouldn't fit
+      say(who.role, 0xf1e0c6, details ? 12 : 8);
+      for (const [head, body] of SAYS[who.name].lines) details ? (say(head, who.color, 3), say(body, 0xb8a8c8, 9)) : say(head, who.color, 4);
+      if (swap) say(SAYS[who.name].swap, 0xf1e0c6, 0);
+      if (y > top && swap) { words.forEach((w) => w.destroy()); continue; }
+      this.glow = add(scene.add.image(this.px, vh * 0.5, 'title-glow').setTint(who.color).setBlendMode(Phaser.BlendModes.ADD).setScale((ph * 1.1) / 64).setDepth(DEPTH).setAlpha(0));
+      this.portrait = add(scene.add.image(this.px, Math.round(Math.min(vh * 0.95, top)), key).setOrigin(0.5, 1).setScale(scale).setDepth(DEPTH).setAlpha(0));
+      words.forEach(add);
+      this.words.push(...words, foot);
+      break;
+    }
   }
 
   update(dt: number, t: number) {
