@@ -97,6 +97,8 @@ type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { 
 const SCREEN_AT = [190, 368];
 /** A point in the middle of the back of his laptop's lid, in his picture's px. */
 const LID = [245, 330];
+/** Marcus's laptop and the hand under it, in his picture's px: his code rain keeps off them. */
+const LAPTOP_AREA = [[132, 388], [186, 306], [288, 276], [292, 432], [212, 432], [136, 400]];
 
 /** Tiny 3 × 5 pixel glyphs for Marcus's code rain: 0-9, A-F and a few symbols, a row a number (3 bits, left is 4). */
 const GLYPHS = [
@@ -459,19 +461,22 @@ export class SquadTitle {
   /** A part of the painting cut out over itself to blow in the wind: `at` says, for each of its px (and the
    * painting's colour there), how much the wind moves it (0 to 1) and which way. */
   private blow(src: HTMLImageElement, key: string, r: { x: number; y: number; w: number; h: number }, at: (x: number, y: number, px: Uint8ClampedArray) => number[]) {
-    const { x: x0, y: y0, w, h } = r, part = document.createElement('canvas'), map = document.createElement('canvas');
-    [part.width, part.height, map.width, map.height] = [w, h, w, h];
-    const pg = part.getContext('2d', { willReadFrequently: true })!;
-    pg.drawImage(src, x0, y0, w, h, 0, 0, w, h);
-    const px = pg.getImageData(0, 0, w, h).data, g = map.getContext('2d')!, img = g.createImageData(w, h), enc = (v: number) => Math.round(127.5 + 127.5 * v);
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const [k, dx, dy] = at(x, y, px);
-        img.data.set([Math.round(255 * clamp01(k)), enc(dx), enc(dy), 255], (y * w + x) * 4);
-      }
-    g.putImageData(img, 0, 0);
-    this.scene.textures.addCanvas(key, part)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
-    this.scene.textures.addCanvas(`${key}-wind`, map);
+    const { x: x0, y: y0, w, h } = r;
+    if (!this.scene.textures.exists(key)) { // built once: the title restarts on every visit and resize
+      const part = document.createElement('canvas'), map = document.createElement('canvas');
+      [part.width, part.height, map.width, map.height] = [w, h, w, h];
+      const pg = part.getContext('2d', { willReadFrequently: true })!;
+      pg.drawImage(src, x0, y0, w, h, 0, 0, w, h);
+      const px = pg.getImageData(0, 0, w, h).data, g = map.getContext('2d')!, img = g.createImageData(w, h), enc = (v: number) => Math.round(127.5 + 127.5 * v);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const [k, dx, dy] = at(x, y, px);
+          img.data.set([Math.round(255 * clamp01(k)), enc(dx), enc(dy), 255], (y * w + x) * 4);
+        }
+      g.putImageData(img, 0, 0);
+      this.scene.textures.addCanvas(key, part)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      this.scene.textures.addCanvas(`${key}-wind`, map);
+    }
     const img2 = this.scene.add.image(this.wx(x0), this.wy(y0), key).setOrigin(0).setScale(this.sc / this.k).setDepth(0.1);
     return img2.enableFilters().filters!.internal.add(new Wind(img2.filterCamera, `${key}-wind`)) as Wind;
   }
@@ -539,6 +544,8 @@ export class SquadTitle {
   /** Marcus's laptop light, as a texture of his own picture: cyan, falling off from the laptop's screen, on what
    * faces it (his hoodie, chest, arm and chin), not the back of the lid. Shaded by the picture so the folds show. */
   private screenLight(key: string) {
+    const out = `${key}-screen`;
+    if (this.scene.textures.exists(out)) return out; // built once: the title restarts on every visit and resize
     const { d, w, h } = this.picture(key), c = document.createElement('canvas');
     [c.width, c.height] = [w, h];
     const g = c.getContext('2d')!, img = g.createImageData(w, h);
@@ -568,7 +575,6 @@ export class SquadTitle {
         img.data.set([0x3f * v, 0xd8 * v, 0xff * v, 255 * v], i);
       }
     g.putImageData(img, 0, 0);
-    const out = `${key}-screen`;
     this.scene.textures.addCanvas(out, c)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
     return out;
   }
@@ -780,6 +786,7 @@ export class SquadTitle {
       m.name.setTint(m.who.color).setAlpha(words * m.light); // only the one in focus is named
       if (m.light > 0.02) this.signature(m, i, dt);
       else if (m.dirt.length) this.grime(m, dt); // his dirt fades slower than his light
+      else if (i === 3 && m.ice > 0) this.iceStick(m, dt); // and his frost finishes thawing
       m.burst += dt;
     });
     for (const d of this.dots) {
@@ -904,7 +911,7 @@ export class SquadTitle {
       if (r.swap <= 0) (r.glyphs[Math.floor(Math.random() * r.len)] = glyph()), (r.swap = 0.05 + Math.random() * 0.15);
       for (let n = 0; n < r.len; n++) { // n 0 is the head, at the bottom
         const gy = Math.floor(r.y / 12) * 12 - n * 12; // they step down a glyph at a time, like a terminal
-        if (!on(r.x + 3, gy + 5)) continue;
+        if (!on(r.x + 3, gy + 5) || [[0, 0], [6, 0], [0, 10], [6, 10]].some(([cx, cy]) => inside(LAPTOP_AREA, r.x + cx, gy + cy))) continue;
         const head = n === 0, a = k * (head ? 1 : 0.75 * (1 - n / r.len)), c = head ? 0xe0faff : n < 3 ? 0x8fe8ff : m.who.color; // in his cyan
         g.fillStyle(c, a);
         GLYPHS[r.glyphs[n]].forEach((row, yy) => {
@@ -1017,7 +1024,7 @@ export class SquadTitle {
       if (d.oil) {
         for (const [bx, by, r] of d.blobs) {
           const [vx, vy] = view([bx, by]);
-          g.fillStyle(0x24160a, 0.5 * a).fillCircle(vx, vy, r * 1.2); // soft, so overlaps build up a smear
+          g.fillStyle(0x3a2814, 0.32 * a).fillCircle(vx, vy, r * 1.2); // soft and warm, so overlaps build up a smear, not a black hole
         }
         const [bx, by, r] = d.blobs[0], [vx, vy] = view([bx - r * 0.3, by - r * 0.3]);
         g.fillStyle(0xd8c8a0, 0.22 * a).fillCircle(vx, vy, r * 0.4); // its sheen
