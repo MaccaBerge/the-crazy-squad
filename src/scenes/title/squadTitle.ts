@@ -553,9 +553,9 @@ export class SquadTitle {
       const s = Math.floor(Math.random() * path.length);
       m.bolts.push({ path, s, dir: Math.random() < 0.5 ? -1 : 1, pts: [path[s]], max: 18 + Math.random() * 30, t: 0, stepIn: 0, shape: [0], shapeIn: 0, flick: 1, flickIn: 0, gone: 0 });
     };
-    if (m.burst === 0) for (let n = 0; n < 6; n++) spawn(), (m.flash = 1);
+    if (m.burst === 0) for (let n = 0; n < 8; n++) spawn(), (m.flash = 1);
     m.next -= dt;
-    while (k > 0.3 && m.bolts.length < Math.round(5 * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
+    while (k > 0.3 && m.bolts.length < Math.round(7 * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
     const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
     const view = ([px, py]: number[]) => {
       const lx = (px - ax) * sx, ly = (py - h) * sy;
