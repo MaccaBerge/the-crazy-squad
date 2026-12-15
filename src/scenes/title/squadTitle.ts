@@ -26,7 +26,8 @@ const EYES = [[677, 122], [857, 122]];
 /** Shadowpaw's head in the sky, in the painting's px: the part cut out to blow in the wind, and its face's middle, which stays still. */
 const CAT = { x: 520, y: 0, w: 500, h: 285, cx: 767, cy: 140, rx: 235, ry: 150 };
 /** Shadowpaw's cape, in the painting's px: the part cut out to blow in the wind, and where it hangs from his shoulder. */
-const CAPE = { x: 800, y: 515, w: 260, h: 190, ax: 815, ay: 525,
+const CAPE = { x: 800, y: 515, w: 260, h: 202, ax: 815, ay: 525,
+  tail: [[852, 712], [858, 670], [880, 658], [950, 655], [950, 712]], tx: 862, ty: 708, // his tail, under it, and where it leaves him
   around: [[815, 525], [860, 548], [940, 558], [1010, 575], [1055, 605], [1055, 700], [880, 700], [848, 640], [830, 580]] }; // clear of his body and Kristian's arm
 /** Shadowpaw's body below, in the painting's px: cut out to ruffle in the wind, left of his cape and clear of his spear. */
 const BODY = { x: 684, y: 425, w: 196, h: 280,
@@ -505,13 +506,13 @@ export class SquadTitle {
   }
 
   /** Shadowpaw's cape: still where it hangs from his shoulder, fluttering more towards its tattered ends, mostly up
-   * and down. Only its dark purple, softened a few px outward so its edges flutter over the sky without the sky
+   * and down; and his tail under it, swishing. Only its dark purple, softened a few px outward so its edges flutter over the sky without the sky
    * warping. */
   private cape(src: HTMLImageElement) {
     const { x: x0, y: y0, w, h } = CAPE, R = 4;
     const cloth = (px: Uint8ClampedArray, x: number, y: number) => {
       const i = (y * w + x) * 4, [r, g, b] = [px[i], px[i + 1], px[i + 2]];
-      return inside(CAPE.around, x + x0, y + y0) && r < 150 && g < 90 && b > g + 15 ? 1 : 0; // dark purple, not the orange sky
+      return (inside(CAPE.around, x + x0, y + y0) || inside(CAPE.tail, x + x0, y + y0)) && r < 150 && g < 90 && b > g + 15 ? 1 : 0; // dark purple, not the orange sky
     };
     let mask: Float32Array | undefined;
     return this.blow(src, 'title-cape', CAPE, (x, y, px) => {
@@ -524,9 +525,14 @@ export class SquadTitle {
             mask[yy * w + xx] = sum / n;
           }
       }
+      const m = Math.min(1, mask[y * w + x] * 1.5);
+      if (inside(CAPE.tail, x + x0, y + y0)) { // his tail swishes: turning round where it leaves him, more towards its tip
+        const dx = x + x0 - CAPE.tx, dy = y + y0 - CAPE.ty, d = Math.hypot(dx, dy) || 1;
+        return [m * smooth(5, 75, d), -dy / d, dx / d];
+      }
       const far = smooth(0, 1, Math.hypot(x + x0 - CAPE.ax, (y + y0 - CAPE.ay) * 0.6) / 190); // from his shoulder out
       const edge = clamp01(Math.min(x, w - 1 - x, h - 1 - y, y) / 15);
-      return [Math.min(1, mask[y * w + x] * 1.5) * far * edge, 0.3, 0.95];
+      return [m * far * edge, 0.3, 0.95];
     });
   }
 
