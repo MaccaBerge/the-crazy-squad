@@ -852,7 +852,7 @@ export class SquadTitle {
 
   /** Jonas: frost creeps round the whole edge of his bandy stick, from where he grips it both ways to the blade's tip:
    * an uneven rime coat that thickens, and feathery needles pointing out from the edge, growing on after the front
-   * passes, glinting at their tips. Melts away with his light. The stick is found once, by its orange shaft, its tape
+   * passes, glinting at their tips. Gone the moment he's out of focus. The stick is found once, by its orange shaft, its tape
    * and the blade past his shirt. */
   private iceStick(m: Member, dt: number) {
     const k = m.light, g = this.parts, view = viewOf(m);
@@ -874,7 +874,7 @@ export class SquadTitle {
       m.stick = { loop, start, rime: loop.map(() => Math.random()), needles };
     }
     const { loop, start, rime, needles } = m.stick, L = loop.length;
-    if (k < 0.01 || !L) return void (m.ice = 0);
+    if (this.focus !== this.members.indexOf(m) || !L) return void (m.ice = 0); // gone as soon as he's out of focus, to creep round afresh next time
     m.ice += dt;
     const front = Math.min(L / 2 + 1, (m.ice / 2.2) * (L / 2)); // how far round it has crept, each way
     const since = (j: number) => { // how long ago the front passed point j, in s (below 0: not yet)
