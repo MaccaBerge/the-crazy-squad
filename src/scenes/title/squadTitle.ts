@@ -728,7 +728,7 @@ export class SquadTitle {
     };
     const add = (face = Math.random() < 0.35) => {
       for (let tries = 0; tries < 20; tries++) {
-        const x = Math.random() * pic.w, y = face ? 75 + Math.random() * 60 : 140 + Math.random() * (pic.h - 160); // a smudge on his face, or on him below it
+        const x = Math.random() * pic.w, y = face ? 126 + Math.random() * 26 : 140 + Math.random() * (pic.h - 160); // a smudge on his chin or neck (never his eyes, nose or mouth), or on him below
         const on = face ? skin : solid;
         if (!on(x, y)) continue;
         const big = face || Math.random() < 0.4 ? 1.8 : 1; // a few big ones
