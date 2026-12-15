@@ -1,6 +1,6 @@
 # The Crazy Squad
 
-A top-down pixel-art game in Phaser 4, TypeScript and Vite, built by four friends. This file only routes.
+A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Macca') and Christian ('Wrightern'), starring a squad of four friends. This file only routes.
 
 ## Where things live
 
