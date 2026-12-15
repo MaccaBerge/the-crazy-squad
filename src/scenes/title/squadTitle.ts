@@ -95,6 +95,7 @@ type Member = {
   pulses: Pulse[]; // Marcus's data running along his lines
   torches: Torch[]; // Kristian's welding torches
   snow: Flake[]; // Jonas's snow
+  weldPaths?: number[][][]; // Kristian's lines below his chin: no welds on his face
   glitch: number; // s left of Marcus's lines jumping sideways
   at: { x: number; y: number; sx: number; sy: number; rot: number; ax: number; h: number }; // where his picture is drawn this frame: its px to the view's
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
@@ -126,6 +127,20 @@ const pickPath = (paths: number[][][]) => {
 };
 
 /** Their picture's px to the view's, where it's drawn this frame (breathing, leaning, swaying). */
+/** Lines cut to below a height (y in the picture's px; Kristian's chin is at about 140, measured off the painting), so welds stay off his face. */
+function belowChin(paths: number[][][], chin = 140) {
+  const out: number[][][] = [];
+  for (const p of paths) {
+    let run: number[][] = [];
+    for (const q of p) {
+      if (q[1] >= chin) run.push(q);
+      else if (run.length) (out.push(run), (run = []));
+    }
+    out.push(run);
+  }
+  return out.filter((r) => r.length >= 4);
+}
+
 const viewOf = (m: { at: { x: number; y: number; sx: number; sy: number; rot: number; ax: number; h: number } }) => {
   const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
   return ([px, py]: number[]) => {
@@ -688,7 +703,7 @@ export class SquadTitle {
    * that shower down under gravity; each bead cools from white-hot through orange to red and fades, so he's
    * dotted with glowing patches. */
   private weld(m: Member, dt: number) {
-    const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m);
+    const paths = (m.weldPaths ??= belowChin(m.paths!)), g = this.parts, k = m.light, view = viewOf(m);
     const spawn = () => {
       const path = pickPath(paths);
       m.torches.push({ path, s: Math.floor(Math.random() * path.length), dir: Math.random() < 0.5 ? -1 : 1, speed: 5 + Math.random() * 5, seam: [], life: 0.5 + Math.random() * 0.6 });
@@ -717,15 +732,16 @@ export class SquadTitle {
         this.dots.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 50, vy: -10 - Math.random() * 35, g: 280, life, max: life, color: [0xffffff, 0xffd27a, 0xff9a3a][n % 3], fine: true });
       }
       const arc = 0.6 + 0.4 * Math.random(); // a welding arc: blue-white and never steady
-      g.fillStyle(0x9fd8ff, 0.3 * arc * k).fillCircle(hx, hy, 4);
-      g.fillStyle(0xffffff, arc * k).fillCircle(hx, hy, 1.2);
+      g.fillStyle(0x9fd8ff, 0.3 * arc * k).fillCircle(hx, hy, 8);
+      g.fillStyle(0xd8f0ff, 0.6 * arc * k).fillCircle(hx, hy, 4);
+      g.fillStyle(0xffffff, arc * k).fillCircle(hx, hy, 2.2);
     }
     for (const t of m.torches)
       for (let j = 1; j < t.seam.length; j++) {
         const [c, s] = heat(t.seam[j].age), [ax, ay] = view(t.seam[j - 1].p), [bx, by] = view(t.seam[j].p);
         if (Math.hypot(bx - ax, by - ay) > 3) continue; // a leap to another line: no seam across the gap
-        g.lineStyle(2.5, c, 0.3 * s * k).lineBetween(ax, ay, bx, by); // its glow
-        g.lineStyle(1.2, c, s * k).lineBetween(ax, ay, bx, by);
+        g.lineStyle(6, c, 0.3 * s * k).lineBetween(ax, ay, bx, by); // its glow
+        g.lineStyle(2.6, c, s * k).lineBetween(ax, ay, bx, by);
       }
     m.torches = m.torches.filter((t) => t.life > 0 || t.seam.length);
   }
