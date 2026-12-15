@@ -103,6 +103,7 @@ type Member = {
   ice: number; // how long his stick has been icing over
   melt: number; // how long it has been thawing since he lost focus, -1 while not
   dirt: Smudge[]; // Kristian getting grubby
+  clean: number; // s since he lost focus, his dirt fading; -1 while in focus
   pic?: { d: Uint8ClampedArray; w: number; h: number }; // his picture's pixels, to keep dirt on him
   weldPaths?: number[][][]; // Kristian's lines below his chin: no welds on his face
   glitch: number; // s left of Marcus's lines jumping sideways
@@ -236,7 +237,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], clean: -1, snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -578,6 +579,7 @@ export class SquadTitle {
       m.back.setPosition(this.wx(m.who.x), this.wy(m.who.y)).setScale(this.ws(560) / 64).setAlpha(m.light * pulse);
       m.name.setTint(m.who.color).setAlpha(words * m.light); // only the one in focus is named
       if (m.light > 0.02) this.signature(m, i, dt);
+      else if (m.dirt.length) this.grime(m, dt); // his dirt fades slower than his light
       m.burst += dt;
     });
     for (const d of this.dots) {
@@ -605,7 +607,7 @@ export class SquadTitle {
       m.next -= dt;
       const n = m.burst === 0 ? 30 : m.next <= 0 ? 4 : 0;
       if (m.next <= 0) m.next = 0.12 + Math.random() * 0.3;
-      for (let s = 0; s < n; s++) dot({ x: this.wx(872), y: this.wy(402), vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 50, g: 140, life: 0.6, color: [0xffffff, 0xffd27a, 0xff9a3a][s % 3] });
+      for (let s = 0; s < n; s++) dot({ x: this.wx(872), y: this.wy(402), vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 50, g: 140, life: 0.6, color: [0xffffff, 0xffd27a, 0xff9a3a][s % 3], fine: true });
     }
   }
 
@@ -713,13 +715,9 @@ export class SquadTitle {
     m.pulses = m.pulses.filter((p) => p.life > 0);
   }
 
-  /** Kristian: he gets repaired in place, not crackling with energy. A spot weld or two at a time sits on a point of
-   * his lines for under a second, its blue-white arc creeping a few points to lay a short bead, with heavy sparks
-   * that shower down under gravity; each bead cools from white-hot through orange to red and fades, so he's
-   * dotted with glowing patches. */
-  /** Kristian: he gets grubby while he's in focus. Oil smears and dust land on him below his chin, a few at a
-   * time up to a dozen; an oil smear sometimes runs down in a slow drip, and dust lands in a little puff. Off focus
-   * it all fades. Kept on him by his picture's own pixels. */
+  /** Kristian: he gets grubby while he's in focus. A few patches of oil and dust land on him, on his chin and neck
+   * and below, up to five; an oil smear sometimes runs down in a slow drip, and dust lands in a little puff. Out of
+   * focus it all fades gently, and next time he starts clean. Kept on him by his picture's own pixels. */
   private grime(m: Member, dt: number) {
     const pic = (m.pic ??= this.picture(`title-${m.who.name}`)), k = m.light, g = this.parts, view = viewOf(m);
     const solid = (x: number, y: number) => {
@@ -763,12 +761,15 @@ export class SquadTitle {
         return;
       }
     };
-    if (m.burst === 0) (add(true), add(false)); // one on his face straight away
-    if (k > 0.3 && m.dirt.length < 5 && Math.random() < dt * 0.35) add();
+    const focused = this.focus === this.members.indexOf(m);
+    m.clean = focused ? -1 : Math.max(0, m.clean) + dt;
+    const fade = m.clean < 0 ? 1 : clamp01(1 - m.clean / 1.2); // out of focus it all fades gently, over 1.2 s
+    if (m.burst === 0) (m.dirt = []), add(true), add(false); // picked: start clean, one on his face straight away
+    if (focused && k > 0.3 && m.dirt.length < 5 && Math.random() < dt * 0.35) add();
     for (const d of m.dirt) {
       d.age += dt;
       if (d.drip && d.drip < 9 && solid(d.x, d.y + d.drip + 1)) d.drip += dt * 2.5; // a slow run of oil down him
-      const a = k * Math.min(1, d.age / 1.5, (d.life - d.age) / 2); // seeps in, and wears off slowly
+      const a = fade * Math.min(1, d.age / 1.5, (d.life - d.age) / 2); // seeps in, and wears off slowly
       if (d.oil) {
         for (const [bx, by, r] of d.blobs) {
           const [vx, vy] = view([bx, by]);
@@ -787,16 +788,20 @@ export class SquadTitle {
           g.fillStyle(0x8a7a64, 0.5 * a).fillCircle(vx, vy, r);
         }
     }
-    m.dirt = k < 0.01 ? [] : m.dirt.filter((d) => d.age < d.life);
+    m.dirt = fade <= 0 ? [] : m.dirt.filter((d) => d.age < d.life);
   }
 
+  /** Kristian: he gets repaired in place, not crackling with energy. A spot weld or two at a time sits on a point of
+   * his lines for under a second, its blue-white arc creeping a few points to lay a short bead, with heavy sparks
+   * that shower down under gravity; each bead cools from white-hot through orange to red and fades, so he's
+   * dotted with glowing patches. */
   private weld(m: Member, dt: number) {
     const paths = (m.weldPaths ??= belowChin(m.paths!)), g = this.parts, k = m.light, view = viewOf(m);
     const spawn = () => {
       const path = pickPath(paths);
       m.torches.push({ path, s: Math.floor(Math.random() * path.length), dir: Math.random() < 0.5 ? -1 : 1, speed: 5 + Math.random() * 5, seam: [], life: 0.5 + Math.random() * 0.6 });
     };
-    if (m.burst === 0) for (let n = 0; n < 2; n++) spawn();
+    if (m.burst === 0) (m.torches = []), spawn(), spawn(); // picked again: start afresh
     if (k > 0.3 && m.torches.filter((t) => t.life > 0).length < 2 && Math.random() < dt * 2.5) spawn(); // a new weld every so often
     const heat = (age: number): [number, number] => // the seam's colour and strength as it cools
       age < 0.25 ? [0xfff4d8, 1] : age < 0.9 ? [0xffb040, 0.9] : age < 2 ? [0xd04010, 0.7] : [0x801808, Math.max(0, 0.5 * (1 - (age - 2) / 1.2))];
