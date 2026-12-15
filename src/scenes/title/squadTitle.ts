@@ -203,9 +203,8 @@ export class SquadTitle {
   private shine: Phaser.GameObjects.Image;
   private embers: Dot[] = [];
   private dots: Dot[] = []; // the focused one's particles
-  private rings: { age: number; strong: boolean; seed: number }[] = []; // ripples round the spear's foot: a strong one when lightning strikes
-  private ringIn = 0; // s to the next faint ripple
-  private splash = 0; // the flash on the water where the spear meets it, after a strike
+  private rings: { age: number; seed: number; big: number }[] = []; // ripples spreading on the water from the spear's foot
+  private ringIn = 0; // s to the next disturbance
   private spear!: Sparker; // lightning on Shadowpaw's spear, the way Christian's runs, in the spear's purple
   private spotAt = { x: 0, y: 0, a: 0 };
   private t = 0;
@@ -599,36 +598,38 @@ export class SquadTitle {
     place(this.glows.sun, SUN, 520, 0.3 + 0.08 * Math.sin(t * 0.7));
     place(this.glows.laptop, LAPTOP, 140, (0.3 + 0.1 * Math.sin(t * 9)) * (hash(Math.floor(t * 14)) > 0.9 ? 0.3 : 1));
 
-    // The spear: its tip pulses, lightning runs along it, and its strikes ring the water from its foot.
+    // The spear: its tip pulses, lightning runs along it, ripples spread over the water from its foot.
     place(this.glows.tip, [SPEAR.x, SPEAR.tip], 110, 0.5 + 0.3 * Math.sin(t * 5) + 0.4 * this.spear.flash); // a strike lights it up
     const sx = Math.round(this.wx(SPEAR.x)), foot = this.wy(SPEAR.foot);
     this.spear.light = on;
-    const was = this.spear.flash;
     this.lightning(this.spear, dt, 4);
-    const struck = this.spear.flash > was; // a bolt struck this frame
     this.spear.flash = Math.max(0, this.spear.flash - dt * 4);
-    // Ripples: a strike hits the water with a flash and a strong ring (at most one every 0.7 s, so they don't pile
-    // up); faint ones keep pulsing, unevenly, between.
-    const last = this.rings.filter((r) => r.strong).map((r) => r.age);
-    if (on >= 1 && struck && !(last.length && Math.min(...last) < 0.7)) this.rings.push({ age: 0, strong: true, seed: Math.random() * 9 }), (this.splash = 1);
-    if (on >= 1 && (this.ringIn -= dt) <= 0) this.rings.push({ age: 0, strong: false, seed: Math.random() * 9 }), (this.ringIn = 1.2 + Math.random() * 1.4);
+    // Ripples, as real water: now and then the spear's foot stirs it, sending a train of three thin rings. Each is a
+    // bright crest catching the sunset with a dark trough just inside, glinting in broken arcs, strongest at its far
+    // and near sides, getting flatter, thinner and fainter as it spreads.
+    if (on >= 1 && (this.ringIn -= dt) <= 0) {
+      const big = 0.7 + Math.random() * 0.5, seed = Math.random() * 99;
+      for (let n = 0; n < 3; n++) this.rings.push({ age: -n * 0.28, seed: seed + n, big: big * (1 - n * 0.2) });
+      this.ringIn = 0.9 + Math.random() * 1.5;
+    }
     for (const r of this.rings) r.age += dt;
-    this.rings = this.rings.filter((r) => r.age < (r.strong ? 2 : 1.5));
+    this.rings = this.rings.filter((r) => r.age < 2.6);
     const fy = Math.round(foot);
     for (const r of this.rings) {
-      const life = r.strong ? 2 : 1.5, f = r.age / life, ease = 1 - (1 - f) ** 2.2; // fast out, slowing as it spreads
-      const echoes = r.strong ? [0, 0.18] : [0]; // a strong one sends a second ring after the first
-      for (const lag of echoes) {
-        const e = Math.max(0, ease - lag), rad = 3 + e * (r.strong ? 48 : 22), wob = 1 + 0.06 * Math.sin(r.age * 7 + r.seed); // wobbles a little
-        const a = (r.strong ? 0.85 : 0.35) * (1 - f) * (lag ? 0.6 : 1);
-        const c = f < 0.25 && r.strong ? 0xffd0ff : f < 0.6 ? 0xd04aff : 0xff6a9a; // white-hot, then the spear's purple, then the sunset
-        this.top.lineStyle(r.strong ? Math.max(0.6, 1.8 * (1 - f)) : 0.8, c, a).strokeEllipse(sx, fy, rad * 2 * wob, Math.max(2, rad * 0.22 / wob));
+      if (r.age < 0) continue;
+      const f = r.age / 2.6, rad = 2 + 40 * r.big * (1 - (1 - f) ** 1.6), squash = 0.2 - 0.04 * f; // seen low over the water: flat
+      const fade = r.big * Math.min(1, r.age / 0.15) * (1 - f) ** 1.3, wid = Math.max(0.5, 1.2 * (1 - f));
+      const N = 48;
+      for (let j = 0; j < N; j++) {
+        const t0 = (j / N) * Math.PI * 2, t1 = ((j + 1) / N) * Math.PI * 2, side = Math.abs(Math.sin((t0 + t1) / 2)); // 1 at its far and near sides
+        const glint = 0.35 + 0.65 * side * (0.5 + 0.5 * Math.sin(j * 1.7 + r.seed + r.age * 3)); // broken, shifting arcs
+        const a = fade * glint;
+        if (a < 0.03) continue;
+        const ring = (q: number, c: number, alpha: number, lw: number) =>
+          this.top.lineStyle(lw, c, alpha).lineBetween(sx + Math.cos(t0) * q, fy + Math.sin(t0) * q * squash, sx + Math.cos(t1) * q, fy + Math.sin(t1) * q * squash);
+        ring(rad - 1.8, 0x1a0420, 0.55 * a, wid * 1.3); // the trough, dark
+        ring(rad, Math.sin(t0) < 0 ? 0xfff0d0 : 0xffb0d8, 0.9 * a, wid); // the crest: pale sunset gold on its far side, pink near
       }
-    }
-    if (this.splash > 0) { // the strike lighting the water at the spear's foot
-      this.top.fillStyle(0xd04aff, 0.35 * this.splash).fillEllipse(sx, fy, 26 * this.splash + 6, 5);
-      this.top.fillStyle(0xffe8ff, 0.8 * this.splash).fillEllipse(sx, fy, 8, 2);
-      this.splash = Math.max(0, this.splash - dt * 5);
     }
 
     // Shimmer: short bright streaks on the water, thickest near the horizon and in the sun's path. On the water's
