@@ -9,7 +9,7 @@ import { Edges } from '../../fx/edges';
 import { uiView } from '../../view';
 import { Card } from './card';
 import { IMG, posterFit } from './fit';
-import { edgePaths, nearestOther, regionPaths } from './paths';
+import { edgePaths, nearestOther, regionOutline } from './paths';
 
 /**
  * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
@@ -81,6 +81,8 @@ type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: nu
 /** A patch of dirt on Kristian: oil (a dark glossy blob that may drip) or dust (a spray of fine specks). In picture px. */
 type Smudge = { x: number; y: number; oil: boolean; blobs: number[][]; age: number; life: number; drip: number };
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
+/** A frost needle on Jonas's stick: at loop point `j`, pointing out from the edge, `turn` off square, `len` long (view px), with side branches. */
+type Needle = { j: number; turn: number; len: number; branches: number[][] }; // a branch: where along it (0 to 1), which side (±1), how long
 /** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
 type Flake = { x: number; y: number; near: number; phase: number; sway: number; end: number; age: number; edge: number }; // edge: how faint it is for being far out to the side
 
@@ -97,7 +99,7 @@ type Member = {
   pulses: Pulse[]; // Marcus's data running along his lines
   torches: Torch[]; // Kristian's welding torches
   snow: Flake[]; // Jonas's snow
-  stick?: { paths: number[][][]; spikes: number[][][] }; // the outline of Jonas's bandy stick, and ice crystals along it
+  stick?: { loop: number[][]; start: number; rime: number[]; needles: Needle[] }; // the outline of Jonas's bandy stick, and the frost on it
   ice: number; // how long his stick has been icing over
   dirt: Smudge[]; // Kristian getting grubby
   pic?: { d: Uint8ClampedArray; w: number; h: number }; // his picture's pixels, to keep dirt on him
@@ -848,43 +850,68 @@ export class SquadTitle {
     m.snow = m.snow.filter((f) => f.y < f.end && (k > 0.01 || f.age < 0.4));
   }
 
-  /** Jonas: ice creeps all the way round the edge of his bandy stick, crystals growing in behind it, then holds and
-   * glints while he's in focus. The stick is found once, by its orange shaft and the tape on its blade. */
+  /** Jonas: frost creeps round the whole edge of his bandy stick, from where he grips it both ways to the blade's tip:
+   * an uneven rime coat that thickens, and feathery needles pointing out from the edge, growing on after the front
+   * passes, glinting at their tips. Melts away with his light. The stick is found once, by its orange shaft, its tape
+   * and the blade past his shirt. */
   private iceStick(m: Member, dt: number) {
     const k = m.light, g = this.parts, view = viewOf(m);
     if (!m.stick) {
       const { d, w, h } = this.picture(`title-${m.who.name}`);
       const orange = (r: number, gr: number, b: number) => r > 140 && r - gr > 45 && b < 130;
       const tape = (r: number, gr: number, b: number) => r > 170 && gr > 145 && b > 135;
-      const paths = regionPaths(d, w, h,
+      const loop = regionOutline(d, w, h,
         (r, gr, b, x, y) => x > 150 && y > 340 && orange(r, gr, b), // the shaft, below the 7 on his shirt
-        (r, gr, b, x) => x > 150 && (orange(r, gr, b) || tape(r, gr, b)));
-      m.stick = { paths, spikes: paths.map((p) => p.flatMap((_, j) => (j % 3 === 1 ? [[j, Math.random() * Math.PI * 2, 1.2 + Math.random() * 2]] : []))) }; // point, angle, length
+        (r, gr, b, x, y) => x > 150 && (orange(r, gr, b) || tape(r, gr, b) || (x > 252 && y < 350))); // and all of the blade, shading too
+      const start = loop.reduce((best, q, j) => (q[1] > loop[best][1] ? j : best), 0); // the bottom: his grip
+      const needles: Needle[] = [];
+      for (let j = 0; j < loop.length; j++)
+        if (Math.random() < 0.45) {
+          const long = Math.random() < 0.12, len = long ? 3 + Math.random() * 2.5 : 0.8 + Math.random() * 1.6, branches: number[][] = [];
+          for (let n = len > 1.8 ? 1 + Math.floor(Math.random() * 3) : 0; n > 0; n--) branches.push([0.3 + Math.random() * 0.5, Math.random() < 0.5 ? -1 : 1, len * (0.25 + Math.random() * 0.25)]);
+          needles.push({ j, turn: (Math.random() - 0.5) * 1.2, len, branches });
+        }
+      m.stick = { loop, start, rime: loop.map(() => Math.random()), needles };
     }
-    if (k < 0.01) return void (m.ice = 0);
+    const { loop, start, rime, needles } = m.stick, L = loop.length;
+    if (k < 0.01 || !L) return void (m.ice = 0);
     m.ice += dt;
-    const f = Math.min(1, m.ice / 2.5), a = k * Math.min(1, m.ice * 3);
-    m.stick.paths.forEach((p, n) => {
-      const to = Math.round(f * (p.length - 1));
-      for (let j = 0; j < to; j++) {
-        const [ax, ay] = view(p[j]), [bx, by] = view(p[j + 1]);
-        if (Math.hypot(bx - ax, by - ay) > 4) continue;
-        g.lineStyle(2.5, 0xbfe8ff, 0.25 * a).lineBetween(ax, ay, bx, by);
-        g.lineStyle(0.9, 0xeaf8ff, 0.85 * a).lineBetween(ax, ay, bx, by);
+    const front = Math.min(L / 2 + 1, (m.ice / 2.2) * (L / 2)); // how far round it has crept, each way
+    const since = (j: number) => { // how long ago the front passed point j, in s (below 0: not yet)
+      const d = Math.min(Math.abs(j - start), L - Math.abs(j - start));
+      return ((front - d) / (L / 2)) * 2.2;
+    };
+    const a = k * Math.min(1, m.ice * 3);
+    const out = (j: number) => { // the outward normal at j, on screen (clockwise loop, y down)
+      const [ax, ay] = view(loop[(j - 1 + L) % L]), [bx, by] = view(loop[(j + 1) % L]), l = Math.hypot(bx - ax, by - ay) || 1;
+      return [(by - ay) / l, -(bx - ax) / l];
+    };
+    for (let j = 0; j < L; j++) { // the rime coat, uneven and thickening
+      const t = since(j), t2 = since((j + 1) % L);
+      if (t < 0 || t2 < 0) continue;
+      const thick = Math.min(1, t / 1.5) * (0.6 + 0.6 * rime[j]);
+      const [ax, ay] = view(loop[j]), [bx, by] = view(loop[(j + 1) % L]);
+      g.lineStyle(1 + 1.4 * thick, 0xa8d8f0, 0.3 * a).lineBetween(ax, ay, bx, by);
+      g.lineStyle(0.5 + 0.6 * thick, 0xf2faff, (0.55 + 0.35 * rime[j]) * a).lineBetween(ax, ay, bx, by);
+    }
+    for (const nd of needles) { // feathery needles, growing on after the front has passed
+      const t = since(nd.j);
+      if (t <= 0) continue;
+      const l = nd.len * Math.min(1, t / 2.5), [nx, ny] = out(nd.j), c = Math.cos(nd.turn), sn = Math.sin(nd.turn);
+      const ux = nx * c - ny * sn, uy = nx * sn + ny * c, [sx, sy] = view(loop[nd.j]), tx = sx + ux * l, ty = sy + uy * l;
+      g.lineStyle(0.45, 0xeaf7ff, 0.75 * a).lineBetween(sx, sy, tx, ty);
+      for (const [at, side, bl] of nd.branches) {
+        const px = sx + ux * l * at, py = sy + uy * l * at, b = bl * Math.min(1, t / 2.5);
+        const bx = ux * 0.8 - side * uy * 0.6, by = uy * 0.8 + side * ux * 0.6; // swept out at about 35°
+        g.lineStyle(0.35, 0xd6efff, 0.6 * a).lineBetween(px, py, px + bx * b, py + by * b);
       }
-      for (const [j, ang, len] of m.stick!.spikes[n]) {
-        const l = len * clamp01((to - j) / 6); // crystals grow in behind the front
-        if (l <= 0) continue;
-        const [sx, sy] = view(p[j]);
-        g.lineStyle(0.6, 0xd8f2ff, 0.8 * a).lineBetween(sx, sy, sx + Math.cos(ang) * l, sy + Math.sin(ang) * l);
-        if (Math.random() < dt * 0.3) this.spark(0xffffff, a, sx, sy, 1 / this.k); // a glint
-      }
-      if (f < 1 && to > 0) { // the front, frosting as it goes
-        const [fx, fy] = view(p[to]);
-        g.fillStyle(0xffffff, 0.9 * a).fillCircle(fx, fy, 0.9);
-        if (Math.random() < dt * 20) this.dots.push({ x: fx, y: fy, vx: (Math.random() - 0.5) * 10, vy: (Math.random() - 0.5) * 10, life: 0.4, max: 0.4, color: 0xdff6ff, fine: true });
-      }
-    });
+      if (t > 0.5 && Math.random() < dt * 0.15 * nd.len) this.dots.push({ x: tx, y: ty, vx: 0, vy: 0, life: 0.3, max: 0.3, color: 0xffffff, fine: true }); // a glint
+    }
+    if (front < L / 2) for (const j of [start + front, start - front]) { // the creeping fronts, frosting the air
+      const [fx, fy] = view(loop[((Math.round(j) % L) + L) % L]);
+      g.fillStyle(0xffffff, 0.8 * a).fillCircle(fx, fy, 0.7);
+      if (Math.random() < dt * 14) this.dots.push({ x: fx, y: fy, vx: (Math.random() - 0.5) * 8, vy: -2 - Math.random() * 6, life: 0.5, max: 0.5, color: 0xdff6ff, fine: true });
+    }
   }
 
   private flake(m: Member, x0: number, y: number, w: number, h: number) {

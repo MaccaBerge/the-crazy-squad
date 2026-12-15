@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgePaths, nearestOther, regionPaths } from './paths';
+import { edgePaths, nearestOther, regionOutline } from './paths';
 
 /** A w × h picture: a bright square from (a, a) to (b, b), transparent round it. */
 const square = (w: number, a: number, b: number) => {
@@ -40,15 +40,30 @@ describe('nearestOther', () => {
   });
 });
 
-describe('regionPaths', () => {
-  it('traces only the region grown from the seeds, not a separate shape of the same colour', () => {
-    const w = 60, px = new Uint8ClampedArray(w * w * 4);
+describe('regionOutline', () => {
+  const w = 60, bars = () => {
+    const px = new Uint8ClampedArray(w * w * 4);
     for (let y = 10; y < 20; y++) for (let x = 10; x < 50; x++) px.set([255, 120, 40, 255], (y * w + x) * 4); // an orange bar
     for (let y = 40; y < 50; y++) for (let x = 10; x < 50; x++) px.set([255, 120, 40, 255], (y * w + x) * 4); // another, apart
-    const orange = (r: number, g: number, b: number) => r > 200 && b < 100;
-    const paths = regionPaths(px, w, w, (r, g, b, x, y) => orange(r, g, b) && y < 30, orange);
-    const pts = paths.flat();
-    expect(pts.length).toBeGreaterThan(20);
-    for (const [, y] of pts) expect(y).toBeLessThan(25);
+    px.set([0, 0, 255, 255], (15 * w + 30) * 4); // a hole of another colour in the first
+    return px;
+  };
+  const orange = (r: number, g: number, b: number) => r > 200 && b < 100;
+  const loop = regionOutline(bars(), w, w, (r, g, b, x, y) => orange(r, g, b) && y < 30, orange);
+
+  it('is one closed loop round the outside of the region grown from the seeds only, holes and all', () => {
+    expect(loop.length).toBeGreaterThan(40);
+    for (const [x, y] of loop) {
+      expect(y).toBeLessThan(25);
+      expect(Math.min(Math.abs(x - 9.5), Math.abs(x - 49.5), Math.abs(y - 9.5), Math.abs(y - 19.5))).toBeLessThanOrEqual(2); // on its edge, none round the hole
+    }
+    const [a, b] = [loop[0], loop[loop.length - 1]];
+    expect(Math.hypot(a[0] - b[0], a[1] - b[1])).toBeLessThan(4);
+  });
+
+  it('goes clockwise on screen', () => {
+    let area = 0;
+    for (let i = 0; i < loop.length; i++) { const [a, b] = [loop[i], loop[(i + 1) % loop.length]]; area += a[0] * b[1] - b[0] * a[1]; }
+    expect(area).toBeGreaterThan(0); // y down: positive is clockwise
   });
 });

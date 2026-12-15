@@ -63,25 +63,61 @@ export function nearestOther(paths: number[][][], from: number[][], x: number, y
 }
 
 /**
- * The outline of one part of a picture, such as a stick: flood out from every pixel `seed` picks, through pixels `grow`
- * allows (both see r, g, b, x, y of opaque pixels only), then trace round the region found.
+ * The outline of one part of a picture, such as a stick, as one smooth closed loop going clockwise on screen: flood
+ * out from every pixel `seed` picks, through pixels `grow` allows (both see r, g, b, x, y of opaque pixels only),
+ * fill any holes, grow it a pixel, then walk round its outside edge. Empty if nothing was found.
  */
-export function regionPaths(
+export function regionOutline(
   rgba: Uint8ClampedArray, w: number, h: number,
   seed: (r: number, g: number, b: number, x: number, y: number) => boolean,
   grow: (r: number, g: number, b: number, x: number, y: number) => boolean,
-): number[][][] {
+): number[][] {
   const ok = (test: typeof seed, x: number, y: number) => {
     const i = (y * w + x) * 4;
     return rgba[i + 3] > 200 && test(rgba[i], rgba[i + 1], rgba[i + 2], x, y);
   };
-  const mask = new Uint8ClampedArray(w * h * 4), todo: number[] = [];
-  const take = (x: number, y: number) => (mask.set([255, 255, 255, 255], (y * w + x) * 4), todo.push(x, y));
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ok(seed, x, y)) take(x, y);
-  while (todo.length) {
-    const y = todo.pop()!, x = todo.pop()!;
-    for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
-      if (nx >= 0 && ny >= 0 && nx < w && ny < h && !mask[(ny * w + nx) * 4 + 3] && ok(grow, nx, ny)) take(nx, ny);
+  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]], inside = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h;
+  const flood = (m: Uint8Array, todo: number[], can: (x: number, y: number) => boolean) => {
+    while (todo.length) {
+      const y = todo.pop()!, x = todo.pop()!;
+      for (const [dx, dy] of N4) {
+        const nx = x + dx, ny = y + dy;
+        if (inside(nx, ny) && !m[ny * w + nx] && can(nx, ny)) (m[ny * w + nx] = 1), todo.push(nx, ny);
+      }
+    }
+  };
+  const m = new Uint8Array(w * h), todo: number[] = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (ok(seed, x, y)) (m[y * w + x] = 1), todo.push(x, y);
+  flood(m, todo, (x, y) => ok(grow, x, y));
+  // Fill holes: whatever the outside can't reach is part of it.
+  const out = new Uint8Array(w * h);
+  for (let x = 0; x < w; x++) for (const y of [0, h - 1]) if (!m[y * w + x] && !out[y * w + x]) (out[y * w + x] = 1), todo.push(x, y);
+  for (let y = 0; y < h; y++) for (const x of [0, w - 1]) if (!m[y * w + x] && !out[y * w + x]) (out[y * w + x] = 1), todo.push(x, y);
+  flood(out, todo, (x, y) => !m[y * w + x]);
+  const at = (x: number, y: number) => inside(x, y) && (!out[y * w + x] || N4.some(([dx, dy]) => inside(x + dx, y + dy) && !out[(y + dy) * w + x + dx] && m[(y + dy) * w + x + dx])); // filled, and a pixel bigger
+  // Walk round it (Moore neighbour tracing), clockwise from its top-left pixel.
+  let s: number[] | undefined;
+  for (let y = 0; y < h && !s; y++) for (let x = 0; x < w; x++) if (at(x, y)) { s = [x, y]; break; }
+  if (!s) return [];
+  const D = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  const loop = [s];
+  let p = s, back = 4; // came in from the west
+  for (let n = 0; n < w * h; n++) {
+    let k = -1;
+    for (let i = 1; i <= 8; i++) if (at(p[0] + D[(back + i) % 8][0], p[1] + D[(back + i) % 8][1])) { k = (back + i) % 8; break; }
+    if (k < 0) break;
+    const q = [p[0] + D[k][0], p[1] + D[k][1]], b = [p[0] + D[(k + 7) % 8][0], p[1] + D[(k + 7) % 8][1]];
+    back = D.findIndex(([dx, dy]) => q[0] + dx === b[0] && q[1] + dy === b[1]);
+    p = q;
+    if (p[0] === s[0] && p[1] === s[1]) break;
+    loop.push(p);
   }
-  return edgePaths(mask, w, h, 2, 0.35, 4);
+  // Smooth the pixel steps away, and keep every other point.
+  const L = loop.length, smooth: number[][] = [];
+  for (let i = 0; i < L; i += 2) {
+    let sx = 0, sy = 0;
+    for (let j = -2; j <= 2; j++) (sx += loop[(i + j + L) % L][0]), (sy += loop[(i + j + L) % L][1]);
+    smooth.push([sx / 5, sy / 5]);
+  }
+  return smooth;
 }
