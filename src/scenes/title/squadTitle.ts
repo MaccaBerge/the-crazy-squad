@@ -76,7 +76,7 @@ const EDGES = 'Christian';
  * (picture px; a jump between lines is a straight leap). It steps forward in jerks until `max` points long, then
  * strikes (`struck`: its age then) and flickers out. `shape` is each point's sideways kink, re-formed now and then.
  */
-type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: number; t: number; struck?: number; stepIn: number; shape: number[]; shapeIn: number; flick: number; flickIn: number };
+type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: number; t: number; struck?: number; stepIn: number; shape: number[]; shapeIn: number; flick: number; flickIn: number; gone: number };
 
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number };
 type Member = {
@@ -548,11 +548,11 @@ export class SquadTitle {
       let r = Math.random() * paths.reduce((n, p) => n + p.length ** 2, 0), path = paths[0];
       for (const p of paths) if ((r -= p.length ** 2) < 0) { path = p; break; } // the long lines (his outline, the stripes) get most
       const s = Math.floor(Math.random() * path.length);
-      m.bolts.push({ path, s, dir: Math.random() < 0.5 ? -1 : 1, pts: [path[s]], max: 18 + Math.random() * 30, t: 0, stepIn: 0, shape: [0], shapeIn: 0, flick: 1, flickIn: 0 });
+      m.bolts.push({ path, s, dir: Math.random() < 0.5 ? -1 : 1, pts: [path[s]], max: 18 + Math.random() * 30, t: 0, stepIn: 0, shape: [0], shapeIn: 0, flick: 1, flickIn: 0, gone: 0 });
     };
-    if (m.burst === 0) for (let n = 0; n < 4; n++) spawn(), (m.flash = 1);
+    if (m.burst === 0) for (let n = 0; n < 6; n++) spawn(), (m.flash = 1);
     m.next -= dt;
-    while (k > 0.3 && m.bolts.length < Math.round(3 * k) && m.next <= 0) spawn(), (m.next = 0.1 + Math.random() * 0.3);
+    while (k > 0.3 && m.bolts.length < Math.round(5 * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
     const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
     const view = ([px, py]: number[]) => {
       const lx = (px - ax) * sx, ly = (py - h) * sy;
@@ -597,7 +597,13 @@ export class SquadTitle {
         const [vx, vy] = view(p), [nx, ny] = view(b.pts[Math.min(j + 1, b.pts.length - 1)]), [px, py] = view(b.pts[Math.max(j - 1, 0)]);
         const dx = nx - px, dy = ny - py, len = Math.hypot(dx, dy) || 1;
         return new Phaser.Math.Vector2(vx - (dy / len) * b.shape[j], vy + (dx / len) * b.shape[j]); // kinked sideways to the line
-      }).slice(from);
+      });
+      for (; b.gone < from; b.gone++) // where it dies back, it crumbles into sparks, still crackling with its energy
+        if (Math.random() < 0.45) {
+          const p = pts[b.gone], t = Math.random() * Math.PI * 2, v = 15 + Math.random() * 35, life = 0.2 + Math.random() * 0.25;
+          this.dots.push({ x: p.x, y: p.y, vx: Math.cos(t) * v, vy: Math.sin(t) * v - 8, g: 30, life, max: life, color: Math.random() < 0.5 ? color : 0xfff4d8 });
+        }
+      pts.splice(0, from);
       const strike = since >= 0 && since < 0.06;
       g.lineStyle(strike ? 3 : 2, color, (strike ? 0.4 : 0.2) * a).strokePoints(pts); // glow
       g.lineStyle(1, color, 0.85 * a).strokePoints(pts);
