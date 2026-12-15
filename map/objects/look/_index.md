@@ -2,7 +2,7 @@
 # Look
 
 - [Cutscenes](cutscenes.md) - Cutscene steps, the runner, letterbox (verified)
-- [Effects](fx.md) - Shader filters: shimmer, shockwave, wind, reflection (verified)
+- [Effects](fx.md) - Shader filters: shimmer, shockwave, wind, reflection, lit edges (verified)
 - [Nature](nature.md) - Grass, trees, leaves, hanging things, wind and weather (verified)
 - [Sound](sound.md) - Sound effects and music (verified)
 - [Sprites](sprites.md) - Sprite loading, animations, facing, placeholders (verified)

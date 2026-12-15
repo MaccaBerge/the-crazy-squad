@@ -5,6 +5,7 @@ import { text } from '../../ui/font';
 import { registerFilters } from '../../fx/filters';
 import { Reflect } from '../../fx/reflect';
 import { Wind } from '../../fx/wind';
+import { Edges } from '../../fx/edges';
 import { uiView } from '../../view';
 import { Card } from './card';
 import { IMG, posterFit } from './fit';
@@ -66,6 +67,9 @@ function makeTextures(scene: Phaser.Scene) {
   radial('title-spot', 256, [[0, 0], [0.3, 0], [0.55, 1], [1, 1]]);
 }
 
+/** Who the lit lines (in place of the ring) are being tried on. */
+const EDGES = 'Christian';
+
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number };
 type Member = {
   who: Who;
@@ -78,6 +82,7 @@ type Member = {
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
   aura: Phaser.GameObjects.Image; // a blurred copy in their colour behind them: light spilling round them while lit
   bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
+  edges?: { img: Phaser.GameObjects.Image; fx: Edges }; // being tried on Christian: the lines of his picture light up in his colour, in place of the ring
   blink: Phaser.GameObjects.Image; // their eye shut, shown for a moment
   winds: Wind[]; // one per moving copy (none without WebGL, or for Jonas)
   lean: number; // eases to 1 while in focus: they lean in
@@ -274,8 +279,17 @@ export class SquadTitle {
       blink: copy(0.62, `${key}-blink`, false).setVisible(false),
       // Their light is drawn from -lit, which fades out above where they melt into the clouds, so no tint shows there.
       bright: copy(0.65, `${key}-lit`).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
+      edges: who.name === EDGES ? this.edgeLayer(who, copy(0.66).setBlendMode(Phaser.BlendModes.ADD)) : undefined,
       winds,
     };
+  }
+
+  /** The lit lines being tried: an added copy of them that the Edges filter turns into their lines, in light. */
+  private edgeLayer(who: Who, img: Phaser.GameObjects.Image) {
+    if (!img.filters) return void img.destroy(); // no WebGL: no lines
+    const fx = img.filters.internal.add(new Edges(img.filterCamera)) as Edges;
+    fx.color = [who.color >> 16, (who.color >> 8) & 255, who.color & 255].map((c) => Math.min(1, (c / 255) * 0.5 + 0.5)); // toward white: light, not paint
+    return { img, fx };
   }
 
   /** Breathing, a slow sway, blinks, wind in the hair in gusts, a lean in when picked, a little drift with the pointer. */
@@ -297,6 +311,11 @@ export class SquadTitle {
     const place = (img: Phaser.GameObjects.Image, dx = 0, dy = 0) => img.setPosition(x + dx, y + dy).setScale(sx, sy).setRotation(rot);
     place(m.body);
     place(m.blink).setVisible(m.blinkFor > 0);
+    if (m.edges) {
+      place(m.edges.img);
+      m.edges.fx.rest = 0.8 * m.light;
+      m.edges.fx.sweep = this.focus === i && m.burst < 0.9 ? m.burst / 0.9 : -1; // the light runs down him once as he's picked
+    }
     place(m.aura).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
     place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
   }
@@ -482,7 +501,7 @@ export class SquadTitle {
   private signature(m: Member, i: number, dt: number) {
     const g = this.parts, k = m.light, c = m.who.color, [hx, hy, hw, hh] = m.who.hit;
     const x0 = this.wx(hx), y0 = this.wy(hy), w = this.ws(hw), h = this.ws(hh), cx = this.wx(m.who.x), cy = this.wy(m.who.y);
-    if (m.burst < 0.5) {
+    if (m.burst < 0.5 && !m.edges) { // the lit lines being tried have their own sweep instead
       const r = 8 + m.burst * 120;
       g.lineStyle(2, c, 1 - m.burst / 0.5).strokeEllipse(cx, cy, r * 2, r * 2.2);
     }
