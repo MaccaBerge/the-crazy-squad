@@ -86,6 +86,8 @@ type Smudge = { x: number; y: number; oil: boolean; blobs: number[][]; age: numb
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
 /** Where Marcus's laptop screen lights him from, in his picture's px: between its lid and base, facing him. */
 const SCREEN_AT = [190, 368];
+/** A point in the middle of the back of his laptop's lid, in his picture's px. */
+const LID = [245, 330];
 
 /** Tiny 3 × 5 pixel glyphs for Marcus's code rain: 0-9, A-F and a few symbols, a row a number (3 bits, left is 4). */
 const GLYPHS = [
@@ -433,12 +435,29 @@ export class SquadTitle {
     const { d, w, h } = this.picture(key), c = document.createElement('canvas');
     [c.width, c.height] = [w, h];
     const g = c.getContext('2d')!, img = g.createImageData(w, h);
+    // The lid's back, facing us, gets none: found by flooding its flat dark colour out from its middle, then softened
+    // over a few px so the light fades off at its edge instead of stopping in a line.
+    const lid = new Float32Array(w * h), at = (x: number, y: number) => (y * w + x) * 4, s0 = at(LID[0], LID[1]), todo = [LID[0], LID[1]];
+    const like = (i: number) => d[i + 3] > 200 && Math.abs(d[i] - d[s0]) + Math.abs(d[i + 1] - d[s0 + 1]) + Math.abs(d[i + 2] - d[s0 + 2]) < 40;
+    lid[LID[1] * w + LID[0]] = 1;
+    while (todo.length) {
+      const y = todo.pop()!, x = todo.pop()!;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !lid[ny * w + nx] && like(at(nx, ny))) (lid[ny * w + nx] = 1), todo.push(nx, ny);
+    }
+    const soft = new Float32Array(w * h), R = 3;
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4, lid = x > 186 && x < 286 && y > 284 && y < 388 && (x - 186) * 0.9 > 388 - y - 100; // the lid's back, facing us
+        let sum = 0, n = 0;
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) (sum += lid[(y + dy) * w + x + dx]), n++;
+        soft[y * w + x] = sum / n;
+      }
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, open = 1 - soft[y * w + x];
         const dist = Math.hypot((x - SCREEN_AT[0]) * 0.8, y - SCREEN_AT[1]), fall = Math.min(1, 1.4 * Math.max(0, 1 - dist / 125) ** 2.2); // strong close to it, gone by his shoulders
-        if (!d[i + 3] || lid || !fall) continue;
-        const shade = 0.45 + 0.55 * ((0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255) ** 0.6, v = fall * shade * (d[i + 3] / 255);
+        if (!d[i + 3] || !fall || open <= 0) continue;
+        const shade = 0.45 + 0.55 * ((0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255) ** 0.6, v = fall * shade * open * (d[i + 3] / 255);
         img.data.set([0x3f * v, 0xd8 * v, 0xff * v, 255 * v], i);
       }
     g.putImageData(img, 0, 0);
