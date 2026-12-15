@@ -79,7 +79,7 @@ type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: nu
 type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: number[][]; life: number };
 /** A spot weld on one of the lines: it creeps a few points, laying a bead of points that cool (their age in s). */
 /** A patch of dirt on Kristian: oil (a dark glossy blob that may drip) or dust (a spray of fine specks). In picture px. */
-type Smudge = { x: number; y: number; oil: boolean; blobs: number[][]; age: number; drip: number };
+type Smudge = { x: number; y: number; oil: boolean; blobs: number[][]; age: number; life: number; drip: number };
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
 /** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
 type Flake = { x: number; y: number; near: number; phase: number; sway: number; end: number; age: number; edge: number }; // edge: how faint it is for being far out to the side
@@ -721,10 +721,16 @@ export class SquadTitle {
       const xi = Math.round(x), yi = Math.round(y);
       return xi >= 0 && yi >= 0 && xi < pic.w && yi < pic.h && pic.d[(yi * pic.w + xi) * 4 + 3] > 200;
     };
+    const skin = (x: number, y: number) => { // light and warm: his skin, not his dark brown hair
+      if (!solid(x, y)) return false;
+      const i = (Math.round(y) * pic.w + Math.round(x)) * 4, [r, , b] = [pic.d[i], pic.d[i + 1], pic.d[i + 2]];
+      return r > 150 && r > b + 30;
+    };
     const add = (face = Math.random() < 0.35) => {
       for (let tries = 0; tries < 20; tries++) {
         const x = Math.random() * pic.w, y = face ? 75 + Math.random() * 60 : 140 + Math.random() * (pic.h - 160); // a smudge on his face, or on him below it
-        if (!solid(x, y)) continue;
+        const on = face ? skin : solid;
+        if (!on(x, y)) continue;
         const big = face || Math.random() < 0.4 ? 1.8 : 1; // a few big ones
         const oil = Math.random() < 0.55, blobs: number[][] = [], th = (Math.random() - 0.5) * 1.2, len = (3 + Math.random() * 4) * big;
         for (let n = (oil ? 9 + Math.floor(Math.random() * 6) : 14 + Math.floor(Math.random() * 10)) * big; n > 0; n--) {
@@ -733,16 +739,15 @@ export class SquadTitle {
             const t = Math.random() * 2 - 1;
             bx = x + Math.cos(th) * t * len + (Math.random() - 0.5) * 1.5;
             by = y + Math.sin(th) * t * len + (Math.random() - 0.5) * 1.5;
-            if (solid(bx, by)) blobs.push([bx, by, (0.6 + Math.random() * 0.9) * (1 - 0.5 * Math.abs(t)) * (1 + (big - 1) * 0.6)]);
+            if (on(bx, by)) blobs.push([bx, by, (0.6 + Math.random() * 0.9) * (1 - 0.5 * Math.abs(t)) * (1 + (big - 1) * 0.6)]);
           } else {
             const a = Math.random() * 6.3, r = Math.random() * 7 * big;
             (bx = x + Math.cos(a) * r), (by = y + Math.sin(a) * r * 0.8);
-            if (solid(bx, by)) blobs.push([bx, by, 0.35 + Math.random() * 0.4]);
+            if (on(bx, by)) blobs.push([bx, by, 0.35 + Math.random() * 0.4]);
           }
         }
         if (blobs.length < 2) continue;
-        m.dirt.push({ x, y, oil, blobs, age: 0, drip: oil && Math.random() < 0.4 ? 0.01 : 0 });
-        if (m.dirt.length > 5) m.dirt.shift();
+        m.dirt.push({ x, y, oil, blobs, age: 0, life: 9 + Math.random() * 6, drip: oil && Math.random() < 0.4 ? 0.01 : 0 });
         if (!oil) { // a puff of dust as it lands
           const [px, py] = view([x, y]);
           for (let n = 0; n < 6; n++) {
@@ -754,11 +759,11 @@ export class SquadTitle {
       }
     };
     if (m.burst === 0) (add(true), add(false)); // one on his face straight away
-    if (k > 0.3 && Math.random() < dt * 0.35) add();
+    if (k > 0.3 && m.dirt.length < 5 && Math.random() < dt * 0.35) add();
     for (const d of m.dirt) {
       d.age += dt;
       if (d.drip && d.drip < 9 && solid(d.x, d.y + d.drip + 1)) d.drip += dt * 2.5; // a slow run of oil down him
-      const a = k * Math.min(1, d.age / 0.25);
+      const a = k * Math.min(1, d.age / 1.5, (d.life - d.age) / 2); // seeps in, and wears off slowly
       if (d.oil) {
         for (const [bx, by, r] of d.blobs) {
           const [vx, vy] = view([bx, by]);
@@ -777,7 +782,7 @@ export class SquadTitle {
           g.fillStyle(0x8a7a64, 0.5 * a).fillCircle(vx, vy, r);
         }
     }
-    if (k < 0.01) m.dirt = [];
+    m.dirt = k < 0.01 ? [] : m.dirt.filter((d) => d.age < d.life);
   }
 
   private weld(m: Member, dt: number) {
