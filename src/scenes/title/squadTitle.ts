@@ -610,19 +610,19 @@ export class SquadTitle {
     const fy = Math.round(foot);
     if (this.spear.flash > was) this.bleed = 1;
     this.bleed = Math.max(0, this.bleed - dt * 2.5);
-    const glow = on * (0.75 + 0.5 * this.bleed);
-    for (let n = 0; n < 30; n++) {
-      const f = n / 30, y = fy + 1 + 64 * f ** 1.25;
-      const wid = (2 + 16 * f) * (0.55 + 0.45 * Math.sin(t * 2.3 + n * 1.7)), x = sx + Math.sin(t * 1.8 + n * 0.9) * (0.5 + 4 * f) + Math.sin(t * 3.1 + n * 2.3) * 2 * f;
+    const glow = on * (0.45 + 0.35 * this.bleed);
+    for (let n = 0; n < 20; n++) {
+      const f = n / 20, y = fy + 1 + 40 * f ** 1.25;
+      const wid = (2 + 11 * f) * (0.55 + 0.45 * Math.sin(t * 2.3 + n * 1.7)), x = sx + Math.sin(t * 1.8 + n * 0.9) * (0.5 + 4 * f) + Math.sin(t * 3.1 + n * 2.3) * 2 * f;
       const a = glow * (1 - f) ** 1.3 * (0.5 + 0.5 * Math.sin(t * 4 + n * 2.1));
       if (a < 0.03) continue;
-      const c = f < 0.12 ? 0xffe6ff : f < 0.5 ? 0xd04aff : 0xff6ad0;
+      const c = f < 0.1 ? 0xf0c8ff : f < 0.5 ? 0xd04aff : 0xff6ad0;
       if (hash(n + 21) > 0.65 && wid > 6) { // broken in two, as rippled water breaks it
         const gap = wid * 0.25;
         this.top.fillStyle(c, a).fillRect(x - wid / 2, y, (wid - gap) / 2, 1).fillRect(x + gap / 2, y, (wid - gap) / 2, 1);
       } else this.top.fillStyle(c, a).fillRect(x - wid / 2, y, wid, 1);
     }
-    this.top.fillStyle(0xd04aff, 0.22 * glow).fillEllipse(sx, fy, 16, 3); // where it meets the water
+    this.top.fillStyle(0xd04aff, 0.15 * glow).fillEllipse(sx, fy, 14, 3); // where it meets the water
 
     // Shimmer: short bright streaks on the water, thickest near the horizon and in the sun's path. On the water's
     // surface, so over its reflection, like the ripples.
