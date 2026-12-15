@@ -17,12 +17,13 @@ const seen = new WeakSet<KeyboardEvent>();
 
 /**
  * A vertical list of choices, centred at x from y down: keys move and pick, the mouse hovers and clicks, Esc runs
- * `back`. The chosen item is gold with a pointer. Lives as long as the scene.
+ * `back`. The chosen item is gold with a pointer. Lives as long as the scene. `depth`: 10 is over the title's painting
+ * and its reflection.
  */
-export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void, start = 0) {
+export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void, start = 0, depth = 10) {
   let at = start;
   const labels = items.map((it, i) =>
-    text(scene, x, y + i * 12, '').setDepth(10).setInteractive({ useHandCursor: true }) // over the title's painting and its reflection
+    text(scene, x, y + i * 12, '').setDepth(depth).setInteractive({ useHandCursor: true })
       .on('pointerover', () => at !== i && ((at = i), sfx(scene, 'ui-move'), draw()))
       .on('pointerdown', () => ((at = i), draw(), pick(it))),
   );

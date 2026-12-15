@@ -203,8 +203,9 @@ const viewOf = (m: { at: { x: number; y: number; sx: number; sy: number; rot: nu
 
 export class SquadTitle {
   focus = -1; // the one in focus, -1 none
-  readonly menuX: number; // "Press any key", then the menu: bottom left, over the water
+  readonly menuX: number; // "Press any key", then the menu: bottom left, over the water; on a tall screen, in the black bar below
   readonly menuY: number;
+  readonly textDepth: number; // the menu's: over the black bars when it's in one
   private vw: number;
   private vh: number;
   private sc: number; // painting px to screen px
@@ -279,12 +280,22 @@ export class SquadTitle {
     for (let y = Math.floor(this.wy(IMG.horizon) + 3); y < this.vh; y++) shade.fillStyle(0x0a0412, 0.6 * clamp01((y - this.wy(IMG.horizon)) / 30)).fillRect(0, y, this.vw, 1);
 
     // Over the water: the logo in the middle, the menu bottom left, the name of the one in focus and how to open their card bottom right.
-    const water = this.wy(IMG.horizon);
-    this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
-    this.menuY = Math.min(water + 22, this.vh - 4 * 12 - 2); // all four items above the bottom bar
-    // The menu mirrored: name and hint on its first two rows, their right edge as far in as the menu's left edge.
-    const probe = text(scene, this.menuX, 0, '> Continue <'), capX = this.vw - (this.menuX - probe.width / 2);
-    probe.destroy();
+    // On a tall screen (a phone), where the painting is small and the bar below it has room, they go in that bar
+    // instead, centred: the name and hint, then the menu, so none of the painting is covered.
+    const water = this.wy(IMG.horizon), bar = (scene.scale.height - fit.y - fit.h) / this.k, block = 24 + 12 + 4 * 12;
+    const below = bar >= block + 16;
+    let capX: number, capY: number;
+    if (below) {
+      const top = this.vh + Math.min(24, (bar - block) / 2);
+      [this.menuX, this.menuY, capX, capY, this.textDepth] = [Math.round(this.vw / 2), top + 36, Math.round(this.vw / 2), top + 6, 101];
+    } else {
+      this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
+      this.menuY = Math.min(water + 22, this.vh - 4 * 12 - 2); // all four items above the bottom bar
+      // The menu mirrored: name and hint on its first two rows, their right edge as far in as the menu's left edge.
+      const probe = text(scene, this.menuX, 0, '> Continue <');
+      [capX, capY, this.textDepth] = [this.vw - (this.menuX - probe.width / 2), this.menuY, 10];
+      probe.destroy();
+    }
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.spear = {
@@ -295,9 +306,9 @@ export class SquadTitle {
       who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], rain: [], torches: [], dirt: [], clean: -1, snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
-      name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
+      name: text(scene, capX, capY, who.name).setOrigin(below ? 0.5 : 1, 0.5).setDepth(below ? 101 : 8), // each one's name in the same place, level with the menu's first row
     }));
-    this.hint = text(scene, capX, this.menuY + 12, '').setOrigin(1, 0.5).setDepth(8).setAlpha(0).setTint(0x8a7aa0);
+    this.hint = text(scene, capX, capY + 12, '').setOrigin(below ? 0.5 : 1, 0.5).setDepth(below ? 101 : 8).setAlpha(0).setTint(0x8a7aa0);
     const logoScale = Math.min(0.8 * this.sc, ((this.vh - water - 12) * this.k) / 216) / this.k; // as big as the water allows
     this.logo = scene.add.image(Math.round(this.vw / 2), Math.round(water + 8 + (216 * logoScale) / 2), 'title-logo').setScale(logoScale).setDepth(9);
     this.logo.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
