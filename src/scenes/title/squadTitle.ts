@@ -815,15 +815,15 @@ export class SquadTitle {
         this.dots.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 50, vy: -10 - Math.random() * 35, g: 280, life, max: life, color: [0xffffff, 0xffd27a, 0xff9a3a][n % 3], fine: true });
       }
       const arc = 0.6 + 0.4 * Math.random(); // a welding arc: blue-white and never steady
-      g.fillStyle(0x6fb8ff, 0.15 * arc * k).fillCircle(hx, hy, 4.5); // a faint blue haze, not a lamp
-      g.fillStyle(0xffffff, arc * k).fillCircle(hx, hy, 1.6);
+      g.fillStyle(0x6fb8ff, 0.15 * arc * k).fillCircle(hx, hy, 3.2); // a faint blue haze, not a lamp
+      g.fillStyle(0xffffff, arc * k).fillCircle(hx, hy, 1.1);
     }
     for (const t of m.torches)
       for (let j = 1; j < t.seam.length; j++) {
         const [c, s] = heat(t.seam[j].age), [ax, ay] = view(t.seam[j - 1].p), [bx, by] = view(t.seam[j].p);
         if (Math.hypot(bx - ax, by - ay) > 3) continue; // a leap to another line: no seam across the gap
-        g.lineStyle(6, c, 0.3 * s * k).lineBetween(ax, ay, bx, by); // its glow
-        g.lineStyle(2.6, c, s * k).lineBetween(ax, ay, bx, by);
+        g.lineStyle(4, c, 0.3 * s * k).lineBetween(ax, ay, bx, by); // its glow
+        g.lineStyle(1.7, c, s * k).lineBetween(ax, ay, bx, by);
       }
     m.torches = m.torches.filter((t) => t.life > 0 || t.seam.length);
   }
