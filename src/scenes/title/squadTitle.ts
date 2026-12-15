@@ -721,27 +721,28 @@ export class SquadTitle {
       const xi = Math.round(x), yi = Math.round(y);
       return xi >= 0 && yi >= 0 && xi < pic.w && yi < pic.h && pic.d[(yi * pic.w + xi) * 4 + 3] > 200;
     };
-    const add = () => {
+    const add = (face = Math.random() < 0.35) => {
       for (let tries = 0; tries < 20; tries++) {
-        const x = Math.random() * pic.w, y = 140 + Math.random() * (pic.h - 160); // below his chin, as for the welds
+        const x = Math.random() * pic.w, y = face ? 75 + Math.random() * 60 : 140 + Math.random() * (pic.h - 160); // a smudge on his face, or on him below it
         if (!solid(x, y)) continue;
-        const oil = Math.random() < 0.55, blobs: number[][] = [], th = (Math.random() - 0.5) * 1.2, len = 3 + Math.random() * 5;
-        for (let n = oil ? 9 + Math.floor(Math.random() * 6) : 14 + Math.floor(Math.random() * 12); n > 0; n--) {
+        const big = face || Math.random() < 0.4 ? 1.8 : 1; // a few big ones
+        const oil = Math.random() < 0.55, blobs: number[][] = [], th = (Math.random() - 0.5) * 1.2, len = (3 + Math.random() * 4) * big;
+        for (let n = (oil ? 9 + Math.floor(Math.random() * 6) : 14 + Math.floor(Math.random() * 10)) * big; n > 0; n--) {
           let bx: number, by: number;
           if (oil) { // a streak: wiped on along a line, thinning towards its ends
             const t = Math.random() * 2 - 1;
             bx = x + Math.cos(th) * t * len + (Math.random() - 0.5) * 1.5;
             by = y + Math.sin(th) * t * len + (Math.random() - 0.5) * 1.5;
-            if (solid(bx, by)) blobs.push([bx, by, (0.6 + Math.random() * 0.9) * (1 - 0.5 * Math.abs(t))]);
+            if (solid(bx, by)) blobs.push([bx, by, (0.6 + Math.random() * 0.9) * (1 - 0.5 * Math.abs(t)) * (1 + (big - 1) * 0.6)]);
           } else {
-            const a = Math.random() * 6.3, r = Math.random() * 7;
+            const a = Math.random() * 6.3, r = Math.random() * 7 * big;
             (bx = x + Math.cos(a) * r), (by = y + Math.sin(a) * r * 0.8);
             if (solid(bx, by)) blobs.push([bx, by, 0.35 + Math.random() * 0.4]);
           }
         }
         if (blobs.length < 2) continue;
         m.dirt.push({ x, y, oil, blobs, age: 0, drip: oil && Math.random() < 0.4 ? 0.01 : 0 });
-        if (m.dirt.length > 12) m.dirt.shift();
+        if (m.dirt.length > 5) m.dirt.shift();
         if (!oil) { // a puff of dust as it lands
           const [px, py] = view([x, y]);
           for (let n = 0; n < 6; n++) {
@@ -752,8 +753,8 @@ export class SquadTitle {
         return;
       }
     };
-    if (m.burst === 0) for (let n = 0; n < 3; n++) add();
-    if (k > 0.3 && Math.random() < dt * 1.2) add();
+    if (m.burst === 0) (add(true), add(false)); // one on his face straight away
+    if (k > 0.3 && Math.random() < dt * 0.35) add();
     for (const d of m.dirt) {
       d.age += dt;
       if (d.drip && d.drip < 9 && solid(d.x, d.y + d.drip + 1)) d.drip += dt * 2.5; // a slow run of oil down him
