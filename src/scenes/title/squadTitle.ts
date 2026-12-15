@@ -101,6 +101,7 @@ type Member = {
   snow: Flake[]; // Jonas's snow
   stick?: { loop: number[][]; start: number; rime: number[]; needles: Needle[] }; // the outline of Jonas's bandy stick, and the frost on it
   ice: number; // how long his stick has been icing over
+  melt: number; // how long it has been thawing since he lost focus, -1 while not
   dirt: Smudge[]; // Kristian getting grubby
   pic?: { d: Uint8ClampedArray; w: number; h: number }; // his picture's pixels, to keep dirt on him
   weldPaths?: number[][][]; // Kristian's lines below his chin: no welds on his face
@@ -235,7 +236,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], snow: [], ice: 0, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -852,7 +853,7 @@ export class SquadTitle {
 
   /** Jonas: frost creeps round the whole edge of his bandy stick, from where he grips it both ways to the blade's tip:
    * an uneven rime coat that thickens, and feathery needles pointing out from the edge, growing on after the front
-   * passes, glinting at their tips. Gone the moment he's out of focus. The stick is found once, by its orange shaft, its tape
+   * passes, glinting at their tips. Out of focus it thaws in 0.6 s, dripping, and next time creeps round afresh. The stick is found once, by its orange shaft, its tape
    * and the blade past his shirt. */
   private iceStick(m: Member, dt: number) {
     const k = m.light, g = this.parts, view = viewOf(m);
@@ -874,14 +875,22 @@ export class SquadTitle {
       m.stick = { loop, start, rime: loop.map(() => Math.random()), needles };
     }
     const { loop, start, rime, needles } = m.stick, L = loop.length;
-    if (this.focus !== this.members.indexOf(m) || !L) return void (m.ice = 0); // gone as soon as he's out of focus, to creep round afresh next time
-    m.ice += dt;
+    if (!L) return;
+    if (this.focus === this.members.indexOf(m)) {
+      if (m.melt >= 0) (m.melt = -1), (m.ice = 0); // picked again mid-thaw: it creeps round afresh
+      m.ice += dt;
+    } else { // out of focus: it thaws quickly, then is gone
+      if (m.ice <= 0) return;
+      m.melt = Math.max(0, m.melt) + dt;
+      if (m.melt > 0.6) return void ((m.ice = 0), (m.melt = -1));
+    }
+    const thaw = m.melt < 0 ? 1 : 1 - m.melt / 0.6; // 1 frozen, down to 0 thawed
     const front = Math.min(L / 2 + 1, (m.ice / 2.2) * (L / 2)); // how far round it has crept, each way
     const since = (j: number) => { // how long ago the front passed point j, in s (below 0: not yet)
       const d = Math.min(Math.abs(j - start), L - Math.abs(j - start));
       return ((front - d) / (L / 2)) * 2.2;
     };
-    const a = k * Math.min(1, m.ice * 3);
+    const a = Math.max(k, 0.6) * Math.min(1, m.ice * 3) * thaw; // the thaw, not his fading light, sets how fast it goes
     const out = (j: number) => { // the outward normal at j, on screen (clockwise loop, y down)
       const [ax, ay] = view(loop[(j - 1 + L) % L]), [bx, by] = view(loop[(j + 1) % L]), l = Math.hypot(bx - ax, by - ay) || 1;
       return [(by - ay) / l, -(bx - ax) / l];
@@ -896,7 +905,7 @@ export class SquadTitle {
     for (let j = 0; j < L; j++) { // the rime coat, uneven and thickening
       const t = since(j), t2 = since((j + 1) % L);
       if (t < 0 || t2 < 0) continue;
-      const thick = Math.min(1, t / 1.5) * (0.6 + 0.6 * rime[j]);
+      const thick = Math.min(1, t / 1.5) * (0.6 + 0.6 * rime[j]) * thaw;
       const [ax, ay] = view(loop[j]), [bx, by] = view(loop[(j + 1) % L]);
       g.lineStyle(1 + 1.4 * thick, 0xa8d8f0, 0.3 * a).lineBetween(ax, ay, bx, by);
       g.lineStyle(0.5 + 0.6 * thick, 0xf2faff, (0.55 + 0.35 * rime[j]) * a).lineBetween(ax, ay, bx, by);
@@ -904,7 +913,7 @@ export class SquadTitle {
     for (const nd of needles) { // feathery needles, growing on after the front has passed
       const t = since(nd.j);
       if (t <= 0) continue;
-      const l = nd.len * Math.min(1, t / 2.5), [nx, ny] = out(nd.j), c = Math.cos(nd.turn), sn = Math.sin(nd.turn);
+      const l = nd.len * Math.min(1, t / 2.5) * thaw, [nx, ny] = out(nd.j), c = Math.cos(nd.turn), sn = Math.sin(nd.turn);
       const ux = nx * c - ny * sn, uy = nx * sn + ny * c, [sx, sy] = view(loop[nd.j]), tx = sx + ux * l, ty = sy + uy * l;
       g.lineStyle(0.45, 0xeaf7ff, 0.75 * a).lineBetween(sx, sy, tx, ty);
       for (const [at, side, bl] of nd.branches) {
@@ -912,9 +921,10 @@ export class SquadTitle {
         const bx = ux * 0.8 - side * uy * 0.6, by = uy * 0.8 + side * ux * 0.6; // swept out at about 35°
         g.lineStyle(0.35, 0xd6efff, 0.6 * a).lineBetween(px, py, px + bx * b, py + by * b);
       }
-      if (t > 0.5 && Math.random() < dt * 0.15 * nd.len) this.dots.push({ x: tx, y: ty, vx: 0, vy: 0, life: 0.3, max: 0.3, color: 0xffffff, fine: true }); // a glint
+      if (m.melt >= 0 && Math.random() < dt * 1.5) this.dots.push({ x: sx, y: sy, vx: 0, vy: 5, g: 220, life: 0.5, max: 0.5, color: 0xa8dcff, fine: true }); // meltwater dripping off
+      else if (t > 0.5 && Math.random() < dt * 0.15 * nd.len) this.dots.push({ x: tx, y: ty, vx: 0, vy: 0, life: 0.3, max: 0.3, color: 0xffffff, fine: true }); // a glint
     }
-    if (front < L / 2) for (const j of [start + front, start - front]) { // the creeping fronts, frosting the air
+    if (front < L / 2 && m.melt < 0) for (const j of [start + front, start - front]) { // the creeping fronts, frosting the air
       const [fx, fy] = view(loop[((Math.round(j) % L) + L) % L]);
       g.fillStyle(0xffffff, 0.8 * a).fillCircle(fx, fy, 0.7);
       if (Math.random() < dt * 14) this.dots.push({ x: fx, y: fy, vx: (Math.random() - 0.5) * 8, vy: -2 - Math.random() * 6, life: 0.5, max: 0.5, color: 0xdff6ff, fine: true });
