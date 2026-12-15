@@ -14,7 +14,7 @@ import { edgePaths, nearestOther, regionOutline } from './paths';
 /**
  * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
  * `nativeView`), all of it, as big as the window allows, between black bars (fit.ts). It lives: Shadowpaw's eyes
- * burn, the spear crackles and rings the water, light shimmers on it, embers rise. Hover one of the four (or left /
+ * burn, lightning runs along the spear and it rings the water, light shimmers on it, embers rise. Hover one of the four (or left /
  * right) and the light finds them: the rest dims, they glow in their colour with their own effect, their name and how to open
  * their card show bottom right. The logo sits on the water in the middle, the menu bottom left. The four are cut out
  * (PixelLab, then `npm run art:title`: the sky behind them, their shut eyes, their wind maps) so they breathe, sway,
@@ -29,6 +29,9 @@ const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon 
 const LAPTOP = [330, 505];
 const IDLE_EYES = 20; // s without input before Shadowpaw's eyes flare and the world darkens
 const LOGO_AT = 1.0, INTRO_END = 1.3; // s into the intro: the logo slams, everything's in
+
+/** What lightning needs to run along a picture's lines: a member, or Shadowpaw's spear. */
+type Sparker = Pick<Member, 'paths' | 'bolts' | 'light' | 'who' | 'burst' | 'next' | 'flash' | 'at'>;
 
 type Who = { name: string; role: string; color: number; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number; gust: number };
 // x, y: their chest; hit: x, y, w, h of what the pointer can hover; cut: where their cut-out sits (as art/title.mjs CROP);
@@ -199,7 +202,7 @@ export class SquadTitle {
   private embers: Dot[] = [];
   private dots: Dot[] = []; // the focused one's particles
   private rings: number[] = []; // ages of the ripples round the spear's foot
-  private bolts: { pts: number[][]; t: number }[] = []; // crackles on the spear
+  private spear!: Sparker; // lightning on Shadowpaw's spear, the way Christian's runs, in the spear's purple
   private spotAt = { x: 0, y: 0, a: 0 };
   private t = 0;
   private intro: number;
@@ -251,6 +254,10 @@ export class SquadTitle {
     probe.destroy();
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
+    this.spear = {
+      paths: this.spearPaths(), bolts: [], light: 0, who: { color: 0xd04aff } as Who, burst: 99, next: 0, flash: 0,
+      at: { x: this.wx(SPEAR.front[0]), y: this.wy(SPEAR.front[1]), sx: this.sc / this.k, sy: this.sc / this.k, rot: 0, ax: 0, h: 0 }, // it stands still
+    };
     this.members = WHO.map((who, i) => ({
       who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], rain: [], torches: [], dirt: [], clean: -1, snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
@@ -390,6 +397,21 @@ export class SquadTitle {
   }
 
   /** The lines of a cut-out's picture, as paths for lightning to run along. */
+  /** The spear's lines, cut where they cross Shadowpaw's paw on it (warm orange), so lightning keeps to the spear. */
+  private spearPaths() {
+    const { d, w, h } = this.picture('title-spear'), paw = (q: number[]) => {
+      const i = (Math.round(q[1]) * w + Math.round(q[0])) * 4;
+      return d[i] > 150 && d[i] > d[i + 2] + 40 && d[i + 1] > 60;
+    };
+    const out: number[][][] = [];
+    for (const p of edgePaths(d, w, h)) {
+      let run: number[][] = [];
+      for (const q of p) if (paw(q)) (out.push(run), (run = [])); else run.push(q);
+      out.push(run);
+    }
+    return out.filter((r) => r.length >= 4);
+  }
+
   private picturePaths(key: string) {
     const { d, w, h } = this.picture(key);
     return edgePaths(d, w, h);
@@ -556,20 +578,12 @@ export class SquadTitle {
     place(this.glows.sun, SUN, 520, 0.3 + 0.08 * Math.sin(t * 0.7));
     place(this.glows.laptop, LAPTOP, 140, (0.3 + 0.1 * Math.sin(t * 9)) * (hash(Math.floor(t * 14)) > 0.9 ? 0.3 : 1));
 
-    // The spear: its tip pulses, crackles run down the shaft, rings spread over the water from its foot.
-    place(this.glows.tip, [SPEAR.x, SPEAR.tip], 110, 0.5 + 0.3 * Math.sin(t * 5));
-    const sx = Math.round(this.wx(SPEAR.x)), top = this.wy(SPEAR.tip + 30), foot = this.wy(SPEAR.foot);
-    if (Math.random() < dt * 6 * on) {
-      const y0 = lerp(top, foot - 10, Math.random()), pts: number[][] = [];
-      let x = sx;
-      for (let y = y0; y < Math.min(foot, y0 + 12 + Math.random() * 20); y += 2) pts.push([x, Math.round(y)]), (x = sx + Math.round((Math.random() - 0.5) * 6));
-      this.bolts.push({ pts, t: 0 });
-    }
-    for (const b of this.bolts) {
-      b.t += dt;
-      for (const [x, y] of b.pts) g.fillStyle(0xd04aff, 0.6).fillRect(x - 1, y - 1, 3, 3).fillStyle(0xffe0ff, 1).fillRect(x, y, 1, 1);
-    }
-    this.bolts = this.bolts.filter((b) => b.t < 0.12);
+    // The spear: its tip pulses, lightning runs along it, rings spread over the water from its foot.
+    place(this.glows.tip, [SPEAR.x, SPEAR.tip], 110, 0.5 + 0.3 * Math.sin(t * 5) + 0.4 * this.spear.flash); // a strike lights it up
+    const sx = Math.round(this.wx(SPEAR.x)), foot = this.wy(SPEAR.foot);
+    this.spear.light = on;
+    this.lightning(this.spear, dt, 4);
+    this.spear.flash = Math.max(0, this.spear.flash - dt * 4);
     if (on >= 1 && (this.rings.length === 0 || this.rings[this.rings.length - 1] > 1.3)) this.rings.push(0);
     this.rings = this.rings.map((a) => a + dt).filter((a) => a < 2.6);
     for (const a of this.rings) {
@@ -654,7 +668,7 @@ export class SquadTitle {
   /** Lightning running along the lines of their picture: a few bolts at a time while lit, a burst as they're picked.
    * Each grows along the lines in jerks, leaping across to a nearby line at a line's end (or, with none near,
    * discharging off it in sparks), then strikes and dies back from where it started to its tip: a thin zigzag with a glow in their colour, a white-hot core and now and then a fork. */
-  private lightning(m: Member, dt: number) {
+  private lightning(m: Sparker, dt: number, most = 7) {
     const paths = m.paths!, g = this.parts, k = m.light, color = m.who.color;
     const spawn = () => {
       const path = pickPath(paths), s = Math.floor(Math.random() * path.length);
@@ -662,7 +676,7 @@ export class SquadTitle {
     };
     if (m.burst === 0) for (let n = 0; n < 8; n++) spawn(), (m.flash = 1);
     m.next -= dt;
-    while (k > 0.3 && m.bolts.length < Math.round(7 * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
+    while (k > 0.3 && m.bolts.length < Math.round(most * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
     const view = viewOf(m);
     const kink = (prev: number) => prev * 0.55 + (Math.random() - 0.5) * 2.4; // a zigzag that wanders, not noise
     for (const b of m.bolts) {
