@@ -79,8 +79,8 @@ type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: nu
 type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: number[][]; life: number };
 /** A welding torch crawling along a line, leaving a seam of points that cool (their age in s). */
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
-/** Frost spreading both ways along a line from `at`, `reach` points so far, then melting back. Crystals stick out of it. */
-type Frost = { path: number[][]; at: number; reach: number; max: number; t: number; hold: number; spikes: number[][] };
+/** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
+type Flake = { x: number; y: number; near: number; phase: number; sway: number; end: number; age: number };
 
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number; fine?: boolean }; // fine: about half a view px, for the lightning's sparks
 type Member = {
@@ -94,7 +94,7 @@ type Member = {
   paths?: number[][][]; // the lines of their picture, in its px (paths.ts): their energy runs along them
   pulses: Pulse[]; // Marcus's data running along his lines
   torches: Torch[]; // Kristian's welding torches
-  frost: Frost[]; // Jonas's frost creeping along his lines
+  snow: Flake[]; // Jonas's snow
   glitch: number; // s left of Marcus's lines jumping sideways
   at: { x: number; y: number; sx: number; sy: number; rot: number; ax: number; h: number }; // where his picture is drawn this frame: its px to the view's
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
@@ -212,7 +212,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], frost: [], glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], snow: [], glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -569,15 +569,14 @@ export class SquadTitle {
     const dot = (d: Omit<Dot, 'max'>) => this.dots.push({ ...d, max: d.life });
     if (i === 0 && Math.random() < dt * 40 * k) // code drifting up round him
       dot({ x: x0 + Math.random() * w, y: y0 + h * (0.4 + Math.random() * 0.6), vx: 0, vy: -12 - Math.random() * 12, life: 1.2, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
-    if (m.paths?.length) [this.pulses, this.lightning, this.weld, this.freeze][i].call(this, m, dt);
+    if (i === 3) this.snowfall(m, dt);
+    else if (m.paths?.length) [this.pulses, this.lightning, this.weld][i].call(this, m, dt);
     if (i === 2) { // sparks off the wrench on his sleeve
       m.next -= dt;
       const n = m.burst === 0 ? 30 : m.next <= 0 ? 4 : 0;
       if (m.next <= 0) m.next = 0.12 + Math.random() * 0.3;
       for (let s = 0; s < n; s++) dot({ x: this.wx(872), y: this.wy(402), vx: (Math.random() - 0.5) * 70, vy: -20 - Math.random() * 50, g: 140, life: 0.6, color: [0xffffff, 0xffd27a, 0xff9a3a][s % 3] });
     }
-    if (i === 3 && Math.random() < dt * 30 * k) // snow swirling round him
-      dot({ x: x0 + Math.random() * w, y: y0 + Math.random() * h * 0.3, vx: (Math.random() - 0.5) * 16, vy: 8 + Math.random() * 10, life: 4, color: Math.random() < 0.3 ? 0xbfe8ff : 0xffffff });
   }
 
   /** Lightning running along the lines of their picture: a few bolts at a time while lit, a burst as they're picked.
@@ -728,37 +727,26 @@ export class SquadTitle {
     m.torches = m.torches.filter((t) => t.life > 0 || t.seam.length);
   }
 
-  /** Jonas: frost spreads along his lines from a few spots, growing little ice crystals as it goes, glitters, holds a
-   * moment, then melts back. */
-  private freeze(m: Member, dt: number) {
-    const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m);
-    const spawn = () => {
-      const path = pickPath(paths), spikes: number[][] = [];
-      for (let j = 0; j < path.length; j++) if (Math.random() < 0.3) spikes.push([j, Math.random() * Math.PI * 2, 1.5 + Math.random() * 2.5]); // point, angle, length (view px)
-      m.frost.push({ path, at: Math.floor(Math.random() * path.length), reach: 0, max: 8 + Math.random() * 20, t: 0, hold: 1.2 + Math.random() * 1.5, spikes });
-    };
-    if (m.burst === 0) for (let n = 0; n < 5; n++) spawn();
-    if (k > 0.3 && m.frost.length < Math.round(5 * k) && Math.random() < dt * 3) spawn();
-    for (const f of m.frost) {
-      f.t += dt;
-      const grow = 14; // points a second, each way
-      const spread = f.t < f.max / grow + f.hold ? Math.min(f.max, f.t * grow) : Math.max(0, f.max - (f.t - f.max / grow - f.hold) * grow * 0.7); // grows, holds, melts back
-      f.reach = spread;
-      const from = Math.max(0, Math.round(f.at - spread)), to = Math.min(f.path.length - 1, Math.round(f.at + spread));
-      const a = k * Math.min(1, f.t * 4);
-      for (let j = from; j < to; j++) {
-        const [ax, ay] = view(f.path[j]), [bx, by] = view(f.path[j + 1]);
-        g.lineStyle(0.7, 0xdff6ff, 0.85 * a).lineBetween(ax, ay, bx, by);
-      }
-      for (const [j, ang, len] of f.spikes) {
-        if (j < from || j > to) continue;
-        const edge = Math.min(j - f.at + spread, f.at + spread - j), l = len * Math.min(1, edge / 4); // crystals grow in behind the front
-        const [sx, sy] = view(f.path[j]);
-        g.lineStyle(0.5, 0xbfe8ff, 0.8 * a).lineBetween(sx, sy, sx + Math.cos(ang) * l, sy + Math.sin(ang) * l);
-        if (Math.random() < dt * 0.8) this.dots.push({ x: sx, y: sy, vx: 0, vy: 0, life: 0.25, max: 0.25, color: 0xffffff, fine: true }); // a glint
-      }
+  /** Jonas: snow falling round him, near flakes bigger, brighter and faster than far ones, each swaying as it falls,
+   * fading in above his head and melting away by about his waist, where he melts into the clouds. */
+  private snowfall(m: Member, dt: number) {
+    const k = m.light, [hx, hy, hw, hh] = m.who.hit, x0 = this.wx(hx), y0 = this.wy(hy), w = this.ws(hw), h = this.ws(hh);
+    if (m.burst === 0) for (let n = 0; n < 25; n++) this.flake(m, x0, y0 + Math.random() * h * 0.5, w, h);
+    for (let n = Math.floor(dt * 28 * k + Math.random()); n > 0; n--) this.flake(m, x0, y0 - 6 + Math.random() * 10, w, h);
+    for (const f of m.snow) {
+      f.age += dt;
+      f.y += (5 + 13 * f.near) * dt;
+      f.x += Math.sin(f.age * (1.2 + f.near) + f.phase) * f.sway * dt;
+      const a = k * (0.35 + 0.6 * f.near) * Math.min(1, f.age / 0.4) * clamp01((f.end - f.y) / 10); // fades in, melts out
+      const size = Math.max(1, Math.round(f.near * 2.4 + 0.3)) / this.k; // 1 to 3 screen px
+      this.spark(f.near > 0.85 ? 0xffffff : 0xdff2ff, a, f.x, f.y, size);
     }
-    m.frost = m.frost.filter((f) => f.reach > 0 || f.t < 0.2);
+    m.snow = m.snow.filter((f) => f.y < f.end && (k > 0.01 || f.age < 0.4));
+  }
+
+  private flake(m: Member, x0: number, y: number, w: number, h: number) {
+    const near = Math.random() ** 1.6; // most far and small, a few close
+    m.snow.push({ x: x0 - w * 0.1 + Math.random() * w * 1.2, y, near, phase: Math.random() * 6.3, sway: 3 + Math.random() * 7, end: this.wy(m.who.hit[1]) + h * (0.55 + 0.25 * Math.random()), age: 0 });
   }
 
   /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
