@@ -4,13 +4,13 @@ cluster: look
 universe: live
 status: verified
 verified: 2026-12-05 99f8182
-description: Shader filters: shimmer, shockwave
+description: Shader filters: shimmer, shockwave, wind, reflection, lit edges
 entity: src/fx/filters.ts
 ---
 
 # Effects
 
-`src/fx/`: two hand-written WebGL screen filters. A shockwave ring when slow-mo starts and ends, and a heat shimmer behind Christian while he runs in slow-mo.
+`src/fx/`: hand-written WebGL filters. Two on the level's screen: a shockwave ring when slow-mo starts and ends, and a heat shimmer behind Christian while he runs in slow-mo. On the title: wind on single images, which waves the hair and Christian's headband by a map made by `art/title.mjs`, and a live reflection on a layer of the whole world, which mirrors it into the water.
 
 ## Why this shape
 
@@ -21,18 +21,21 @@ Filters are registered once per game. Without WebGL (the Canvas fallback) `regis
 - `registerFilters`: `src/fx/filters.ts:11`
 - `Shockwave`, and `shockwaveAt` (ring size and push over its life): `src/fx/shockwave.ts:10`, `src/fx/shockwave.ts:4`
 - `Shimmer`: `src/fx/shimmer.ts:4`
-- added to the level camera: `src/scenes/LevelScene.ts:319`
+- `Wind`: `src/fx/wind.ts:8`, on the title's cut-outs in `SquadTitle.layers` (`src/scenes/title/squadTitle.ts`)
+- `Reflect`: `src/fx/reflect.ts:8`, on the title's world layer (everything under depth 4.5); a Layer's filter copies the camera's zoom but not its origin, so the title sets that itself
+- `Edges`: `src/fx/edges.ts:10`, lights the lines in an image's own picture (its outline and the lines inside it) in one colour; on the title, each of the four's lines while they're in focus (`lineLight` in `src/scenes/title/squadTitle.ts` sets how bright, in their own flicker)
+- added to the level camera: `src/scenes/LevelScene.ts:364`
 - tests: `src/fx/shockwave.test.ts`
 
 ## Connected to
 
-- **owned-by:** [level-scene](../flow/level-scene.md)
+- **owned-by:** [level-scene](../flow/level-scene.md), [title-scene](../flow/title-scene.md) (wind, reflection, lit edges)
 - **joins:** [abilities](../play/abilities.md) (slow-mo starts and ends them), [tuning](../play/tuning.md) (`fxShockwave`, `waveRadius`, `waveStrength`, `waveMs`, `fxShimmer`, `shimmerStrength`)
 - **looks-like-but-is-not:** slow-mo's lightning and afterimages, which are drawn with graphics in `src/abilities/` ([abilities](../play/abilities.md)).
 
 ## If you change this
 
-- **Hits:** only the level camera; anything using `cam.filters` must allow for there being none.
+- **Hits:** the level camera and the title's four; anything using filters must allow for there being none.
 - **Does not hit:** the HUD.
 
 ## Surfaces

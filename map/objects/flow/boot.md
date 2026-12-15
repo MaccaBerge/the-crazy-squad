@@ -18,7 +18,7 @@ The shorter screen side always shows 240 world pixels and the longer side shows 
 
 ## Shape
 
-- `VIEW = 240` and `viewSize()`, re-run on window resize: `src/main.ts:17`
+- `VIEW = 240`, `viewSize()` and `fitView()` (re-run on window resize) in `src/view.ts`; `nativeView()` switches a screen (the title) to one game px per CSS px, and `uiView()` zooms that screen's camera back to the usual text size: `src/main.ts:16`
 - the config (`pixelArt`, `roundPixels`, arcade physics, `Scale.FIT`): `src/main.ts:24`
 - the scene list; `PreloadScene` is first, so it starts: `src/main.ts:33`
 - the dev tuning panel is wired below it: [tuning](../play/tuning.md)
@@ -30,7 +30,7 @@ The shorter screen side always shows 240 world pixels and the longer side shows 
 
 ## If you change this
 
-- **Hits:** adding a scene means adding it to the list at `src/main.ts:33`, or `scene.start('<key>')` fails at run time with no type error. Changing `VIEW` changes how much of every map shows, and the HUD layout.
+- **Hits:** adding a scene means adding it to the list at `src/main.ts:33`, or `scene.start('<key>')` fails at run time with no type error. Changing `VIEW` (in `src/view.ts`) changes how much of every map shows, and the HUD layout.
 - **Does not hit:** the order of scenes after the first only sets draw order of scenes running together; scene flow lives in each scene.
 
 ## Surfaces

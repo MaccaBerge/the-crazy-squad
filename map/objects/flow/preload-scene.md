@@ -19,12 +19,12 @@ Everything loads up front, so no later screen waits. `?map=<key>` jumps straight
 ## Shape
 
 - `DEV_MAP` from the URL: `src/scenes/PreloadScene.ts:12`
-- loads every level's map, the squad, dogs, trees and sounds: `src/scenes/PreloadScene.ts:26`
+- loads every level's map, the squad, dogs, trees, sounds and the title art: `src/scenes/PreloadScene.ts:27`
 - builds the font and animations, then starts `'level'` (dev map) or `'title'`: `src/scenes/PreloadScene.ts:33`
 
 ## Connected to
 
-- **joins:** [levels](levels.md) (which maps to load), [map-loading](../world/map-loading.md), [sprites](../look/sprites.md), [dog-kinds](../dogs/dog-kinds.md), [nature](../look/nature.md), [sound](../look/sound.md), [ui](../look/ui.md) (font)
+- **joins:** [levels](levels.md) (which maps to load), [map-loading](../world/map-loading.md), [sprites](../look/sprites.md), [dog-kinds](../dogs/dog-kinds.md), [nature](../look/nature.md), [sound](../look/sound.md), [ui](../look/ui.md) (font), [title-scene](title-scene.md) (`preloadTitle`)
 - **looks-like-but-is-not:** level loading. `LevelScene` builds from maps already in the cache.
 
 ## If you change this

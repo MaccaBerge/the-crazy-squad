@@ -40,5 +40,6 @@ export function makeFont(scene: Phaser.Scene) {
 
 /** Pixel text, centred on (x, y), with a 1 px dark shadow so it reads on light ground too. Lower case is shown as capitals. */
 export function text(scene: Phaser.Scene, x: number, y: number, str: string, { scale = 1, color = 0xf1e0c6 } = {}) {
-  return scene.add.bitmapText(x, y, FONT, str.toUpperCase()).setScale(scale).setTint(color).setOrigin(0.5).setDropShadow(1, 1, 0x1d1a24, 1);
+  // Whole pixels: centred on half of an odd screen width, every glyph lands between pixels and loses columns.
+  return scene.add.bitmapText(Math.round(x), Math.round(y), FONT, str.toUpperCase()).setScale(scale).setTint(color).setOrigin(0.5).setDropShadow(1, 1, 0x1d1a24, 1);
 }

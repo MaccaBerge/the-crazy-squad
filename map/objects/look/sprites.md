@@ -31,7 +31,7 @@ Sheets and animation lists are built by `npm run art` into `public/assets/sprite
 
 ## If you change this
 
-- **Hits:** animation names in the `.anims.json` files must match what the level plays (`idle-down`, `walk-side`, a swing's `anim`). The title shows each member's `idle-down`.
+- **Hits:** animation names in the `.anims.json` files must match what the level plays (`idle-down`, `walk-side`, a swing's `anim`).
 - **Does not hit:** collision; bodies are set from `CharacterDef.body`.
 
 ## Surfaces

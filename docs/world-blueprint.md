@@ -29,7 +29,7 @@ This is a plan, not a list of things to build now. Each section says what to bui
 Rules:
 - Positions are stored in pixels. Convert to tiles only when you need to: `tileX = Math.floor(x / TILE)`, and from tile to pixel centre: `x = tileX * TILE + TILE / 2`. Both live as helpers in `src/world/grid.ts`.
 - Movement is **free (pixel-based)**, not locked to the grid. That's what we tuned in `movement.ts`. The grid is for building the world, not for restricting the player.
-- Scale up only by **whole numbers** (×2, ×3…) where possible. `Scale.FIT` can give in-between sizes, and if pixels ever look uneven, switch to integer zoom.
+- Scale up only by **whole numbers** of screen pixels: `src/main.ts` picks the game size so each game pixel covers exactly N device pixels (in-between sizes drew some pixels wider than others).
 
 ---
 

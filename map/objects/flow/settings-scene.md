@@ -24,7 +24,7 @@ The screen that opened it pauses and resumes on Back (`data.from`). Left and rig
 
 ## Connected to
 
-- **joins:** [save](save.md) (`settings`, `writeSettings`), [sound](../look/sound.md) (volumes), [title-scene](title-scene.md) and [pause-scene](pause-scene.md) (open it), [ui](../look/ui.md)
+- **joins:** [save](save.md) (`settings`, `writeSettings`), [sound](../look/sound.md) (volumes), [title-scene](title-scene.md) and [pause-scene](pause-scene.md) (open it; over the title's sharp view it lays out with `uiView`, `src/scenes/SettingsScene.ts:15`), [ui](../look/ui.md)
 
 ## If you change this
 

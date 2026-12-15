@@ -11,15 +11,9 @@ import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { TitleScene } from './scenes/TitleScene';
 import { WEATHER } from './nature/weather';
 import { tuningPanel } from './tuning';
+import { fitView, viewSize } from './view';
 
-// The shorter screen side always shows VIEW px of the world; the longer side shows more,
-// so the game fills any screen shape (phone, ultrawide) without black bars.
-const VIEW = 240;
-const viewSize = (): [number, number] => {
-  const s = Math.min(innerWidth, innerHeight) / VIEW;
-  return [Math.round(innerWidth / s), Math.round(innerHeight / s)];
-};
-const [width, height] = viewSize();
+const [width, height, zoom] = viewSize();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -28,11 +22,11 @@ const game = new Phaser.Game({
   pixelArt: true,
   roundPixels: true,
   backgroundColor: '#2d5a27',
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: Phaser.Scale.NONE, zoom, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade' },
   scene: [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene], // the first one starts
 });
-addEventListener('resize', () => game.scale.setGameSize(...viewSize()));
+addEventListener('resize', () => fitView(game));
 
 const { panel, sync } = tuningPanel(tuning, {
   walkSpeed: [20, 300, 5],
