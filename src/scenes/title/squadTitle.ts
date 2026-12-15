@@ -543,13 +543,13 @@ export class SquadTitle {
     const spawn = () => {
       let r = Math.random() * paths.reduce((n, p) => n + p.length ** 2, 0), path = paths[0];
       for (const p of paths) if ((r -= p.length ** 2) < 0) { path = p; break; } // the long lines (his outline, the stripes) get most
-      const life = 0.35 + Math.random() * 0.5;
+      const life = 0.9 + Math.random() * 0.7; // long enough to travel a good way along the line
       m.bolts.push({ path, s: Math.random() * path.length, dir: Math.random() < 0.5 ? -1 : 1, speed: 30 + Math.random() * 50, len: 14 + Math.random() * 22, life, max: life });
       m.flash = Math.max(m.flash, 0.35); // each bolt lights him a little
     };
-    if (m.burst === 0) for (let n = 0; n < 6; n++) spawn(), (m.flash = 1);
+    if (m.burst === 0) for (let n = 0; n < 4; n++) spawn(), (m.flash = 1);
     m.next -= dt;
-    while (k > 0.3 && m.bolts.length < Math.round(6 * k) && m.next <= 0) spawn(), (m.next = Math.random() * 0.08);
+    while (k > 0.3 && m.bolts.length < Math.round(3 * k) && m.next <= 0) spawn(), (m.next = Math.random() * 0.08);
     const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
     const view = ([px, py]: number[]) => {
       const lx = (px - ax) * sx, ly = (py - h) * sy;
