@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { edgePaths } from './paths';
+import { edgePaths, nearestOther } from './paths';
 
 /** A w × h picture: a bright square from (a, a) to (b, b), transparent round it. */
 const square = (w: number, a: number, b: number) => {
@@ -23,5 +23,19 @@ describe('edgePaths', () => {
   it('finds nothing in a flat picture', () => {
     const flat = new Uint8ClampedArray(40 * 40 * 4).fill(255);
     expect(edgePaths(flat, 40, 40).filter((p) => p.some(([x, y]) => x > 3 && y > 3 && x < 37 && y < 37))).toEqual([]);
+  });
+});
+
+describe('nearestOther', () => {
+  const a = [[0, 0], [3, 0], [6, 0]], b = [[9, 0], [12, 0], [15, 0]], c = [[6, 40], [6, 43]];
+
+  it('jumps from the end of one path to the nearest point on another, running away from its end', () => {
+    expect(nearestOther([a, b, c], a, 6, 0)).toEqual({ path: b, i: 0, dir: 1 });
+    expect(nearestOther([a, b, c], b, 9, 0)).toEqual({ path: a, i: 2, dir: -1 });
+  });
+
+  it('never lands back on the path it came from, nor jumps further than it reaches', () => {
+    expect(nearestOther([a], a, 6, 0)).toBeUndefined();
+    expect(nearestOther([a, c], a, 6, 0, 12)).toBeUndefined();
   });
 });

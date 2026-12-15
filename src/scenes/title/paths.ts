@@ -45,3 +45,19 @@ export function edgePaths(rgba: Uint8ClampedArray, w: number, h: number, cell = 
   }
   return paths;
 }
+
+/**
+ * Where to jump from the end of a path: the nearest point on another path within `reach` px of [x, y], and which way
+ * to run along it (away from its end, if it's at one). Nothing in reach: undefined.
+ */
+export function nearestOther(paths: number[][][], from: number[][], x: number, y: number, reach = 12) {
+  let best: { path: number[][]; i: number; dir: number } | undefined, bestD = reach;
+  for (const path of paths) {
+    if (path === from) continue;
+    for (let i = 0; i < path.length; i++) {
+      const d = Math.hypot(path[i][0] - x, path[i][1] - y);
+      if (d <= bestD) (bestD = d), (best = { path, i, dir: i === 0 ? 1 : i === path.length - 1 ? -1 : Math.random() < 0.5 ? -1 : 1 });
+    }
+  }
+  return best;
+}

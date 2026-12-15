@@ -9,7 +9,7 @@ import { Edges } from '../../fx/edges';
 import { uiView } from '../../view';
 import { Card } from './card';
 import { IMG, posterFit } from './fit';
-import { edgePaths } from './paths';
+import { edgePaths, nearestOther } from './paths';
 
 /**
  * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
@@ -556,7 +556,11 @@ export class SquadTitle {
       return [x + lx * cos - ly * sin, y + lx * sin + ly * cos];
     };
     for (const b of m.bolts) {
-      b.s = Phaser.Math.Clamp(b.s + b.dir * b.speed * dt, 0, b.path.length - 1), b.life -= dt; // at a line's end it stops and fades there
+      b.s = Phaser.Math.Clamp(b.s + b.dir * b.speed * dt, 0, b.path.length - 1), b.life -= dt;
+      if (b.s === 0 || b.s === b.path.length - 1) { // at a line's end it jumps onto a nearby line and runs on; none near, it fades there
+        const [ex, ey] = b.path[b.s], next = nearestOther(paths, b.path, ex, ey);
+        if (next) (b.path = next.path), (b.s = next.i), (b.dir = next.dir);
+      }
       const head = Math.round(b.s), from = Math.max(0, Math.min(head, head - b.dir * Math.round(b.len))), to = Math.min(b.path.length - 1, Math.max(head, head - b.dir * Math.round(b.len)));
       if (to - from < 2) continue;
       const a = k * Math.min(1, (b.life / b.max) * 3);
