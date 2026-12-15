@@ -77,7 +77,7 @@ type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: nu
 
 /** A pulse of data racing along a line: its head at `s`, a tail of the last points it passed. */
 type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: number[][]; life: number };
-/** A welding torch crawling along a line, leaving a seam of points that cool (their age in s). */
+/** A spot weld on one of the lines: it creeps a few points, laying a bead of points that cool (their age in s). */
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
 /** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
 type Flake = { x: number; y: number; near: number; phase: number; sway: number; end: number; age: number; edge: number }; // edge: how faint it is for being far out to the side
@@ -321,8 +321,8 @@ export class SquadTitle {
 
   /**
    * How bright their lines glow, in their own way. Christian: unsteady electric light, a new level every 50 ms, a dip
-   * now and then, a jump with each strike. Marcus: a digital on / off, and now and then a glitch. Kristian: heat,
-   * pulsing slowly. Jonas: ice, a slow cold shimmer.
+   * now and then, a jump with each strike. Marcus: a digital on / off, and now and then a glitch. Kristian: none,
+   * his welds light him. Jonas: ice, a slow cold shimmer.
    */
   private lineLight(m: Member, i: number, dt: number) {
     const t = this.t, step = Math.floor(t * 20);
@@ -332,7 +332,7 @@ export class SquadTitle {
       if (m.light > 0.5 && Math.random() < dt * 0.6) m.glitch = 0.08 + Math.random() * 0.06;
       return m.glitch > 0 ? 0.9 : hash(Math.floor(t * 12) + 5) < 0.15 ? 0.25 : 0.55;
     }
-    if (i === 2) return 0.55 + 0.15 * Math.sin(t * 3.1) + 0.06 * Math.sin(t * 7.7);
+    if (i === 2) return 0; // his welds are the light: an outline glowing all over reads too much like Christian's
     return 0.4 + 0.12 * Math.sin(t * 1.3) * Math.sin(t * 0.7 + 1);
   }
 
@@ -683,16 +683,18 @@ export class SquadTitle {
     m.pulses = m.pulses.filter((p) => p.life > 0);
   }
 
-  /** Kristian: a welding torch or two crawl along his lines in a spray of sparks, leaving a seam that cools from
-   * white-hot through orange to dark red, and fades. */
+  /** Kristian: he gets repaired in place, not crackling with energy. A spot weld or two at a time sits on a point of
+   * his lines for under a second, its blue-white arc creeping a few points to lay a short bead, with heavy sparks
+   * that shower down under gravity; each bead cools from white-hot through orange to red and fades, so he's
+   * dotted with glowing patches. */
   private weld(m: Member, dt: number) {
     const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m);
     const spawn = () => {
       const path = pickPath(paths);
-      m.torches.push({ path, s: Math.floor(Math.random() * path.length), dir: Math.random() < 0.5 ? -1 : 1, speed: 10 + Math.random() * 8, seam: [], life: 2 + Math.random() * 1.5 });
+      m.torches.push({ path, s: Math.floor(Math.random() * path.length), dir: Math.random() < 0.5 ? -1 : 1, speed: 5 + Math.random() * 5, seam: [], life: 0.5 + Math.random() * 0.6 });
     };
-    if (m.burst === 0) for (let n = 0; n < 3; n++) spawn();
-    if (k > 0.3 && m.torches.filter((t) => t.life > 0).length < 2) spawn();
+    if (m.burst === 0) for (let n = 0; n < 2; n++) spawn();
+    if (k > 0.3 && m.torches.filter((t) => t.life > 0).length < 2 && Math.random() < dt * 2.5) spawn(); // a new weld every so often
     const heat = (age: number): [number, number] => // the seam's colour and strength as it cools
       age < 0.25 ? [0xfff4d8, 1] : age < 0.9 ? [0xffb040, 0.9] : age < 2 ? [0xd04010, 0.7] : [0x801808, Math.max(0, 0.5 * (1 - (age - 2) / 1.2))];
     for (const t of m.torches) {
@@ -710,12 +712,13 @@ export class SquadTitle {
         t.seam.push({ p: t.path[t.s], age: 0 });
       }
       const [hx, hy] = view(t.path[t.s]);
-      for (let n = Math.random() < dt * 40 ? 2 : 0; n > 0; n--) { // the spray
-        const life = 0.25 + Math.random() * 0.3, a = Math.random() * Math.PI * 2, v = 20 + Math.random() * 40;
-        this.dots.push({ x: hx, y: hy, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 15, g: 160, life, max: life, color: [0xffffff, 0xffd27a, 0xff9a3a][n % 3], fine: true });
+      for (let n = Math.random() < dt * 45 ? 2 : 0; n > 0; n--) { // spatter: kicked out a little, then it drops
+        const life = 0.5 + Math.random() * 0.4;
+        this.dots.push({ x: hx, y: hy, vx: (Math.random() - 0.5) * 50, vy: -10 - Math.random() * 35, g: 280, life, max: life, color: [0xffffff, 0xffd27a, 0xff9a3a][n % 3], fine: true });
       }
-      g.fillStyle(0xffc060, 0.35 * k).fillCircle(hx, hy, 3.5); // the torch's point, flaring
-      g.fillStyle(0xffffff, k * (0.7 + 0.3 * Math.random())).fillCircle(hx, hy, 1.3);
+      const arc = 0.6 + 0.4 * Math.random(); // a welding arc: blue-white and never steady
+      g.fillStyle(0x9fd8ff, 0.3 * arc * k).fillCircle(hx, hy, 4);
+      g.fillStyle(0xffffff, arc * k).fillCircle(hx, hy, 1.2);
     }
     for (const t of m.torches)
       for (let j = 1; j < t.seam.length; j++) {
