@@ -81,6 +81,9 @@ type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: nu
 /** A patch of dirt on Kristian: oil (a dark glossy blob that may drip) or dust (a spray of fine specks). In picture px. */
 type Smudge = { x: number; y: number; oil: boolean; blobs: number[][]; age: number; life: number; drip: number };
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
+/** Where Marcus's laptop screen lights him from, in his picture's px: between its lid and base, facing him. */
+const SCREEN_AT = [190, 368];
+
 /** A frost needle on Jonas's stick: at loop point `j`, pointing out from the edge, `turn` off square, `len` long (view px), with side branches. */
 type Needle = { j: number; turn: number; len: number; branches: number[][] }; // a branch: where along it (0 to 1), which side (±1), how long
 /** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
@@ -111,6 +114,8 @@ type Member = {
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
   aura: Phaser.GameObjects.Image; // a blurred copy in their colour behind them: light spilling round them while lit
   bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
+  screen?: Phaser.GameObjects.Image; // Marcus: his laptop's light on him
+  starts?: number[][]; // Marcus: where on his lines pulses leave the laptop: path index, point index, direction away
   edges?: { img: Phaser.GameObjects.Image; fx: Edges }; // the lines of their picture, lit in their colour while they're in focus
   blink: Phaser.GameObjects.Image; // their eye shut, shown for a moment
   winds: Wind[]; // one per moving copy (none without WebGL, or for Jonas)
@@ -339,6 +344,7 @@ export class SquadTitle {
       // Their light is drawn from -lit, which fades out above where they melt into the clouds, so no tint shows there.
       bright: copy(0.65, `${key}-lit`).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
       edges: this.edgeLayer(who, copy(0.66).setBlendMode(Phaser.BlendModes.ADD)),
+      screen: who.name === 'Marcus' ? copy(0.67, this.screenLight(key)).setBlendMode(Phaser.BlendModes.ADD).setAlpha(0) : undefined,
       paths: this.picturePaths(key),
       winds,
     };
@@ -346,19 +352,23 @@ export class SquadTitle {
 
   /**
    * How bright their lines glow, in their own way. Christian: unsteady electric light, a new level every 50 ms, a dip
-   * now and then, a jump with each strike. Marcus: a digital on / off, and now and then a glitch. Kristian: none,
-   * his welds light him. Jonas: ice, a slow cold shimmer.
+   * now and then, a jump with each strike. Marcus and Kristian: none, their laptop and welds light them. Jonas: ice,
+   * a slow cold shimmer.
    */
   private lineLight(m: Member, i: number, dt: number) {
     const t = this.t, step = Math.floor(t * 20);
     if (i === 1) return 0.6 * (hash(step * 3 + 11) < 0.12 ? 0.35 : 0.7 + 0.3 * hash(step)) + 0.5 * m.flash;
-    if (i === 0) {
-      m.glitch -= dt;
-      if (m.light > 0.5 && Math.random() < dt * 0.6) m.glitch = 0.08 + Math.random() * 0.06;
-      return m.glitch > 0 ? 0.9 : hash(Math.floor(t * 12) + 5) < 0.15 ? 0.25 : 0.55;
-    }
-    if (i === 2) return 0; // his welds are the light: an outline glowing all over reads too much like Christian's
+    if (i === 0 || i === 2) return 0; // their light comes from their laptop and welds: an outline glowing all over reads too much like Christian's
     return 0.4 + 0.12 * Math.sin(t * 1.3) * Math.sin(t * 0.7 + 1);
+  }
+
+  /** How bright Marcus's laptop shines on him: a screen's light, steady with a faint shimmer, dimming now and then as
+   * what's on it changes, and now and then a glitch that flashes it bright. */
+  private screenFlicker(m: Member, dt: number) {
+    m.glitch -= dt;
+    if (m.light > 0.5 && Math.random() < dt * 0.35) m.glitch = 0.06 + Math.random() * 0.08;
+    const t = this.t, scene = hash(Math.floor(t * 1.5) + 3); // what's on the screen, changing every 2/3 s
+    return m.glitch > 0 ? 1.25 : (scene < 0.2 ? 0.6 : 0.85 + 0.1 * scene) + 0.04 * Math.sin(t * 47);
   }
 
   /** The lines lit: an added copy of them that the Edges filter turns into their lines, in light. */
@@ -383,6 +393,26 @@ export class SquadTitle {
     return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
   }
 
+  /** Marcus's laptop light, as a texture of his own picture: cyan, falling off from the laptop's screen, on what
+   * faces it (his hoodie, chest, arm and chin), not the back of the lid. Shaded by the picture so the folds show. */
+  private screenLight(key: string) {
+    const { d, w, h } = this.picture(key), c = document.createElement('canvas');
+    [c.width, c.height] = [w, h];
+    const g = c.getContext('2d')!, img = g.createImageData(w, h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, lid = x > 186 && x < 286 && y > 284 && y < 388 && (x - 186) * 0.9 > 388 - y - 100; // the lid's back, facing us
+        const dist = Math.hypot((x - SCREEN_AT[0]) * 0.8, y - SCREEN_AT[1]), fall = Math.min(1, 1.4 * Math.max(0, 1 - dist / 125) ** 2.2); // strong close to it, gone by his shoulders
+        if (!d[i + 3] || lid || !fall) continue;
+        const shade = 0.45 + 0.55 * ((0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255) ** 0.6, v = fall * shade * (d[i + 3] / 255);
+        img.data.set([0x3f * v, 0xd8 * v, 0xff * v, 255 * v], i);
+      }
+    g.putImageData(img, 0, 0);
+    const out = `${key}-screen`;
+    this.scene.textures.addCanvas(out, c)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    return out;
+  }
+
   /** Breathing, a slow sway, blinks, wind in the hair in gusts, a lean in when picked, a little drift with the pointer. */
   private pose(m: Member, i: number, dt: number) {
     const who = m.who, [x0, y0] = who.cut, { width: w, height: h } = m.body.frame;
@@ -404,11 +434,12 @@ export class SquadTitle {
     place(m.body);
     place(m.blink).setVisible(m.blinkFor > 0);
     if (m.edges) {
-      place(m.edges.img, m.glitch > 0 ? (Math.random() < 0.5 ? -2 : 2) / this.k : 0); // Marcus's glitch jolts them sideways
+      place(m.edges.img);
       m.edges.fx.rest = m.light * this.lineLight(m, i, dt);
     }
     place(m.aura).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
-    place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
+    if (m.screen) place(m.screen).setAlpha(m.light * this.screenFlicker(m, dt));
+    place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha((m.screen ? 0.03 : 0.1) * m.light + 0.45 * m.flash); // Marcus is lit by his laptop, not all over
   }
 
   /** The painting's px to the view's. */
@@ -598,8 +629,10 @@ export class SquadTitle {
       g.lineStyle(2, c, 1 - m.burst / 0.5).strokeEllipse(cx, cy, r * 2, r * 2.2);
     }
     const dot = (d: Omit<Dot, 'max'>) => this.dots.push({ ...d, max: d.life });
-    if (i === 0 && Math.random() < dt * 40 * k) // code drifting up round him
-      dot({ x: x0 + Math.random() * w, y: y0 + h * (0.4 + Math.random() * 0.6), vx: 0, vy: -12 - Math.random() * 12, life: 1.2, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
+    if (i === 0 && Math.random() < dt * 25 * k) { // code rising off his laptop's screen
+      const [lx, ly] = viewOf(m)([SCREEN_AT[0] + (Math.random() - 0.5) * 50, SCREEN_AT[1] + (Math.random() - 0.5) * 12]);
+      dot({ x: lx, y: ly, vx: (Math.random() - 0.5) * 6, vy: -10 - Math.random() * 14, life: 1 + Math.random() * 0.6, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
+    }
     if (i === 3) (this.snowfall(m, dt), this.iceStick(m, dt));
     else if (m.paths?.length) [this.pulses, this.lightning, this.weld][i].call(this, m, dt);
     if (i === 2) this.grime(m, dt);
@@ -683,13 +716,22 @@ export class SquadTitle {
     m.bolts = m.bolts.filter((b) => b.struck === undefined || b.t - b.struck < 0.4);
   }
 
-  /** Marcus: pulses of data race along his lines like signals on a circuit, a bright square head and a trail of
-   * pixels, leaping across to a nearby line at a line's end; a burst of them as he's picked. */
+  /** Marcus: pulses of data stream out of his laptop along his lines like signals on a circuit, a bright square head
+   * and a trail of pixels, leaping across to a nearby line at a line's end; a burst of them as he's picked. */
   private pulses(m: Member, dt: number) {
     const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m), px = 1 / this.k;
-    const spawn = () => {
-      const path = pickPath(paths);
-      m.pulses.push({ path, s: Math.floor(Math.random() * path.length), dir: Math.random() < 0.5 ? -1 : 1, speed: 40 + Math.random() * 60, tail: [], life: 1 + Math.random() * 1.2 });
+    if (!m.starts) { // the points on his lines by the laptop, and which way leads away from it
+      const far = (q: number[]) => Math.hypot(q[0] - SCREEN_AT[0], q[1] - SCREEN_AT[1]);
+      m.starts = [];
+      paths.forEach((p, n) => p.forEach((q, j) => {
+        if (far(q) > 40 || j === 0 || j === p.length - 1) return;
+        m.starts!.push([n, j, far(p[j + 1]) > far(p[j - 1]) ? 1 : -1]);
+      }));
+    }
+    const spawn = () => { // out of the laptop, along his lines; anywhere if none come near it
+      const [n, j, dir] = m.starts!.length ? m.starts![Math.floor(Math.random() * m.starts!.length)] : [-1, 0, 1];
+      const path = n >= 0 ? paths[n] : pickPath(paths);
+      m.pulses.push({ path, s: n >= 0 ? j : Math.floor(Math.random() * path.length), dir, speed: 40 + Math.random() * 60, tail: [], life: 1 + Math.random() * 1.2 });
     };
     if (m.burst === 0) for (let n = 0; n < 10; n++) spawn();
     m.next -= dt;
