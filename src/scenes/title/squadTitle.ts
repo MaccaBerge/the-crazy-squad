@@ -80,7 +80,7 @@ type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: nu
 /** A welding torch crawling along a line, leaving a seam of points that cool (their age in s). */
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
 /** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
-type Flake = { x: number; y: number; near: number; phase: number; sway: number; end: number; age: number };
+type Flake = { x: number; y: number; near: number; phase: number; sway: number; end: number; age: number; edge: number }; // edge: how faint it is for being far out to the side
 
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number; fine?: boolean }; // fine: about half a view px, for the lightning's sparks
 type Member = {
@@ -727,17 +727,18 @@ export class SquadTitle {
     m.torches = m.torches.filter((t) => t.life > 0 || t.seam.length);
   }
 
-  /** Jonas: snow falling round him, near flakes bigger, brighter and faster than far ones, each swaying as it falls,
-   * fading in above his head and melting away by about his waist, where he melts into the clouds. */
+  /** Jonas: snow falling round him, near flakes bigger, brighter and faster than far ones, each swaying as it falls.
+   * No edges to where it falls: flakes appear out of nothing at scattered heights, thinning out to the sides, and melt
+   * away at scattered heights down to his bottom edge. */
   private snowfall(m: Member, dt: number) {
     const k = m.light, [hx, hy, hw, hh] = m.who.hit, x0 = this.wx(hx), y0 = this.wy(hy), w = this.ws(hw), h = this.ws(hh);
-    if (m.burst === 0) for (let n = 0; n < 25; n++) this.flake(m, x0, y0 + Math.random() * h * 0.5, w, h);
-    for (let n = Math.floor(dt * 28 * k + Math.random()); n > 0; n--) this.flake(m, x0, y0 - 6 + Math.random() * 10, w, h);
+    if (m.burst === 0) for (let n = 0; n < 30; n++) this.flake(m, x0, y0 + Math.random() * h * 0.7, w, h);
+    for (let n = Math.floor(dt * 30 * k + Math.random()); n > 0; n--) this.flake(m, x0, y0 - 25 + Math.random() * h * 0.45, w, h);
     for (const f of m.snow) {
       f.age += dt;
       f.y += (5 + 13 * f.near) * dt;
       f.x += Math.sin(f.age * (1.2 + f.near) + f.phase) * f.sway * dt;
-      const a = k * (0.35 + 0.6 * f.near) * Math.min(1, f.age / 0.4) * clamp01((f.end - f.y) / 10); // fades in, melts out
+      const a = k * f.edge * (0.35 + 0.6 * f.near) * Math.min(1, f.age / 0.9) * clamp01((f.end - f.y) / 18); // fades in out of nothing, melts out
       const size = Math.max(1, Math.round(f.near * 2.4 + 0.3)) / this.k; // 1 to 3 screen px
       this.spark(f.near > 0.85 ? 0xffffff : 0xdff2ff, a, f.x, f.y, size);
     }
@@ -746,7 +747,9 @@ export class SquadTitle {
 
   private flake(m: Member, x0: number, y: number, w: number, h: number) {
     const near = Math.random() ** 1.6; // most far and small, a few close
-    m.snow.push({ x: x0 - w * 0.1 + Math.random() * w * 1.2, y, near, phase: Math.random() * 6.3, sway: 3 + Math.random() * 7, end: this.wy(m.who.hit[1]) + h * (0.55 + 0.25 * Math.random()), age: 0 });
+    const side = (Math.random() + Math.random() + Math.random()) / 3 - 0.5; // bunched round his middle, thinning out to the sides
+    const y0 = this.wy(m.who.hit[1]);
+    m.snow.push({ x: x0 + w / 2 + side * w * 1.5, y, near, phase: Math.random() * 6.3, sway: 3 + Math.random() * 7, end: y0 + h * (0.7 + 0.3 * Math.sqrt(Math.random())), age: 0, edge: 1 - (2 * side) ** 2 * 0.8 });
   }
 
   /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
