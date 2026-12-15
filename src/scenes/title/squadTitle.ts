@@ -71,8 +71,12 @@ function makeTextures(scene: Phaser.Scene) {
 /** Who the lit lines (in place of the ring) are being tried on. */
 const EDGES = 'Christian';
 
-/** A bolt running along one of the lines: its head at `s` (an index into the path), moving `dir` × `speed` per s. */
-type Bolt = { path: number[][]; s: number; dir: number; speed: number; len: number; life: number; max: number };
+/**
+ * A bolt growing along the lines: its head at `s` on `path`, moving `dir`, the channel it has lit so far in `pts`
+ * (picture px; a jump between lines is a straight leap). It steps forward in jerks until `max` points long, then
+ * strikes (`struck`: its age then) and flickers out. `shape` is each point's sideways kink, re-formed now and then.
+ */
+type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: number; t: number; struck?: number; stepIn: number; shape: number[]; shapeIn: number; flick: number; flickIn: number };
 
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number };
 type Member = {
@@ -536,49 +540,68 @@ export class SquadTitle {
   }
 
   /** Lightning running along the lines of their picture: a few bolts at a time while lit, a burst as they're picked.
-   * Each is a jagged run of the path behind its head, re-jagged every frame, with a glow in their colour, a hot core
-   * and now and then a fork. */
+   * Each grows along the lines in jerks, leaping across to a nearby line at a line's end, then strikes and flickers
+   * out: a thin zigzag with a glow in their colour, a white-hot core and now and then a fork. */
   private lightning(m: Member, dt: number) {
     const paths = m.paths!, g = this.parts, k = m.light, color = m.who.color;
     const spawn = () => {
       let r = Math.random() * paths.reduce((n, p) => n + p.length ** 2, 0), path = paths[0];
       for (const p of paths) if ((r -= p.length ** 2) < 0) { path = p; break; } // the long lines (his outline, the stripes) get most
-      const life = 0.9 + Math.random() * 0.7; // long enough to travel a good way along the line
-      m.bolts.push({ path, s: Math.random() * path.length, dir: Math.random() < 0.5 ? -1 : 1, speed: 30 + Math.random() * 50, len: 14 + Math.random() * 22, life, max: life });
-      m.flash = Math.max(m.flash, 0.35); // each bolt lights him a little
+      const s = Math.floor(Math.random() * path.length);
+      m.bolts.push({ path, s, dir: Math.random() < 0.5 ? -1 : 1, pts: [path[s]], max: 18 + Math.random() * 30, t: 0, stepIn: 0, shape: [0], shapeIn: 0, flick: 1, flickIn: 0 });
     };
     if (m.burst === 0) for (let n = 0; n < 4; n++) spawn(), (m.flash = 1);
     m.next -= dt;
-    while (k > 0.3 && m.bolts.length < Math.round(3 * k) && m.next <= 0) spawn(), (m.next = Math.random() * 0.08);
+    while (k > 0.3 && m.bolts.length < Math.round(3 * k) && m.next <= 0) spawn(), (m.next = 0.1 + Math.random() * 0.3);
     const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
     const view = ([px, py]: number[]) => {
       const lx = (px - ax) * sx, ly = (py - h) * sy;
       return [x + lx * cos - ly * sin, y + lx * sin + ly * cos];
     };
+    const kink = (prev: number) => prev * 0.55 + (Math.random() - 0.5) * 2.4; // a zigzag that wanders, not noise
     for (const b of m.bolts) {
-      b.s = Phaser.Math.Clamp(b.s + b.dir * b.speed * dt, 0, b.path.length - 1), b.life -= dt;
-      if (b.s === 0 || b.s === b.path.length - 1) { // at a line's end it jumps onto a nearby line and runs on; none near, it fades there
-        const [ex, ey] = b.path[b.s], next = nearestOther(paths, b.path, ex, ey);
-        if (next) (b.path = next.path), (b.s = next.i), (b.dir = next.dir);
+      b.t += dt;
+      // Growing: the head jerks forward a few points at a time, the way lightning gropes its way.
+      if (b.struck === undefined) {
+        for (b.stepIn -= dt; b.stepIn <= 0 && b.struck === undefined; b.stepIn += 0.025 + Math.random() * 0.045) {
+          for (let n = 2 + Math.floor(Math.random() * 5); n > 0; n--) {
+            const next = b.s + b.dir;
+            if (next < 0 || next >= b.path.length) { // a line's end: leap onto a nearby line, or strike here
+              const [ex, ey] = b.path[b.s], other = nearestOther(paths, b.path, ex, ey);
+              if (!other) { b.struck = b.t; break; }
+              (b.path = other.path), (b.s = other.i), (b.dir = other.dir);
+            } else b.s = next;
+            b.pts.push(b.path[b.s]), b.shape.push(kink(b.shape[b.shape.length - 1]));
+            if (b.pts.length >= b.max) { b.struck = b.t; break; }
+          }
+        }
+        if (b.t > 0.7) b.struck ??= b.t;
+        if (b.struck !== undefined) m.flash = Math.max(m.flash, 0.6); // the strike lights him up
       }
-      const head = Math.round(b.s), from = Math.max(0, Math.min(head, head - b.dir * Math.round(b.len))), to = Math.min(b.path.length - 1, Math.max(head, head - b.dir * Math.round(b.len)));
-      if (to - from < 2) continue;
-      const a = k * Math.min(1, (b.life / b.max) * 3);
-      const pts: Phaser.Math.Vector2[] = [];
-      for (let j = from; j <= to; j += 2) {
-        const [vx, vy] = view(b.path[j]);
-        pts.push(new Phaser.Math.Vector2(vx + (Math.random() - 0.5) * 3, vy + (Math.random() - 0.5) * 3)); // jagged, and never the same twice
+      if ((b.shapeIn -= dt) <= 0) { // re-form the kinks now and then: it crackles, but holds a shape for a moment
+        for (let j = 0; j < b.shape.length; j++) b.shape[j] = kink(j ? b.shape[j - 1] : 0);
+        b.shapeIn = 0.05 + Math.random() * 0.06;
       }
-      g.lineStyle(5, color, 0.25 * a).strokePoints(pts); // glow
-      g.lineStyle(2, color, 0.8 * a).strokePoints(pts);
-      g.lineStyle(1, 0xfff4d8, a).strokePoints(pts); // white-hot core
-      if (Math.random() < 0.25) { // a fork off it
+      if ((b.flickIn -= dt) <= 0) (b.flick = [1, 1, 1, 0.55, 0.2][Math.floor(Math.random() * 5)]), (b.flickIn = 0.03 + Math.random() * 0.04);
+      const since = b.struck === undefined ? -1 : b.t - b.struck;
+      const a = k * (since < 0 ? 0.8 * b.flick : since < 0.06 ? 1 : Math.max(0, 1 - (since - 0.06) / 0.34) * b.flick);
+      if (b.pts.length < 2 || a <= 0) continue;
+      const pts = b.pts.map((p, j) => {
+        const [vx, vy] = view(p), [nx, ny] = view(b.pts[Math.min(j + 1, b.pts.length - 1)]), [px, py] = view(b.pts[Math.max(j - 1, 0)]);
+        const dx = nx - px, dy = ny - py, len = Math.hypot(dx, dy) || 1;
+        return new Phaser.Math.Vector2(vx - (dy / len) * b.shape[j], vy + (dx / len) * b.shape[j]); // kinked sideways to the line
+      });
+      const strike = since >= 0 && since < 0.06;
+      g.lineStyle(strike ? 3 : 2, color, (strike ? 0.4 : 0.2) * a).strokePoints(pts); // glow
+      g.lineStyle(1, color, 0.85 * a).strokePoints(pts);
+      g.lineStyle(0.5, 0xfff4d8, a).strokePoints(pts); // white-hot core
+      if (Math.random() < (strike ? 0.6 : 0.15)) { // a fork off the channel
         const p = pts[Math.floor(Math.random() * pts.length)], t = Math.random() * Math.PI * 2, f = [p];
-        for (let n = 1; n <= 3; n++) f.push(new Phaser.Math.Vector2(f[n - 1].x + Math.cos(t) * 2 + (Math.random() - 0.5) * 3, f[n - 1].y + Math.sin(t) * 2 + (Math.random() - 0.5) * 3));
-        g.lineStyle(1, 0xfff4d8, 0.7 * a).strokePoints(f);
+        for (let n = 1; n <= 2 + Math.floor(Math.random() * 3); n++) f.push(new Phaser.Math.Vector2(f[n - 1].x + Math.cos(t + (Math.random() - 0.5)) * 2, f[n - 1].y + Math.sin(t + (Math.random() - 0.5)) * 2));
+        g.lineStyle(0.5, 0xfff4d8, 0.7 * a).strokePoints(f);
       }
     }
-    m.bolts = m.bolts.filter((b) => b.life > 0);
+    m.bolts = m.bolts.filter((b) => b.struck === undefined || b.t - b.struck < 0.4);
   }
 
   /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
