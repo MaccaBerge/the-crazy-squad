@@ -28,6 +28,9 @@ const CAT = { x: 520, y: 0, w: 500, h: 285, cx: 767, cy: 140, rx: 235, ry: 150 }
 /** Shadowpaw's cape, in the painting's px: the part cut out to blow in the wind, and where it hangs from his shoulder. */
 const CAPE = { x: 800, y: 515, w: 260, h: 190, ax: 815, ay: 525,
   around: [[815, 525], [860, 548], [940, 558], [1010, 575], [1055, 605], [1055, 700], [880, 700], [848, 640], [830, 580]] }; // clear of his body and Kristian's arm
+/** Shadowpaw's body below, in the painting's px: cut out to ruffle in the wind, left of his cape and clear of his spear. */
+const BODY = { x: 684, y: 425, w: 196, h: 280,
+  around: [[684, 425], [805, 425], [815, 525], [830, 580], [848, 640], [880, 700], [684, 700]] };
 const SPEAR = { x: 665, tip: 395, foot: 705, front: [630, 384] }; // front: where spear.png sits (art/title.mjs SPEAR_AT)
 const SUN = [690, 690];
 const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon + (MIRROR - y) * 0.58 (measured on Marcus)
@@ -222,6 +225,7 @@ export class SquadTitle {
   private bleed = 0; // how much a strike on the spear brightens its light in the water
   private catWind?: Wind; // the wind in Shadowpaw's fur
   private capeWind?: Wind; // and in his cape
+  private bodyWind?: Wind; // and in the fur at his body's edges
   private spear!: Sparker; // lightning on Shadowpaw's spear, the way Christian's runs, in the spear's purple
   private spotAt = { x: 0, y: 0, a: 0 };
   private t = 0;
@@ -255,7 +259,8 @@ export class SquadTitle {
     if (registerFilters(scene.game)) {
       const src = poster.texture.getSourceImage() as HTMLImageElement;
       this.catWind = this.catFur(src);
-      this.capeWind = this.cape(src);
+      this.bodyWind = this.body(src);
+      this.capeWind = this.cape(src); // after his body: it hangs over it
     }
     this.intro = quick ? INTRO_END : 0;
 
@@ -481,6 +486,24 @@ export class SquadTitle {
     });
   }
 
+  /** Shadowpaw's body below: only where his dark fur meets the sky does the wind ruffle it (his head, ears and back
+   * most, less lower down), so his armour's lines inside never wobble. */
+  private body(src: HTMLImageElement) {
+    const { x: x0, y: y0, w, h } = BODY, R = 3;
+    const at = (px: Uint8ClampedArray, x: number, y: number) => { const i = (y * w + x) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    const fur = (px: Uint8ClampedArray, x: number, y: number) => { const [r, g, b] = at(px, x, y); return r < 150 && g < 90 && b > g + 5 ? 1 : 0; };
+    const sky = (px: Uint8ClampedArray, x: number, y: number) => { const [r, g, b] = at(px, x, y); return r > 170 && g > 50 && b < 170 ? 1 : 0; };
+    return this.blow(src, 'title-body', BODY, (x, y, px) => {
+      if (!inside(BODY.around, x + x0, y + y0)) return [0, 0, 0];
+      let f = 0, s2 = 0, n = 0;
+      for (let dy = -R; dy <= R; dy++)
+        for (let dx = -R; dx <= R; dx++)
+          if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) (f += fur(px, x + dx, y + dy)), (s2 += sky(px, x + dx, y + dy)), n++;
+      const m = f / n, edge = Math.min(1, 6 * m * (1 - m)) * Math.min(1, (4 * s2) / n); // fur's edge, next to sky
+      return [edge * (0.35 + 0.65 * smooth(600, 450, y + y0)), 1, -0.25]; // blown the way his cape is
+    });
+  }
+
   /** Shadowpaw's cape: still where it hangs from his shoulder, fluttering more towards its tattered ends, mostly up
    * and down. Only its dark purple, softened a few px outward so its edges flutter over the sky without the sky
    * warping. */
@@ -643,6 +666,7 @@ export class SquadTitle {
     if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.hint.setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
     this.card?.update(dt, this.t);
     if (this.reflect) this.reflect.time = this.t;
+    if (this.bodyWind) (this.bodyWind.time = this.t * 1.1), (this.bodyWind.amp = 2 * (0.6 + 0.4 * Math.sin(this.t * 0.37 + 1) * Math.sin(this.t * 0.19))); // the same gusts as his cape
     if (this.capeWind) (this.capeWind.time = this.t * 1.3), (this.capeWind.amp = 3.5 * (0.6 + 0.4 * Math.sin(this.t * 0.37 + 1) * Math.sin(this.t * 0.19))); // cloth flutters faster than fur
     if (this.catWind) (this.catWind.time = this.t * 0.6), (this.catWind.amp = 3 * (0.6 + 0.4 * Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17 + 2))); // slow gusts in his fur
     const slam = (this.intro - LOGO_AT) / 0.18;
