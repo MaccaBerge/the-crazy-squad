@@ -42,14 +42,15 @@ const LOGO_AT = 1.0, INTRO_END = 1.3; // s into the intro: the logo slams, every
 /** What lightning needs to run along a picture's lines: a member, or Shadowpaw's spear. */
 type Sparker = Pick<Member, 'paths' | 'bolts' | 'light' | 'who' | 'burst' | 'next' | 'flash' | 'at'>;
 
-type Who = { name: string; role: string; color: number; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number; gust: number };
-// x, y: their chest; hit: x, y, w, h of what the pointer can hover; cut: where their cut-out sits (as art/title.mjs CROP);
+type Who = { name: string; nick?: string; role: string; color: number; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number; gust: number };
+// name: who they are in the code and the art's keys; nick: what the game calls them (what the squad calls each other), if not
+// their name. x, y: their chest; hit: x, y, w, h of what the pointer can hover; cut: where their cut-out sits (as art/title.mjs CROP);
 // all in the painting's px. breath: breaths a second; sway: how far they rock, in radians; gust: px the wind moves
 // their hair's tips (Jonas: a cap).
 const WHO: Who[] = [
-  { name: 'Marcus', role: 'The hacker', color: 0x3fd8ff, sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003, gust: 4 },
-  { name: 'Christian', role: 'The speedster', color: 0xff6a2a, sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005, gust: 5.5 }, // restless
-  { name: 'Kristian', role: 'The fixer', color: 0xf0a030, sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035, gust: 4 },
+  { name: 'Marcus', nick: 'Macca', role: 'The hacker', color: 0x3fd8ff, sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003, gust: 4 },
+  { name: 'Christian', nick: 'Wrightern', role: 'The speedster', color: 0xff6a2a, sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005, gust: 5.5 }, // restless
+  { name: 'Kristian', nick: 'Kren', role: 'The fixer', color: 0xf0a030, sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035, gust: 4 },
   { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470], cut: [1123, 165], breath: 0.25, sway: 0.003, gust: 0 },
 ];
 
@@ -306,7 +307,7 @@ export class SquadTitle {
       who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], rain: [], torches: [], dirt: [], clean: -1, snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
-      name: text(scene, capX, capY, who.name).setOrigin(below ? 0.5 : 1, 0.5).setDepth(below ? 101 : 8), // each one's name in the same place, level with the menu's first row
+      name: text(scene, capX, capY, who.nick ?? who.name).setOrigin(below ? 0.5 : 1, 0.5).setDepth(below ? 101 : 8), // each one's name in the same place, level with the menu's first row
     }));
     this.hint = text(scene, capX, capY + 12, '').setOrigin(below ? 0.5 : 1, 0.5).setDepth(below ? 101 : 8).setAlpha(0).setTint(0x8a7aa0);
     const logoScale = Math.min(0.8 * this.sc, ((this.vh - water - 12) * this.k) / 216) / this.k; // as big as the water allows

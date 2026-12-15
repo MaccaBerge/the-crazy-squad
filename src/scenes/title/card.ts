@@ -53,7 +53,7 @@ export class Card {
   private a = 0; // how far in it has come, 0–1
   private px = 0;
 
-  constructor(scene: Phaser.Scene, vw: number, vh: number, who: { name: string; role: string; color: number }, pad: boolean) {
+  constructor(scene: Phaser.Scene, vw: number, vh: number, who: { name: string; nick?: string; role: string; color: number }, pad: boolean) {
     const add = <T extends Phaser.GameObjects.GameObject>(o: T) => (this.parts.push(o), o);
     this.veil = add(scene.add.rectangle(0, 0, vw, vh, 0x0a0412).setOrigin(0).setDepth(DEPTH).setAlpha(0));
     const key = `title-card-${who.name}`, tex = scene.textures.get(key), src = tex.getSourceImage();
@@ -62,7 +62,7 @@ export class Card {
     // Laid out big first; on a small screen (a narrow window, a phone) with a smaller portrait so the words get
     // more room, then without the details, last without when to swap, until it all fits above the footer.
     const top = foot.y - foot.height / 2 - 4; // the footer's top, with a little room
-    const probe = text(scene, 0, 0, who.name, { scale: 2 }), wide = probe.width; // the name, big
+    const shown = who.nick ?? who.name, probe = text(scene, 0, 0, shown, { scale: 2 }), wide = probe.width; // the name, big
     probe.destroy();
     const tries = [[0.88, true, true], [0.7, true, true], [0.55, true, true], [0.6, false, true], [0.6, false, false]] as const;
     for (const [tall, details, swap] of tries) {
@@ -76,7 +76,7 @@ export class Card {
         words.push(t);
         y += Math.round(t.height) + gapAfter; // height is already scaled
       };
-      say(who.name, who.color, 4, wide > colW ? 1 : 2); // smaller if it wouldn't fit
+      say(shown, who.color, 4, wide > colW ? 1 : 2); // smaller if it wouldn't fit
       say(who.role, 0xf1e0c6, details ? 12 : 8);
       for (const [head, body] of SAYS[who.name].lines) details ? (say(head, who.color, 3), say(body, 0xb8a8c8, 9)) : say(head, who.color, 4);
       if (swap) say(SAYS[who.name].swap, 0xf1e0c6, 0);
