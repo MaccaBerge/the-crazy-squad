@@ -23,7 +23,7 @@ Filters are registered once per game. Without WebGL (the Canvas fallback) `regis
 - `Shimmer`: `src/fx/shimmer.ts:4`
 - `Wind`: `src/fx/wind.ts:8`, on the title's cut-outs in `SquadTitle.layers` (`src/scenes/title/squadTitle.ts`)
 - `Reflect`: `src/fx/reflect.ts:8`, on the title's world layer (everything under depth 4.5); a Layer's filter copies the camera's zoom but not its origin, so the title sets that itself
-- `Edges`: `src/fx/edges.ts:10`, lights the lines in an image's own picture (its outline and the lines inside it) in one colour, with a band that can sweep down them; on the title, being tried on Christian's hover (`EDGES` in `src/scenes/title/squadTitle.ts`)
+- `Edges`: `src/fx/edges.ts:10`, lights the lines in an image's own picture (its outline and the lines inside it) in one colour; on the title, a faint base under Christian's lightning, being tried on his hover (`EDGES` in `src/scenes/title/squadTitle.ts`)
 - added to the level camera: `src/scenes/LevelScene.ts:364`
 - tests: `src/fx/shockwave.test.ts`
 

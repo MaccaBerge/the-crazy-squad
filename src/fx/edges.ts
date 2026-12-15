@@ -4,13 +4,11 @@ import * as Phaser from 'phaser';
  * Lit edges on one image (an internal filter, after its wind): finds the lines in its own picture, its outline and
  * the lines inside it (a jaw, a seam, a headband's edge), by how sharply the brightness changes, and draws them as
  * light in `color`. A soft fade, such as a body melting into clouds, has no sharp change, so it stays dark.
- * `rest` is how bright the lines are; `sweep` (0 at the top, 1 at the bottom, outside that none) runs a band of
- * extra light down them. Drawn additively.
+ * `rest` is how bright the lines are. Drawn additively.
  */
 export class Edges extends Phaser.Filters.Controller {
   color = [1, 1, 1];
   rest = 0;
-  sweep = -1;
 
   constructor(camera: Phaser.Cameras.Scene2D.Camera) {
     super(camera, 'FilterEdges');
@@ -25,7 +23,6 @@ uniform sampler2D uMainSampler;
 uniform vec2 resolution;
 uniform vec3 color;
 uniform float rest;
-uniform float sweep;
 varying vec2 outTexCoord;
 #pragma phaserTemplate(fragmentHeader)
 
@@ -41,9 +38,7 @@ void main() {
   float gx = (tr + 2.0 * r + br) - (tl + 2.0 * l + bl);
   float gy = (tl + 2.0 * t + tr) - (bl + 2.0 * b + br);
   float line = smoothstep(0.35, 0.9, length(vec2(gx, gy))); // only the clear lines, not every speck of shading
-  float y = 1.0 - outTexCoord.y + 0.25 * outTexCoord.x; // from the top, a little slanted
-  float band = exp(-pow((y - sweep * 1.4 + 0.1) / 0.09, 2.0));
-  float v = line * (rest + 1.4 * band);
+  float v = line * rest;
   gl_FragColor = vec4(color * v, v);
 }`;
 
@@ -57,6 +52,5 @@ export class EdgesNode extends Phaser.Renderer.WebGL.RenderNodes.BaseFilterShade
     pm.setUniform('resolution', [dc.width, dc.height]);
     pm.setUniform('color', c.color);
     pm.setUniform('rest', c.rest);
-    pm.setUniform('sweep', c.sweep);
   }
 }

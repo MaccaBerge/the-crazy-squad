@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { edgePaths } from './paths';
+
+/** A w × h picture: a bright square from (a, a) to (b, b), transparent round it. */
+const square = (w: number, a: number, b: number) => {
+  const px = new Uint8ClampedArray(w * w * 4);
+  for (let y = a; y < b; y++) for (let x = a; x < b; x++) px.set([255, 255, 255, 255], (y * w + x) * 4);
+  return px;
+};
+
+describe('edgePaths', () => {
+  it('traces the outline of a shape as one path round it, and nothing inside', () => {
+    const paths = edgePaths(square(60, 15, 45), 60, 60);
+    expect(paths.length).toBe(1);
+    expect(paths[0].length).toBeGreaterThan(30);
+    for (const [x, y] of paths[0]) expect(Math.min(Math.abs(x - 15), Math.abs(x - 45), Math.abs(y - 15), Math.abs(y - 45))).toBeLessThanOrEqual(3);
+  });
+
+  it('steps between touching cells only', () => {
+    for (const p of edgePaths(square(60, 15, 45), 60, 60)) for (let i = 1; i < p.length; i++) expect(Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1])).toBeLessThanOrEqual(3 * Math.SQRT2 + 1e-9);
+  });
+
+  it('finds nothing in a flat picture', () => {
+    const flat = new Uint8ClampedArray(40 * 40 * 4).fill(255);
+    expect(edgePaths(flat, 40, 40).filter((p) => p.some(([x, y]) => x > 3 && y > 3 && x < 37 && y < 37))).toEqual([]);
+  });
+});

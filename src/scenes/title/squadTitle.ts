@@ -9,6 +9,7 @@ import { Edges } from '../../fx/edges';
 import { uiView } from '../../view';
 import { Card } from './card';
 import { IMG, posterFit } from './fit';
+import { edgePaths } from './paths';
 
 /**
  * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
@@ -70,6 +71,9 @@ function makeTextures(scene: Phaser.Scene) {
 /** Who the lit lines (in place of the ring) are being tried on. */
 const EDGES = 'Christian';
 
+/** A bolt running along one of the lines: its head at `s` (an index into the path), moving `dir` × `speed` per s. */
+type Bolt = { path: number[][]; s: number; dir: number; speed: number; len: number; life: number; max: number };
+
 type Dot = { x: number; y: number; vx: number; vy: number; life: number; max: number; color: number; g?: number };
 type Member = {
   who: Who;
@@ -78,7 +82,9 @@ type Member = {
   light: number; // eases to 1 while in focus
   burst: number; // s since they took focus
   next: number; // s to their next spark or bolt
-  bolts: { pts: number[][]; t: number }[];
+  bolts: Bolt[]; // Christian's lightning, running along the lines of his picture
+  paths?: number[][][]; // those lines, in his picture's px (paths.ts)
+  at: { x: number; y: number; sx: number; sy: number; rot: number; ax: number; h: number }; // where his picture is drawn this frame: its px to the view's
   body: Phaser.GameObjects.Image; // their cut-out, over the sky patch that hides the painted original
   aura: Phaser.GameObjects.Image; // a blurred copy in their colour behind them: light spilling round them while lit
   bright: Phaser.GameObjects.Image; // an added copy: lit up, and Christian's lightning flashing on him
@@ -178,7 +184,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -280,6 +286,7 @@ export class SquadTitle {
       // Their light is drawn from -lit, which fades out above where they melt into the clouds, so no tint shows there.
       bright: copy(0.65, `${key}-lit`).setBlendMode(Phaser.BlendModes.ADD).setTintMode(Phaser.TintModes.FILL).setAlpha(0),
       edges: who.name === EDGES ? this.edgeLayer(who, copy(0.66).setBlendMode(Phaser.BlendModes.ADD)) : undefined,
+      paths: who.name === EDGES ? this.picturePaths(key) : undefined,
       winds,
     };
   }
@@ -290,6 +297,15 @@ export class SquadTitle {
     const fx = img.filters.internal.add(new Edges(img.filterCamera)) as Edges;
     fx.color = [who.color >> 16, (who.color >> 8) & 255, who.color & 255].map((c) => Math.min(1, (c / 255) * 0.5 + 0.5)); // toward white: light, not paint
     return { img, fx };
+  }
+
+  /** The lines of a cut-out's picture, as paths for lightning to run along. */
+  private picturePaths(key: string) {
+    const src = this.scene.textures.get(key).getSourceImage() as HTMLImageElement, c = document.createElement('canvas');
+    [c.width, c.height] = [src.width, src.height];
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(src, 0, 0);
+    return edgePaths(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
   }
 
   /** Breathing, a slow sway, blinks, wind in the hair in gusts, a lean in when picked, a little drift with the pointer. */
@@ -309,12 +325,12 @@ export class SquadTitle {
     const rot = who.sway * Math.sin(this.t * (0.5 + 0.1 * i) + i * 2) + 0.012 * m.lean; // they look right: leaning in turns them clockwise
     const x = this.wx(x0 + Math.floor(w / 2)) - (this.parX * 3) / this.k, y = this.wy(y0 + h);
     const place = (img: Phaser.GameObjects.Image, dx = 0, dy = 0) => img.setPosition(x + dx, y + dy).setScale(sx, sy).setRotation(rot);
+    m.at = { x, y, sx, sy, rot, ax: Math.floor(w / 2), h };
     place(m.body);
     place(m.blink).setVisible(m.blinkFor > 0);
     if (m.edges) {
       place(m.edges.img);
-      m.edges.fx.rest = 0.8 * m.light;
-      m.edges.fx.sweep = this.focus === i && m.burst < 0.9 ? m.burst / 0.9 : -1; // the light runs down him once as he's picked
+      m.edges.fx.rest = 0.3 * m.light; // a faint base: the lightning runs along these lines
     }
     place(m.aura).setAlpha(m.light * (0.75 + 0.15 * Math.sin(this.t * 6)));
     place(m.bright).setTint(m.flash > 0.01 ? 0xfff0c0 : who.color).setAlpha(0.1 * m.light + 0.45 * m.flash);
@@ -501,31 +517,14 @@ export class SquadTitle {
   private signature(m: Member, i: number, dt: number) {
     const g = this.parts, k = m.light, c = m.who.color, [hx, hy, hw, hh] = m.who.hit;
     const x0 = this.wx(hx), y0 = this.wy(hy), w = this.ws(hw), h = this.ws(hh), cx = this.wx(m.who.x), cy = this.wy(m.who.y);
-    if (m.burst < 0.5 && !m.edges) { // the lit lines being tried have their own sweep instead
+    if (m.burst < 0.5 && !m.paths) { // the lightning along his lines being tried bursts out instead
       const r = 8 + m.burst * 120;
       g.lineStyle(2, c, 1 - m.burst / 0.5).strokeEllipse(cx, cy, r * 2, r * 2.2);
     }
     const dot = (d: Omit<Dot, 'max'>) => this.dots.push({ ...d, max: d.life });
     if (i === 0 && Math.random() < dt * 40 * k) // code drifting up round him
       dot({ x: x0 + Math.random() * w, y: y0 + h * (0.4 + Math.random() * 0.6), vx: 0, vy: -12 - Math.random() * 12, life: 1.2, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
-    if (i === 1) { // lightning crackling over him
-      m.next -= dt * 8 * k;
-      if (m.next <= 0 || m.burst === 0) {
-        for (let n = 0; n < (m.burst === 0 ? 5 : 1); n++) {
-          const pts: number[][] = [];
-          let x = x0 + Math.random() * w;
-          for (let y = y0 + Math.random() * h * 0.7, end = y + 10 + Math.random() * 25; y < end; y += 2) pts.push([Math.round(x), Math.round(y)]), (x += Math.round((Math.random() - 0.5) * 4));
-          m.bolts.push({ pts, t: 0 });
-          m.flash = Math.max(m.flash, m.burst === 0 ? 1 : 0.5); // the bolt lights him up
-        }
-        m.next = 0.3 + Math.random() * 0.6;
-      }
-      for (const b of m.bolts) {
-        b.t += dt;
-        if (Math.floor(b.t * 30) % 3 !== 2) for (const [x, y] of b.pts) g.fillStyle(0xff6a2a, 0.5 * k).fillRect(x - 1, y - 1, 3, 3).fillStyle(0xfff0a0, k).fillRect(x, y, 1, 1);
-      }
-      m.bolts = m.bolts.filter((b) => b.t < 0.16);
-    }
+    if (i === 1 && m.paths?.length) this.lightning(m, dt);
     if (i === 2) { // sparks off the wrench on his sleeve
       m.next -= dt;
       const n = m.burst === 0 ? 30 : m.next <= 0 ? 4 : 0;
@@ -534,6 +533,48 @@ export class SquadTitle {
     }
     if (i === 3 && Math.random() < dt * 30 * k) // snow swirling round him
       dot({ x: x0 + Math.random() * w, y: y0 + Math.random() * h * 0.3, vx: (Math.random() - 0.5) * 16, vy: 8 + Math.random() * 10, life: 4, color: Math.random() < 0.3 ? 0xbfe8ff : 0xffffff });
+  }
+
+  /** Lightning running along the lines of their picture: a few bolts at a time while lit, a burst as they're picked.
+   * Each is a jagged run of the path behind its head, re-jagged every frame, with a glow in their colour, a hot core
+   * and now and then a fork. */
+  private lightning(m: Member, dt: number) {
+    const paths = m.paths!, g = this.parts, k = m.light, color = m.who.color;
+    const spawn = () => {
+      let r = Math.random() * paths.reduce((n, p) => n + p.length ** 2, 0), path = paths[0];
+      for (const p of paths) if ((r -= p.length ** 2) < 0) { path = p; break; } // the long lines (his outline, the stripes) get most
+      const life = 0.35 + Math.random() * 0.5;
+      m.bolts.push({ path, s: Math.random() * path.length, dir: Math.random() < 0.5 ? -1 : 1, speed: 30 + Math.random() * 50, len: 14 + Math.random() * 22, life, max: life });
+      m.flash = Math.max(m.flash, 0.35); // each bolt lights him a little
+    };
+    if (m.burst === 0) for (let n = 0; n < 6; n++) spawn(), (m.flash = 1);
+    m.next -= dt;
+    while (k > 0.3 && m.bolts.length < Math.round(6 * k) && m.next <= 0) spawn(), (m.next = Math.random() * 0.08);
+    const { x, y, sx, sy, rot, ax, h } = m.at, cos = Math.cos(rot), sin = Math.sin(rot);
+    const view = ([px, py]: number[]) => {
+      const lx = (px - ax) * sx, ly = (py - h) * sy;
+      return [x + lx * cos - ly * sin, y + lx * sin + ly * cos];
+    };
+    for (const b of m.bolts) {
+      b.s = Phaser.Math.Clamp(b.s + b.dir * b.speed * dt, 0, b.path.length - 1), b.life -= dt; // at a line's end it stops and fades there
+      const head = Math.round(b.s), from = Math.max(0, Math.min(head, head - b.dir * Math.round(b.len))), to = Math.min(b.path.length - 1, Math.max(head, head - b.dir * Math.round(b.len)));
+      if (to - from < 2) continue;
+      const a = k * Math.min(1, (b.life / b.max) * 3);
+      const pts: Phaser.Math.Vector2[] = [];
+      for (let j = from; j <= to; j += 2) {
+        const [vx, vy] = view(b.path[j]);
+        pts.push(new Phaser.Math.Vector2(vx + (Math.random() - 0.5) * 3, vy + (Math.random() - 0.5) * 3)); // jagged, and never the same twice
+      }
+      g.lineStyle(5, color, 0.25 * a).strokePoints(pts); // glow
+      g.lineStyle(2, color, 0.8 * a).strokePoints(pts);
+      g.lineStyle(1, 0xfff4d8, a).strokePoints(pts); // white-hot core
+      if (Math.random() < 0.25) { // a fork off it
+        const p = pts[Math.floor(Math.random() * pts.length)], t = Math.random() * Math.PI * 2, f = [p];
+        for (let n = 1; n <= 3; n++) f.push(new Phaser.Math.Vector2(f[n - 1].x + Math.cos(t) * 2 + (Math.random() - 0.5) * 3, f[n - 1].y + Math.sin(t) * 2 + (Math.random() - 0.5) * 3));
+        g.lineStyle(1, 0xfff4d8, 0.7 * a).strokePoints(f);
+      }
+    }
+    m.bolts = m.bolts.filter((b) => b.life > 0);
   }
 
   /** A particle, 1 px: in the world, so the water reflects it; below the horizon the reflection covers what's drawn
