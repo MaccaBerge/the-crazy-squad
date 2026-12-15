@@ -23,6 +23,8 @@ import { edgePaths, nearestOther, regionOutline } from './paths';
  */
 
 const EYES = [[677, 122], [857, 122]];
+/** Shadowpaw's head in the sky, in the painting's px: the part cut out to blow in the wind, and its face's middle, which stays still. */
+const CAT = { x: 520, y: 0, w: 500, h: 285, cx: 767, cy: 140, rx: 235, ry: 150 };
 const SPEAR = { x: 665, tip: 395, foot: 705, front: [630, 384] }; // front: where spear.png sits (art/title.mjs SPEAR_AT)
 const SUN = [690, 690];
 const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon + (MIRROR - y) * 0.58 (measured on Marcus)
@@ -204,6 +206,7 @@ export class SquadTitle {
   private embers: Dot[] = [];
   private dots: Dot[] = []; // the focused one's particles
   private bleed = 0; // how much a strike on the spear brightens its light in the water
+  private catWind?: Wind; // the wind in Shadowpaw's fur
   private spear!: Sparker; // lightning on Shadowpaw's spear, the way Christian's runs, in the spear's purple
   private spotAt = { x: 0, y: 0, a: 0 };
   private t = 0;
@@ -234,6 +237,7 @@ export class SquadTitle {
       .fillRect(-far, 0, far, this.vh).fillRect(this.vw, 0, far, this.vh); // left, right
     const poster = scene.add.image(this.wx(0), this.wy(0), 'title-poster').setOrigin(0).setScale(this.sc / this.k);
     if (this.sc !== 1) poster.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (registerFilters(scene.game)) this.catWind = this.catFur(poster.texture.getSourceImage() as HTMLImageElement);
     this.intro = quick ? INTRO_END : 0;
 
     const glow = (color: number, depth: number) => scene.add.image(0, 0, 'title-glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).setAlpha(0);
@@ -427,6 +431,28 @@ export class SquadTitle {
     return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
   }
 
+  /** Shadowpaw's head, cut out of the painting over itself, with the wind in its fur: still in the middle of his
+   * face, his fur swaying outward more the further out it is, and nothing at the cut-out's edges, so no seam shows. */
+  private catFur(src: HTMLImageElement) {
+    const { x: x0, y: y0, w, h } = CAT, head = document.createElement('canvas'), map = document.createElement('canvas');
+    [head.width, head.height, map.width, map.height] = [w, h, w, h];
+    head.getContext('2d')!.drawImage(src, x0, y0, w, h, 0, 0, w, h);
+    const g = map.getContext('2d')!, img = g.createImageData(w, h), enc = (v: number) => Math.round(127.5 + 127.5 * v);
+    const step = (a: number, b: number, v: number) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const dx = (x + x0 - CAT.cx) / CAT.rx, dy = (y + y0 - CAT.cy) / CAT.ry, e = Math.hypot(dx, dy) || 1;
+        const edge = Math.min(x, w - 1 - x, h - 1 - y, y + 30) / 25; // the top is the painting's own edge: it may move there
+        const k = step(0.42, 0.95, e) * clamp01(edge);
+        img.data.set([Math.round(255 * k), enc((dx / e) * 0.9), enc((dy / e) * 0.5), 255], (y * w + x) * 4); // outward, flatter up and down
+      }
+    g.putImageData(img, 0, 0);
+    this.scene.textures.addCanvas('title-cat', head)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    this.scene.textures.addCanvas('title-cat-wind', map);
+    const cat = this.scene.add.image(this.wx(x0), this.wy(y0), 'title-cat').setOrigin(0).setScale(this.sc / this.k).setDepth(0.1);
+    return cat.enableFilters().filters!.internal.add(new Wind(cat.filterCamera, 'title-cat-wind')) as Wind;
+  }
+
   /** Marcus's laptop light, as a texture of his own picture: cyan, falling off from the laptop's screen, on what
    * faces it (his hoodie, chest, arm and chin), not the back of the lid. Shaded by the picture so the folds show. */
   private screenLight(key: string) {
@@ -563,6 +589,7 @@ export class SquadTitle {
     if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.hint.setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
     this.card?.update(dt, this.t);
     if (this.reflect) this.reflect.time = this.t;
+    if (this.catWind) (this.catWind.time = this.t * 0.6), (this.catWind.amp = 3 * (0.6 + 0.4 * Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17 + 2))); // slow gusts in his fur
     const slam = (this.intro - LOGO_AT) / 0.18;
     if (!this.landed && slam >= 0) {
       if (slam >= 1) this.land(true);
