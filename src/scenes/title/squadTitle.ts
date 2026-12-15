@@ -78,6 +78,8 @@ type Bolt = { path: number[][]; s: number; dir: number; pts: number[][]; max: nu
 /** A pulse of data racing along a line: its head at `s`, a tail of the last points it passed. */
 type Pulse = { path: number[][]; s: number; dir: number; speed: number; tail: number[][]; life: number };
 /** A spot weld on one of the lines: it creeps a few points, laying a bead of points that cool (their age in s). */
+/** A patch of dirt on Kristian: oil (a dark glossy blob that may drip) or dust (a spray of fine specks). In picture px. */
+type Smudge = { x: number; y: number; oil: boolean; blobs: number[][]; age: number; drip: number };
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
 /** A snowflake: `near` (0 far, 1 close) sets its size, brightness and speed; it sways as it falls and melts at `end`. */
 type Flake = { x: number; y: number; near: number; phase: number; sway: number; end: number; age: number; edge: number }; // edge: how faint it is for being far out to the side
@@ -95,6 +97,8 @@ type Member = {
   pulses: Pulse[]; // Marcus's data running along his lines
   torches: Torch[]; // Kristian's welding torches
   snow: Flake[]; // Jonas's snow
+  dirt: Smudge[]; // Kristian getting grubby
+  pic?: { d: Uint8ClampedArray; w: number; h: number }; // his picture's pixels, to keep dirt on him
   weldPaths?: number[][][]; // Kristian's lines below his chin: no welds on his face
   glitch: number; // s left of Marcus's lines jumping sideways
   at: { x: number; y: number; sx: number; sy: number; rot: number; ax: number; h: number }; // where his picture is drawn this frame: its px to the view's
@@ -227,7 +231,7 @@ export class SquadTitle {
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
     this.members = WHO.map((who, i) => ({
-      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], snow: [], glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
+      who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], torches: [], dirt: [], snow: [], glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
       name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
@@ -361,11 +365,16 @@ export class SquadTitle {
 
   /** The lines of a cut-out's picture, as paths for lightning to run along. */
   private picturePaths(key: string) {
+    const { d, w, h } = this.picture(key);
+    return edgePaths(d, w, h);
+  }
+
+  private picture(key: string) {
     const src = this.scene.textures.get(key).getSourceImage() as HTMLImageElement, c = document.createElement('canvas');
     [c.width, c.height] = [src.width, src.height];
     const g = c.getContext('2d', { willReadFrequently: true })!;
     g.drawImage(src, 0, 0);
-    return edgePaths(g.getImageData(0, 0, c.width, c.height).data, c.width, c.height);
+    return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
   }
 
   /** Breathing, a slow sway, blinks, wind in the hair in gusts, a lean in when picked, a little drift with the pointer. */
@@ -586,6 +595,7 @@ export class SquadTitle {
       dot({ x: x0 + Math.random() * w, y: y0 + h * (0.4 + Math.random() * 0.6), vx: 0, vy: -12 - Math.random() * 12, life: 1.2, color: Math.random() < 0.5 ? 0x3fd8ff : 0x2bd67b });
     if (i === 3) this.snowfall(m, dt);
     else if (m.paths?.length) [this.pulses, this.lightning, this.weld][i].call(this, m, dt);
+    if (i === 2) this.grime(m, dt);
     if (i === 2) { // sparks off the wrench on his sleeve
       m.next -= dt;
       const n = m.burst === 0 ? 30 : m.next <= 0 ? 4 : 0;
@@ -702,6 +712,73 @@ export class SquadTitle {
    * his lines for under a second, its blue-white arc creeping a few points to lay a short bead, with heavy sparks
    * that shower down under gravity; each bead cools from white-hot through orange to red and fades, so he's
    * dotted with glowing patches. */
+  /** Kristian: he gets grubby while he's in focus. Oil smears and dust land on him below his chin, a few at a
+   * time up to a dozen; an oil smear sometimes runs down in a slow drip, and dust lands in a little puff. Off focus
+   * it all fades. Kept on him by his picture's own pixels. */
+  private grime(m: Member, dt: number) {
+    const pic = (m.pic ??= this.picture(`title-${m.who.name}`)), k = m.light, g = this.parts, view = viewOf(m);
+    const solid = (x: number, y: number) => {
+      const xi = Math.round(x), yi = Math.round(y);
+      return xi >= 0 && yi >= 0 && xi < pic.w && yi < pic.h && pic.d[(yi * pic.w + xi) * 4 + 3] > 200;
+    };
+    const add = () => {
+      for (let tries = 0; tries < 20; tries++) {
+        const x = Math.random() * pic.w, y = 140 + Math.random() * (pic.h - 160); // below his chin, as for the welds
+        if (!solid(x, y)) continue;
+        const oil = Math.random() < 0.55, blobs: number[][] = [], th = (Math.random() - 0.5) * 1.2, len = 3 + Math.random() * 5;
+        for (let n = oil ? 9 + Math.floor(Math.random() * 6) : 14 + Math.floor(Math.random() * 12); n > 0; n--) {
+          let bx: number, by: number;
+          if (oil) { // a streak: wiped on along a line, thinning towards its ends
+            const t = Math.random() * 2 - 1;
+            bx = x + Math.cos(th) * t * len + (Math.random() - 0.5) * 1.5;
+            by = y + Math.sin(th) * t * len + (Math.random() - 0.5) * 1.5;
+            if (solid(bx, by)) blobs.push([bx, by, (0.6 + Math.random() * 0.9) * (1 - 0.5 * Math.abs(t))]);
+          } else {
+            const a = Math.random() * 6.3, r = Math.random() * 7;
+            (bx = x + Math.cos(a) * r), (by = y + Math.sin(a) * r * 0.8);
+            if (solid(bx, by)) blobs.push([bx, by, 0.35 + Math.random() * 0.4]);
+          }
+        }
+        if (blobs.length < 2) continue;
+        m.dirt.push({ x, y, oil, blobs, age: 0, drip: oil && Math.random() < 0.4 ? 0.01 : 0 });
+        if (m.dirt.length > 12) m.dirt.shift();
+        if (!oil) { // a puff of dust as it lands
+          const [px, py] = view([x, y]);
+          for (let n = 0; n < 6; n++) {
+            const life = 0.4 + Math.random() * 0.4;
+            this.dots.push({ x: px, y: py, vx: (Math.random() - 0.5) * 18, vy: -4 - Math.random() * 8, g: 10, life, max: life, color: 0xb8a088, fine: true });
+          }
+        }
+        return;
+      }
+    };
+    if (m.burst === 0) for (let n = 0; n < 3; n++) add();
+    if (k > 0.3 && Math.random() < dt * 1.2) add();
+    for (const d of m.dirt) {
+      d.age += dt;
+      if (d.drip && d.drip < 9 && solid(d.x, d.y + d.drip + 1)) d.drip += dt * 2.5; // a slow run of oil down him
+      const a = k * Math.min(1, d.age / 0.25);
+      if (d.oil) {
+        for (const [bx, by, r] of d.blobs) {
+          const [vx, vy] = view([bx, by]);
+          g.fillStyle(0x24160a, 0.5 * a).fillCircle(vx, vy, r * 1.2); // soft, so overlaps build up a smear
+        }
+        const [bx, by, r] = d.blobs[0], [vx, vy] = view([bx - r * 0.3, by - r * 0.3]);
+        g.fillStyle(0xd8c8a0, 0.22 * a).fillCircle(vx, vy, r * 0.4); // its sheen
+        if (d.drip) {
+          const [ax, ay] = view([d.x, d.y]), [bx2, by2] = view([d.x, d.y + d.drip]);
+          g.lineStyle(0.8, 0x2a1a0c, 0.45 * a).lineBetween(ax, ay, bx2, by2);
+          g.fillStyle(0x2a1a0c, 0.5 * a).fillCircle(bx2, by2, 0.6);
+        }
+      } else
+        for (const [bx, by, r] of d.blobs) {
+          const [vx, vy] = view([bx, by]);
+          g.fillStyle(0x8a7a64, 0.5 * a).fillCircle(vx, vy, r);
+        }
+    }
+    if (k < 0.01) m.dirt = [];
+  }
+
   private weld(m: Member, dt: number) {
     const paths = (m.weldPaths ??= belowChin(m.paths!)), g = this.parts, k = m.light, view = viewOf(m);
     const spawn = () => {
