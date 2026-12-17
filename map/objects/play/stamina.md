@@ -22,7 +22,7 @@ Running dry makes you winded (no sprint until the bar is back to `recoverAt`) an
 - `speedFactor` while exhausted: `src/party/stamina.ts:27`
 - `empty()` (used when slow-mo ends): `src/party/stamina.ts:36`
 - `spend(amount)`: Marcus' dash thrust, and each shot or bite stopped on his guard (`SHOT.blockShot`, `SHOT.blockBite` in `src/combat/shots.ts`); winded, his guard drops
-- `capacity` (from `stats.stamina` on each character, passed in by [party](party.md)): scales `drainTime` and divides `spend` amounts; refill time is the same. Christian 1, the others 3
+- `capacity` (from `stats.stamina` on each character, passed in by [party](party.md)): scales `drainTime` and divides `spend` amounts; refill time is the same. Christian 1, the others 2.5
 - `tick(dt, sprinting)`: `src/party/stamina.ts:44`
 - tests: `src/party/stamina.test.ts`
 
