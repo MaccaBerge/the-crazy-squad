@@ -7,7 +7,8 @@ export const christian: CharacterDef = {
   placeholder: { initial: 'C', color: 0x4a9be8 },
   sprite: 'christian',
   body: { w: 10, h: 6 },
-  stats: { maxHp: 100, speed: 1, accel: 1.1 },
+  // The speedster: clearly the fastest walker and runner (Jonas 1.1, Marcus 1, Kristian 0.9). Abilities are untouched.
+  stats: { maxHp: 100, speed: 1.3, accel: 1.1 },
   // Punch, punch, kick: fast and light, only the kick pushes (combat blueprint §3).
   attack: [
     // Short freezes keep the punches snappy; the kick's long one, lunge and shake make the finisher land.
