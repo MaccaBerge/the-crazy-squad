@@ -45,7 +45,7 @@ export class TitleScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown', (e: KeyboardEvent) => FOCUS_KEYS[e.code] && squad.move(FOCUS_KEYS[e.code]));
     this.inMenu = !!data?.menu;
     if (data?.menu) return this.mainMenu();
-    const prompt = text(this, squad.menuX, squad.menuY, 'Press any key').setDepth(10).setVisible(false);
+    const prompt = text(this, squad.menuX, squad.menuY, 'Press any key').setDepth(squad.textDepth).setVisible(false);
     const blink = this.time.addEvent({ delay: 500, loop: true, callback: () => prompt.setVisible(!squad.introRunning && !prompt.visible) });
     const pad = new PadReader();
     const anyButton = () => {
@@ -82,7 +82,7 @@ export class TitleScene extends Phaser.Scene {
   }
 
   private confirmNew() {
-    const q = text(this, this.squad.menuX, this.squad.menuY, 'Erase saved progress?', { color: 0xe3723c }).setDepth(10);
+    const q = text(this, this.squad.menuX, this.squad.menuY, 'Erase saved progress?', { color: 0xe3723c }).setDepth(this.squad.textDepth);
     const back = () => (q.destroy(), m.destroy(), this.mainMenu());
     const m = this.list([{ label: 'No', pick: back }, { label: 'Yes, erase', pick: () => this.newGame() }], back, 14);
     this.current = { destroy: () => (q.destroy(), m.destroy()) };
@@ -91,7 +91,7 @@ export class TitleScene extends Phaser.Scene {
   /** The cursor comes back to the item picked last (Credits, Settings), not the top. */
   private list(items: MenuItem[], back?: () => void, below = 0) {
     const remembered = items.map((it) => ({ ...it, pick: () => ((lastPick = String(it.label)), it.pick()) }));
-    return menu(this, this.squad.menuX, this.squad.menuY + below, remembered, back, Math.max(0, items.findIndex((it) => it.label === lastPick)));
+    return menu(this, this.squad.menuX, this.squad.menuY + below, remembered, back, Math.max(0, items.findIndex((it) => it.label === lastPick)), this.squad.textDepth);
   }
 
   private newGame() {

@@ -13,7 +13,9 @@ export class CreditsScene extends Phaser.Scene {
     const { width: w, height: h } = this.scale;
     this.cameras.main.setBackgroundColor(0x1d1a24).fadeIn(200);
     text(this, w / 2, h * 0.3, 'Credits', { scale: 2, color: 0xf0bc66 });
-    ['Made by', 'Marcus, Kristian, Christian and Jonas'].forEach((line, i) => text(this, w / 2, h * 0.45 + i * 12, line));
+    text(this, w / 2, h * 0.42, 'Made by');
+    // Who made it, each with what the squad calls them (the name the game shows for their character).
+    ["Marcus 'Macca'", "Christian 'Wrightern'"].forEach((line, i) => text(this, w / 2, h * 0.42 + 16 + i * 12, line));
     text(this, w / 2, h * 0.8, 'Press any key', { color: 0x8a7f8f });
     const back = () => fadeTo(this, 'title', { menu: true });
     const pad = new PadReader();

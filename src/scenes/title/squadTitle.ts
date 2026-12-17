@@ -14,7 +14,7 @@ import { edgePaths, nearestOther, regionOutline } from './paths';
 /**
  * The title: the Shadowpaw poster (a ChatGPT painting, public/assets/title/poster.webp) in the sharp view (view.ts
  * `nativeView`), all of it, as big as the window allows, between black bars (fit.ts). It lives: Shadowpaw's eyes
- * burn, the spear crackles and rings the water, light shimmers on it, embers rise. Hover one of the four (or left /
+ * burn, lightning runs along the spear and its light bleeds into the water, light shimmers on it, embers rise. Hover one of the four (or left /
  * right) and the light finds them: the rest dims, they glow in their colour with their own effect, their name and how to open
  * their card show bottom right. The logo sits on the water in the middle, the menu bottom left. The four are cut out
  * (PixelLab, then `npm run art:title`: the sky behind them, their shut eyes, their wind maps) so they breathe, sway,
@@ -23,6 +23,15 @@ import { edgePaths, nearestOther, regionOutline } from './paths';
  */
 
 const EYES = [[677, 122], [857, 122]];
+/** Shadowpaw's head in the sky, in the painting's px: the part cut out to blow in the wind, and its face's middle, which stays still. */
+const CAT = { x: 520, y: 0, w: 500, h: 285, cx: 767, cy: 140, rx: 235, ry: 150 };
+/** Shadowpaw's cape, in the painting's px: the part cut out to blow in the wind, and where it hangs from his shoulder. */
+const CAPE = { x: 800, y: 515, w: 260, h: 202, ax: 815, ay: 525,
+  tail: [[852, 712], [858, 670], [880, 658], [950, 655], [950, 712]], tx: 862, ty: 708, // his tail, under it, and where it leaves him
+  around: [[815, 525], [860, 548], [940, 558], [1010, 575], [1055, 605], [1055, 700], [880, 700], [848, 640], [830, 580]] }; // clear of his body and Kristian's arm
+/** Shadowpaw's body below, in the painting's px: cut out to ruffle in the wind, left of his cape and clear of his spear. */
+const BODY = { x: 684, y: 425, w: 196, h: 280,
+  around: [[684, 425], [805, 425], [815, 525], [830, 580], [848, 640], [880, 700], [684, 700]] };
 const SPEAR = { x: 665, tip: 395, foot: 705, front: [630, 384] }; // front: where spear.png sits (art/title.mjs SPEAR_AT)
 const SUN = [690, 690];
 const MIRROR = 653; // the painting's reflection: a thing at y shows at horizon + (MIRROR - y) * 0.58 (measured on Marcus)
@@ -30,14 +39,18 @@ const LAPTOP = [330, 505];
 const IDLE_EYES = 20; // s without input before Shadowpaw's eyes flare and the world darkens
 const LOGO_AT = 1.0, INTRO_END = 1.3; // s into the intro: the logo slams, everything's in
 
-type Who = { name: string; role: string; color: number; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number; gust: number };
-// x, y: their chest; hit: x, y, w, h of what the pointer can hover; cut: where their cut-out sits (as art/title.mjs CROP);
+/** What lightning needs to run along a picture's lines: a member, or Shadowpaw's spear. */
+type Sparker = Pick<Member, 'paths' | 'bolts' | 'light' | 'who' | 'burst' | 'next' | 'flash' | 'at'>;
+
+type Who = { name: string; nick?: string; role: string; color: number; sound: Sfx; x: number; y: number; hit: number[]; cut: number[]; breath: number; sway: number; gust: number };
+// name: who they are in the code and the art's keys; nick: what the game calls them (what the squad calls each other), if not
+// their name. x, y: their chest; hit: x, y, w, h of what the pointer can hover; cut: where their cut-out sits (as art/title.mjs CROP);
 // all in the painting's px. breath: breaths a second; sway: how far they rock, in radians; gust: px the wind moves
 // their hair's tips (Jonas: a cap).
 const WHO: Who[] = [
-  { name: 'Marcus', role: 'The hacker', color: 0x3fd8ff, sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003, gust: 4 },
-  { name: 'Christian', role: 'The speedster', color: 0xff6a2a, sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005, gust: 5.5 }, // restless
-  { name: 'Kristian', role: 'The fixer', color: 0xf0a030, sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035, gust: 4 },
+  { name: 'Marcus', nick: 'Macca', role: 'The hacker', color: 0x3fd8ff, sound: 'zap', x: 245, y: 400, hit: [110, 170, 280, 440], cut: [100, 165], breath: 0.22, sway: 0.003, gust: 4 },
+  { name: 'Christian', nick: 'Wrightern', role: 'The speedster', color: 0xff6a2a, sound: 'slowmo', x: 555, y: 400, hit: [410, 170, 290, 440], cut: [405, 165], breath: 0.42, sway: 0.005, gust: 5.5 }, // restless
+  { name: 'Kristian', nick: 'Kren', role: 'The fixer', color: 0xf0a030, sound: 'swing', x: 935, y: 400, hit: [820, 170, 230, 440], cut: [815, 165], breath: 0.28, sway: 0.0035, gust: 4 },
   { name: 'Jonas', role: 'The bandy player', color: 0x8fd8ff, sound: 'shot', x: 1290, y: 410, hit: [1140, 170, 320, 470], cut: [1123, 165], breath: 0.25, sway: 0.003, gust: 0 },
 ];
 
@@ -83,6 +96,10 @@ type Smudge = { x: number; y: number; oil: boolean; blobs: number[][]; age: numb
 type Torch = { path: number[][]; s: number; dir: number; speed: number; seam: { p: number[]; age: number }[]; life: number };
 /** Where Marcus's laptop screen lights him from, in his picture's px: between its lid and base, facing him. */
 const SCREEN_AT = [190, 368];
+/** A point in the middle of the back of his laptop's lid, in his picture's px. */
+const LID = [245, 330];
+/** Marcus's laptop and the hand under it, in his picture's px: his code rain keeps off them. */
+const LAPTOP_AREA = [[132, 388], [186, 306], [288, 276], [292, 432], [212, 432], [136, 400]];
 
 /** Tiny 3 × 5 pixel glyphs for Marcus's code rain: 0-9, A-F and a few symbols, a row a number (3 bits, left is 4). */
 const GLYPHS = [
@@ -136,6 +153,17 @@ type Member = {
 };
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** Whether (x, y) is inside the polygon `poly`. */
+const inside = (poly: number[][], x: number, y: number) => {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+};
+/** 0 below a, 1 above b, easing between. */
+const smooth = (a: number, b: number, v: number) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
 const ease = (v: number, to: number, dt: number, rate = 10) => v + (to - v) * (1 - Math.exp(-rate * dt));
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 /** Cheap repeatable noise in 0–1. */
@@ -176,8 +204,9 @@ const viewOf = (m: { at: { x: number; y: number; sx: number; sy: number; rot: nu
 
 export class SquadTitle {
   focus = -1; // the one in focus, -1 none
-  readonly menuX: number; // "Press any key", then the menu: bottom left, over the water
+  readonly menuX: number; // "Press any key", then the menu: bottom left, over the water; on a tall screen, in the black bar below
   readonly menuY: number;
+  readonly textDepth: number; // the menu's: over the black bars when it's in one
   private vw: number;
   private vh: number;
   private sc: number; // painting px to screen px
@@ -198,8 +227,11 @@ export class SquadTitle {
   private shine: Phaser.GameObjects.Image;
   private embers: Dot[] = [];
   private dots: Dot[] = []; // the focused one's particles
-  private rings: number[] = []; // ages of the ripples round the spear's foot
-  private bolts: { pts: number[][]; t: number }[] = []; // crackles on the spear
+  private bleed = 0; // how much a strike on the spear brightens its light in the water
+  private catWind?: Wind; // the wind in Shadowpaw's fur
+  private capeWind?: Wind; // and in his cape
+  private bodyWind?: Wind; // and in the fur at his body's edges
+  private spear!: Sparker; // lightning on Shadowpaw's spear, the way Christian's runs, in the spear's purple
   private spotAt = { x: 0, y: 0, a: 0 };
   private t = 0;
   private intro: number;
@@ -229,6 +261,12 @@ export class SquadTitle {
       .fillRect(-far, 0, far, this.vh).fillRect(this.vw, 0, far, this.vh); // left, right
     const poster = scene.add.image(this.wx(0), this.wy(0), 'title-poster').setOrigin(0).setScale(this.sc / this.k);
     if (this.sc !== 1) poster.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
+    if (registerFilters(scene.game)) {
+      const src = poster.texture.getSourceImage() as HTMLImageElement;
+      this.catWind = this.catFur(src);
+      this.bodyWind = this.body(src);
+      this.capeWind = this.cape(src); // after his body: it hangs over it
+    }
     this.intro = quick ? INTRO_END : 0;
 
     const glow = (color: number, depth: number) => scene.add.image(0, 0, 'title-glow').setTint(color).setBlendMode(Phaser.BlendModes.ADD).setDepth(depth).setAlpha(0);
@@ -243,21 +281,35 @@ export class SquadTitle {
     for (let y = Math.floor(this.wy(IMG.horizon) + 3); y < this.vh; y++) shade.fillStyle(0x0a0412, 0.6 * clamp01((y - this.wy(IMG.horizon)) / 30)).fillRect(0, y, this.vw, 1);
 
     // Over the water: the logo in the middle, the menu bottom left, the name of the one in focus and how to open their card bottom right.
-    const water = this.wy(IMG.horizon);
-    this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
-    this.menuY = Math.min(water + 22, this.vh - 4 * 12 - 2); // all four items above the bottom bar
-    // The menu mirrored: name and hint on its first two rows, their right edge as far in as the menu's left edge.
-    const probe = text(scene, this.menuX, 0, '> Continue <'), capX = this.vw - (this.menuX - probe.width / 2);
-    probe.destroy();
+    // On a tall screen (a phone), where the painting is small and the bar below it has room, they go in that bar
+    // instead, centred: the name and hint, then the menu, so none of the painting is covered.
+    const water = this.wy(IMG.horizon), bar = (scene.scale.height - fit.y - fit.h) / this.k, block = 12 + 12 + 6 + 4 * 12; // name, hint, a gap, four items
+    const below = bar >= block + 8;
+    let capX: number, capY: number;
+    if (below) {
+      const top = this.vh + Math.min(24, (bar - block) / 2);
+      [this.menuX, this.menuY, capX, capY, this.textDepth] = [Math.round(this.vw / 2), top + 36, Math.round(this.vw / 2), top + 6, 101];
+    } else {
+      this.menuX = Phaser.Math.Clamp(this.wx(WHO[0].x), 46, this.vw / 2 - 60);
+      this.menuY = Math.min(water + 22, this.vh - 4 * 12 - 2); // all four items above the bottom bar
+      // The menu mirrored: name and hint on its first two rows, their right edge as far in as the menu's left edge.
+      const probe = text(scene, this.menuX, 0, '> Continue <');
+      [capX, capY, this.textDepth] = [this.vw - (this.menuX - probe.width / 2), this.menuY, 10];
+      probe.destroy();
+    }
     // The spear is in front of Christian: he leans, sways and glows behind it.
     scene.add.image(this.wx(SPEAR.front[0]), this.wy(SPEAR.front[1]), 'title-spear').setOrigin(0).setScale(this.sc / this.k).setDepth(0.68);
+    this.spear = {
+      paths: this.spearPaths(), bolts: [], light: 0, who: { color: 0xd04aff } as Who, burst: 99, next: 0, flash: 0,
+      at: { x: this.wx(SPEAR.front[0]), y: this.wy(SPEAR.front[1]), sx: this.sc / this.k, sy: this.sc / this.k, rot: 0, ax: 0, h: 0 }, // it stands still
+    };
     this.members = WHO.map((who, i) => ({
       who, light: 0, burst: 99, next: 1 + hash(i), bolts: [], pulses: [], rain: [], torches: [], dirt: [], clean: -1, snow: [], ice: 0, melt: -1, glitch: 0, at: { x: 0, y: 0, sx: 1, sy: 1, rot: 0, ax: 0, h: 0 }, lean: 0, flash: 0, blinkAt: 1.5 + 3 * hash(i + 7), blinkFor: 0,
       back: glow(who.color, 4),
       ...this.layers(who),
-      name: text(scene, capX, this.menuY, who.name).setOrigin(1, 0.5).setDepth(8), // each one's name in the same place, level with the menu's first row
+      name: text(scene, capX, capY, who.nick ?? who.name).setOrigin(below ? 0.5 : 1, 0.5).setDepth(below ? 101 : 8), // each one's name in the same place, level with the menu's first row
     }));
-    this.hint = text(scene, capX, this.menuY + 12, '').setOrigin(1, 0.5).setDepth(8).setAlpha(0).setTint(0x8a7aa0);
+    this.hint = text(scene, capX, capY + 12, '').setOrigin(below ? 0.5 : 1, 0.5).setDepth(below ? 101 : 8).setAlpha(0).setTint(0x8a7aa0);
     const logoScale = Math.min(0.8 * this.sc, ((this.vh - water - 12) * this.k) / 216) / this.k; // as big as the water allows
     this.logo = scene.add.image(Math.round(this.vw / 2), Math.round(water + 8 + (216 * logoScale) / 2), 'title-logo').setScale(logoScale).setDepth(9);
     this.logo.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
@@ -390,6 +442,21 @@ export class SquadTitle {
   }
 
   /** The lines of a cut-out's picture, as paths for lightning to run along. */
+  /** The spear's lines, cut where they cross Shadowpaw's paw on it (warm orange), so lightning keeps to the spear. */
+  private spearPaths() {
+    const { d, w, h } = this.picture('title-spear'), paw = (q: number[]) => {
+      const i = (Math.round(q[1]) * w + Math.round(q[0])) * 4;
+      return d[i] > 150 && d[i] > d[i + 2] + 40 && d[i + 1] > 60;
+    };
+    const out: number[][][] = [];
+    for (const p of edgePaths(d, w, h)) {
+      let run: number[][] = [];
+      for (const q of p) if (paw(q)) (out.push(run), (run = [])); else run.push(q);
+      out.push(run);
+    }
+    return out.filter((r) => r.length >= 4);
+  }
+
   private picturePaths(key: string) {
     const { d, w, h } = this.picture(key);
     return edgePaths(d, w, h);
@@ -403,22 +470,123 @@ export class SquadTitle {
     return { d: g.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height };
   }
 
+  /** A part of the painting cut out over itself to blow in the wind: `at` says, for each of its px (and the
+   * painting's colour there), how much the wind moves it (0 to 1) and which way. */
+  private blow(src: HTMLImageElement, key: string, r: { x: number; y: number; w: number; h: number }, at: (x: number, y: number, px: Uint8ClampedArray) => number[]) {
+    const { x: x0, y: y0, w, h } = r;
+    if (!this.scene.textures.exists(key)) { // built once: the title restarts on every visit and resize
+      const part = document.createElement('canvas'), map = document.createElement('canvas');
+      [part.width, part.height, map.width, map.height] = [w, h, w, h];
+      const pg = part.getContext('2d', { willReadFrequently: true })!;
+      pg.drawImage(src, x0, y0, w, h, 0, 0, w, h);
+      const px = pg.getImageData(0, 0, w, h).data, g = map.getContext('2d')!, img = g.createImageData(w, h), enc = (v: number) => Math.round(127.5 + 127.5 * v);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const [k, dx, dy] = at(x, y, px);
+          img.data.set([Math.round(255 * clamp01(k)), enc(dx), enc(dy), 255], (y * w + x) * 4);
+        }
+      g.putImageData(img, 0, 0);
+      this.scene.textures.addCanvas(key, part)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
+      this.scene.textures.addCanvas(`${key}-wind`, map);
+    }
+    const img2 = this.scene.add.image(this.wx(x0), this.wy(y0), key).setOrigin(0).setScale(this.sc / this.k).setDepth(0.1);
+    return img2.enableFilters().filters!.internal.add(new Wind(img2.filterCamera, `${key}-wind`)) as Wind;
+  }
+
+  /** Shadowpaw's head in the sky: still in the middle of his face, his fur swaying outward more the further out it
+   * is, and nothing at the cut-out's edges, so no seam shows. */
+  private catFur(src: HTMLImageElement) {
+    const { x: x0, y: y0, w, h } = CAT;
+    return this.blow(src, 'title-cat', CAT, (x, y) => {
+      const dx = (x + x0 - CAT.cx) / CAT.rx, dy = (y + y0 - CAT.cy) / CAT.ry, e = Math.hypot(dx, dy) || 1;
+      const edge = Math.min(x, w - 1 - x, h - 1 - y, y + 30) / 25; // the top is the painting's own edge: it may move there
+      return [smooth(0.42, 0.95, e) * clamp01(edge), (dx / e) * 0.9, (dy / e) * 0.5]; // outward, flatter up and down
+    });
+  }
+
+  /** Shadowpaw's body below: only where his dark fur meets the sky does the wind ruffle it (his head, ears and back
+   * most, less lower down), so his armour's lines inside never wobble. */
+  private body(src: HTMLImageElement) {
+    const { x: x0, y: y0, w, h } = BODY, R = 3;
+    const at = (px: Uint8ClampedArray, x: number, y: number) => { const i = (y * w + x) * 4; return [px[i], px[i + 1], px[i + 2]]; };
+    const fur = (px: Uint8ClampedArray, x: number, y: number) => { const [r, g, b] = at(px, x, y); return r < 150 && g < 90 && b > g + 5 ? 1 : 0; };
+    const sky = (px: Uint8ClampedArray, x: number, y: number) => { const [r, g, b] = at(px, x, y); return r > 170 && g > 50 && b < 170 ? 1 : 0; };
+    return this.blow(src, 'title-body', BODY, (x, y, px) => {
+      if (!inside(BODY.around, x + x0, y + y0)) return [0, 0, 0];
+      let f = 0, s2 = 0, n = 0;
+      for (let dy = -R; dy <= R; dy++)
+        for (let dx = -R; dx <= R; dx++)
+          if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) (f += fur(px, x + dx, y + dy)), (s2 += sky(px, x + dx, y + dy)), n++;
+      const m = f / n, edge = Math.min(1, 6 * m * (1 - m)) * Math.min(1, (4 * s2) / n); // fur's edge, next to sky
+      return [edge * (0.35 + 0.65 * smooth(600, 450, y + y0)), 1, -0.25]; // blown the way his cape is
+    });
+  }
+
+  /** Shadowpaw's cape: still where it hangs from his shoulder, fluttering more towards its tattered ends, mostly up
+   * and down; and his tail under it, swishing. Only its dark purple, softened a few px outward so its edges flutter over the sky without the sky
+   * warping. */
+  private cape(src: HTMLImageElement) {
+    const { x: x0, y: y0, w, h } = CAPE, R = 4;
+    const cloth = (px: Uint8ClampedArray, x: number, y: number) => {
+      const i = (y * w + x) * 4, [r, g, b] = [px[i], px[i + 1], px[i + 2]];
+      return (inside(CAPE.around, x + x0, y + y0) || inside(CAPE.tail, x + x0, y + y0)) && r < 150 && g < 90 && b > g + 15 ? 1 : 0; // dark purple, not the orange sky
+    };
+    let mask: Float32Array | undefined;
+    return this.blow(src, 'title-cape', CAPE, (x, y, px) => {
+      if (!mask) { // softened once: an average over a little square round each px
+        mask = new Float32Array(w * h);
+        for (let yy = 0; yy < h; yy++)
+          for (let xx = 0; xx < w; xx++) {
+            let sum = 0, n = 0;
+            for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (xx + dx >= 0 && yy + dy >= 0 && xx + dx < w && yy + dy < h) (sum += cloth(px, xx + dx, yy + dy)), n++;
+            mask[yy * w + xx] = sum / n;
+          }
+      }
+      const m = Math.min(1, mask[y * w + x] * 1.5);
+      if (inside(CAPE.tail, x + x0, y + y0)) { // his tail swishes: turning round where it leaves him, more towards its tip
+        const dx = x + x0 - CAPE.tx, dy = y + y0 - CAPE.ty, d = Math.hypot(dx, dy) || 1;
+        return [m * smooth(5, 75, d), -dy / d, dx / d];
+      }
+      const far = smooth(0, 1, Math.hypot(x + x0 - CAPE.ax, (y + y0 - CAPE.ay) * 0.6) / 190); // from his shoulder out
+      const edge = clamp01(Math.min(x, w - 1 - x, h - 1 - y, y) / 15);
+      return [m * far * edge, 0.3, 0.95];
+    });
+  }
+
   /** Marcus's laptop light, as a texture of his own picture: cyan, falling off from the laptop's screen, on what
    * faces it (his hoodie, chest, arm and chin), not the back of the lid. Shaded by the picture so the folds show. */
   private screenLight(key: string) {
+    const out = `${key}-screen`;
+    if (this.scene.textures.exists(out)) return out; // built once: the title restarts on every visit and resize
     const { d, w, h } = this.picture(key), c = document.createElement('canvas');
     [c.width, c.height] = [w, h];
     const g = c.getContext('2d')!, img = g.createImageData(w, h);
+    // The lid's back, facing us, gets none: found by flooding its flat dark colour out from its middle, then softened
+    // over a few px so the light fades off at its edge instead of stopping in a line.
+    const lid = new Float32Array(w * h), at = (x: number, y: number) => (y * w + x) * 4, s0 = at(LID[0], LID[1]), todo = [LID[0], LID[1]];
+    const like = (i: number) => d[i + 3] > 200 && Math.abs(d[i] - d[s0]) + Math.abs(d[i + 1] - d[s0 + 1]) + Math.abs(d[i + 2] - d[s0 + 2]) < 40;
+    lid[LID[1] * w + LID[0]] = 1;
+    while (todo.length) {
+      const y = todo.pop()!, x = todo.pop()!;
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]])
+        if (nx >= 0 && ny >= 0 && nx < w && ny < h && !lid[ny * w + nx] && like(at(nx, ny))) (lid[ny * w + nx] = 1), todo.push(nx, ny);
+    }
+    const soft = new Float32Array(w * h), R = 3;
     for (let y = 0; y < h; y++)
       for (let x = 0; x < w; x++) {
-        const i = (y * w + x) * 4, lid = x > 186 && x < 286 && y > 284 && y < 388 && (x - 186) * 0.9 > 388 - y - 100; // the lid's back, facing us
+        let sum = 0, n = 0;
+        for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) (sum += lid[(y + dy) * w + x + dx]), n++;
+        soft[y * w + x] = sum / n;
+      }
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4, open = 1 - soft[y * w + x];
         const dist = Math.hypot((x - SCREEN_AT[0]) * 0.8, y - SCREEN_AT[1]), fall = Math.min(1, 1.4 * Math.max(0, 1 - dist / 125) ** 2.2); // strong close to it, gone by his shoulders
-        if (!d[i + 3] || lid || !fall) continue;
-        const shade = 0.45 + 0.55 * ((0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255) ** 0.6, v = fall * shade * (d[i + 3] / 255);
+        if (!d[i + 3] || !fall || open <= 0) continue;
+        const shade = 0.45 + 0.55 * ((0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2]) / 255) ** 0.6, v = fall * shade * open * (d[i + 3] / 255);
         img.data.set([0x3f * v, 0xd8 * v, 0xff * v, 255 * v], i);
       }
     g.putImageData(img, 0, 0);
-    const out = `${key}-screen`;
     this.scene.textures.addCanvas(out, c)!.setFilter(Phaser.Textures.FilterMode.LINEAR);
     return out;
   }
@@ -522,6 +690,9 @@ export class SquadTitle {
     if (this.hintPad !== lastDevice.pad) (this.hintPad = lastDevice.pad), this.hint.setText((lastDevice.pad ? 'Y: card' : 'C or click: card').toUpperCase());
     this.card?.update(dt, this.t);
     if (this.reflect) this.reflect.time = this.t;
+    if (this.bodyWind) (this.bodyWind.time = this.t * 1.1), (this.bodyWind.amp = 2 * (0.6 + 0.4 * Math.sin(this.t * 0.37 + 1) * Math.sin(this.t * 0.19))); // the same gusts as his cape
+    if (this.capeWind) (this.capeWind.time = this.t * 1.3), (this.capeWind.amp = 3.5 * (0.6 + 0.4 * Math.sin(this.t * 0.37 + 1) * Math.sin(this.t * 0.19))); // cloth flutters faster than fur
+    if (this.catWind) (this.catWind.time = this.t * 0.6), (this.catWind.amp = 3 * (0.6 + 0.4 * Math.sin(this.t * 0.31) * Math.sin(this.t * 0.17 + 2))); // slow gusts in his fur
     const slam = (this.intro - LOGO_AT) / 0.18;
     if (!this.landed && slam >= 0) {
       if (slam >= 1) this.land(true);
@@ -556,26 +727,32 @@ export class SquadTitle {
     place(this.glows.sun, SUN, 520, 0.3 + 0.08 * Math.sin(t * 0.7));
     place(this.glows.laptop, LAPTOP, 140, (0.3 + 0.1 * Math.sin(t * 9)) * (hash(Math.floor(t * 14)) > 0.9 ? 0.3 : 1));
 
-    // The spear: its tip pulses, crackles run down the shaft, rings spread over the water from its foot.
-    place(this.glows.tip, [SPEAR.x, SPEAR.tip], 110, 0.5 + 0.3 * Math.sin(t * 5));
-    const sx = Math.round(this.wx(SPEAR.x)), top = this.wy(SPEAR.tip + 30), foot = this.wy(SPEAR.foot);
-    if (Math.random() < dt * 6 * on) {
-      const y0 = lerp(top, foot - 10, Math.random()), pts: number[][] = [];
-      let x = sx;
-      for (let y = y0; y < Math.min(foot, y0 + 12 + Math.random() * 20); y += 2) pts.push([x, Math.round(y)]), (x = sx + Math.round((Math.random() - 0.5) * 6));
-      this.bolts.push({ pts, t: 0 });
+    // The spear: its tip pulses, lightning runs along it, its light bleeds into the water below its foot.
+    place(this.glows.tip, [SPEAR.x, SPEAR.tip], 110, 0.5 + 0.3 * Math.sin(t * 5) + 0.4 * this.spear.flash); // a strike lights it up
+    const sx = Math.round(this.wx(SPEAR.x)), foot = this.wy(SPEAR.foot);
+    this.spear.light = on;
+    const was = this.spear.flash;
+    this.lightning(this.spear, dt, 4);
+    this.spear.flash = Math.max(0, this.spear.flash - dt * 4);
+    // Its light bleeding into the water below its foot: a column of short dashes, like a strong light in moving
+    // water, wavering and shimmering, wider and fainter the deeper (nearer) it goes, white-hot to purple to pink.
+    // A strike on the spear brightens it.
+    const fy = Math.round(foot);
+    if (this.spear.flash > was) this.bleed = 1;
+    this.bleed = Math.max(0, this.bleed - dt * 2.5);
+    const glow = on * (0.45 + 0.35 * this.bleed);
+    for (let n = 0; n < 20; n++) {
+      const f = n / 20, y = fy + 1 + 40 * f ** 1.25;
+      const wid = (2 + 11 * f) * (0.55 + 0.45 * Math.sin(t * 2.3 + n * 1.7)), x = sx + Math.sin(t * 1.8 + n * 0.9) * (0.5 + 4 * f) + Math.sin(t * 3.1 + n * 2.3) * 2 * f;
+      const a = glow * (1 - f) ** 1.3 * (0.5 + 0.5 * Math.sin(t * 4 + n * 2.1));
+      if (a < 0.03) continue;
+      const c = f < 0.1 ? 0xf0c8ff : f < 0.5 ? 0xd04aff : 0xff6ad0;
+      if (hash(n + 21) > 0.65 && wid > 6) { // broken in two, as rippled water breaks it
+        const gap = wid * 0.25;
+        this.top.fillStyle(c, a).fillRect(x - wid / 2, y, (wid - gap) / 2, 1).fillRect(x + gap / 2, y, (wid - gap) / 2, 1);
+      } else this.top.fillStyle(c, a).fillRect(x - wid / 2, y, wid, 1);
     }
-    for (const b of this.bolts) {
-      b.t += dt;
-      for (const [x, y] of b.pts) g.fillStyle(0xd04aff, 0.6).fillRect(x - 1, y - 1, 3, 3).fillStyle(0xffe0ff, 1).fillRect(x, y, 1, 1);
-    }
-    this.bolts = this.bolts.filter((b) => b.t < 0.12);
-    if (on >= 1 && (this.rings.length === 0 || this.rings[this.rings.length - 1] > 1.3)) this.rings.push(0);
-    this.rings = this.rings.map((a) => a + dt).filter((a) => a < 2.6);
-    for (const a of this.rings) {
-      const r = 3 + a * 28;
-      this.top.lineStyle(1, 0xff5ad0, 0.6 * (1 - a / 2.6)).strokeEllipse(sx, Math.round(foot), r * 2, Math.max(2, r * 0.22));
-    }
+    this.top.fillStyle(0xd04aff, 0.15 * glow).fillEllipse(sx, fy, 14, 3); // where it meets the water
 
     // Shimmer: short bright streaks on the water, thickest near the horizon and in the sun's path. On the water's
     // surface, so over its reflection, like the ripples.
@@ -621,6 +798,7 @@ export class SquadTitle {
       m.name.setTint(m.who.color).setAlpha(words * m.light); // only the one in focus is named
       if (m.light > 0.02) this.signature(m, i, dt);
       else if (m.dirt.length) this.grime(m, dt); // his dirt fades slower than his light
+      else if (i === 3 && m.ice > 0) this.iceStick(m, dt); // and his frost finishes thawing
       m.burst += dt;
     });
     for (const d of this.dots) {
@@ -654,7 +832,7 @@ export class SquadTitle {
   /** Lightning running along the lines of their picture: a few bolts at a time while lit, a burst as they're picked.
    * Each grows along the lines in jerks, leaping across to a nearby line at a line's end (or, with none near,
    * discharging off it in sparks), then strikes and dies back from where it started to its tip: a thin zigzag with a glow in their colour, a white-hot core and now and then a fork. */
-  private lightning(m: Member, dt: number) {
+  private lightning(m: Sparker, dt: number, most = 7) {
     const paths = m.paths!, g = this.parts, k = m.light, color = m.who.color;
     const spawn = () => {
       const path = pickPath(paths), s = Math.floor(Math.random() * path.length);
@@ -662,7 +840,7 @@ export class SquadTitle {
     };
     if (m.burst === 0) for (let n = 0; n < 8; n++) spawn(), (m.flash = 1);
     m.next -= dt;
-    while (k > 0.3 && m.bolts.length < Math.round(7 * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
+    while (k > 0.3 && m.bolts.length < Math.round(most * k) && m.next <= 0) spawn(), (m.next = 0.05 + Math.random() * 0.2);
     const view = viewOf(m);
     const kink = (prev: number) => prev * 0.55 + (Math.random() - 0.5) * 2.4; // a zigzag that wanders, not noise
     for (const b of m.bolts) {
@@ -745,7 +923,7 @@ export class SquadTitle {
       if (r.swap <= 0) (r.glyphs[Math.floor(Math.random() * r.len)] = glyph()), (r.swap = 0.05 + Math.random() * 0.15);
       for (let n = 0; n < r.len; n++) { // n 0 is the head, at the bottom
         const gy = Math.floor(r.y / 12) * 12 - n * 12; // they step down a glyph at a time, like a terminal
-        if (!on(r.x + 3, gy + 5)) continue;
+        if (!on(r.x + 3, gy + 5) || [[0, 0], [6, 0], [0, 10], [6, 10]].some(([cx, cy]) => inside(LAPTOP_AREA, r.x + cx, gy + cy))) continue;
         const head = n === 0, a = k * (head ? 1 : 0.75 * (1 - n / r.len)), c = head ? 0xe0faff : n < 3 ? 0x8fe8ff : m.who.color; // in his cyan
         g.fillStyle(c, a);
         GLYPHS[r.glyphs[n]].forEach((row, yy) => {
@@ -760,7 +938,7 @@ export class SquadTitle {
   }
 
   /** Marcus: pulses of data stream out of his laptop along his lines like signals on a circuit, a bright square head
-   * and a trail of pixels, leaping across to a nearby line at a line's end; a burst of them as he's picked. */
+   * and a trail of cyan pixels, leaping across to a nearby line at a line's end; a burst of them as he's picked. */
   private pulses(m: Member, dt: number) {
     const paths = m.paths!, g = this.parts, k = m.light, view = viewOf(m), px = 1 / this.k;
     if (!m.starts) { // the points on his lines by the laptop, and which way leads away from it
@@ -793,7 +971,7 @@ export class SquadTitle {
       p.tail.length = Math.min(p.tail.length, 10);
       const a = k * Math.min(1, p.life * 4);
       p.tail.forEach((q, j) => {
-        const [vx, vy] = view(q), size = j === 0 ? 2 * px : px, c = j === 0 ? 0xeaffff : j % 3 === 2 ? 0x2bd67b : m.who.color;
+        const [vx, vy] = view(q), size = j === 0 ? 2 * px : px, c = j === 0 ? 0xeaffff : j < 3 ? 0x8fe8ff : m.who.color; // all his cyan, like his code rain
         g.fillStyle(c, a * (1 - j / 10)).fillRect(Math.round(vx / px) * px - size / 2, Math.round(vy / px) * px - size / 2, size, size); // on whole screen px: digital, not smooth
       });
     }
@@ -858,7 +1036,7 @@ export class SquadTitle {
       if (d.oil) {
         for (const [bx, by, r] of d.blobs) {
           const [vx, vy] = view([bx, by]);
-          g.fillStyle(0x24160a, 0.5 * a).fillCircle(vx, vy, r * 1.2); // soft, so overlaps build up a smear
+          g.fillStyle(0x3a2814, 0.32 * a).fillCircle(vx, vy, r * 1.2); // soft and warm, so overlaps build up a smear, not a black hole
         }
         const [bx, by, r] = d.blobs[0], [vx, vy] = view([bx - r * 0.3, by - r * 0.3]);
         g.fillStyle(0xd8c8a0, 0.22 * a).fillCircle(vx, vy, r * 0.4); // its sheen
