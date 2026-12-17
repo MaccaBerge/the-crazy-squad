@@ -10,7 +10,11 @@ import { SettingsScene } from './scenes/SettingsScene';
 import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { TitleScene } from './scenes/TitleScene';
 import { WEATHER } from './nature/weather';
-import { tuningPanel } from './tuning';
+import { tuningPanel, tuningSection } from './tuning';
+import { ICE, SHOT } from './combat/shots';
+import { BLADE } from './combat/blade';
+import { MINIGUN } from './abilities/minigun';
+import { DRONE } from './abilities/drone';
 import { fitView, viewSize } from './view';
 
 const [width, height, zoom] = viewSize();
@@ -87,3 +91,10 @@ preset.onchange = () => {
   preset.blur();
 };
 panel.append(preset);
+
+// The squad's own numbers, to tune in play (characters blueprint §3).
+tuningSection(panel, 'Marcus: blade', BLADE, { deflect: [0.05, 0.4, 0.01], rearm: [0, 1, 0.05], spinHold: [0.1, 1, 0.05], spinCooldown: [0, 5, 0.1], dashCooldown: [0, 3, 0.1] });
+tuningSection(panel, 'Marcus: guard', SHOT, { guardSlow: [0.1, 1, 0.05], blockShot: [0, 0.5, 0.01], blockBite: [0, 0.5, 0.01], speed: [40, 300, 5], every: [0.3, 6, 0.1] });
+tuningSection(panel, 'Marcus: drones', DRONE, { damage: [1, 30, 1], every: [0.1, 2, 0.05], hunt: [40, 250, 5], speed: [40, 300, 5] });
+tuningSection(panel, 'Kristian: mini-gun', MINIGUN, { spinUp: [0, 1, 0.05], rate: [2, 30, 1], damage: [1, 15, 1], spread: [0, 30, 1], speed: [100, 600, 10], range: [40, 300, 5], push: [0, 150, 5], walk: [0.1, 1, 0.05], turn: [1, 20, 0.5] });
+tuningSection(panel, 'Jonas: ice', ICE, { speed: [80, 400, 5], damage: [1, 40, 1], life: [0.2, 2, 0.05], bounces: [0, 6, 1], keep: [0.3, 1, 0.05], out: [1, 8, 1], aim: [0, 300, 10], chill: [0, 4, 0.1], slow: [0.1, 1, 0.05], bigSpeed: [60, 400, 5], bigRange: [40, 300, 5], burst: [8, 80, 1], freeze: [0.5, 8, 0.25] });

@@ -17,4 +17,5 @@ export const christian: CharacterDef = {
   ],
   // Slow-mo: he runs so fast the world slows down around him. The slowdown itself is tuning.slowmo (T panel).
   ability1: { id: 'slowmo', cooldown: 15, duration: 10, freeSprint: true },
+  verb: 'speed',
 };

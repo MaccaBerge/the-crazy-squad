@@ -8,6 +8,7 @@ import { ENTITY_TYPES, MAP_LAYERS, TILE, TILESETS, ZONE_TYPES } from './constant
 import { isDogKind } from '../dogs/dogs';
 import { CUTSCENES } from '../story/cutscenes';
 import { isPickupKind } from './pickups';
+import { isDoorLook, isPuzzleVerb } from './puzzles';
 
 type TiledLayer = { name: string; type: string; width?: number; height?: number; data?: unknown; encoding?: string; layers?: TiledLayer[]; objects?: { id: number; type?: string; template?: string; ellipse?: boolean; point?: boolean; width?: number; polygon?: unknown[]; properties?: { name: string; value: unknown }[] }[] };
 type TiledMap = { orientation: string; infinite: boolean; width: number; height: number; tilewidth: number; tileheight: number; layers: TiledLayer[]; tilesets: Record<string, unknown>[]; properties?: { name: string; value: unknown }[] };
@@ -82,6 +83,23 @@ describe.each(Object.entries(files))('%s', (_path, raw) => {
     for (const o of objects.filter((o) => o.type === 'Pickup')) {
       const kind = o.properties?.find((p) => p.name === 'kind')?.value;
       expect(isPickupKind(kind), `pickup ${o.id} has unknown kind "${kind}"`).toBe(true);
+    }
+  });
+
+  test('puzzles have a known verb and open a Door; doors are rectangles with a known look', () => {
+    const objects = map.layers.find((l) => l.name === 'Entities')?.objects ?? [];
+    const doors = new Set(objects.filter((o) => o.type === 'Door').map((o) => o.id));
+    const prop = (o: (typeof objects)[number], name: string) => o.properties?.find((p) => p.name === name)?.value;
+    for (const o of objects.filter((o) => o.type === 'Puzzle')) {
+      expect(isPuzzleVerb(prop(o, 'verb')), `puzzle ${o.id} has unknown verb "${prop(o, 'verb')}"; use hack, repair, freeze or speed`).toBe(true);
+      const opens = prop(o, 'opens');
+      if (opens !== undefined) expect(doors.has(opens as number), `puzzle ${o.id} opens object ${opens}, which isn't a Door on Entities`).toBe(true);
+    }
+    for (const o of objects.filter((o) => o.type === 'Door')) {
+      expect(o.point || o.ellipse || o.polygon, `door ${o.id} must be a rectangle`).toBeFalsy();
+      expect(o.width, `door ${o.id} has no size`).toBeGreaterThan(0);
+      const look = prop(o, 'look');
+      if (look !== undefined) expect(isDoorLook(look), `door ${o.id} has unknown look "${look}"; use gate or water`).toBe(true);
     }
   });
 

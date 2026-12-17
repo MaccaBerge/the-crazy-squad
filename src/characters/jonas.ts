@@ -14,4 +14,5 @@ export const jonas: CharacterDef = {
   attack: [{ damage: 0, windup: 0.06, active: 0.02, recovery: 0.1, radius: 0, arc: 0, knockback: 0, slow: 0.8, ball: true, release: 3, anim: 'shoot' }],
   // Deep freeze: a big ball that freezes dogs round where it bursts. Instant, so its duration only has to start the cooldown.
   ability1: { id: 'freeze', cooldown: 12, duration: 0.1 },
+  verb: 'freeze',
 };

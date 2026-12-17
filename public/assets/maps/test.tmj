@@ -18,7 +18,7 @@
  "tileheight": 16,
  "compressionlevel": -1,
  "nextlayerid": 10,
- "nextobjectid": 102,
+ "nextobjectid": 109,
  "layers": [
   {
    "id": 1,
@@ -7277,6 +7277,27 @@
     0,
     0,
     0,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
     0,
     0,
     0,
@@ -7316,6 +7337,7 @@
     0,
     0,
     0,
+    61,
     0,
     0,
     0,
@@ -7375,6 +7397,7 @@
     0,
     0,
     0,
+    62,
     0,
     0,
     0,
@@ -7434,30 +7457,7 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    61,
     0,
     0,
     0,
@@ -7517,27 +7517,27 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
+    62,
+    61,
     0,
     0,
     0,
@@ -12206,6 +12206,151 @@
        "value": "heal"
       }
      ]
+    },
+    {
+     "height": 48,
+     "id": 102,
+     "name": "",
+     "properties": [
+      {
+       "name": "look",
+       "type": "string",
+       "value": "gate"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 16,
+     "x": 576,
+     "y": 496
+    },
+    {
+     "height": 48,
+     "id": 103,
+     "name": "",
+     "properties": [
+      {
+       "name": "look",
+       "type": "string",
+       "value": "gate"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 16,
+     "x": 480,
+     "y": 496
+    },
+    {
+     "height": 48,
+     "id": 104,
+     "name": "",
+     "properties": [
+      {
+       "name": "look",
+       "type": "string",
+       "value": "water"
+      }
+     ],
+     "rotation": 0,
+     "type": "Door",
+     "visible": true,
+     "width": 32,
+     "x": 400,
+     "y": 496
+    },
+    {
+     "height": 0,
+     "id": 105,
+     "name": "",
+     "point": true,
+     "properties": [
+      {
+       "name": "verb",
+       "type": "string",
+       "value": "hack"
+      },
+      {
+       "name": "opens",
+       "type": "object",
+       "value": 102
+      }
+     ],
+     "rotation": 0,
+     "type": "Puzzle",
+     "visible": true,
+     "width": 0,
+     "x": 608,
+     "y": 508
+    },
+    {
+     "height": 0,
+     "id": 106,
+     "name": "",
+     "point": true,
+     "properties": [
+      {
+       "name": "verb",
+       "type": "string",
+       "value": "repair"
+      },
+      {
+       "name": "opens",
+       "type": "object",
+       "value": 103
+      }
+     ],
+     "rotation": 0,
+     "type": "Puzzle",
+     "visible": true,
+     "width": 0,
+     "x": 520,
+     "y": 508
+    },
+    {
+     "height": 0,
+     "id": 107,
+     "name": "",
+     "point": true,
+     "properties": [
+      {
+       "name": "verb",
+       "type": "string",
+       "value": "freeze"
+      },
+      {
+       "name": "opens",
+       "type": "object",
+       "value": 104
+      }
+     ],
+     "rotation": 0,
+     "type": "Puzzle",
+     "visible": true,
+     "width": 0,
+     "x": 440,
+     "y": 528
+    },
+    {
+     "height": 0,
+     "id": 108,
+     "name": "",
+     "point": true,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "heal"
+      }
+     ],
+     "rotation": 0,
+     "type": "Pickup",
+     "visible": true,
+     "width": 0,
+     "x": 360,
+     "y": 520
     }
    ]
   },

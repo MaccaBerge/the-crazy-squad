@@ -1,4 +1,5 @@
 import type { Vec } from '../movement';
+import { BLADE } from './blade';
 
 /** Dog shots and the blade's answers to them (docs/marcus-blade-plan.md, blocks). */
 export const SHOT = {
@@ -11,7 +12,6 @@ export const SHOT = {
   every: 2.2, // s between a shooting dog's shots
   minRange: 40, // px: closer than this a dog bites instead, so every shot can be seen coming
   front: Math.cos((60 * Math.PI) / 180), // a guard covers 120° in front
-  deflect: 0.15, // s after pressing guard that a front shot is sent back instead of just stopped
   guardSlow: 0.45, // walk speed while guarding
   blockShot: 0.12, // share of the stamina bar a shot stopped on the guard costs (a deflect is free)
   blockBite: 0.2, // share a bite stopped on the guard costs
@@ -19,9 +19,10 @@ export const SHOT = {
 
 /**
  * `back`: it hurts dogs, not the squad (deflected, or one of the squad's own). `ice`: one of Jonas' balls, which
- * chills the dog it hits ('ball') or bursts into a freeze ('big'); `life` overrides SHOT.life.
+ * chills the dog it hits ('ball') or bursts into a freeze ('big'); `scrap`: a round from Kristian's mini-gun.
+ * `life` overrides SHOT.life, `damage` SHOT.backDamage.
  */
-export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown; ice?: 'ball' | 'big'; life?: number; bounces?: number };
+export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown; ice?: 'ball' | 'big'; scrap?: boolean; damage?: number; life?: number; bounces?: number };
 
 /** Jonas' ice (characters blueprint §3, combat blueprint §3). */
 export const ICE = {
@@ -68,14 +69,14 @@ export function fire(from: Vec, to: Vec, owner?: unknown): Shot {
 
 /**
  * What happens to a shot reaching someone facing `facing`, who pressed guard `guardT` s ago (undefined: not guarding).
- * Only shots from the front are stopped; the first `SHOT.deflect` s of a guard send them back.
+ * Only shots from the front are stopped; the first `BLADE.deflect` s of a guard send them back.
  */
 export function meet(shot: Shot, facing: Vec, guardT?: number): 'hit' | 'block' | 'deflect' {
   if (guardT === undefined) return 'hit';
   const l = Math.hypot(shot.vel.x, shot.vel.y) || 1;
   const front = -(shot.vel.x * facing.x + shot.vel.y * facing.y) / l; // 1 when it flies straight at his face
   if (front < SHOT.front) return 'hit';
-  return guardT <= SHOT.deflect ? 'deflect' : 'block';
+  return guardT <= BLADE.deflect ? 'deflect' : 'block';
 }
 
 /** Turn a shot round at `to` (the dog that fired it, or the nearest one), faster, now hurting dogs. */

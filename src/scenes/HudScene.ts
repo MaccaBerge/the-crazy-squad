@@ -4,6 +4,7 @@ import type { Party } from '../party/party';
 import { drawLightning, type Lightning, lightning, SLOWMO } from '../abilities/slowmo';
 import { DRONE } from '../abilities/drone';
 import { ICE } from '../combat/shots';
+import { MINIGUN } from '../abilities/minigun';
 import type { AbilityDef } from '../abilities/ability';
 import { tuning } from './LevelScene';
 import { lastDevice } from '../input/gamepad';
@@ -18,11 +19,14 @@ const ICON = ['....###..', '...###...', '..###....', '.###.....', '###oo####', '
 const DRONE_ICON = ['###.....###', '.#.......#.', '.#########.', '..#######..', '..##ooo##..', '..#######..', '...#...#...', '..#.....#..', '...........'];
 // Jonas' deep freeze: a snowflake, 9×9.
 const FREEZE_ICON = ['....#....', '.#..#..#.', '..#.#.#..', '...ooo...', '####o####', '...ooo...', '..#.#.#..', '.#..#..#.', '....#....'];
+// Kristian's scrap mini-gun: a barrel block with its grip, the muzzle hot, 11×9.
+const MINIGUN_ICON = ['...........', '.######....', '#########oo', '.######....', '#########oo', '.######....', '..##.......', '..###......', '...........'];
 /** Each ability's slot icon and colours: glow (#) and core (o). */
 const ICONS: Record<AbilityDef['id'], { rows: string[]; x: number; color: number; core: number }> = {
   slowmo: { rows: ICON, x: 6, color: SLOWMO.gold, core: SLOWMO.core },
   drone: { rows: DRONE_ICON, x: 5, color: DRONE.glow, core: DRONE.core },
   freeze: { rows: FREEZE_ICON, x: 6, color: ICE.glow, core: ICE.core },
+  minigun: { rows: MINIGUN_ICON, x: 5, color: MINIGUN.glow, core: MINIGUN.core },
 };
 // 3×5 pixel digits, drawn as pixels so they stay crisp at the game's low resolution.
 const DIGITS: Record<string, string[]> = {

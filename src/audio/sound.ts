@@ -23,6 +23,9 @@ export const SFX = {
   shot: 'a dog fires a shot',
   ice: 'Jonas shoots an ice ball',
   freeze: "Jonas' deep freeze bursts",
+  minigun: "Kristian's mini-gun spins up, and rattles while it fires",
+  work: 'a squad member starts a puzzle action (hack, repair, freeze)',
+  solved: 'a puzzle is solved and its door opens',
 } as const;
 export type Sfx = keyof typeof SFX;
 
