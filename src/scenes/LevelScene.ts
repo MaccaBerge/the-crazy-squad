@@ -42,7 +42,7 @@ import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/s
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
 import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
 import { playMusic, sfx } from '../audio/sound';
-import { text } from '../ui/font';
+import { note, text } from '../ui/font';
 import { lastDevice } from '../input/gamepad';
 import { CUTSCENES } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
@@ -766,7 +766,7 @@ export class LevelScene extends Phaser.Scene {
 
   /** A short note rising over a spot and fading. */
   private note(x: number, y: number, str: string, color: number) {
-    const n = text(this, x, y, str, { color }).setDepth(DEPTH.ui);
+    const n = note(this, x, y, str, color).setDepth(DEPTH.ui); // outlined, so it reads on sand and fences
     this.tweens.add({ targets: n, y: n.y - 12, alpha: 0, delay: 600, duration: 400, onComplete: () => n.destroy() });
   }
 
@@ -1155,8 +1155,8 @@ export class LevelScene extends Phaser.Scene {
       sfx(this, 'checkpoint');
       this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id) };
       this.drawFlag(this.flags.get(z.id)!, true);
-      const note = text(this, s.x, s.y - 36, 'Checkpoint', { color: SLOWMO.gold }).setDepth(DEPTH.ui);
-      this.tweens.add({ targets: note, y: note.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => note.destroy() });
+      const label = note(this, s.x, s.y - 36, 'Checkpoint', SLOWMO.gold).setDepth(DEPTH.ui);
+      this.tweens.add({ targets: label, y: label.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => label.destroy() });
     }
   }
 
@@ -1225,8 +1225,8 @@ export class LevelScene extends Phaser.Scene {
       this.tweens.killTweensOf(p.img);
       this.tweens.add({ targets: p.img, y: p.img.y - 10, alpha: 0, scale: 1.5, duration: 250, onComplete: () => p.img.destroy() });
       const got = this.treats.filter((id) => this.taken.has(Number(id))).length;
-      const note = text(this, s.x, s.y - 36, p.kind === 'treat' ? `Treat ${got}/${this.treats.length}` : `+${HEAL}`, { color: p.kind === 'treat' ? 0xf2a846 : 0x9bd36a }).setDepth(DEPTH.ui);
-      this.tweens.add({ targets: note, y: note.y - 12, alpha: 0, delay: 500, duration: 400, onComplete: () => note.destroy() });
+      const label = note(this, s.x, s.y - 36, p.kind === 'treat' ? `Treat ${got}/${this.treats.length}` : `+${HEAL}`, p.kind === 'treat' ? 0xf2a846 : 0x9bd36a).setDepth(DEPTH.ui);
+      this.tweens.add({ targets: label, y: label.y - 12, alpha: 0, delay: 500, duration: 400, onComplete: () => label.destroy() });
     }
   }
 

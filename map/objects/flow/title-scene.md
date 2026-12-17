@@ -20,11 +20,11 @@ Scene key `'title'`: the Shadowpaw poster, alive (`src/scenes/title/squadTitle.t
 
 - `create({ menu })`: `menu: true` skips the intro and "Press any key" (coming back from other screens): `src/scenes/TitleScene.ts:23`
 - starts title music: `src/scenes/TitleScene.ts:25`
-- switches to the sharp view (`nativeView`, `src/view.ts`: one game px per CSS px), gives the normal view back on shutdown, restarts on resize: `src/scenes/TitleScene.ts:26`
+- switches to the sharp view (`nativeView`, `src/view.ts`: one game px per CSS px), gives the normal view back on shutdown, restarts on resize just as it was (no intro again; the menu or the erase question with the cursor where it was, the one in focus, an open card), not while fading out to another screen, and with Settings open over it only once they shut: `src/scenes/TitleScene.ts`
 - left / right (A / D, d-pad, stick) move the focus in both stages; they never count as "any key": `src/scenes/TitleScene.ts:38`
 - the first press during the intro only skips it
 - main menu; Continue only when a save exists, goes to `'levels'`: `src/scenes/TitleScene.ts:63`
-- erase confirm: `src/scenes/TitleScene.ts:75`
+- erase confirm: `src/scenes/TitleScene.ts`; a card opened over it (or over the menu) gives it back as it was when it shuts
 - new game writes a fresh save and starts level 1: `src/scenes/TitleScene.ts:87`
 - the poster: `SquadTitle` at `src/scenes/title/squadTitle.ts:98`, its camera zoomed by `uiView` so text and effects stay chunky; where the painting goes on screen is `posterFit` (`src/scenes/title/fit.ts`, tested): all of it, as big as fits, in the middle, with black bars round it (top and bottom on a tall window, the sides on a wide one; the camera is scrolled so the painting's corner is 0, 0); art loaded by `preloadTitle` (`src/scenes/title/squadTitle.ts:42`) from `public/assets/title/` (`poster.webp`, the ChatGPT painting; `logo.png`, a PixelLab cut-out; and, made by `npm run art:title` (`art/title.mjs`) from the painting and PixelLab's cut-outs in `art/pixellab/title/`, for each of the four `<name>.png` (them, cut out), `<name>-fill.png` (the sky behind), `<name>-lit.png` (what their hover glow is drawn from, fading out above where they melt into the clouds), `<name>-blink.png` (eye shut) and `<name>-wind.png` (the [wind](../look/fx.md) map), plus `spear.png` (Shadowpaw's spear and paw, laid in front of Christian so he moves behind it); rebuild them if the painting changes
 - the character card: `Card` (`src/scenes/title/card.ts`), its words from [the characters blueprint](../../../docs/characters-abilities-blueprint.md) §3, its portrait `card-<name>.png`, the full-body ChatGPT art from `art/concepts/ref/` with the grey keyed out by `npm run art:title`
