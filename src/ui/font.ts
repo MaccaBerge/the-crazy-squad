@@ -23,6 +23,7 @@ const GLYPHS: Record<string, string> = {
   ')': '01000 00100 00100 00100 01000',
 };
 const FONT = 'pixel5', CELL = 6; // 5 px glyph + 1 px gap
+const OUTLINE = 0x1d1a24; // the shadow and outline colour
 
 /** Builds the font texture once per game; call from the first scene. */
 export function makeFont(scene: Phaser.Scene) {
@@ -41,5 +42,18 @@ export function makeFont(scene: Phaser.Scene) {
 /** Pixel text, centred on (x, y), with a 1 px dark shadow so it reads on light ground too. Lower case is shown as capitals. */
 export function text(scene: Phaser.Scene, x: number, y: number, str: string, { scale = 1, color = 0xf1e0c6 } = {}) {
   // Whole pixels: centred on half of an odd screen width, every glyph lands between pixels and loses columns.
-  return scene.add.bitmapText(Math.round(x), Math.round(y), FONT, str.toUpperCase()).setScale(scale).setTint(color).setOrigin(0.5).setDropShadow(1, 1, 0x1d1a24, 1);
+  return scene.add.bitmapText(Math.round(x), Math.round(y), FONT, str.toUpperCase()).setScale(scale).setTint(color).setOrigin(0.5).setDropShadow(1, 1, OUTLINE, 1);
+}
+
+/**
+ * A short note over the world (a pickup's "Treat 1/3", "Checkpoint"): pixel text with a 1 px dark outline all round,
+ * so it reads on light sand and grass. A drop shadow alone left the light letters thin there, and mid-fade the shadow
+ * was all you saw ("TREAT" read as something like "TR..ER"). Tween the container's `y` and `alpha` to float it away.
+ */
+export function note(scene: Phaser.Scene, x: number, y: number, str: string, color: number) {
+  x = Math.round(x);
+  y = Math.round(y);
+  const outline = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) =>
+    scene.add.bitmapText(dx, dy, FONT, str.toUpperCase()).setTint(OUTLINE).setOrigin(0.5));
+  return scene.add.container(x, y, [...outline, scene.add.bitmapText(0, 0, FONT, str.toUpperCase()).setTint(color).setOrigin(0.5)]);
 }

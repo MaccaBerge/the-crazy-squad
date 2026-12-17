@@ -24,7 +24,8 @@ One menu helper gives every screen the same keys, mouse, gamepad, sounds and hig
 - pad: d-pad or stick moves, A picks, B or Start goes back; held up or down repeats: `src/ui/menu.ts:57`
 - `fadeTo`: `src/ui/menu.ts:81`
 - glyphs (capitals, digits, a little punctuation): `src/ui/font.ts:5`
-- `makeFont`, `text` (lower case shown as capitals): `src/ui/font.ts:28`, `src/ui/font.ts:42`
+- `makeFont`, `text` (lower case shown as capitals): `src/ui/font.ts:29`, `src/ui/font.ts:43`
+- `note`: text with a 1 px dark outline for short notes over the world (pickup counts, "Checkpoint"); a drop shadow alone was unreadable on sand: `src/ui/font.ts:53`
 
 ## Connected to
 
