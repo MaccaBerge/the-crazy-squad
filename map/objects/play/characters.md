@@ -22,12 +22,14 @@ A character is data, not a class, so all four share one movement, combat and par
 - `SQUAD` order: `src/characters/index.ts:7`
 - Kristian: one heavy swing: `src/characters/kristian.ts:12`
 - Christian: punch, punch, kick combo, and slow-mo on E (`cooldown: 15, duration: 10`): `src/characters/christian.ts:12`, `src/characters/christian.ts:19`
-- Marcus and Jonas: no attack or ability yet (`src/characters/marcus.ts`, `src/characters/jonas.ts`)
+- Marcus: blade combo, dash thrust, spin slash, guard, drones on E, `hack` (`src/characters/marcus.ts`); his blade timings are `BLADE` in `src/combat/blade.ts`
+- Kristian: wrench, scrap mini-gun on E, `repair`; Jonas: ice ball, deep freeze on E, `freeze`; Christian: `speed`
+- `verb`: the puzzle action each one works, see [puzzles](puzzles.md)
 
 ## Connected to
 
 - **owned-by:** [party](party.md) (live state per member)
-- **joins:** [combat](combat.md) (`attack: Swing[]`), [abilities](abilities.md) (`ability1`), [movement](movement.md) (`stats`), [sprites](../look/sprites.md) (`sprite`, `placeholder`), [hud-scene](../flow/hud-scene.md)
+- **joins:** [combat](combat.md) (`attack: Swing[]`), [abilities](abilities.md) (`ability1`), [puzzles](puzzles.md) (`verb`), [movement](movement.md) (`stats`), [sprites](../look/sprites.md) (`sprite`, `placeholder`), [hud-scene](../flow/hud-scene.md)
 - **looks-like-but-is-not:** [party](party.md): this is who they are, the party is how they're doing right now.
 
 ## If you change this

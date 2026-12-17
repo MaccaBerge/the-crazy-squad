@@ -24,7 +24,8 @@ A swing is data with windup, active and recovery parts; the arc only hits during
 - `comboStep`: `src/combat/swing.ts:45`
 - `pickTarget`, `BODY_PAD`: `src/combat/aim.ts:13`, `src/combat/aim.ts:5`
 - in the scene: `attack` (`src/scenes/LevelScene.ts:444`), `aim` (`src/scenes/LevelScene.ts:477`)
-- tests: `src/combat/swing.test.ts`, `src/combat/aim.test.ts`
+- Marcus' blade timing: `BLADE`, `Guard` (a deflect window only after the guard rested `BLADE.rearm` s, so mashing L only blocks), `Cooldown` (spin, dash thrust): `src/combat/blade.ts`
+- tests: `src/combat/swing.test.ts`, `src/combat/aim.test.ts`, `src/combat/blade.test.ts`, `src/combat/shots.test.ts` (trunk bounces)
 
 ## Connected to
 
@@ -41,7 +42,7 @@ A swing is data with windup, active and recovery parts; the arc only hits during
 
 | Surface | Role |
 |---|---|
-| T panel | hit freeze and aim help |
+| T panel | hit freeze and aim help; "Marcus: blade" and "Marcus: guard" sections |
 
 ## See
 
