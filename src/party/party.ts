@@ -28,7 +28,7 @@ export class Party {
     // swapSafe: seconds the incoming member can't be hit, so swapping into a crowd isn't an instant hit
     private readonly tuning: { swapCooldown: number; swapSafe?: number } & StaminaTuning,
   ) {
-    this.stamina = members.map(() => new Stamina(tuning));
+    this.stamina = members.map((m) => new Stamina(tuning, m.stats.stamina));
     this.health = members.map((m) => new Health(m.stats.maxHp));
     this.abilities = members.map((m) => m.ability1 && new Ability(m.ability1));
   }

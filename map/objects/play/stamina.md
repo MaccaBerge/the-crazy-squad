@@ -22,6 +22,7 @@ Running dry makes you winded (no sprint until the bar is back to `recoverAt`) an
 - `speedFactor` while exhausted: `src/party/stamina.ts:27`
 - `empty()` (used when slow-mo ends): `src/party/stamina.ts:36`
 - `spend(amount)`: Marcus' dash thrust, and each shot or bite stopped on his guard (`SHOT.blockShot`, `SHOT.blockBite` in `src/combat/shots.ts`); winded, his guard drops
+- `capacity` (from `stats.stamina` on each character, passed in by [party](party.md)): scales `drainTime` and divides `spend` amounts; refill time is the same. Christian 1, the others 1.25
 - `tick(dt, sprinting)`: `src/party/stamina.ts:44`
 - tests: `src/party/stamina.test.ts`
 
@@ -32,7 +33,7 @@ Running dry makes you winded (no sprint until the bar is back to `recoverAt`) an
 
 ## If you change this
 
-- **Hits:** the stamina bar drawn over the active character (`drawStamina`, `src/scenes/LevelScene.ts:902`); sprint speed in [movement](movement.md) via the level scene.
+- **Hits:** changing a character's `stats.stamina` changes how long they sprint and what Marcus' dash and guard cost him. Also the stamina bar drawn over the active character (`drawStamina`, `src/scenes/LevelScene.ts:902`); sprint speed in [movement](movement.md) via the level scene.
 - **Does not hit:** the HUD panel; it doesn't show stamina.
 
 ## Surfaces

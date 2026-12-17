@@ -70,3 +70,14 @@ test('spend takes a share of the bar at once, delays refilling, and running it d
   expect(s.winded).toBe(true);
   expect(s.exhausted).toBe(true);
 });
+
+test('a bigger capacity sprints longer and pays less for a move, but refills in the same time', () => {
+  const s = new Stamina(T, 1.25);
+  run(s, 1, true);
+  expect(s.value).toBeCloseTo(1 - 1 / 2.5); // drainTime 2 × 1.25
+  s.spend(0.25);
+  expect(s.value).toBeCloseTo(0.6 - 0.2);
+  s.empty();
+  run(s, 0.5 + 4, false); // regenDelay, then regenTime
+  expect(s.value).toBe(1);
+});
