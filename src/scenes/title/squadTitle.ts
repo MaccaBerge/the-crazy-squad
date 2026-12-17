@@ -364,14 +364,31 @@ export class SquadTitle {
     this.openCard();
   }
 
-  private openCard() {
+  private openCard(quiet = false) {
     if (this.focus < 0) return;
     this.skipIntro();
     const fresh = !this.card;
     this.card?.destroy();
     const who = WHO[this.focus];
     this.card = new Card(this.scene, this.vw, this.vh, who, lastDevice.pad);
-    if (fresh) sfx(this.scene, 'ui-pick'), this.onCard?.(true);
+    if (!fresh) return;
+    if (!quiet) sfx(this.scene, 'ui-pick');
+    this.onCard?.(true);
+  }
+
+  /** Whether a character card is open. */
+  get cardOpen() {
+    return !!this.card;
+  }
+
+  /**
+   * After the title restarts for a new window size: the same one in focus, and their card open again if it was,
+   * without the sound and burst of picking them.
+   */
+  restore(focus: number, card: boolean) {
+    if (focus < 0 || focus >= WHO.length) return;
+    this.focus = focus;
+    if (card) this.openCard(true);
   }
 
   private shutCard() {

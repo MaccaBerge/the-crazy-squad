@@ -75,7 +75,7 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
   scene.events.on(Phaser.Scenes.Events.RESUME, settle);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   draw();
-  return { redraw: draw, destroy: () => (off(), labels.forEach((t) => t.destroy())) };
+  return { redraw: draw, at: () => at, destroy: () => (off(), labels.forEach((t) => t.destroy())) };
 }
 
 /** Fades the camera out, then starts `key` (scene changes fade, game flow blueprint §2). */

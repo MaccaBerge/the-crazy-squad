@@ -20,7 +20,7 @@ One menu helper gives every screen the same keys, mouse, gamepad, sounds and hig
 
 - `MenuItem` (a label can be a function, for items that show a value): `src/ui/menu.ts:7`
 - keys, each event counted once: `src/ui/menu.ts:13`
-- `menu(scene, x, y, items, back?, start)`: `src/ui/menu.ts:22`
+- `menu(scene, x, y, items, back?, start, depth)`: returns `redraw`, `at` (where the cursor is) and `destroy`: `src/ui/menu.ts:22`
 - pad: d-pad or stick moves, A picks, B or Start goes back; held up or down repeats: `src/ui/menu.ts:57`
 - `fadeTo`: `src/ui/menu.ts:81`
 - glyphs (capitals, digits, a little punctuation): `src/ui/font.ts:5`

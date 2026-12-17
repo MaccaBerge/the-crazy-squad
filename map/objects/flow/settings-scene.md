@@ -20,7 +20,8 @@ The screen that opened it pauses and resumes on Back (`data.from`). Left and rig
 
 - shake cycles full / reduced / off: `src/scenes/SettingsScene.ts:17`
 - volumes 0–10: `src/scenes/SettingsScene.ts:24`
-- Back resumes `data.from`: `src/scenes/SettingsScene.ts:31`
+- Back resumes `data.from`: `src/scenes/SettingsScene.ts`
+- a window resize lays it out again (restarts with the cursor where it was, `data.at`); the title under it waits for Back to lay itself out
 
 ## Connected to
 
