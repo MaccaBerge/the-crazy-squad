@@ -21,6 +21,7 @@ Running dry makes you winded (no sprint until the bar is back to `recoverAt`) an
 - `StaminaTuning` and `defaultStamina`: `src/party/stamina.ts:1`, `src/party/stamina.ts:10`
 - `speedFactor` while exhausted: `src/party/stamina.ts:27`
 - `empty()` (used when slow-mo ends): `src/party/stamina.ts:36`
+- `spend(amount)`: Marcus' dash thrust, and each shot or bite stopped on his guard (`SHOT.blockShot`, `SHOT.blockBite` in `src/combat/shots.ts`); winded, his guard drops
 - `tick(dt, sprinting)`: `src/party/stamina.ts:44`
 - tests: `src/party/stamina.test.ts`
 

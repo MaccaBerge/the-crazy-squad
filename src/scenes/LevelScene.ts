@@ -455,8 +455,9 @@ export class LevelScene extends Phaser.Scene {
     }
     if (!this.active.active) return; // squad wiped, restarting
     // Guard (Marcus): while held and not swinging. It stays up through a shove, so a blocked bite doesn't open a fresh deflect window.
+    // Blocks cost stamina; winded (the bar ran dry), the guard drops until it's back to recoverAt.
     this.controller.consume('ability2');
-    const guard = intent.guard && !!this.party.active.block && !this.swing;
+    const guard = intent.guard && !!this.party.active.block && !this.swing && !this.party.stamina[this.party.activeIndex].winded;
     this.guardT = guard ? (this.guardT === undefined ? 0 : this.guardT + dt) : undefined;
     this.deflectT = Math.max(0, this.deflectT - dt);
     // Spin slash: held long enough, letting go spins (the press that started the hold still swung its slash meanwhile).
@@ -773,7 +774,7 @@ export class LevelScene extends Phaser.Scene {
         return false;
       }
       this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: what === 'deflect' });
-      if (what === 'block') return void sfx(this, 'block'), false;
+      if (what === 'block') return void sfx(this, 'block'), this.party.stamina[this.party.activeIndex].spend(SHOT.blockShot), false;
       // Deflect: back at the dog that fired it, or the nearest one if it's gone, with a beat of freeze so it feels earned.
       const from = shot.from instanceof DogAI && !shot.from.out ? shot.from : this.brains.filter((d) => !d.out)
         .sort((a, b) => Phaser.Math.Distance.BetweenPoints(a.sprite, shot.pos) - Phaser.Math.Distance.BetweenPoints(b.sprite, shot.pos))[0];
@@ -862,6 +863,7 @@ export class LevelScene extends Phaser.Scene {
       this.knock = { x: push.x * 0.4, y: push.y * 0.4 };
       this.hurt = HURT * 0.5;
       this.sparks.push({ x: this.active.x + this.facing.x * 6, y: this.active.y - 10 + this.facing.y * 4, at: this.time.now, big: false });
+      this.party.stamina[this.party.activeIndex].spend(SHOT.blockBite);
       return void sfx(this, 'block');
     }
     const i = this.party.activeIndex, health = this.party.health[i];

@@ -13,6 +13,8 @@ export const SHOT = {
   front: Math.cos((60 * Math.PI) / 180), // a guard covers 120° in front
   deflect: 0.15, // s after pressing guard that a front shot is sent back instead of just stopped
   guardSlow: 0.45, // walk speed while guarding
+  blockShot: 0.12, // share of the stamina bar a shot stopped on the guard costs (a deflect is free)
+  blockBite: 0.2, // share a bite stopped on the guard costs
 };
 
 /**
