@@ -283,8 +283,8 @@ export class SquadTitle {
     // Over the water: the logo in the middle, the menu bottom left, the name of the one in focus and how to open their card bottom right.
     // On a tall screen (a phone), where the painting is small and the bar below it has room, they go in that bar
     // instead, centred: the name and hint, then the menu, so none of the painting is covered.
-    const water = this.wy(IMG.horizon), bar = (scene.scale.height - fit.y - fit.h) / this.k, block = 24 + 12 + 4 * 12;
-    const below = bar >= block + 16;
+    const water = this.wy(IMG.horizon), bar = (scene.scale.height - fit.y - fit.h) / this.k, block = 12 + 12 + 6 + 4 * 12; // name, hint, a gap, four items
+    const below = bar >= block + 8;
     let capX: number, capY: number;
     if (below) {
       const top = this.vh + Math.min(24, (bar - block) / 2);
