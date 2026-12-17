@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fire, meet, SHOT, sendBack } from './shots';
+import { bounceMove, fire, ICE, iceBall, meet, SHOT, sendBack } from './shots';
 
 describe('shots', () => {
   const down = { x: 0, y: 1 };
@@ -30,5 +30,32 @@ describe('shots', () => {
     sendBack(s, { x: 0, y: 100 });
     expect(s.back).toBe(true);
     expect(s.vel).toEqual({ x: 0, y: SHOT.back });
+  });
+});
+
+describe('ice balls', () => {
+  it('fly along the facing and hurt dogs', () => {
+    const b = iceBall({ x: 0, y: 0 }, { x: 1, y: 0 });
+    expect(b).toMatchObject({ vel: { x: ICE.speed, y: 0 }, back: true, ice: 'ball', life: ICE.life });
+    expect(iceBall({ x: 0, y: 0 }, { x: 0, y: 1 }, true).ice).toBe('big');
+  });
+});
+
+describe('bounceMove', () => {
+  const wall = (x: number) => x >= 10; // solid from x = 10 on
+
+  it('flies on through open space', () => {
+    const b = iceBall({ x: 0, y: 0 }, { x: 1, y: 0 });
+    expect(bounceMove(b, 0.01, wall)).toBe(false);
+    expect(b.pos.x).toBeCloseTo(ICE.speed * 0.01);
+  });
+
+  it('flips only the axis that hits, so a diagonal ball glances off', () => {
+    const b = iceBall({ x: 9, y: 0 }, { x: Math.SQRT1_2, y: Math.SQRT1_2 });
+    expect(bounceMove(b, 0.01, wall)).toBe(true);
+    expect(b.vel.x).toBeLessThan(0);
+    expect(b.vel.y).toBeGreaterThan(0);
+    expect(b.pos.x).toBe(9); // stays out of the wall
+    expect(b.pos.y).toBeGreaterThan(0);
   });
 });

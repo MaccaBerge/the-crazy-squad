@@ -21,6 +21,8 @@ export const SFX = {
   block: "a shot breaks on Marcus' guard",
   deflect: "Marcus sends a shot back",
   shot: 'a dog fires a shot',
+  ice: 'Jonas shoots an ice ball',
+  freeze: "Jonas' deep freeze bursts",
 } as const;
 export type Sfx = keyof typeof SFX;
 
