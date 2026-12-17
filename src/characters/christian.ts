@@ -8,7 +8,7 @@ export const christian: CharacterDef = {
   sprite: 'christian',
   body: { w: 10, h: 6 },
   // The speedster: clearly the fastest walker and runner (Jonas 1.1, Marcus 1, Kristian 0.9). Abilities are untouched.
-  // His fast metabolism keeps the base sprint bar (stamina 1) while the others get 1.5 (50% more).
+  // His fast metabolism keeps the base sprint bar (stamina 1) while the others get 3 (200% more).
   stats: { maxHp: 100, speed: 1.3, accel: 1.1, stamina: 1 },
   // Punch, punch, kick: fast and light, only the kick pushes (combat blueprint §3).
   attack: [
