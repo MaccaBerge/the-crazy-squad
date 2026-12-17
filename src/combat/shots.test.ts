@@ -59,3 +59,34 @@ describe('bounceMove', () => {
     expect(b.pos.y).toBeGreaterThan(0);
   });
 });
+
+describe('ice balls and tree trunks', () => {
+  // The thinnest trunk, a slender tree's 4×3 px body with the 3 px pad shots give trunks, seen from a ball flying 8 px up.
+  const trunk = { x: 100 - 2 - 3, y: 200 - 3 - 3, w: 4 + 6, h: 3 + 6 };
+  const solid = (x: number, y: number) => x >= trunk.x && x <= trunk.x + trunk.w && y + 8 >= trunk.y && y + 8 <= trunk.y + trunk.h;
+  const fly = (from: { x: number; y: number }, dir: { x: number; y: number }) => {
+    const b = iceBall(from, dir);
+    let bounced = 0;
+    for (let i = 0; i < 60 && b.t < b.life!; i++, b.t += 1 / 60) {
+      if (bounceMove(b, 1 / 60, solid)) bounced++;
+      expect(solid(b.pos.x, b.pos.y), 'never inside the trunk').toBe(false);
+    }
+    return { b, bounced };
+  };
+
+  it('bounces straight back off the thinnest trunk at full speed, in every straight direction', () => {
+    const at = { x: 100, y: 200 - 1.5 - 8 }; // the trunk's middle, at ball height
+    for (const d of [{ x: 1, y: 0 }, { x: -1, y: 0 }, { x: 0, y: 1 }, { x: 0, y: -1 }]) {
+      const { b, bounced } = fly({ x: at.x - d.x * 40, y: at.y - d.y * 40 }, d);
+      expect(bounced).toBe(1);
+      expect(b.vel.x * d.x + b.vel.y * d.y).toBeLessThan(0); // on its way back
+    }
+  });
+
+  it('glances off a trunk it clips at an angle, without sticking', () => {
+    const d = { x: Math.SQRT1_2, y: Math.SQRT1_2 };
+    const { b, bounced } = fly({ x: 100 - 40, y: 200 - 1.5 - 8 - 40 }, d);
+    expect(bounced).toBe(1);
+    expect(Math.hypot(b.vel.x, b.vel.y)).toBeCloseTo(ICE.speed); // the scene slows it after; bounceMove only turns it
+  });
+});

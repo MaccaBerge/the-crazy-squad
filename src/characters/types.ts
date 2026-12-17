@@ -1,5 +1,6 @@
 import type { AbilityDef } from '../abilities/ability';
 import type { Swing } from '../combat/swing';
+import type { PuzzleVerb } from '../world/puzzles';
 
 export type CharacterId = 'marcus' | 'kristian' | 'christian' | 'jonas';
 
@@ -32,4 +33,6 @@ export type CharacterDef = {
   block?: boolean;
   /** Signature ability on E (blueprint §2). */
   ability1?: AbilityDef;
+  /** Puzzle action on F (blueprint §2–3): the puzzles only this member can work. */
+  verb?: PuzzleVerb;
 };

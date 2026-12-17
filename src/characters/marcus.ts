@@ -20,4 +20,5 @@ export const marcus: CharacterDef = {
   ],
   // Drone buddy: follows him and zaps the closest dog in range (src/abilities/drone.ts holds its numbers).
   ability1: { id: 'drone', cooldown: 14, duration: 8 },
+  verb: 'hack',
 };

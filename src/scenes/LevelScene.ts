@@ -21,7 +21,7 @@ import { Trees } from '../nature/trees';
 import { gust, windAt } from '../nature/wind';
 import { DEPTH, TILE, TILE_LAYERS } from '../world/constants';
 import { loadMap } from '../world/loadMap';
-import { spawnEntities } from '../world/spawner';
+import { props, spawnEntities } from '../world/spawner';
 import { DOG_KINDS, Dogs, isDogKind } from '../dogs/dogs';
 import { BREEDS } from '../dogs/breeds';
 import { DogAI } from '../dogs/dogAI';
@@ -34,12 +34,16 @@ import { crossesRect, lineOfSight } from '../ai/path';
 import { lightning, type Lightning, px, SLOWMO } from '../abilities/slowmo';
 import { Drone, DRONE } from '../abilities/drone';
 import { bounceMove, fire, ICE, iceBall, meet, type Shot, SHOT, sendBack } from '../combat/shots';
+import { BLADE, Cooldown, Guard } from '../combat/blade';
+import { Minigun, MINIGUN, scrapShot } from '../abilities/minigun';
+import { type Door, isDoorLook, isPuzzleVerb, type Puzzle, PUZZLE_REACH, puzzleAt, solve, tryWork, VERB_COLOR, Work } from '../world/puzzles';
 import { type LevelDef, levelById, LEVELS } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
 import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
 import { playMusic, sfx } from '../audio/sound';
 import { note, text } from '../ui/font';
+import { lastDevice } from '../input/gamepad';
 import { CUTSCENES } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
 import { type CutsceneStep, Runner } from '../story/runner';
@@ -59,7 +63,6 @@ const SPARK = 140; // ms a hit spark lasts
 const DEFLECT_ANIM = 0.25; // s the deflect animation plays
 const BURST = 350; // ms a freeze burst's ring takes to grow and fade
 const TRUNK_PAD = 3; // px shots treat a tree trunk as wider than its body, to bounce off the trunk you see
-const SPIN_HOLD = 0.4; // s J is held before letting go spins
 const GUARD_UP = 0.12; // s the guard animation takes to raise the blade, then it holds the last frame
 const FADE_OUT = 120; // ms the slow-mo look takes to fade when it ends
 const SLOW_IN = 0.12; // s for the world to ease down into slow-mo (it snaps back at the end)
@@ -139,7 +142,19 @@ export class LevelScene extends Phaser.Scene {
   private droneFx!: Phaser.GameObjects.Graphics;
   private zaps: { bolt: Lightning; at: number }[] = []; // the drone's zaps, drawn for ZAP ms
   private swingFx!: Phaser.GameObjects.Graphics;
-  private guardT?: number; // s since the guard went up, while it's held
+  private guardT?: number; // s since the guard went up, while it's held (this.guard.up)
+  private guard = new Guard();
+  private spinCd = new Cooldown(); // after a spin, before the next can charge
+  private dashCd = new Cooldown(); // after a thrust, before the next
+  private minigun?: Minigun; // Kristian's gun, while it runs
+  private gunFx!: Phaser.GameObjects.Graphics;
+  private puzzles: Puzzle[] = [];
+  private doors: Door[] = [];
+  private doorBodies = new Map<number, Phaser.Physics.Arcade.StaticBody>();
+  private puzzleFx = new Map<number, Phaser.GameObjects.Graphics>(); // puzzle or door id → its drawing
+  private work?: Work; // a puzzle action under way
+  private prompt!: Phaser.GameObjects.BitmapText; // the interact key over a puzzle the active member can work
+  private mapSize = { w: 0, h: 0 }; // in tiles, to rebuild the nav grid when a door opens
   private deflectT = 0; // s left of the deflect animation
   private charge = 0; // s the attack button has been held (spin slash)
   private shots: Shot[] = [];
@@ -235,6 +250,15 @@ export class LevelScene extends Phaser.Scene {
     this.bursts = [];
     this.reload.clear();
     this.guardT = undefined;
+    this.guard = new Guard();
+    this.spinCd = new Cooldown();
+    this.dashCd = new Cooldown();
+    this.minigun = undefined;
+    this.work = undefined;
+    this.puzzles = [];
+    this.doors = [];
+    this.doorBodies.clear();
+    this.puzzleFx.clear();
     this.deflectT = 0;
     this.charge = 0;
     this.frozenUntil = 0;
@@ -249,9 +273,11 @@ export class LevelScene extends Phaser.Scene {
     makePlaceholderTextures(this, SQUAD);
     createAnims(this, SQUAD);
 
+    // Water doors (puzzles) are water too, frozen or not: no grass in them.
+    const pools = (map.getObjectLayer('Entities')?.objects ?? []).filter((o) => o.type === 'Door' && props(o).look === 'water').map((o) => ({ x: o.x ?? 0, y: o.y ?? 0, w: o.width ?? 0, h: o.height ?? 0 }));
     const blades = STRESS_BLADES
       ? scatter({ x: 0, y: 0, w: map.widthInPixels, h: map.heightInPixels }, STRESS_BLADES, 1)
-      : bladesFromMap(map.getObjectLayer('Grass')?.objects ?? []).filter((b) => !this.solid(Math.floor(b.x / TILE), Math.floor(b.y / TILE))); // no grass in water or walls
+      : bladesFromMap(map.getObjectLayer('Grass')?.objects ?? []).filter((b) => !this.solid(Math.floor(b.x / TILE), Math.floor(b.y / TILE)) && !pools.some((r) => b.x >= r.x && b.x <= r.x + r.w && b.y >= r.y && b.y <= r.y + r.h)); // no grass in water or walls
     if (blades.length) this.grass = new Grass(this, blades, map.widthInPixels, DEPTH.actors);
     if (STRESS_BLADES) {
       this.readout = document.body.appendChild(document.createElement('div'));
@@ -276,6 +302,11 @@ export class LevelScene extends Phaser.Scene {
         this.tweens.add({ targets: img, y: img.y - 2, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
         this.pickups.push({ id: o.id, kind: p.kind, img });
       },
+      Puzzle: (o, p) => {
+        if (!isPuzzleVerb(p.verb)) return console.warn(`Puzzle ${o.id}: unknown verb "${p.verb}"`);
+        this.puzzles.push({ id: o.id, verb: p.verb, x: o.x ?? 0, y: o.y ?? 0, opens: typeof p.opens === 'number' ? p.opens : undefined, done: false });
+      },
+      Door: (o, p) => this.doors.push({ id: o.id, look: isDoorLook(p.look) ? p.look : 'gate', x: o.x ?? 0, y: o.y ?? 0, w: o.width ?? 0, h: o.height ?? 0, open: false }),
       Dog: (o, p) => {
         if (!isDogKind(p.kind)) return console.warn(`Dog ${o.id}: unknown kind "${p.kind}"`);
         if (p.ai === true) this.brains.push(new DogAI(this, p.kind, BREEDS[p.kind], o.x ?? 0, o.y ?? 0));
@@ -309,13 +340,19 @@ export class LevelScene extends Phaser.Scene {
       this.party.activeIndex = cp.active;
       reviveHp(cp.hp, this.party.health.map((h) => h.max)).forEach((hp, i) => (this.party.health[i].hp = hp));
     }
+    for (const p of this.puzzles) if (cp?.solved?.includes(p.id)) solve(p, this.doors); // solved before the checkpoint: stays solved
     this.runTime = cp?.time ?? 0;
     this.reached = new Set(cp?.reached);
     this.drawZones();
     onStage(this.active, spawn.x, spawn.y);
     this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? []);
     this.pack = this.brains.map((d) => d.sprite);
-    const blockers = [...colliders, ...this.trees.bodies, ...this.dogs.sprites];
+    for (const d of this.doors) {
+      const body = this.physics.add.staticBody(d.x, d.y, d.w, d.h);
+      body.enable = !d.open;
+      this.doorBodies.set(d.id, body);
+    }
+    const blockers = [...colliders, ...this.trees.bodies, ...this.dogs.sprites, ...this.doorBodies.values()];
     this.physics.add.collider(this.sprites, [...blockers]);
     this.physics.add.collider(this.sprites, this.pack, undefined, () => !this.swing?.def.dash); // a dash goes through dogs
     this.physics.add.collider(this.pack, blockers);
@@ -329,8 +366,9 @@ export class LevelScene extends Phaser.Scene {
     });
     this.sight = this.navGrid(map.width, map.height, this.trees.sightBlocks, tileBlocksSight);
     this.wallSight = this.navGrid(map.width, map.height, [], tileBlocksSight);
-    const nav = (this.nav = this.navGrid(map.width, map.height, [...this.trees.bodies, ...this.dogs.sprites.map((d) => d.body as Phaser.Physics.Arcade.Body)]));
-    for (const d of this.brains) Object.assign(d, { nav, sight: this.sight });
+    this.mapSize = { w: map.width, h: map.height };
+    this.buildNav();
+    for (const d of this.brains) d.sight = this.sight;
     this.leaves = new FallingLeaves(this, this.trees.sources);
     this.hanging = new Hanging(this, map.getObjectLayer('Hanging')?.objects ?? []);
     this.look = new WeatherLook(this, tuning.light);
@@ -340,6 +378,9 @@ export class LevelScene extends Phaser.Scene {
     this.swingFx = this.add.graphics().setDepth(DEPTH.effects);
     this.droneFx = this.add.graphics().setDepth(DEPTH.effects);
     this.shotFx = this.add.graphics().setDepth(DEPTH.effects);
+    this.gunFx = this.add.graphics();
+    for (const t of [...this.puzzles, ...this.doors]) this.puzzleFx.set(t.id, this.add.graphics());
+    this.prompt = text(this, 0, 0, 'F').setDepth(DEPTH.ui).setVisible(false);
 
     this.rig = new CameraRig(this.cameras.main, tuning);
     this.rig.follow(this.active);
@@ -428,7 +469,9 @@ export class LevelScene extends Phaser.Scene {
       if (ability?.def.id === 'slowmo') this.startSlowmo();
       if (ability?.def.id === 'freeze') this.shots.push(iceBall(this.stick(), this.facing, true)), sfx(this, 'ice');
       if (ability?.def.id === 'drone') this.drones.push(...Array.from({ length: DRONE.count }, (_, i) => new Drone(this.active, i / DRONE.count))), sfx(this, 'drone');
+      if (ability?.def.id === 'minigun') (this.minigun = new Minigun()), (this.swing = undefined), sfx(this, 'minigun');
     }
+    if (this.minigun && !(ability?.active && ability.def.id === 'minigun')) this.minigun = undefined; // ran out
     if (this.slowmo && !this.party.abilities.some((a) => a?.active)) this.endSlowmo();
     this.slow = this.slowmo ? this.slow + (tuning.slowmo - this.slow) * Math.min(1, dt / SLOW_IN) : 1;
     for (const d of this.brains) d.timeScale = this.slow;
@@ -458,17 +501,22 @@ export class LevelScene extends Phaser.Scene {
     // Blocks cost stamina; winded (the bar ran dry), the guard drops until it's back to recoverAt.
     this.controller.consume('ability2');
     const guard = intent.guard && !!this.party.active.block && !this.swing && !this.party.stamina[this.party.activeIndex].winded;
-    this.guardT = guard ? (this.guardT === undefined ? 0 : this.guardT + dt) : undefined;
+    this.guard.tick(dt, guard);
+    this.guardT = this.guard.up;
+    this.spinCd.tick(dt), this.dashCd.tick(dt);
     this.deflectT = Math.max(0, this.deflectT - dt);
     // Spin slash: held long enough, letting go spins (the press that started the hold still swung its slash meanwhile).
-    const spin = this.party.active.spin, ready = this.charge >= SPIN_HOLD;
-    this.charge = spin && intent.attackHeld ? this.charge + dt : 0;
+    // After a spin it can't charge again for BLADE.spinCooldown, so it's a move to time, not one to spam.
+    const spin = this.party.active.spin, ready = this.charge >= BLADE.spinHold;
+    this.charge = spin && intent.attackHeld && this.spinCd.ready ? this.charge + dt : 0;
     if (spin && ready && !intent.attackHeld && !this.swing && this.guardT === undefined)
       (this.swing = { def: spin, step: -1, t: 0, hit: new Set(), pull: 0, pulled: 0 }), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
     // Jonas keeps firing while the button is held, not only on key repeat.
     const autoFire = intent.attackHeld && !!this.party.active.attack?.[0]?.ball;
-    this.attack((intent.pressed.has('attack') || autoFire) && this.guardT === undefined, dt);
-    if (!this.runner) this.flyDrone(dt), this.flyShots(dt);
+    this.interact(intent.pressed.has('interact'), intent.move, dt);
+    this.attack((intent.pressed.has('attack') || autoFire) && this.guardT === undefined && !this.minigun && !this.work, dt);
+    if (!this.runner) this.fireMinigun(dt), this.flyDrone(dt), this.flyShots(dt);
+    if (this.work) return void s.body.setVelocity(0, 0); // working a puzzle: he stands at it
     if (this.hurt > 0) {
       // Knocked back: the push fades out and your input waits, so the hit reads.
       this.hurt = Math.max(0, this.hurt - dt);
@@ -479,6 +527,7 @@ export class LevelScene extends Phaser.Scene {
     if (this.slowmo) (p.maxSpeed *= tuning.slowmoSpeed), (p.accel *= tuning.slowmoSpeed); // legs speed up too: animation follows speed
     if (this.swing) p.maxSpeed *= this.swing.def.slow ?? ATTACK_SLOW;
     if (this.guardT !== undefined) p.maxSpeed *= SHOT.guardSlow;
+    if (this.minigun) p.maxSpeed *= MINIGUN.walk;
     // Exhausted (bar just ran dry): walk slower. Animation speed still compares to the normal walk, so the legs look heavy.
     p.maxSpeed *= this.party.stamina[this.party.activeIndex].speedFactor;
     const v = stepVelocity(s.body.velocity, intent.move, dt, p);
@@ -506,8 +555,14 @@ export class LevelScene extends Phaser.Scene {
     // Holding Jonas' shot keeps his facing too, so he can back away from a dog and keep shooting at it.
     if (this.swing || this.guardT !== undefined || (intent.attackHeld && this.party.active.attack?.[0]?.ball)) return;
     if (intent.move.x || intent.move.y) {
-      const len = Math.hypot(intent.move.x, intent.move.y);
-      this.facing = { x: intent.move.x / len, y: intent.move.y / len };
+      const len = Math.hypot(intent.move.x, intent.move.y), to = { x: intent.move.x / len, y: intent.move.y / len };
+      // The mini-gun is heavy: he swings it round at MINIGUN.turn rad/s instead of snapping to where he walks.
+      if (this.minigun) {
+        const a = Math.atan2(this.facing.y, this.facing.x), d = Phaser.Math.Angle.Wrap(Math.atan2(to.y, to.x) - a), step = Phaser.Math.Clamp(d, -MINIGUN.turn * dt, MINIGUN.turn * dt);
+        this.facing = { x: Math.cos(a + step), y: Math.sin(a + step) };
+        return void (this.dir = snapDir(this.dir, this.facing));
+      }
+      this.facing = to;
     }
     this.dir = snapDir(this.dir, intent.move);
   }
@@ -521,7 +576,7 @@ export class LevelScene extends Phaser.Scene {
       const balls = steps?.[0]?.ball ? this.shots.filter((x) => x.ice === 'ball') : [];
       if (balls.length >= ICE.out) this.melt(this.shots.splice(this.shots.indexOf(balls[0]), 1)[0].pos);
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
-      const dash = this.sprinting && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
+      const dash = this.sprinting && this.dashCd.ready && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
       if (dash) (this.swing = this.aim(dash, -1)), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing'), this.party.stamina[this.party.activeIndex].spend(dash.stamina ?? 0);
       else if (steps && step !== undefined) (this.swing = this.aim(steps[step], step)), sfx(this, 'swing');
@@ -531,6 +586,8 @@ export class LevelScene extends Phaser.Scene {
     sw.t += dt * this.swingRate();
     const phase = swingPhase(sw.def, sw.t);
     if (phase === 'done') {
+      if (sw.def === this.party.active.spin) this.spinCd.start(BLADE.spinCooldown);
+      if (sw.def === this.party.active.dash) this.dashCd.start(BLADE.dashCooldown);
       this.combo = { step: sw.step, since: 0 };
       return void (this.swing = undefined);
     }
@@ -664,6 +721,161 @@ export class LevelScene extends Phaser.Scene {
     this.shockwave(this.active, 0.6); // time snapping back: smaller and quicker
   }
 
+  /** The nav grid dogs path on: walls, trunks, standing dogs and closed doors. Rebuilt when a door opens. */
+  private buildNav() {
+    const closed = this.doors.filter((d) => !d.open).map((d) => ({ x: d.x, y: d.y, width: d.w, height: d.h }));
+    const nav = (this.nav = this.navGrid(this.mapSize.w, this.mapSize.h, [...this.trees.bodies, ...this.dogs.sprites.map((d) => d.body as Phaser.Physics.Arcade.Body), ...closed]));
+    for (const d of this.brains) d.nav = nav;
+  }
+
+  /**
+   * Puzzle actions (characters blueprint §3): interact at a puzzle. The member whose verb it is works it, standing still
+   * for its WORK time (moving or a hit stops it); anyone else is told who to swap to.
+   */
+  private interact(pressed: boolean, move: Vec, dt: number) {
+    if (pressed) this.controller.consume('interact');
+    const s = this.active, w = this.work;
+    if (w && (move.x || move.y || this.swing || this.minigun)) this.work = undefined; // walked off: start again next time
+    else if (w && w.tick(dt)) (this.work = undefined), this.solvePuzzle(w.puzzle);
+    if (!pressed || this.work || this.swing || this.runner) return;
+    const p = puzzleAt(this.puzzles, s);
+    if (!p) return;
+    const what = tryWork(p, this.party.active.verb);
+    if (what === 'work') return void ((this.work = new Work(p)), sfx(this, 'work'));
+    const who = this.party.members.find((m) => m.verb === p.verb);
+    this.note(p.x, p.y - 30, who ? `${who.name}'s job` : 'Nobody can yet', VERB_COLOR[p.verb]);
+  }
+
+  /** A puzzle is done: its door opens (a gate slides away, water freezes over), and dogs can path through. */
+  private solvePuzzle(p: Puzzle) {
+    const door = solve(p, this.doors);
+    sfx(this, 'solved');
+    this.note(p.x, p.y - 30, { hack: 'Hacked', repair: 'Repaired', freeze: 'Frozen', speed: 'Done' }[p.verb], VERB_COLOR[p.verb]);
+    this.shockwave(this.active, 0.25);
+    if (!door) return;
+    this.doorBodies.get(door.id)!.enable = false;
+    this.buildNav();
+    const g = this.puzzleFx.get(door.id)!;
+    if (door.look === 'gate') this.tweens.add({ targets: g, alpha: 0, duration: 400, ease: 'Cubic.In' }); // shuts off
+  }
+
+  /** Jonas' ice reaching a freeze puzzle freezes it, from range: ice balls fly about 8 px over the ground. */
+  private iceOnPuzzle(at: Vec) {
+    for (const p of this.puzzles) if (!p.done && p.verb === 'freeze' && Math.hypot(p.x - at.x, p.y - 8 - at.y) <= PUZZLE_REACH / 2) this.solvePuzzle(p);
+  }
+
+  /** A short note rising over a spot and fading. */
+  private note(x: number, y: number, str: string, color: number) {
+    const n = note(this, x, y, str, color).setDepth(DEPTH.ui); // outlined, so it reads on sand and fences
+    this.tweens.add({ targets: n, y: n.y - 12, alpha: 0, delay: 600, duration: 400, onComplete: () => n.destroy() });
+  }
+
+  /** Where Kristian holds the mini-gun, and where it fires from: out in front of his hands (shorter up and down, seen end on). */
+  private gunHand() {
+    const s = this.active, f = this.facing;
+    return { x: s.x + f.x * 3, y: s.y - 8 + f.y * 2 };
+  }
+
+  private muzzle() {
+    const h = this.gunHand(), f = this.facing;
+    return { x: h.x + f.x * 9, y: h.y + f.y * 5 };
+  }
+
+  /** Kristian's mini-gun: spins up, then sprays scrap along his facing, bending toward a dog roughly in front. */
+  private fireMinigun(dt: number) {
+    const gun = this.minigun;
+    if (!gun) return;
+    const n = gun.tick(dt);
+    if (!n) return;
+    const s = this.active, live = this.brains.filter((d) => !d.out && this.seen(d));
+    const target = tuning.aimHelp > 0 ? live[pickTarget(s, this.facing, live.map((d) => d.sprite), { cone: tuning.aimCone, range: MINIGUN.aim })] : undefined;
+    const dir = target ? toward(this.muzzle(), { x: target.sprite.x, y: target.sprite.y - 8 }, this.facing) : this.facing;
+    for (let i = 0; i < n; i++) this.shots.push(scrapShot(this.muzzle(), dir, Math.random()));
+    this.chip(this.muzzle(), { x: -this.facing.y, y: this.facing.x }, 1, 0.3, 50, 260, 0xc8a060); // a spent casing
+    if (Math.floor(gun.t * MINIGUN.rate) % 3 === 0) sfx(this, 'minigun');
+  }
+
+  /** The mini-gun in his hands while it runs: a steel barrel block, spinning bands, and a muzzle flash once it fires. */
+  private drawMinigun(s: CharSprite) {
+    const gun = this.minigun;
+    this.gunFx.clear();
+    if (!gun) return;
+    // Its own layer, just behind him when he aims up (his body hides the gun) and in front otherwise.
+    const g = this.gunFx.setDepth(s.depth + (this.facing.y < -0.5 ? -0.1 : 0.1)), f = this.facing, hand = this.gunHand(), m = this.muzzle();
+    g.lineStyle(4, 0x241520).lineBetween(hand.x, hand.y, m.x, m.y);
+    g.lineStyle(2, MINIGUN.steel).lineBetween(hand.x, hand.y, m.x, m.y);
+    const spin = Math.floor(gun.t * (gun.spinning ? 20 + 60 * (gun.t / MINIGUN.spinUp) : 80)) % 3; // the bands race faster as it spins up
+    for (let i = 0; i < 3; i++) {
+      const k = (i + spin / 3) / 3;
+      g.fillStyle(0xd8dee8).fillRect(Math.round(hand.x + (m.x - hand.x) * k), Math.round(hand.y + (m.y - hand.y) * k), 1, 1);
+    }
+    if (gun.spinning || Math.floor(this.time.now / 40) % 2) return;
+    const a = Math.atan2(f.y, f.x);
+    g.fillStyle(MINIGUN.glow, 0.7).fillCircle(m.x + f.x * 2, m.y + f.y * 2, 3);
+    for (const d of [-0.5, 0, 0.5]) g.fillStyle(MINIGUN.core).fillRect(Math.round(m.x + Math.cos(a + d) * 4), Math.round(m.y + Math.sin(a + d) * 4), 1, 1);
+  }
+
+  /**
+   * Puzzles and doors, placeholders drawn in code until there's art: a terminal (hack), a broken machine (repair), a
+   * coolant valve (freeze) and a switch (speed), each blinking in its verb's colour until done, then a calm green.
+   * Gates are dark posts with glowing bars; water ripples, then freezes over pale. The interact key shows over a puzzle
+   * the active member can work, with a bar while it's worked.
+   */
+  private drawPuzzles(s: CharSprite) {
+    const now = this.time.now, blink = Math.floor(now / 400) % 2 === 0, done = 0x9bd36a;
+    for (const d of this.doors) {
+      const g = this.puzzleFx.get(d.id)!.clear().setDepth(DEPTH.actors + d.y + d.h);
+      if (d.look === 'gate') {
+        if (d.open && g.alpha === 0) continue;
+        g.fillStyle(0x1d1a24).fillRect(d.x, d.y, d.w, d.h);
+        for (let x = d.x + 2; x < d.x + d.w - 1; x += 4) g.fillStyle(0x3a3340).fillRect(x, d.y + 1, 2, d.h - 2);
+        const c = VERB_COLOR[this.puzzles.find((p) => p.opens === d.id)?.verb ?? 'hack'];
+        for (let y = d.y + 4; y < d.y + d.h - 2; y += 8) g.fillStyle(c, d.open ? 0.3 : 0.6 + 0.3 * Math.sin(now / 200 + y)).fillRect(d.x + 1, y, d.w - 2, 1);
+        continue;
+      }
+      g.setDepth(DEPTH.Decor + 1); // water lies on the ground, under everyone
+      if (d.open) {
+        g.fillStyle(0xd6f3ff).fillRect(d.x, d.y, d.w, d.h).lineStyle(1, 0x9fd8f0);
+        for (let i = 0; i < 4; i++) g.lineBetween(d.x + (i * 9) % d.w, d.y + (i * 13) % d.h, d.x + ((i * 9 + 7) % d.w), d.y + ((i * 13 + 6) % d.h)); // cracks
+        continue;
+      }
+      g.fillStyle(0x2f6fb0).fillRect(d.x, d.y, d.w, d.h);
+      for (let y = d.y + 3; y < d.y + d.h; y += 6)
+        for (let x = d.x + ((y / 6) % 2) * 4; x < d.x + d.w - 3; x += 8) g.fillStyle(0x7fc4ee, 0.6).fillRect(Math.round(x + 2 * Math.sin(now / 500 + y)), y, 3, 1);
+    }
+    let shown = false;
+    for (const p of this.puzzles) {
+      const g = this.puzzleFx.get(p.id)!.clear().setDepth(DEPTH.actors + p.y), c = VERB_COLOR[p.verb], x = Math.round(p.x), y = Math.round(p.y);
+      const light = p.done ? done : blink ? c : 0x3a3340;
+      g.fillStyle(0x000000, 0.25).fillEllipse(x, y, 14, 4);
+      if (p.verb === 'hack') {
+        g.fillStyle(0x1d1a24).fillRect(x - 6, y - 14, 12, 14).fillStyle(0x2a3140).fillRect(x - 5, y - 13, 10, 12);
+        g.fillStyle(p.done ? done : c, p.done ? 0.9 : 0.6 + 0.4 * Math.sin(now / 150)).fillRect(x - 4, y - 12, 8, 5); // the screen
+        for (let i = 0; i < 3; i++) g.fillStyle(0x6b7a90).fillRect(x - 4 + i * 3, y - 5, 2, 1); // keys
+      } else if (p.verb === 'repair') {
+        g.fillStyle(0x1d1a24).fillRect(x - 7, y - 11, 14, 11).fillStyle(0x6b4a3a).fillRect(x - 6, y - 10, 12, 9);
+        g.fillStyle(0x3a3340).fillCircle(x - 1, y - 6, 3).fillStyle(0x8a93a3).fillRect(x - 2, y - 7, 2, 2); // a cog
+        g.fillStyle(light).fillRect(x + 3, y - 9, 2, 2);
+        if (!p.done && Math.random() < 0.06) this.chip({ x: x + 4, y: y - 10 }, { x: 0, y: -1 }, 2, 1, 40, 150, 0xffe9a0); // sparks off it
+      } else if (p.verb === 'freeze') {
+        g.fillStyle(0x1d1a24).fillRect(x - 2, y - 12, 4, 12).fillRect(x - 6, y - 12, 12, 3);
+        g.fillStyle(0x8a93a3).fillRect(x - 1, y - 11, 2, 11).fillRect(x - 5, y - 11, 10, 1);
+        g.fillStyle(p.done ? 0xd6f3ff : light).fillCircle(x, y - 14, 2); // the valve: blinking hot, frosted once done
+      } else {
+        g.fillStyle(0x1d1a24).fillRect(x - 3, y - 8, 6, 8).fillStyle(light).fillRect(x - 2, y - 7, 4, 3);
+      }
+      const near = !p.done && Math.hypot(p.x - s.x, p.y - s.y) <= PUZZLE_REACH;
+      if (this.work?.puzzle === p) {
+        const w = 14, k = this.work.fraction;
+        g.fillStyle(0x241520).fillRect(x - w / 2 - 1, y - 22, w + 2, 4).fillStyle(c).fillRect(x - w / 2, y - 21, Math.round(w * k), 2);
+      } else if (near && !shown && this.party.active.verb === p.verb) {
+        shown = true;
+        this.prompt.setText(lastDevice.pad ? 'B' : 'F').setTint(c).setPosition(x, y - 24 + (blink ? 0 : -1)).setVisible(true);
+      }
+    }
+    if (!shown || this.work) this.prompt.setVisible(false);
+  }
+
   /** Dev spawn: the next breed, on the first free spot about 4 tiles from you. */
   private spawnDog() {
     const kind = DOG_KINDS[this.spawned++ % DOG_KINDS.length], breed = BREEDS[kind];
@@ -707,7 +919,11 @@ export class LevelScene extends Phaser.Scene {
     const to = this.active;
     const { x: vx, y: vy } = from.body.velocity;
     this.swing = undefined; // swapping cancels whatever the old one was doing
+    this.guard.drop();
     this.guardT = undefined;
+    this.minigun = undefined;
+    this.work = undefined;
+    this.charge = 0;
     this.deflectT = 0;
     if (this.slowmo) this.endSlowmo(); // slow-mo is Christian's alone
     for (const a of this.party.abilities) a?.end(); // and the drone Marcus'
@@ -747,8 +963,10 @@ export class LevelScene extends Phaser.Scene {
           this.chip(shot.pos, shot.vel, 3, 0.8, 40, 110);
         }
       } else (shot.pos.x += shot.vel.x * dt * this.slow), (shot.pos.y += shot.vel.y * dt * this.slow);
+      if (shot.ice) this.iceOnPuzzle(shot.pos);
       if (shot.t > (shot.life ?? SHOT.life) || this.blocked(shot.pos.x, shot.pos.y)) {
         if (shot.ice === 'big') this.burst(shot.pos); // the big ball bursts wherever it ends
+        if (shot.scrap && shot.t <= shot.life!) this.chip(shot.pos, { x: -shot.vel.x, y: -shot.vel.y }, 2, 0.6, 40, 90, MINIGUN.core); // a ricochet off the wall
         if (shot.ice === 'ball') this.melt(shot.pos);
         return false; // fizzles, or hits a wall
       }
@@ -756,9 +974,10 @@ export class LevelScene extends Phaser.Scene {
         const d = this.brains.find((d) => !d.out && near(shot.pos, { x: d.sprite.x, y: d.sprite.y - 8 }));
         if (!d) return true;
         if (shot.ice === 'big') return this.burst(shot.pos), false;
-        const k = (shot.ice ? 80 : 60) / Math.hypot(shot.vel.x, shot.vel.y);
+        const k = (shot.ice ? 80 : shot.scrap ? MINIGUN.push : 60) / Math.hypot(shot.vel.x, shot.vel.y);
         if (shot.ice) this.freeze(20); // a small pop per hit, short enough that a stream doesn't stutter
-        if (d.takeHit(shot.ice ? ICE.damage : SHOT.backDamage, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
+        if (d.takeHit(shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
+        if (shot.scrap) return this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: false }), false;
         if (shot.ice) d.chill(ICE.chill, ICE.slow);
         if (shot.ice) this.chip(shot.pos, shot.vel, 6, Math.PI / 3, 60, 150); // ice shards thrown on through the dog
         else this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: true });
@@ -767,7 +986,7 @@ export class LevelScene extends Phaser.Scene {
       if (!near(shot.pos, chest)) return true;
       // Mid spin, every shot that reaches him is knocked away, from any side.
       const sw = this.swing, spinning = !!sw && sw.def.arc >= 360 && swingPhase(sw.def, sw.t) === 'active';
-      const what = spinning ? 'deflect' : meet(shot, this.facing, this.guardT);
+      const what = spinning ? 'deflect' : meet(shot, this.facing, this.guard.meetT);
       if (what === 'hit') {
         const l = Math.hypot(shot.vel.x, shot.vel.y) / 80;
         this.hit({ x: shot.vel.x / l, y: shot.vel.y / l }, SHOT.damage);
@@ -792,15 +1011,16 @@ export class LevelScene extends Phaser.Scene {
    */
   private blocked(x: number, y: number) {
     const gy = y + 8, p = TRUNK_PAD;
-    return this.solid(toTile(x), toTile(gy)) || this.trees.bodies.some((b) => x >= b.x - p && x <= b.right + p && gy >= b.y - p && gy <= b.bottom + p);
+    return this.solid(toTile(x), toTile(gy)) || this.trees.bodies.some((b) => x >= b.x - p && x <= b.right + p && gy >= b.y - p && gy <= b.bottom + p)
+      || this.doors.some((d) => !d.open && d.look === 'gate' && x >= d.x && x <= d.x + d.w && gy >= d.y && gy <= d.y + d.h); // shots fly over water
   }
 
   /** Throws `n` 1 px ice chips from `at` along `dir`, spread ± `spread` rad, at about `speed` px/s, lasting `life` ms. */
-  private chip(at: Vec, dir: Vec, n: number, spread: number, speed: number, life: number) {
+  private chip(at: Vec, dir: Vec, n: number, spread: number, speed: number, life: number, color?: number) {
     const a0 = Math.atan2(dir.y, dir.x);
     for (let i = 0; i < n; i++) {
       const a = a0 + (n > 1 ? (i / (n - 1) - 0.5) * 2 * spread : 0), v = speed * (0.6 + 0.4 * Math.random());
-      this.chips.push({ x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: this.time.now, life, c: i % 2 ? ICE.glow : ICE.core });
+      this.chips.push({ x: at.x, y: at.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, at: this.time.now, life, c: color ?? (i % 2 ? ICE.glow : ICE.core) });
     }
   }
 
@@ -818,6 +1038,7 @@ export class LevelScene extends Phaser.Scene {
   /** Jonas' deep freeze bursts: every dog round `at` freezes solid. */
   private burst(at: Vec) {
     for (const d of this.brains) if (!d.out && Math.hypot(d.sprite.x - at.x, d.sprite.y - 8 - at.y) <= ICE.burst + BODY_PAD) d.freeze(ICE.freeze);
+    for (const p of this.puzzles) if (!p.done && p.verb === 'freeze' && Math.hypot(p.x - at.x, p.y - 8 - at.y) <= ICE.burst + PUZZLE_REACH) this.solvePuzzle(p);
     this.bursts.push({ x: at.x, y: at.y, at: this.time.now });
     this.shake(120, 0.005);
     sfx(this, 'freeze');
@@ -826,7 +1047,7 @@ export class LevelScene extends Phaser.Scene {
   private drawShots() {
     const g = this.shotFx.clear(), s = this.active;
     // The spin slash is charged: a pulsing blue ring round his feet says letting go will spin.
-    if (this.charge >= SPIN_HOLD && !this.swing)
+    if (this.charge >= BLADE.spinHold && !this.swing)
       for (const [w, a] of [[3, 0.25], [1, 0.8]] as const) g.lineStyle(w, 0x6fa8ff, a * (0.7 + 0.3 * Math.sin(this.time.now / 60))).strokeEllipse(s.x, s.y - 1, 26, 10);
     // Freeze bursts: a ring of frost growing to the burst's size and fading.
     this.bursts = this.bursts.filter((b) => this.time.now - b.at < BURST);
@@ -835,7 +1056,13 @@ export class LevelScene extends Phaser.Scene {
       g.fillStyle(ICE.glow, 0.25 * (1 - p)).fillEllipse(b.x, b.y + 6, r * 2, r);
       g.lineStyle(2, ICE.core, 1 - p).strokeEllipse(b.x, b.y + 6, r * 2, r);
     }
-    for (const { pos, vel, back, ice } of this.shots) {
+    for (const { pos, vel, back, ice, scrap } of this.shots) {
+      if (scrap) {
+        // A short hot tracer with a red glow: Kristian's, not Marcus' blue.
+        const l = Math.hypot(vel.x, vel.y) || 1, tail = { x: pos.x - (vel.x / l) * 5, y: pos.y - (vel.y / l) * 5 };
+        g.lineStyle(3, MINIGUN.glow, 0.45).lineBetween(tail.x, tail.y, pos.x, pos.y).lineStyle(1, MINIGUN.core).lineBetween(tail.x, tail.y, pos.x, pos.y);
+        continue;
+      }
       if (ice) {
         // A round ice ball: a shadow on the ground under it, a short fading trail, a dark rim so it reads on sand and grass,
         // solid ice and a white glint.
@@ -871,6 +1098,7 @@ export class LevelScene extends Phaser.Scene {
     sfx(this, 'hurt');
     this.freeze(tuning.hitstop);
     this.swing = undefined; // a hit interrupts your attack, and its combo
+    this.work = undefined; // and a puzzle action
     this.combo = { step: -1, since: 0 };
     this.hurt = HURT;
     this.knock = push;
@@ -925,7 +1153,7 @@ export class LevelScene extends Phaser.Scene {
       if (this.reached.has(z.id)) continue;
       this.reached.add(z.id);
       sfx(this, 'checkpoint');
-      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken] };
+      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id) };
       this.drawFlag(this.flags.get(z.id)!, true);
       const label = note(this, s.x, s.y - 36, 'Checkpoint', SLOWMO.gold).setDepth(DEPTH.ui);
       this.tweens.add({ targets: label, y: label.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => label.destroy() });
@@ -1097,6 +1325,8 @@ export class LevelScene extends Phaser.Scene {
     this.drawSwing(s);
     this.drawDrone();
     this.drawShots();
+    this.drawMinigun(s);
+    this.drawPuzzles(s);
     this.drawSlowmo(s);
     this.drawShaders(s);
     if (this.windView.visible) this.drawWind();

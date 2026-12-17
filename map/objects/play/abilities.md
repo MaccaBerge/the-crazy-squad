@@ -4,13 +4,13 @@ cluster: play
 universe: live
 status: verified
 verified: 2026-12-05 99f8182
-description: Ability cooldowns; slow-mo and its look
+description: Signature abilities (E): cooldowns, slow-mo, drones, deep freeze, mini-gun
 entity: src/abilities/ability.ts
 ---
 
 # Abilities
 
-`Ability` in `src/abilities/ability.ts`: a signature ability's states (ready, active, cooldown). The only ability so far is Christian's slow-mo; its colours and lightning are in `src/abilities/slowmo.ts`, its afterimages and trail in `src/abilities/speedFx.ts`.
+`Ability` in `src/abilities/ability.ts`: a signature ability's states (ready, active, cooldown). Each member has one on E: Christian's slow-mo (`src/abilities/slowmo.ts`, afterimages in `src/abilities/speedFx.ts`), Marcus' drones (`src/abilities/drone.ts`), Jonas' deep freeze (`ICE` in `src/combat/shots.ts`) and Kristian's scrap mini-gun (`src/abilities/minigun.ts`: spins up for `MINIGUN.spinUp` s, then 10 shots a second at half walking speed, turning slowly, no melee while it runs).
 
 ## Why this shape
 
@@ -24,7 +24,8 @@ The state machine is pure, so it ticks off the map too. The `id` names which eff
 - lightning: `src/abilities/slowmo.ts:33`
 - `SpeedFx`: `src/abilities/speedFx.ts:16`
 - the effect itself: E starts it (`src/scenes/LevelScene.ts:373`), `startSlowmo` and `endSlowmo` (`src/scenes/LevelScene.ts:517`, `src/scenes/LevelScene.ts:534`) slow dogs via `timeScale`
-- tests: `src/abilities/ability.test.ts`, `src/abilities/slowmo.test.ts`
+- `MINIGUN`, `Minigun`, `scrapShot`: `src/abilities/minigun.ts`; in the scene `fireMinigun`, `drawMinigun` (`src/scenes/LevelScene.ts:785`, `:799`)
+- tests: `src/abilities/ability.test.ts`, `src/abilities/slowmo.test.ts`, `src/abilities/drone.test.ts`, `src/abilities/minigun.test.ts`
 
 ## Connected to
 
@@ -41,7 +42,7 @@ The state machine is pure, so it ticks off the map too. The `id` names which eff
 
 | Surface | Role |
 |---|---|
-| T panel | slow-mo strength and look |
+| T panel | slow-mo strength and look; drone, mini-gun and ice numbers in their own sections |
 
 ## See
 

@@ -15,6 +15,7 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | loading assets, or adding a new kind of asset | [preload-scene](../objects/flow/preload-scene.md), [sprites](../objects/look/sprites.md), [dog-kinds](../objects/dogs/dog-kinds.md) |
 | anything per run in `LevelScene` | [level-scene](../objects/flow/level-scene.md), [play-a-level](../processes/play-a-level.md), [restart-from-checkpoint](../processes/restart-from-checkpoint.md) |
 | a squad member's stats, attack or ability | [characters](../objects/play/characters.md), [combat](../objects/play/combat.md) or [abilities](../objects/play/abilities.md), [attack-a-dog](../processes/attack-a-dog.md) |
+| a puzzle action, a puzzle or a door | [puzzles](../objects/play/puzzles.md), [characters](../objects/play/characters.md) (`verb`), [map-constants](../objects/world/map-constants.md), [pathfinding](../objects/dogs/pathfinding.md) |
 | swapping | [party](../objects/play/party.md), [swap-member](../processes/swap-member.md), [hud-scene](../objects/flow/hud-scene.md) |
 | health, getting hit, going down | [collision](../objects/world/collision.md), [party](../objects/play/party.md), [squad-down](../processes/squad-down.md) |
 | keys, buttons or a new action | [input](../objects/play/input.md), [gamepad](../objects/play/gamepad.md), [pause-scene](../objects/flow/pause-scene.md) (controls text), [ui](../objects/look/ui.md) (menu keys) |
