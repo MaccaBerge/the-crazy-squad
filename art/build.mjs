@@ -67,7 +67,7 @@ function closest(rgb, set) {
 const plDir = path.join(import.meta.dirname, 'pixellab');
 for (const id of fs.existsSync(plDir) ? fs.readdirSync(plDir) : []) {
   const dir = path.join(plDir, id);
-  if (!fs.statSync(dir).isDirectory()) continue;
+  if (!fs.existsSync(path.join(dir, 'rotations'))) continue; // not a character (title/ holds the title's cut-outs)
   // Rotations must be exactly on the palette (or kept as drawn, see OWN_COLORS). PixelLab's template animations can't take a palette and drift,
   // so their frames are snapped onto the colors the rotations use.
   const stills = Object.fromEntries(Object.values(ROWS).map((d) => [d, frameOf(path.join(dir, 'rotations', `${d}.png`), null, null, OWN_COLORS.has(id))]));
