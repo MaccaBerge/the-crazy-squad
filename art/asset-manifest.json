@@ -1,0 +1,322 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "art/art-direction-brief.md",
+  "note": "Asset manifest from the create-game-assets skill (.claude/skills/create-game-assets). One entry per shipped asset. technical_checks_passed is set by scripts/asset_report.py plus npm run art (palette). approved_by is filled only when Marcus approves.",
+  "assets": [
+    {
+      "id": "T1-grass-dirt",
+      "role": "Wang ground tileset, grass to dirt",
+      "path": "art/tilesets/valley/grass-dirt.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (T1)",
+        "pixellab_id": "21c48c4c-67a3-4177-984a-fe3addd28dd6"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "T2b-river-meadow",
+      "role": "Wang tileset, river water to meadow grass",
+      "path": "art/tilesets/valley/river.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1c/results.json (T2b)",
+        "pixellab_id": "71be65f6-8f8b-4006-9a29-3f3366fd94aa"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "E1b-cliff-meadow",
+      "role": "Wang cliff tileset on meadow grass (25 tiles, 4x8)",
+      "path": "art/tilesets/valley/cliff.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x128",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1c/results.json (E1b)",
+        "pixellab_id": "fdbf9b73-3ce8-4581-90ea-0365040f85d3"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "T3-meadow-dirt",
+      "role": "Wang ground tileset, meadow grass to dirt (base meadow grass)",
+      "path": "art/tilesets/valley/meadow-dirt.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1b/results.json (T3)",
+        "pixellab_id": "c0098cda-6361-4f81-83a9-29d6b06c43a3"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "D1-D3-decor",
+      "role": "Ground scatter: pebbles 0-12, tufts 13-22, flowers 23-30, one per 16px cell",
+      "path": "art/tilesets/valley/decor.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x128",
+        "alpha": true,
+        "anchor": "cell-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (D1, D2, D3), cut into cells by script",
+        "pixellab_id": "pebbles 760f3cc3-233a-4913-85bf-8158d212d0d4, tufts 9d914eaf-baec-4e6a-b07a-9ecce3111693, flowers 7c7f8163-2118-4796-b0f9-4acce033d448"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "D4-mossy-rock",
+      "role": "Blocking rock, 2x2 tiles, Walls/Above",
+      "path": "art/tilesets/valley/mossy-rock.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (D4 mossy b)",
+        "pixellab_id": "b51a4600-607d-450e-8c50-1610b31dbfa8"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "grass-fill",
+      "role": "8 seeded grass fill tiles, drawn by code",
+      "path": "art/tilesets/valley/grass-fill.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "128x16",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "authored",
+        "url_or_tool": "art/tilesets/valley/grass-fill.mjs",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/tilesets/valley/grass-fill.mjs",
+        "pixellab_id": ""
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V1-willow",
+      "role": "Tree, sways, blocks sight",
+      "path": "public/assets/trees/willow.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "80x97",
+        "alpha": true,
+        "anchor": "base 39,88 (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "leaf-bundles"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (V1)",
+        "pixellab_id": "f74b0683-f059-4a24-9841-fafe75b9f82e"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V2-alder",
+      "role": "Tree, sways, blocks sight",
+      "path": "public/assets/trees/alder.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "50x70",
+        "alpha": true,
+        "anchor": "base 23,65 (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "leaf-bundles"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (V2)",
+        "pixellab_id": "849d0fd9-24ed-4b91-b056-679dde5380b6"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    }
+  ]
+}
