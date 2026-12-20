@@ -8,7 +8,8 @@ import { TREE_TYPES } from './treeTypes.ts';
 
 const BARK = new Set([ramps.wood, ramps.shadow, ramps.stone].flatMap((r) => r.colors));
 
-test.each(Object.entries(TREE_TYPES))('%s cuts into separate leaf clumps above the trunk', (name, t) => {
+// Props that never sway (fallen log, stump, roots) have no leaf clumps.
+test.each(Object.entries(TREE_TYPES).filter(([, t]) => t.sway > 0))('%s cuts into separate leaf clumps above the trunk', (name, t) => {
   const im = decode(fs.readFileSync(`public/assets/trees/${name}.png`));
   const clumps = findClumps(im.px, im.w, im.h, t.swayFrom);
   expect(clumps.length).toBeGreaterThanOrEqual(t.swayFrom > 60 ? 8 : 2); // big trees have many clumps, bushes a few

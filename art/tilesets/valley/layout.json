@@ -87,6 +87,42 @@
         4,
         4
       ]
+    },
+    {
+      "name": "forest-decor",
+      "file": "forest-decor.png",
+      "at": [
+        0,
+        5
+      ],
+      "size": [
+        8,
+        3
+      ]
+    },
+    {
+      "name": "forest-floor",
+      "file": "forest-floor.png",
+      "at": [
+        4,
+        10
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "deep-water",
+      "file": "deep-water.png",
+      "at": [
+        8,
+        10
+      ],
+      "size": [
+        4,
+        4
+      ]
     }
   ]
 }

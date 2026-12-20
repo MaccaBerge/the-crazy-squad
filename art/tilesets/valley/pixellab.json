@@ -1,5 +1,5 @@
 {
-  "note": "P1 river-valley kit, raw outputs and exact prompts in art/pixellab-p1/ (results.json). decor.png is D1 pebbles (cells 0-12), D2 grass tufts (13-22) and D3 wildflowers (23-30) cut out of their sheets, one per 16x16 cell, read left to right. river and cliff are the meadow-grass versions from art/pixellab-p1c/; meadow-dirt is from art/pixellab-p1b/.",
+  "note": "P1 river-valley kit, raw outputs and exact prompts in art/pixellab-p1/ (results.json). decor.png is D1 pebbles (cells 0-12), D2 grass tufts (13-22) and D3 wildflowers (23-30) cut out of their sheets, one per 16x16 cell, read left to right. river and cliff are the meadow-grass versions from art/pixellab-p1c/; meadow-dirt is from art/pixellab-p1b/. forest-floor (T4), deep-water (T3) and forest-decor (D5 forest scatter cells 0-4 in row 0 plus the leaf pile in cells 5-6, the puddle across row 1 cells 0-2, D6 grass overhangs 2 cells wide at row 1 cells 3-6 and row 2) are from art/pixellab-p2a/.",
   "grass-dirt": "21c48c4c-67a3-4177-984a-fe3addd28dd6",
   "river": "71be65f6-8f8b-4006-9a29-3f3366fd94aa",
   "cliff": "fdbf9b73-3ce8-4581-90ea-0365040f85d3",
@@ -7,5 +7,9 @@
   "grass-tufts": "9d914eaf-baec-4e6a-b07a-9ecce3111693",
   "wildflowers": "7c7f8163-2118-4796-b0f9-4acce033d448",
   "mossy-rock": "b51a4600-607d-450e-8c50-1610b31dbfa8",
-  "meadow-dirt": "c0098cda-6361-4f81-83a9-29d6b06c43a3"
+  "meadow-dirt": "c0098cda-6361-4f81-83a9-29d6b06c43a3",
+  "forest-floor": "3034a19e-e207-402f-8981-6e73f18540e4",
+  "deep-water": "5a828ffb-b8dd-4426-8b71-3ab9f82e1da5",
+  "forest-scatter": "f1b1e67d-3a3a-4b95-b2fa-cc33e6b15c2f",
+  "edge-breakers": "8fa0dfec-e1ac-4c11-b32b-3fc58d2cbdb2"
 }
