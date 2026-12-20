@@ -317,6 +317,402 @@
         "technical_checks_passed": true,
         "approved_by": ""
       }
+    },
+    {
+      "id": "T4-forest-floor",
+      "role": "Wang tileset, shaded forest floor to meadow grass (seed for the forest family)",
+      "path": "art/tilesets/valley/forest-floor.png",
+      "status": "planned",
+      "batch": "P2a forest, step 1 seed",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt T4"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V3-birch-a",
+      "role": "Birch tree (seed for forest plants)",
+      "path": "public/assets/trees/birch.png",
+      "status": "planned",
+      "batch": "P2a forest, step 1 seed",
+      "technical": {
+        "dimensions": "64x96",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt V3"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V3-birch-b",
+      "role": "Birch tree, second variant",
+      "path": "public/assets/trees/birch-b.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "64x96",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt V3"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V4-spruce-a",
+      "role": "Big spruce",
+      "path": "public/assets/trees/spruce.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "64x112",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt V4"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V4-spruce-b",
+      "role": "Big spruce, second variant",
+      "path": "public/assets/trees/spruce-b.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "64x112",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt V4"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V5-ferns",
+      "role": "3 fern clumps (bush entries, no hitbox)",
+      "path": "public/assets/trees/fern-*.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt V5"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V6-shrubs",
+      "role": "4 undergrowth shrubs",
+      "path": "public/assets/trees/shrub-*.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "24-32",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt V6"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V7-log-stump-roots",
+      "role": "Fallen log (blocks), stump, exposed roots",
+      "path": "art/tilesets/valley/forest-props.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "48x16, 24x24, 32x16",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt V7"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "D5-forest-scatter",
+      "role": "Twigs, leaf litter, mushrooms, cracks, puddle (10)",
+      "path": "art/tilesets/valley/decor.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "8-24",
+        "alpha": true,
+        "anchor": "cell-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt D5"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "D6-edge-breakers",
+      "role": "Ragged grass overhangs along grass/dirt borders (6)",
+      "path": "art/tilesets/valley/decor.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "16x8",
+        "alpha": true,
+        "anchor": "top-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt D6"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "T3-deep-water",
+      "role": "Wang tileset, shallow to deep river water",
+      "path": "art/tilesets/valley/deep-water.png",
+      "status": "planned",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "",
+        "created_at": "",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "Environment art plan (Phase 1) doc, prompt T3"
+      },
+      "verification": {
+        "native_scale_reviewed": false,
+        "in_engine_reviewed": false,
+        "technical_checks_passed": false,
+        "approved_by": ""
+      }
     }
   ]
 }
