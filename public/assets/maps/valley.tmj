@@ -23,10 +23,10 @@
    "name": "valley",
    "image": "../tilesets/valley.png",
    "imagewidth": 256,
-   "imageheight": 224,
+   "imageheight": 352,
    "tilewidth": 16,
    "tileheight": 16,
-   "tilecount": 224,
+   "tilecount": 352,
    "columns": 16,
    "margin": 0,
    "spacing": 0,
@@ -453,6 +453,146 @@
     },
     {
      "id": 219,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 224,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 226,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 227,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 240,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 242,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 243,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 256,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 257,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 272,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 273,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 321,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 322,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 337,
+     "properties": [
+      {
+       "name": "collides",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 338,
      "properties": [
       {
        "name": "collides",
@@ -1656,25 +1796,25 @@
    "data": [
     209,
     209,
-    60,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    10,
+    276,
+    276,
+    209,
+    6,
+    23,
+    23,
+    40,
+    209,
+    209,
+    209,
+    226,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    226,
     209,
     209,
     209,
@@ -1728,25 +1868,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    292,
+    209,
+    6,
+    23,
+    23,
+    40,
+    209,
+    209,
+    209,
+    242,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -1800,25 +1940,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    292,
+    209,
+    6,
+    23,
+    23,
+    40,
+    209,
+    209,
+    209,
+    242,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -1872,25 +2012,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    292,
+    209,
+    6,
+    23,
+    23,
+    40,
+    209,
+    209,
+    209,
+    242,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -1944,25 +2084,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    227,
+    228,
+    228,
+    228,
+    228,
+    228,
+    228,
+    228,
+    228,
+    258,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -2016,25 +2156,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    243,
+    244,
+    244,
+    244,
+    244,
+    244,
+    244,
+    244,
+    244,
+    274,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -2088,25 +2228,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    209,
+    209,
+    54,
+    8,
+    8,
+    5,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -2160,25 +2300,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    106,
-    12,
-    12,
-    12,
-    9,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    209,
+    209,
+    6,
+    23,
+    23,
+    40,
+    322,
+    228,
+    228,
+    228,
+    225,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -2232,25 +2372,25 @@
     213,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    122,
-    28,
-    28,
-    28,
-    25,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    209,
+    209,
+    6,
+    23,
+    23,
+    40,
+    338,
+    244,
+    244,
+    244,
+    241,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -2304,25 +2444,25 @@
     213,
     209,
     209,
-    11,
-    12,
-    12,
-    12,
-    12,
-    12,
-    12,
-    42,
+    227,
+    228,
+    228,
+    228,
+    228,
+    228,
+    228,
+    258,
     209,
     209,
     209,
-    76,
-    105,
-    105,
-    105,
-    105,
-    105,
-    105,
-    26,
+    292,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    242,
     209,
     209,
     209,
@@ -2376,25 +2516,25 @@
     213,
     209,
     209,
-    27,
-    28,
-    28,
-    28,
-    28,
-    28,
-    28,
-    58,
+    243,
+    244,
+    244,
+    244,
+    244,
+    244,
+    244,
+    274,
     209,
     209,
     209,
-    11,
-    12,
-    12,
-    12,
-    12,
-    12,
-    12,
-    42,
+    227,
+    228,
+    228,
+    228,
+    228,
+    228,
+    228,
+    258,
     209,
     209,
     209,
@@ -2451,94 +2591,22 @@
     209,
     209,
     209,
+    54,
+    8,
+    8,
+    5,
     209,
     209,
     209,
     209,
-    209,
-    209,
-    209,
-    209,
-    27,
-    28,
-    28,
-    28,
-    28,
-    28,
-    28,
-    58,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    6,
-    170,
-    187,
-    187,
-    204,
-    40,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    200,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    213,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
+    243,
+    244,
+    244,
+    244,
+    244,
+    244,
+    244,
+    274,
     209,
     209,
     209,
@@ -2593,6 +2661,14 @@
     209,
     209,
     209,
+    54,
+    8,
+    22,
+    23,
+    23,
+    7,
+    8,
+    5,
     209,
     209,
     209,
@@ -2601,6 +2677,70 @@
     209,
     209,
     209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    6,
+    170,
+    187,
+    187,
+    204,
+    40,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    209,
+    200,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    213,
+    209,
+    209,
+    209,
+    6,
+    23,
+    23,
+    23,
+    23,
+    23,
+    23,
+    40,
     209,
     209,
     209,
@@ -2665,14 +2805,14 @@
     209,
     209,
     209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
+    6,
+    23,
+    23,
+    23,
+    23,
+    23,
+    23,
+    40,
     209,
     209,
     209,
@@ -2737,14 +2877,14 @@
     209,
     209,
     209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
-    209,
+    37,
+    38,
+    39,
+    23,
+    23,
+    24,
+    38,
+    56,
     209,
     209,
     209,
@@ -2811,10 +2951,10 @@
     209,
     209,
     209,
-    209,
-    209,
-    209,
-    209,
+    37,
+    38,
+    38,
+    56,
     209,
     209,
     209,
@@ -3830,14 +3970,17 @@
     0,
     0,
     0,
-    109,
-    0,
-    111,
-    80,
     0,
     0,
     0,
-    109,
+    0,
+    0,
+    31,
+    0,
+    0,
+    0,
+    0,
+    0,
     0,
     0,
     0,
@@ -3854,16 +3997,7 @@
     0,
     0,
     0,
-    96,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    61,
+    13,
     0,
     0,
     0,
@@ -3874,10 +4008,18 @@
     0,
     0,
     0,
+    112,
     0,
     0,
     0,
     0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    81,
     0,
     0,
     0,
@@ -3897,7 +4039,7 @@
     0,
     0,
     0,
-    84,
+    93,
     0,
     0,
     0,
@@ -3928,8 +4070,7 @@
     0,
     0,
     0,
-    0,
-    0,
+    45,
     0,
     0,
     0,
@@ -3976,7 +4117,6 @@
     0,
     0,
     0,
-    29,
     0,
     0,
     0,
@@ -4004,7 +4144,6 @@
     0,
     0,
     0,
-    14,
     0,
     0,
     0,
@@ -4013,6 +4152,8 @@
     0,
     0,
     0,
+    0,
+    79,
     0,
     109,
     0,
@@ -4114,17 +4255,7 @@
     0,
     0,
     0,
-    84,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    30,
-    94,
+    32,
     0,
     0,
     0,
@@ -4146,10 +4277,19 @@
     0,
     0,
     0,
+    112,
+    64,
     0,
     0,
     0,
     0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    13,
     0,
     0,
     0,
@@ -4199,8 +4339,9 @@
     0,
     0,
     0,
-    110,
-    78,
+    0,
+    0,
+    112,
     0,
     126,
     0,
@@ -4220,13 +4361,13 @@
     0,
     0,
     80,
-    112,
+    29,
     0,
     0,
     0,
     0,
     0,
-    31,
+    0,
     0,
     0,
     0,
@@ -4261,15 +4402,14 @@
     0,
     0,
     0,
-    0,
-    94,
-    0,
-    0,
-    63,
+    96,
     0,
     0,
     0,
+    61,
+    45,
     0,
+    45,
     127,
     0,
     112,
@@ -4336,7 +4476,7 @@
     0,
     78,
     0,
-    126,
+    31,
     0,
     0,
     0,
@@ -4696,17 +4836,17 @@
     0,
     0,
     0,
+    32,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
     0,
     0,
     0,
     94,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
     0,
     0,
     0,
@@ -4838,13 +4978,14 @@
     0,
     0,
     0,
-    0,
-    62,
-    0,
+    13,
     0,
     0,
-    109,
-    94,
+    0,
+    0,
+    0,
+    0,
+    45,
     0,
     0,
     0,
@@ -4906,28 +5047,29 @@
     0,
     82,
     0,
-    81,
+    63,
     0,
     0,
     0,
     0,
-    64,
+    15,
     0,
     0,
     0,
     0,
-    125,
-    0,
-    0,
-    0,
-    0,
-    0,
+    46,
     0,
     0,
     0,
     0,
     0,
     0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    63,
     0,
     0,
     0,
@@ -4983,12 +5125,8 @@
     0,
     0,
     0,
-    96,
-    0,
-    0,
-    0,
-    0,
-    0,
+    47,
+    16,
     0,
     0,
     0,
@@ -5010,11 +5148,15 @@
     0,
     0,
     0,
+    32,
     0,
     0,
     0,
     0,
-    15,
+    0,
+    0,
+    0,
+    0,
     0,
     0,
     0,
@@ -5060,15 +5202,15 @@
     0,
     0,
     0,
-    0,
-    0,
+    119,
+    120,
     31,
     0,
     0,
     0,
     31,
     0,
-    31,
+    80,
     0,
     0,
     0,
@@ -5078,6 +5220,7 @@
     0,
     29,
     0,
+    61,
     0,
     0,
     0,
@@ -5085,10 +5228,7 @@
     0,
     0,
     0,
-    0,
-    0,
-    0,
-    0,
+    79,
     0,
     0,
     0,
@@ -5131,8 +5271,8 @@
     0,
     0,
     0,
-    119,
-    120,
+    102,
+    103,
     0,
     0,
     0,
@@ -5267,9 +5407,9 @@
     0,
     0,
     0,
-    102,
-    103,
     0,
+    113,
+    114,
     113,
     114,
     0,
@@ -10378,10 +10518,10 @@
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 272,
+     "width": 16,
      "height": 16,
      "type": "",
-     "x": 48,
+     "x": 64,
      "y": 0,
      "properties": [
       {
@@ -10406,26 +10546,21 @@
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 144,
+     "width": 16,
      "height": 16,
      "type": "",
-     "x": 336,
+     "x": 80,
      "y": 0,
      "properties": [
       {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
        "name": "kind",
        "type": "string",
-       "value": "meadow"
+       "value": "reeds"
       },
       {
-       "name": "flowers",
+       "name": "density",
        "type": "float",
-       "value": 0.05
+       "value": 6
       }
      ]
     },
@@ -10434,10 +10569,10 @@
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 32,
+     "width": 16,
      "height": 16,
      "type": "",
-     "x": 480,
+     "x": 128,
      "y": 0,
      "properties": [
       {
@@ -10460,18 +10595,23 @@
      "width": 48,
      "height": 16,
      "type": "",
-     "x": 560,
+     "x": 144,
      "y": 0,
      "properties": [
       {
-       "name": "kind",
-       "type": "string",
-       "value": "reeds"
-      },
-      {
        "name": "density",
        "type": "float",
-       "value": 6
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
       }
      ]
     },
@@ -10480,10 +10620,10 @@
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 176,
+     "width": 112,
      "height": 16,
      "type": "",
-     "x": 608,
+     "x": 208,
      "y": 0,
      "properties": [
       {
@@ -10508,6 +10648,108 @@
      "name": "",
      "rotation": 0,
      "visible": true,
+     "width": 144,
+     "height": 16,
+     "type": "",
+     "x": 336,
+     "y": 0,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 104,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 480,
+     "y": 0,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 105,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 560,
+     "y": 0,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 106,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 176,
+     "height": 16,
+     "type": "",
+     "x": 608,
+     "y": 0,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 107,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
      "width": 32,
      "height": 16,
      "type": "",
@@ -10532,14 +10774,14 @@
      ]
     },
     {
-     "id": 104,
+     "id": 108,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 96,
+     "width": 16,
      "height": 16,
      "type": "",
-     "x": 48,
+     "x": 64,
      "y": 16,
      "properties": [
       {
@@ -10560,11 +10802,57 @@
      ]
     },
     {
-     "id": 105,
+     "id": 109,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 112,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 16,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 110,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 128,
+     "y": 16,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 111,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
      "height": 16,
      "type": "",
      "x": 144,
@@ -10588,7 +10876,35 @@
      ]
     },
     {
-     "id": 106,
+     "id": 112,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 208,
+     "y": 16,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.2
+      }
+     ]
+    },
+    {
+     "id": 113,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -10616,7 +10932,7 @@
      ]
     },
     {
-     "id": 107,
+     "id": 114,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -10644,7 +10960,7 @@
      ]
     },
     {
-     "id": 108,
+     "id": 115,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -10667,7 +10983,7 @@
      ]
     },
     {
-     "id": 109,
+     "id": 116,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -10690,7 +11006,7 @@
      ]
     },
     {
-     "id": 110,
+     "id": 117,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -10718,7 +11034,7 @@
      ]
     },
     {
-     "id": 111,
+     "id": 118,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -10726,192 +11042,6 @@
      "height": 16,
      "type": "",
      "x": 0,
-     "y": 32,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 112,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 80,
-     "height": 16,
-     "type": "",
-     "x": 48,
-     "y": 32,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 113,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 144,
-     "height": 16,
-     "type": "",
-     "x": 128,
-     "y": 32,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.2
-      }
-     ]
-    },
-    {
-     "id": 114,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 48,
-     "height": 16,
-     "type": "",
-     "x": 272,
-     "y": 32,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 115,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 192,
-     "height": 16,
-     "type": "",
-     "x": 336,
-     "y": 32,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 116,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 32,
-     "height": 16,
-     "type": "",
-     "x": 528,
-     "y": 32,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "reeds"
-      },
-      {
-       "name": "density",
-       "type": "float",
-       "value": 6
-      }
-     ]
-    },
-    {
-     "id": 117,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 32,
-     "height": 16,
-     "type": "",
-     "x": 608,
-     "y": 32,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "reeds"
-      },
-      {
-       "name": "density",
-       "type": "float",
-       "value": 6
-      }
-     ]
-    },
-    {
-     "id": 118,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 192,
-     "height": 16,
-     "type": "",
-     "x": 640,
      "y": 32,
      "properties": [
       {
@@ -10936,6 +11066,266 @@
      "name": "",
      "rotation": 0,
      "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 64,
+     "y": 32,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 120,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 32,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 121,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 128,
+     "y": 32,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 122,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 144,
+     "y": 32,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.2
+      }
+     ]
+    },
+    {
+     "id": 123,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 64,
+     "height": 16,
+     "type": "",
+     "x": 208,
+     "y": 32,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.2
+      }
+     ]
+    },
+    {
+     "id": 124,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 272,
+     "y": 32,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 125,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 192,
+     "height": 16,
+     "type": "",
+     "x": 336,
+     "y": 32,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 126,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 528,
+     "y": 32,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 127,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 608,
+     "y": 32,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 128,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 192,
+     "height": 16,
+     "type": "",
+     "x": 640,
+     "y": 32,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 129,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
      "width": 32,
      "height": 16,
      "type": "",
@@ -10960,14 +11350,14 @@
      ]
     },
     {
-     "id": 120,
+     "id": 130,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 80,
+     "width": 16,
      "height": 16,
      "type": "",
-     "x": 48,
+     "x": 64,
      "y": 48,
      "properties": [
       {
@@ -10988,14 +11378,60 @@
      ]
     },
     {
-     "id": 121,
+     "id": 131,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 144,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 48,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 132,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
      "height": 16,
      "type": "",
      "x": 128,
+     "y": 48,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 133,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 144,
      "y": 48,
      "properties": [
       {
@@ -11016,7 +11452,35 @@
      ]
     },
     {
-     "id": 122,
+     "id": 134,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 64,
+     "height": 16,
+     "type": "",
+     "x": 208,
+     "y": 48,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.2
+      }
+     ]
+    },
+    {
+     "id": 135,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11044,7 +11508,7 @@
      ]
     },
     {
-     "id": 123,
+     "id": 136,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11072,7 +11536,7 @@
      ]
     },
     {
-     "id": 124,
+     "id": 137,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11095,7 +11559,7 @@
      ]
     },
     {
-     "id": 125,
+     "id": 138,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11118,7 +11582,7 @@
      ]
     },
     {
-     "id": 126,
+     "id": 139,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11146,7 +11610,7 @@
      ]
     },
     {
-     "id": 127,
+     "id": 140,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11174,42 +11638,14 @@
      ]
     },
     {
-     "id": 128,
+     "id": 141,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 80,
+     "width": 64,
      "height": 16,
      "type": "",
-     "x": 48,
-     "y": 64,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 129,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 144,
-     "height": 16,
-     "type": "",
-     "x": 128,
+     "x": 208,
      "y": 64,
      "properties": [
       {
@@ -11230,7 +11666,7 @@
      ]
     },
     {
-     "id": 130,
+     "id": 142,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11258,7 +11694,7 @@
      ]
     },
     {
-     "id": 131,
+     "id": 143,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11286,7 +11722,7 @@
      ]
     },
     {
-     "id": 132,
+     "id": 144,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11309,7 +11745,7 @@
      ]
     },
     {
-     "id": 133,
+     "id": 145,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11332,7 +11768,7 @@
      ]
     },
     {
-     "id": 134,
+     "id": 146,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11360,7 +11796,7 @@
      ]
     },
     {
-     "id": 135,
+     "id": 147,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11388,42 +11824,14 @@
      ]
     },
     {
-     "id": 136,
+     "id": 148,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 96,
+     "width": 48,
      "height": 16,
      "type": "",
-     "x": 48,
-     "y": 80,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 137,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 112,
-     "height": 16,
-     "type": "",
-     "x": 144,
+     "x": 208,
      "y": 80,
      "properties": [
       {
@@ -11444,7 +11852,7 @@
      ]
     },
     {
-     "id": 138,
+     "id": 149,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11472,7 +11880,7 @@
      ]
     },
     {
-     "id": 139,
+     "id": 150,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11500,7 +11908,7 @@
      ]
     },
     {
-     "id": 140,
+     "id": 151,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11523,7 +11931,7 @@
      ]
     },
     {
-     "id": 141,
+     "id": 152,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11546,7 +11954,7 @@
      ]
     },
     {
-     "id": 142,
+     "id": 153,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11574,7 +11982,7 @@
      ]
     },
     {
-     "id": 143,
+     "id": 154,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11602,11 +12010,11 @@
      ]
     },
     {
-     "id": 144,
+     "id": 155,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 272,
+     "width": 32,
      "height": 16,
      "type": "",
      "x": 48,
@@ -11630,7 +12038,58 @@
      ]
     },
     {
-     "id": 145,
+     "id": 156,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 64,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 96,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 157,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 176,
+     "height": 16,
+     "type": "",
+     "x": 144,
+     "y": 96,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 158,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11658,7 +12117,7 @@
      ]
     },
     {
-     "id": 146,
+     "id": 159,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11681,7 +12140,7 @@
      ]
     },
     {
-     "id": 147,
+     "id": 160,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11704,7 +12163,7 @@
      ]
     },
     {
-     "id": 148,
+     "id": 161,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11732,7 +12191,7 @@
      ]
     },
     {
-     "id": 149,
+     "id": 162,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11760,11 +12219,11 @@
      ]
     },
     {
-     "id": 150,
+     "id": 163,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 96,
+     "width": 32,
      "height": 16,
      "type": "",
      "x": 48,
@@ -11788,7 +12247,53 @@
      ]
     },
     {
-     "id": 151,
+     "id": 164,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 112,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 165,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 128,
+     "y": 112,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 166,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11816,7 +12321,7 @@
      ]
     },
     {
-     "id": 152,
+     "id": 167,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11844,7 +12349,7 @@
      ]
     },
     {
-     "id": 153,
+     "id": 168,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11867,7 +12372,7 @@
      ]
     },
     {
-     "id": 154,
+     "id": 169,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11890,7 +12395,7 @@
      ]
     },
     {
-     "id": 155,
+     "id": 170,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11918,7 +12423,7 @@
      ]
     },
     {
-     "id": 156,
+     "id": 171,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11946,7 +12451,7 @@
      ]
     },
     {
-     "id": 157,
+     "id": 172,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -11974,7 +12479,7 @@
      ]
     },
     {
-     "id": 158,
+     "id": 173,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12002,11 +12507,11 @@
      ]
     },
     {
-     "id": 159,
+     "id": 174,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 96,
+     "width": 32,
      "height": 16,
      "type": "",
      "x": 48,
@@ -12030,7 +12535,53 @@
      ]
     },
     {
-     "id": 160,
+     "id": 175,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 128,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 176,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 128,
+     "y": 128,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 177,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12058,7 +12609,7 @@
      ]
     },
     {
-     "id": 161,
+     "id": 178,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12086,7 +12637,7 @@
      ]
     },
     {
-     "id": 162,
+     "id": 179,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12109,7 +12660,7 @@
      ]
     },
     {
-     "id": 163,
+     "id": 180,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12118,462 +12669,6 @@
      "type": "",
      "x": 592,
      "y": 128,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "reeds"
-      },
-      {
-       "name": "density",
-       "type": "float",
-       "value": 6
-      }
-     ]
-    },
-    {
-     "id": 164,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 32,
-     "height": 16,
-     "type": "",
-     "x": 624,
-     "y": 128,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 165,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 112,
-     "height": 16,
-     "type": "",
-     "x": 656,
-     "y": 128,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.2
-      }
-     ]
-    },
-    {
-     "id": 166,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 16,
-     "height": 16,
-     "type": "",
-     "x": 768,
-     "y": 128,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 167,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 32,
-     "height": 16,
-     "type": "",
-     "x": 0,
-     "y": 144,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 168,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 48,
-     "height": 16,
-     "type": "",
-     "x": 160,
-     "y": 144,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 169,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 96,
-     "height": 16,
-     "type": "",
-     "x": 224,
-     "y": 144,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 170,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 160,
-     "height": 16,
-     "type": "",
-     "x": 336,
-     "y": 144,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 171,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 32,
-     "height": 16,
-     "type": "",
-     "x": 496,
-     "y": 144,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "reeds"
-      },
-      {
-       "name": "density",
-       "type": "float",
-       "value": 6
-      }
-     ]
-    },
-    {
-     "id": 172,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 32,
-     "height": 16,
-     "type": "",
-     "x": 576,
-     "y": 144,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "reeds"
-      },
-      {
-       "name": "density",
-       "type": "float",
-       "value": 6
-      }
-     ]
-    },
-    {
-     "id": 173,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 48,
-     "height": 16,
-     "type": "",
-     "x": 608,
-     "y": 144,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 174,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 112,
-     "height": 16,
-     "type": "",
-     "x": 656,
-     "y": 144,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.2
-      }
-     ]
-    },
-    {
-     "id": 175,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 16,
-     "height": 16,
-     "type": "",
-     "x": 768,
-     "y": 144,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 176,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 32,
-     "height": 16,
-     "type": "",
-     "x": 0,
-     "y": 160,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 177,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 48,
-     "height": 16,
-     "type": "",
-     "x": 160,
-     "y": 160,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 178,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 160,
-     "height": 16,
-     "type": "",
-     "x": 336,
-     "y": 160,
-     "properties": [
-      {
-       "name": "density",
-       "type": "float",
-       "value": 22
-      },
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "meadow"
-      },
-      {
-       "name": "flowers",
-       "type": "float",
-       "value": 0.05
-      }
-     ]
-    },
-    {
-     "id": 179,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 16,
-     "height": 16,
-     "type": "",
-     "x": 496,
-     "y": 160,
-     "properties": [
-      {
-       "name": "kind",
-       "type": "string",
-       "value": "reeds"
-      },
-      {
-       "name": "density",
-       "type": "float",
-       "value": 6
-      }
-     ]
-    },
-    {
-     "id": 180,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 16,
-     "height": 16,
-     "type": "",
-     "x": 576,
-     "y": 160,
      "properties": [
       {
        "name": "kind",
@@ -12592,11 +12687,11 @@
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 64,
+     "width": 32,
      "height": 16,
      "type": "",
-     "x": 592,
-     "y": 160,
+     "x": 624,
+     "y": 128,
      "properties": [
       {
        "name": "density",
@@ -12624,7 +12719,7 @@
      "height": 16,
      "type": "",
      "x": 656,
-     "y": 160,
+     "y": 128,
      "properties": [
       {
        "name": "density",
@@ -12652,7 +12747,7 @@
      "height": 16,
      "type": "",
      "x": 768,
-     "y": 160,
+     "y": 128,
      "properties": [
       {
        "name": "density",
@@ -12673,6 +12768,462 @@
     },
     {
      "id": 184,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 0,
+     "y": 144,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 185,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 160,
+     "y": 144,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 186,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 96,
+     "height": 16,
+     "type": "",
+     "x": 224,
+     "y": 144,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 187,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 160,
+     "height": 16,
+     "type": "",
+     "x": 336,
+     "y": 144,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 188,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 496,
+     "y": 144,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 189,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 576,
+     "y": 144,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 190,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 608,
+     "y": 144,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 191,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 112,
+     "height": 16,
+     "type": "",
+     "x": 656,
+     "y": 144,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.2
+      }
+     ]
+    },
+    {
+     "id": 192,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 768,
+     "y": 144,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 193,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 0,
+     "y": 160,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 194,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 160,
+     "y": 160,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 195,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 160,
+     "height": 16,
+     "type": "",
+     "x": 336,
+     "y": 160,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 196,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 496,
+     "y": 160,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 197,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 576,
+     "y": 160,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 198,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 64,
+     "height": 16,
+     "type": "",
+     "x": 592,
+     "y": 160,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 199,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 112,
+     "height": 16,
+     "type": "",
+     "x": 656,
+     "y": 160,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.2
+      }
+     ]
+    },
+    {
+     "id": 200,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 768,
+     "y": 160,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 201,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12700,11 +13251,11 @@
      ]
     },
     {
-     "id": 185,
+     "id": 202,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 144,
+     "width": 16,
      "height": 16,
      "type": "",
      "x": 64,
@@ -12728,7 +13279,58 @@
      ]
     },
     {
-     "id": 186,
+     "id": 203,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 64,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 176,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 204,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 64,
+     "height": 16,
+     "type": "",
+     "x": 144,
+     "y": 176,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "golden"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 205,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12756,7 +13358,7 @@
      ]
     },
     {
-     "id": 187,
+     "id": 206,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12779,7 +13381,7 @@
      ]
     },
     {
-     "id": 188,
+     "id": 207,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12802,7 +13404,7 @@
      ]
     },
     {
-     "id": 189,
+     "id": 208,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12830,7 +13432,7 @@
      ]
     },
     {
-     "id": 190,
+     "id": 209,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12858,7 +13460,7 @@
      ]
     },
     {
-     "id": 191,
+     "id": 210,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12886,7 +13488,7 @@
      ]
     },
     {
-     "id": 192,
+     "id": 211,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12914,14 +13516,60 @@
      ]
     },
     {
-     "id": 193,
+     "id": 212,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 176,
+     "width": 48,
      "height": 16,
      "type": "",
      "x": 48,
+     "y": 192,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 213,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 128,
+     "y": 192,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 214,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 176,
      "y": 192,
      "properties": [
       {
@@ -12942,7 +13590,7 @@
      ]
     },
     {
-     "id": 194,
+     "id": 215,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12970,7 +13618,7 @@
      ]
     },
     {
-     "id": 195,
+     "id": 216,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -12993,7 +13641,7 @@
      ]
     },
     {
-     "id": 196,
+     "id": 217,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13016,7 +13664,7 @@
      ]
     },
     {
-     "id": 197,
+     "id": 218,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13044,7 +13692,7 @@
      ]
     },
     {
-     "id": 198,
+     "id": 219,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13072,7 +13720,7 @@
      ]
     },
     {
-     "id": 199,
+     "id": 220,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13100,7 +13748,7 @@
      ]
     },
     {
-     "id": 200,
+     "id": 221,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13128,14 +13776,60 @@
      ]
     },
     {
-     "id": 201,
+     "id": 222,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 176,
+     "width": 16,
      "height": 16,
      "type": "",
      "x": 48,
+     "y": 208,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 223,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 160,
+     "y": 208,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 224,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 176,
      "y": 208,
      "properties": [
       {
@@ -13156,7 +13850,7 @@
      ]
     },
     {
-     "id": 202,
+     "id": 225,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13184,7 +13878,7 @@
      ]
     },
     {
-     "id": 203,
+     "id": 226,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13207,7 +13901,7 @@
      ]
     },
     {
-     "id": 204,
+     "id": 227,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13230,7 +13924,7 @@
      ]
     },
     {
-     "id": 205,
+     "id": 228,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13258,7 +13952,7 @@
      ]
     },
     {
-     "id": 206,
+     "id": 229,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13286,7 +13980,7 @@
      ]
     },
     {
-     "id": 207,
+     "id": 230,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13314,7 +14008,7 @@
      ]
     },
     {
-     "id": 208,
+     "id": 231,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13342,14 +14036,60 @@
      ]
     },
     {
-     "id": 209,
+     "id": 232,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 176,
+     "width": 16,
      "height": 16,
      "type": "",
      "x": 48,
+     "y": 224,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 233,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 16,
+     "height": 16,
+     "type": "",
+     "x": 160,
+     "y": 224,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 234,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 176,
      "y": 224,
      "properties": [
       {
@@ -13370,7 +14110,7 @@
      ]
     },
     {
-     "id": 210,
+     "id": 235,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13398,7 +14138,7 @@
      ]
     },
     {
-     "id": 211,
+     "id": 236,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13426,7 +14166,7 @@
      ]
     },
     {
-     "id": 212,
+     "id": 237,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13454,7 +14194,7 @@
      ]
     },
     {
-     "id": 213,
+     "id": 238,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13477,7 +14217,7 @@
      ]
     },
     {
-     "id": 214,
+     "id": 239,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13500,7 +14240,7 @@
      ]
     },
     {
-     "id": 215,
+     "id": 240,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13528,11 +14268,11 @@
      ]
     },
     {
-     "id": 216,
+     "id": 241,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 64,
+     "width": 48,
      "height": 16,
      "type": "",
      "x": 0,
@@ -13556,14 +14296,60 @@
      ]
     },
     {
-     "id": 217,
+     "id": 242,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 144,
+     "width": 48,
      "height": 16,
      "type": "",
-     "x": 64,
+     "x": 48,
+     "y": 240,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 243,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 48,
+     "height": 16,
+     "type": "",
+     "x": 128,
+     "y": 240,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 244,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 32,
+     "height": 16,
+     "type": "",
+     "x": 176,
      "y": 240,
      "properties": [
       {
@@ -13584,7 +14370,7 @@
      ]
     },
     {
-     "id": 218,
+     "id": 245,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13612,7 +14398,7 @@
      ]
     },
     {
-     "id": 219,
+     "id": 246,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13640,7 +14426,7 @@
      ]
     },
     {
-     "id": 220,
+     "id": 247,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13668,7 +14454,7 @@
      ]
     },
     {
-     "id": 221,
+     "id": 248,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13691,7 +14477,7 @@
      ]
     },
     {
-     "id": 222,
+     "id": 249,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13714,7 +14500,7 @@
      ]
     },
     {
-     "id": 223,
+     "id": 250,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13742,11 +14528,11 @@
      ]
     },
     {
-     "id": 224,
+     "id": 251,
      "name": "",
      "rotation": 0,
      "visible": true,
-     "width": 224,
+     "width": 80,
      "height": 16,
      "type": "",
      "x": 0,
@@ -13770,7 +14556,58 @@
      ]
     },
     {
-     "id": 225,
+     "id": 252,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 64,
+     "height": 16,
+     "type": "",
+     "x": 80,
+     "y": 256,
+     "properties": [
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "reeds"
+      },
+      {
+       "name": "density",
+       "type": "float",
+       "value": 6
+      }
+     ]
+    },
+    {
+     "id": 253,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 80,
+     "height": 16,
+     "type": "",
+     "x": 144,
+     "y": 256,
+     "properties": [
+      {
+       "name": "density",
+       "type": "float",
+       "value": 22
+      },
+      {
+       "name": "kind",
+       "type": "string",
+       "value": "meadow"
+      },
+      {
+       "name": "flowers",
+       "type": "float",
+       "value": 0.05
+      }
+     ]
+    },
+    {
+     "id": 254,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13798,7 +14635,7 @@
      ]
     },
     {
-     "id": 226,
+     "id": 255,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13826,7 +14663,7 @@
      ]
     },
     {
-     "id": 227,
+     "id": 256,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13849,7 +14686,7 @@
      ]
     },
     {
-     "id": 228,
+     "id": 257,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13872,7 +14709,7 @@
      ]
     },
     {
-     "id": 229,
+     "id": 258,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13900,7 +14737,7 @@
      ]
     },
     {
-     "id": 230,
+     "id": 259,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13928,7 +14765,7 @@
      ]
     },
     {
-     "id": 231,
+     "id": 260,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13956,7 +14793,7 @@
      ]
     },
     {
-     "id": 232,
+     "id": 261,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -13979,7 +14816,7 @@
      ]
     },
     {
-     "id": 233,
+     "id": 262,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14002,7 +14839,7 @@
      ]
     },
     {
-     "id": 234,
+     "id": 263,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14030,7 +14867,7 @@
      ]
     },
     {
-     "id": 235,
+     "id": 264,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14058,7 +14895,7 @@
      ]
     },
     {
-     "id": 236,
+     "id": 265,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14086,7 +14923,7 @@
      ]
     },
     {
-     "id": 237,
+     "id": 266,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14109,7 +14946,7 @@
      ]
     },
     {
-     "id": 238,
+     "id": 267,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14132,7 +14969,7 @@
      ]
     },
     {
-     "id": 239,
+     "id": 268,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14160,7 +14997,7 @@
      ]
     },
     {
-     "id": 240,
+     "id": 269,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14188,7 +15025,7 @@
      ]
     },
     {
-     "id": 241,
+     "id": 270,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14216,7 +15053,7 @@
      ]
     },
     {
-     "id": 242,
+     "id": 271,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14239,7 +15076,7 @@
      ]
     },
     {
-     "id": 243,
+     "id": 272,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14262,7 +15099,7 @@
      ]
     },
     {
-     "id": 244,
+     "id": 273,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14290,7 +15127,7 @@
      ]
     },
     {
-     "id": 245,
+     "id": 274,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14318,7 +15155,7 @@
      ]
     },
     {
-     "id": 246,
+     "id": 275,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14346,7 +15183,7 @@
      ]
     },
     {
-     "id": 247,
+     "id": 276,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14374,7 +15211,7 @@
      ]
     },
     {
-     "id": 248,
+     "id": 277,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14397,7 +15234,7 @@
      ]
     },
     {
-     "id": 249,
+     "id": 278,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14420,7 +15257,7 @@
      ]
     },
     {
-     "id": 250,
+     "id": 279,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14448,7 +15285,7 @@
      ]
     },
     {
-     "id": 251,
+     "id": 280,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14476,7 +15313,7 @@
      ]
     },
     {
-     "id": 252,
+     "id": 281,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14504,7 +15341,7 @@
      ]
     },
     {
-     "id": 253,
+     "id": 282,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14532,7 +15369,7 @@
      ]
     },
     {
-     "id": 254,
+     "id": 283,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14555,7 +15392,7 @@
      ]
     },
     {
-     "id": 255,
+     "id": 284,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14578,7 +15415,7 @@
      ]
     },
     {
-     "id": 256,
+     "id": 285,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14606,7 +15443,7 @@
      ]
     },
     {
-     "id": 257,
+     "id": 286,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14634,7 +15471,7 @@
      ]
     },
     {
-     "id": 258,
+     "id": 287,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14662,7 +15499,7 @@
      ]
     },
     {
-     "id": 259,
+     "id": 288,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14690,7 +15527,7 @@
      ]
     },
     {
-     "id": 260,
+     "id": 289,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14713,7 +15550,7 @@
      ]
     },
     {
-     "id": 261,
+     "id": 290,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14736,7 +15573,7 @@
      ]
     },
     {
-     "id": 262,
+     "id": 291,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14764,7 +15601,7 @@
      ]
     },
     {
-     "id": 263,
+     "id": 292,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14792,7 +15629,7 @@
      ]
     },
     {
-     "id": 264,
+     "id": 293,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14820,7 +15657,7 @@
      ]
     },
     {
-     "id": 265,
+     "id": 294,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14848,7 +15685,7 @@
      ]
     },
     {
-     "id": 266,
+     "id": 295,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14871,7 +15708,7 @@
      ]
     },
     {
-     "id": 267,
+     "id": 296,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14894,7 +15731,7 @@
      ]
     },
     {
-     "id": 268,
+     "id": 297,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14922,7 +15759,7 @@
      ]
     },
     {
-     "id": 269,
+     "id": 298,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14950,7 +15787,7 @@
      ]
     },
     {
-     "id": 270,
+     "id": 299,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -14978,7 +15815,7 @@
      ]
     },
     {
-     "id": 271,
+     "id": 300,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15006,7 +15843,7 @@
      ]
     },
     {
-     "id": 272,
+     "id": 301,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15034,7 +15871,7 @@
      ]
     },
     {
-     "id": 273,
+     "id": 302,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15057,7 +15894,7 @@
      ]
     },
     {
-     "id": 274,
+     "id": 303,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15080,7 +15917,7 @@
      ]
     },
     {
-     "id": 275,
+     "id": 304,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15108,7 +15945,7 @@
      ]
     },
     {
-     "id": 276,
+     "id": 305,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15136,7 +15973,7 @@
      ]
     },
     {
-     "id": 277,
+     "id": 306,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15164,7 +16001,7 @@
      ]
     },
     {
-     "id": 278,
+     "id": 307,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15192,7 +16029,7 @@
      ]
     },
     {
-     "id": 279,
+     "id": 308,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15220,7 +16057,7 @@
      ]
     },
     {
-     "id": 280,
+     "id": 309,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15248,7 +16085,7 @@
      ]
     },
     {
-     "id": 281,
+     "id": 310,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15271,7 +16108,7 @@
      ]
     },
     {
-     "id": 282,
+     "id": 311,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15294,7 +16131,7 @@
      ]
     },
     {
-     "id": 283,
+     "id": 312,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15322,7 +16159,7 @@
      ]
     },
     {
-     "id": 284,
+     "id": 313,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15350,7 +16187,7 @@
      ]
     },
     {
-     "id": 285,
+     "id": 314,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15378,7 +16215,7 @@
      ]
     },
     {
-     "id": 286,
+     "id": 315,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15406,7 +16243,7 @@
      ]
     },
     {
-     "id": 287,
+     "id": 316,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15434,7 +16271,7 @@
      ]
     },
     {
-     "id": 288,
+     "id": 317,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15462,7 +16299,7 @@
      ]
     },
     {
-     "id": 289,
+     "id": 318,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15485,7 +16322,7 @@
      ]
     },
     {
-     "id": 290,
+     "id": 319,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15508,7 +16345,7 @@
      ]
     },
     {
-     "id": 291,
+     "id": 320,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15536,7 +16373,7 @@
      ]
     },
     {
-     "id": 292,
+     "id": 321,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15564,7 +16401,7 @@
      ]
     },
     {
-     "id": 293,
+     "id": 322,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15592,7 +16429,7 @@
      ]
     },
     {
-     "id": 294,
+     "id": 323,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15620,7 +16457,7 @@
      ]
     },
     {
-     "id": 295,
+     "id": 324,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15643,7 +16480,7 @@
      ]
     },
     {
-     "id": 296,
+     "id": 325,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15666,7 +16503,7 @@
      ]
     },
     {
-     "id": 297,
+     "id": 326,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15694,7 +16531,7 @@
      ]
     },
     {
-     "id": 298,
+     "id": 327,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15722,7 +16559,7 @@
      ]
     },
     {
-     "id": 299,
+     "id": 328,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15750,7 +16587,7 @@
      ]
     },
     {
-     "id": 300,
+     "id": 329,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15778,7 +16615,7 @@
      ]
     },
     {
-     "id": 301,
+     "id": 330,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15801,7 +16638,7 @@
      ]
     },
     {
-     "id": 302,
+     "id": 331,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15824,7 +16661,7 @@
      ]
     },
     {
-     "id": 303,
+     "id": 332,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15852,7 +16689,7 @@
      ]
     },
     {
-     "id": 304,
+     "id": 333,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15880,7 +16717,7 @@
      ]
     },
     {
-     "id": 305,
+     "id": 334,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15908,7 +16745,7 @@
      ]
     },
     {
-     "id": 306,
+     "id": 335,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15936,7 +16773,7 @@
      ]
     },
     {
-     "id": 307,
+     "id": 336,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15959,7 +16796,7 @@
      ]
     },
     {
-     "id": 308,
+     "id": 337,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -15982,7 +16819,7 @@
      ]
     },
     {
-     "id": 309,
+     "id": 338,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16197,7 +17034,7 @@
      "width": 0,
      "height": 0,
      "type": "young-oak",
-     "x": 140,
+     "x": 185,
      "y": 60,
      "point": true
     },
@@ -16340,9 +17177,9 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "spruce",
-     "x": 841,
-     "y": 439,
+     "type": "undergrowth",
+     "x": 1048,
+     "y": 78,
      "point": true
     },
     {
@@ -16352,9 +17189,9 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "fern-b",
-     "x": 920,
-     "y": 364,
+     "type": "spruce",
+     "x": 1143,
+     "y": 308,
      "point": true
     },
     {
@@ -16364,9 +17201,9 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "stump",
-     "x": 1078,
-     "y": 163,
+     "type": "birch",
+     "x": 894,
+     "y": 454,
      "point": true
     },
     {
@@ -16377,8 +17214,8 @@
      "width": 0,
      "height": 0,
      "type": "fern-c",
-     "x": 930,
-     "y": 188,
+     "x": 1026,
+     "y": 362,
      "point": true
     },
     {
@@ -16388,9 +17225,9 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "spruce",
-     "x": 1079,
-     "y": 314,
+     "type": "spruce-full",
+     "x": 1000,
+     "y": 262,
      "point": true
     },
     {
@@ -16400,9 +17237,9 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "fern-a",
-     "x": 1020,
-     "y": 130,
+     "type": "spruce",
+     "x": 924,
+     "y": 263,
      "point": true
     },
     {
@@ -16412,9 +17249,9 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "spruce",
-     "x": 1005,
-     "y": 277,
+     "type": "fern-a",
+     "x": 948,
+     "y": 123,
      "point": true
     },
     {
@@ -16424,9 +17261,9 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "fern-b",
-     "x": 825,
-     "y": 191,
+     "type": "undergrowth",
+     "x": 975,
+     "y": 116,
      "point": true
     },
     {
@@ -16436,13 +17273,61 @@
      "visible": true,
      "width": 0,
      "height": 0,
-     "type": "fern-a",
-     "x": 813,
-     "y": 339,
+     "type": "fern-c",
+     "x": 969,
+     "y": 149,
      "point": true
     },
     {
      "id": 36,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "spruce",
+     "x": 893,
+     "y": 80,
+     "point": true
+    },
+    {
+     "id": 37,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "undergrowth",
+     "x": 812,
+     "y": 348,
+     "point": true
+    },
+    {
+     "id": 38,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "roots",
+     "x": 945,
+     "y": 348,
+     "point": true
+    },
+    {
+     "id": 39,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "undergrowth",
+     "x": 811,
+     "y": 319,
+     "point": true
+    },
+    {
+     "id": 40,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16454,7 +17339,7 @@
      "point": true
     },
     {
-     "id": 37,
+     "id": 41,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16466,7 +17351,7 @@
      "point": true
     },
     {
-     "id": 38,
+     "id": 42,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16478,7 +17363,7 @@
      "point": true
     },
     {
-     "id": 39,
+     "id": 43,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16490,7 +17375,7 @@
      "point": true
     },
     {
-     "id": 40,
+     "id": 44,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16502,7 +17387,7 @@
      "point": true
     },
     {
-     "id": 41,
+     "id": 45,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16514,7 +17399,7 @@
      "point": true
     },
     {
-     "id": 42,
+     "id": 46,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16526,7 +17411,7 @@
      "point": true
     },
     {
-     "id": 43,
+     "id": 47,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16538,7 +17423,7 @@
      "point": true
     },
     {
-     "id": 44,
+     "id": 48,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16550,7 +17435,7 @@
      "point": true
     },
     {
-     "id": 45,
+     "id": 49,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16562,7 +17447,7 @@
      "point": true
     },
     {
-     "id": 46,
+     "id": 50,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16574,7 +17459,7 @@
      "point": true
     },
     {
-     "id": 47,
+     "id": 51,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16586,7 +17471,7 @@
      "point": true
     },
     {
-     "id": 48,
+     "id": 52,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16598,7 +17483,7 @@
      "point": true
     },
     {
-     "id": 49,
+     "id": 53,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16610,7 +17495,7 @@
      "point": true
     },
     {
-     "id": 50,
+     "id": 54,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16622,7 +17507,7 @@
      "point": true
     },
     {
-     "id": 51,
+     "id": 55,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16634,7 +17519,7 @@
      "point": true
     },
     {
-     "id": 52,
+     "id": 56,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16646,7 +17531,7 @@
      "point": true
     },
     {
-     "id": 53,
+     "id": 57,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16658,7 +17543,7 @@
      "point": true
     },
     {
-     "id": 54,
+     "id": 58,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16670,7 +17555,19 @@
      "point": true
     },
     {
-     "id": 55,
+     "id": 59,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "spruce-full",
+     "x": 1082,
+     "y": 151,
+     "point": true
+    },
+    {
+     "id": 60,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16682,7 +17579,7 @@
      "point": true
     },
     {
-     "id": 56,
+     "id": 61,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16694,19 +17591,7 @@
      "point": true
     },
     {
-     "id": 57,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "spruce",
-     "x": 952,
-     "y": 109,
-     "point": true
-    },
-    {
-     "id": 58,
+     "id": 62,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16718,7 +17603,7 @@
      "point": true
     },
     {
-     "id": 59,
+     "id": 63,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16730,7 +17615,7 @@
      "point": true
     },
     {
-     "id": 60,
+     "id": 64,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16742,7 +17627,7 @@
      "point": true
     },
     {
-     "id": 61,
+     "id": 65,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16754,7 +17639,7 @@
      "point": true
     },
     {
-     "id": 62,
+     "id": 66,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16766,7 +17651,7 @@
      "point": true
     },
     {
-     "id": 63,
+     "id": 67,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16778,7 +17663,7 @@
      "point": true
     },
     {
-     "id": 64,
+     "id": 68,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16790,7 +17675,7 @@
      "point": true
     },
     {
-     "id": 65,
+     "id": 69,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16802,7 +17687,7 @@
      "point": true
     },
     {
-     "id": 66,
+     "id": 70,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16814,7 +17699,7 @@
      "point": true
     },
     {
-     "id": 67,
+     "id": 71,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16826,7 +17711,7 @@
      "point": true
     },
     {
-     "id": 68,
+     "id": 72,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16838,7 +17723,7 @@
      "point": true
     },
     {
-     "id": 69,
+     "id": 73,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16850,7 +17735,7 @@
      "point": true
     },
     {
-     "id": 70,
+     "id": 74,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16862,7 +17747,7 @@
      "point": true
     },
     {
-     "id": 71,
+     "id": 75,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16874,7 +17759,19 @@
      "point": true
     },
     {
-     "id": 72,
+     "id": 76,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "fern-c",
+     "x": 1009,
+     "y": 122,
+     "point": true
+    },
+    {
+     "id": 77,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16886,7 +17783,7 @@
      "point": true
     },
     {
-     "id": 73,
+     "id": 78,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16898,7 +17795,19 @@
      "point": true
     },
     {
-     "id": 74,
+     "id": 79,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "spruce",
+     "x": 937,
+     "y": 93,
+     "point": true
+    },
+    {
+     "id": 80,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16910,7 +17819,7 @@
      "point": true
     },
     {
-     "id": 75,
+     "id": 81,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16922,7 +17831,7 @@
      "point": true
     },
     {
-     "id": 76,
+     "id": 82,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16934,7 +17843,7 @@
      "point": true
     },
     {
-     "id": 77,
+     "id": 83,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16946,7 +17855,7 @@
      "point": true
     },
     {
-     "id": 78,
+     "id": 84,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16958,7 +17867,7 @@
      "point": true
     },
     {
-     "id": 79,
+     "id": 85,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16970,7 +17879,7 @@
      "point": true
     },
     {
-     "id": 80,
+     "id": 86,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16982,7 +17891,19 @@
      "point": true
     },
     {
-     "id": 81,
+     "id": 87,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 0,
+     "height": 0,
+     "type": "spruce",
+     "x": 929,
+     "y": 385,
+     "point": true
+    },
+    {
+     "id": 88,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -16994,7 +17915,7 @@
      "point": true
     },
     {
-     "id": 82,
+     "id": 89,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17006,7 +17927,7 @@
      "point": true
     },
     {
-     "id": 83,
+     "id": 90,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17018,7 +17939,7 @@
      "point": true
     },
     {
-     "id": 84,
+     "id": 91,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17030,19 +17951,7 @@
      "point": true
     },
     {
-     "id": 85,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "spruce-full",
-     "x": 899,
-     "y": 270,
-     "point": true
-    },
-    {
-     "id": 86,
+     "id": 92,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17054,7 +17963,7 @@
      "point": true
     },
     {
-     "id": 87,
+     "id": 93,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17066,7 +17975,7 @@
      "point": true
     },
     {
-     "id": 88,
+     "id": 94,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17078,7 +17987,7 @@
      "point": true
     },
     {
-     "id": 89,
+     "id": 95,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17090,7 +17999,7 @@
      "point": true
     },
     {
-     "id": 90,
+     "id": 96,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17099,78 +18008,6 @@
      "type": "stump",
      "x": 1107,
      "y": 82,
-     "point": true
-    },
-    {
-     "id": 91,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "fern-c",
-     "x": 1022,
-     "y": 173,
-     "point": true
-    },
-    {
-     "id": 92,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "fern-a",
-     "x": 899,
-     "y": 412,
-     "point": true
-    },
-    {
-     "id": 93,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "fern-a",
-     "x": 888,
-     "y": 347,
-     "point": true
-    },
-    {
-     "id": 94,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "roots",
-     "x": 1143,
-     "y": 106,
-     "point": true
-    },
-    {
-     "id": 95,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "birch",
-     "x": 1039,
-     "y": 280,
-     "point": true
-    },
-    {
-     "id": 96,
-     "name": "",
-     "rotation": 0,
-     "visible": true,
-     "width": 0,
-     "height": 0,
-     "type": "undergrowth",
-     "x": 985,
-     "y": 173,
      "point": true
     }
    ]
@@ -17186,7 +18023,7 @@
    "visible": true,
    "objects": [
     {
-     "id": 310,
+     "id": 339,
      "name": "",
      "rotation": 0,
      "visible": true,
@@ -17196,10 +18033,32 @@
      "x": 200,
      "y": 352,
      "point": true
+    },
+    {
+     "id": 340,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 24,
+     "height": 38,
+     "type": "Waterfall",
+     "x": 104,
+     "y": 70
+    },
+    {
+     "id": 341,
+     "name": "",
+     "rotation": 0,
+     "visible": true,
+     "width": 24,
+     "height": 42,
+     "type": "Waterfall",
+     "x": 104,
+     "y": 150
     }
    ]
   }
  ],
  "nextlayerid": 8,
- "nextobjectid": 311
+ "nextobjectid": 342
 }

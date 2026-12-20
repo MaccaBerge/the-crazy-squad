@@ -10,6 +10,7 @@ COLS=16
 def meta(f): return json.load(open(R+'art/pixellab-p1/'+f))['tileset_data']['tiles']
 def tid(t,off): b=t['bounding_box']; return (b['y']//16)*COLS + b['x']//16 + off
 T1=meta('T1_grass_dirt.metadata.json'); T3=json.load(open(R+'art/pixellab-p1b/T3_meadow_dirt.metadata.json'))['tileset_data']['tiles']; T2=json.load(open(R+'art/pixellab-p1c/T2b_river_meadow.metadata.json'))['tileset_data']['tiles']; E1=json.load(open(R+'art/pixellab-p1c/E1b_cliff_meadow.metadata.json'))['tileset_data']['tiles']
+E2=json.load(open(R+'art/pixellab-p2b/E2_terrace_cliff.metadata.json'))['tileset_data']['tiles']  # rust sandstone terrace, rows 14-21
 K=('NW','NE','SW','SE')
 t1={tuple(t['corners'][k] for k in K):tid(t,0) for t in T1}
 t3={tuple(t['corners'][k] for k in K):(tid(t,0)+10*COLS) for t in T3}
@@ -28,6 +29,13 @@ for y in range(H+1):
         elif ((x-12)/7.5)**2+((y-22)/4.2)**2<1: gc[y][x]='d'
         elif 21<=y<=23 and x<12: gc[y][x]='d'        # path from the left edge
         elif 14<=y<=22 and 15<=x<=17 and y+x>30: gc[y][x]='d'  # path up toward the plateau
+# a stream that starts on the upper terrace, falls down both cliffs and ends in a pond (Fawndell reference)
+TERRACES = MODE=='pixellab'
+if TERRACES:
+    for y in range(H+1):
+        for x in range(W+1):
+            if 6<=x<=8 and y<=9: gc[y][x]='w'                          # the stream on both terraces
+            elif ((x-7)/3.4)**2+((y-14)/2.3)**2<1 and y>=12: gc[y][x]='w'  # the pond under the falls
 # deep water only where every neighbouring corner is water, so deep never meets the bank
 for y in range(H+1):
     for x in range(W+1):
@@ -41,17 +49,28 @@ for y in range(H+1):
 for y in range(H,0,-1):
     for x in range(W+1):
         if pc[y][x]=='l' and pc[y-1][x]=='u': pc[y][x]='t'
-# make sure ground under plateau and its faces is grass
+# the upper terrace, on top of the plateau: same corner scheme, its own sandstone cliff (E2)
+pc2=[['l']*(W+1) for _ in range(H+1)]
+if TERRACES:
+    for y in range(H+1):
+        for x in range(W+1):
+            if 4<=x<=12 and y<=4: pc2[y][x]='u'
+    for y in range(H,0,-1):
+        for x in range(W+1):
+            if pc2[y][x]=='l' and pc2[y-1][x]=='u': pc2[y][x]='t'
+# grass under the cliff faces (the face rows and the row below them); terrace tops keep their own ground
 for y in range(H+1):
     for x in range(W+1):
-        if pc[y][x]!='l' or (y>0 and pc[y-1][x]!='l'): gc[y][x]='g'
+        for g in (pc,pc2):
+            if (not TERRACES and g is pc and pc[y][x]!='l') or g[y][x]=='t' or (y>0 and g[y-1][x]=='t'): gc[y][x]='g'
 V={'l':0,'u':1,'t':2}
-def pv(x,y):
-    if 0<=x<=W and 0<=y<=H: return V[pc[y][x]]
-    return None
-def e1(cx,cy):
+def e1(cx,cy,grid=None,TS=None,off=8):
+    grid=grid or pc; TS=TS or E1
+    def pv(x,y):
+        if 0<=x<=W and 0<=y<=H: return V[grid[y][x]]
+        return None
     best=None
-    for t in E1:
+    for t in TS:
         p=t['pattern_4x4']; ok=True; score=0
         for r in range(4):
             for c in range(4):
@@ -63,11 +82,11 @@ def e1(cx,cy):
                 score+=1
             if not ok: break
         if ok and (best is None or score>best[0]): best=(score,t)
-    if best: return tid(best[1],8), best[1]
+    if best: return tid(best[1],off), best[1]
     # centre only
-    want=tuple(pc[cy+dy][cx+dx][0] for dy,dx in((0,0),(0,1),(1,0),(1,1)))
-    for t in E1:
-        if tuple(t['corners'][k][0] for k in K)==want: return tid(t,8),t
+    want=tuple(grid[cy+dy][cx+dx][0] for dy,dx in((0,0),(0,1),(1,0),(1,1)))
+    for t in TS:
+        if tuple(t['corners'][k][0] for k in K)==want: return tid(t,off),t
     return None,None
 G=1  # firstgid
 ground=[0]*(W*H); decor=[0]*(W*H); walls=[0]*(W*H); above=[0]*(W*H)
@@ -76,13 +95,22 @@ for k,c in t2.items():
     if sum(v=='lower' for v in k)>=2: collide.add(c)
 for t in E1:
     if 'transition' in t['corners'].values(): collide.add(tid(t,8))
+for t in E2:
+    if 'transition' in t['corners'].values(): collide.add(tid(t,0)+14*COLS)
 collide.update(t3d.values())
 cellkind=[['']*W for _ in range(H)]
 for cy in range(H):
     for cx in range(W):
         p=[pc[cy][cx],pc[cy][cx+1],pc[cy+1][cx],pc[cy+1][cx+1]]
-        if any(v!='l' for v in p):
-            i,t=e1(cx,cy)
+        p2=[pc2[cy][cx],pc2[cy][cx+1],pc2[cy+1][cx],pc2[cy+1][cx+1]]
+        if any(v!='l' for v in p2) and not all(v=='u' for v in p2):  # the upper terrace's edge and face
+            i,t=e1(cx,cy,pc2,E2,0)
+            if i is None: raise SystemExit('no terrace tile at %d,%d'%(cx,cy))
+            ground[cy*W+cx]=i+14*COLS+G; cellkind[cy][cx]='cliff'; continue
+        if TERRACES and all(v=='u' for v in p): pass  # terrace top: meadow ground like below (the cliff sets share it)
+        elif any(v!='l' for v in p):
+            if TERRACES: i,t=e1(cx,cy,pc,E2,0); i=None if i is None else i+14*COLS  # both levels in the rust sandstone
+            else: i,t=e1(cx,cy)
             if i is None: missing+=1; i=t1[('upper',)*4] if p.count('u')>=2 else t1[('upper',)*4]
             ground[cy*W+cx]=i+G; cellkind[cy][cx]='plateau' if all(v=='u' for v in p) else 'cliff'; continue
         c=[gc[cy][cx],gc[cy][cx+1],gc[cy+1][cx],gc[cy+1][cx+1]]
@@ -147,7 +175,7 @@ def bank_x(y,side): return (river_c(y/16)+side*3.6)*16
 for y,side,kind in [(40,-1,'willow'),(150,1,'willow'),(300,-1,'willow'),(410,1,'willow'),(230,1,'alder'),(90,1,'alder'),(360,-1,'alder')]:
     trees.append(pt(kind,round(bank_x(y,side)),y))
 for x,y,k in [(700,120,'alder'),(735,150,'alder'),(712,190,'young-oak'),(690,330,'alder'),(730,380,'spreading-oak'),(470,470,'alder'),
-              (90,40,'alder'),(140,60,'young-oak'),(260,40,'alder'),(300,120,'round-bush'),(80,130,'berry-bush'),
+              (90,40,'alder'),(185,60,'young-oak'),(260,40,'alder'),(300,120,'round-bush'),(80,130,'berry-bush'),
               (40,330,'alder'),(250,440,'alder'),(290,460,'young-oak'),(180,250,'flowering-bush'),(70,440,'round-bush'),
               (420,250,'round-bush'),(600,40,'young-oak'),(640,250,'berry-bush')]:
     trees.append(pt(k,x,y))
@@ -188,6 +216,9 @@ for cy in range(H):
             area(x0*16,cy*16,(cx-x0)*16,16,[{'name':'kind','type':'string','value':'reeds'},{'name':'density','type':'float','value':6}])
         else: cx+=1
 ents=[pt('PlayerSpawn',200,352)]
+if TERRACES:  # the falls over the two cliff faces where the stream tips over
+    ents.append(obj(type='Waterfall',x=6*16+8,y=4*16+6,width=24,height=2*16+6))
+    ents.append(obj(type='Waterfall',x=6*16+8,y=9*16+6,width=24,height=2*16+10))
 def tl(id_,name,data): return {'id':id_,'name':name,'type':'tilelayer','width':W,'height':H,'x':0,'y':0,'opacity':1,'visible':True,'data':data}
 def og(id_,name,objs): return {'id':id_,'name':name,'type':'objectgroup','draworder':'topdown','x':0,'y':0,'opacity':1,'visible':True,'objects':objs}
 # wangset for painting dirt/grass/water in Tiled
@@ -212,8 +243,8 @@ for i in sorted(collide|patch_ids):
     tiles.append({'id':i,'properties':pr})
 for k,i in t4.items(): wt.append({'tileid':i,'wangid':wid(tuple('upper' if v=='upper' else 'lower' for v in k),4,5)})
 for k,i in t3d.items(): wt.append({'tileid':i,'wangid':wid(k,6,3)})
-ts={'firstgid':G,'name':'valley','image':'../tilesets/valley.png','imagewidth':256,'imageheight':224,'tilewidth':16,'tileheight':16,
-    'tilecount':224,'columns':16,'margin':0,'spacing':0,'tiles':tiles,
+ts={'firstgid':G,'name':'valley','image':'../tilesets/valley.png','imagewidth':256,'imageheight':352,'tilewidth':16,'tileheight':16,
+    'tilecount':352,'columns':16,'margin':0,'spacing':0,'tiles':tiles,
     'wangsets':[{'name':'Valley ground','type':'corner','tile':-1,'colors':[
         {'name':'Dirt','color':'#d2ad80','tile':-1,'probability':1},{'name':'Grass','color':'#3f7a2e','tile':-1,'probability':1},{'name':'Water','color':'#549e9f','tile':-1,'probability':1},{'name':'Meadow','color':'#8ebe48','tile':-1,'probability':1},{'name':'Forest floor','color':'#4f4a1c','tile':-1,'probability':1},{'name':'Deep water','color':'#27596c','tile':-1,'probability':1}],'wangtiles':wt}]}
 m={'compressionlevel':-1,'height':H,'width':W,'infinite':False,'orientation':'orthogonal','renderorder':'right-down','tiledversion':'1.11.0','type':'map','version':'1.10',

@@ -727,6 +727,82 @@
         "technical_checks_passed": true,
         "approved_by": ""
       }
+    },
+    {
+      "id": "E2-terrace-cliff",
+      "role": "Wang cliff tileset, rust sandstone face, meadow on both levels (used for every cliff in the valley)",
+      "path": "art/tilesets/valley/terrace.png",
+      "status": "in-testing",
+      "batch": "P2b terraces",
+      "technical": {
+        "dimensions": "64x128",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "meadow on both levels"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab + art/tilesets/valley/terrace-top.mjs",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2b/results.json (E2)",
+        "pixellab_id": "3839f23e-ecf4-4e2b-b6b1-75af3bbcce89"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      },
+      "notes": "Upper level came as the darker E1b plateau grass (PixelLab can't join a terrain to itself); terrace-top.mjs swaps it for the meadow. cliff.png (E1b) gets the same swap."
+    },
+    {
+      "id": "W2-waterfall",
+      "role": "Animated waterfall over a cliff face",
+      "path": "src/nature/waterfall.ts (Waterfall rectangles on Entities)",
+      "status": "in-testing",
+      "batch": "P2b terraces",
+      "technical": {
+        "dimensions": "any width x height",
+        "alpha": true,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "meadow on both levels"
+      ],
+      "source": {
+        "kind": "authored",
+        "url_or_tool": "code",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "src/nature/waterfall.ts",
+        "pixellab_id": ""
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      },
+      "notes": "The PixelLab W2 waterfall (art/pixellab-p2b/W2_*) is kept but unused: its rocks didn't match the cliff and its frames went off the palette. The code version uses only the water ramp."
     }
   ]
 }

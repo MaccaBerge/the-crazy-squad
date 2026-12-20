@@ -34,7 +34,7 @@ The filled-in brief for the `create-game-assets` skill (`.claude/skills/create-g
 
 ## Generation rules for this project
 
-- Generator: PixelLab, run on Marcus's Mac in `/Users/marcusberge/programming/crazy-squad-art`. **Ask Marcus before every generation**, with the asset list and a cost estimate (tilesets cost about 15 credits each).
+- Generator: PixelLab, run on Marcus's Mac in `/Users/marcusberge/programming/crazy-squad-art`. Since 2026-12-20 Marcus lets us use credits freely to reach the best asset: retry and make variants as needed, and record every generation and the credits used in `results.json` (tilesets cost about 15 credits, objects 5 to 6).
 - Generate from the approved seed: pass the current base tile id (meadow grass `b4f5d145-2835-4a00-98c6-d69b78c9fd28`) so new transitions match it.
 
 ## QA, per batch
