@@ -79,3 +79,12 @@ Inspired by DaFluffyPotato's top-down ground: one calm base everyone shares, wit
 - **Water:** sunk below the dirt, with square stepped edges along the tile grid and a short earth bank. Tiles with two or more water corners block movement, and moving grass never grows on blocking tiles.
 - **How it's made:** three PixelLab pro tilesets (`art/tilesets/ground/`, ids in `pixellab.json`), dirt ↔ water, dirt ↔ grass and dirt ↔ deep grass, sharing the same dirt tile and drawn with our palette. `npm run art` packs them into `public/assets/tilesets/ground.png`. Each map embeds it with one corner wangset, `Ground` (Dirt, Grass, Water, Deep grass), so in Tiled you paint terrain and Tiled picks the edge tiles. Grass, deep grass and water never touch each other: keep a strip of dirt between them.
 - **Known limit:** each terrain is one repeating 16 px tile, so big open areas show a pattern. Props, leaves and grass break it up.
+
+## River-valley test kit (2026-12, in testing)
+
+A first try at a lusher look: grass that runs into a river over a muddy bank, a raised grass plateau with a cliff face, a willow and an alder, and scattered pebbles, tufts and flowers. Play it with `?map=valley`.
+
+- **Source:** raw PixelLab output and exact prompts in `art/pixellab-p1/` (`results.json`). `art/tilesets/valley/` packs grass ↔ dirt, grass ↔ river, the cliff (a 3-terrain set: low grass, plateau and the face between) and a decor sheet into `public/assets/tilesets/valley.png`.
+- **Map:** the `Valley ground` wangset paints dirt, grass and water. Cliff tiles are placed by hand: the face sits in the row below the plateau's edge. Face tiles and water tiles with two or more water corners collide; the plateau's side edges don't, so you can walk up onto it.
+- **Decor:** pebbles, tufts and flowers are single tiles on the Decor layer for now. A seeded scatter layer comes later.
+- **Known issues:** the plateau grass is lighter and yellower than the ground grass, the river's edges are stepped along the grid, and grass can now touch water (the dirt-strip rule above doesn't apply to this set).

@@ -18,6 +18,9 @@ const GREEN = {
   'young-oak': { base: { x: 18, y: 43 }, block: { w: 8, h: 4 }, blocksSight: true, swayFrom: 34, sway: 2, shed: 0.3 },
   'slender-tree': { base: { x: 15, y: 68 }, block: { w: 4, h: 3 }, blocksSight: true, swayFrom: 45, sway: 2, shed: 0.25 },
   'small-pine': { base: { x: 11, y: 36 }, block: { w: 6, h: 4 }, blocksSight: true, swayFrom: 33, sway: 1, shed: 0.05 },
+  // River-valley test kit (raw PixelLab output in art/pixellab-p1/): riverside willow and a mid-size filler tree.
+  willow: { base: { x: 39, y: 88 }, block: { w: 14, h: 6 }, blocksSight: true, swayFrom: 70, sway: 2, shed: 0.5 },
+  alder: { base: { x: 23, y: 65 }, block: { w: 8, h: 4 }, blocksSight: true, swayFrom: 50, sway: 2, shed: 0.3 },
   // Bushes: whole thing sways a little, nothing blocks walking or sight (set blocksSight: true to let you hide in them), sheds least.
   'round-bush': { base: { x: 14, y: 22 }, blocksSight: false, swayFrom: 23, sway: 1, shed: 0.08 },
   'berry-bush': { base: { x: 14, y: 25 }, blocksSight: false, swayFrom: 26, sway: 1, shed: 0.08 },
