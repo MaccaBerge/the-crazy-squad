@@ -614,7 +614,7 @@
         "technical_checks_passed": true,
         "approved_by": ""
       },
-      "notes": "Roots came out as a standing root stump, not flat roots; walk-through, no hitbox."
+      "notes": "roots.png was replaced by P2c R1_a (flat). Log and stump are P2a."
     },
     {
       "id": "D5-forest-scatter",
@@ -652,7 +652,7 @@
         "technical_checks_passed": true,
         "approved_by": ""
       },
-      "notes": "Asked for 10 pieces with no outline; got 7 with a dark outline (no crack)."
+      "notes": "Row 0 redone outline-free from P2c picks (F1_e, F2_b, F3_a, F4_a, F5_a, F6_b); the puddle in row 1 is still the P2a one."
     },
     {
       "id": "D6-edge-breakers",
@@ -803,6 +803,330 @@
         "approved_by": ""
       },
       "notes": "The PixelLab W2 waterfall (art/pixellab-p2b/W2_*) is kept but unused: its rocks didn't match the cliff and its frames went off the palette. The code version uses only the water ramp."
+    },
+    {
+      "id": "S1-low-bush",
+      "role": "Low round shrub",
+      "path": "public/assets/trees/low-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "30x31",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S1_b, picked from 2+ candidates)",
+        "pixellab_id": "4ba98fb3-949e-45b5-8484-b142feffeaa6"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S2-leafy-bush",
+      "role": "Spreading leafy bush",
+      "path": "public/assets/trees/leafy-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "31x24",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S2_a, picked from 2+ candidates)",
+        "pixellab_id": "27f7fb0c-bbce-4312-b427-b4a81378d748"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S2-teal-bush",
+      "role": "Teal spreading bush",
+      "path": "public/assets/trees/teal-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "30x24",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S2_b, picked from 2+ candidates)",
+        "pixellab_id": "357c0f09-a407-4152-aea1-9bd6467dd290"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S3-weedy-bush",
+      "role": "Clump of wild grass and weeds",
+      "path": "public/assets/trees/weedy-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "26x23",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S3_a, picked from 2+ candidates)",
+        "pixellab_id": "f6e7481a-1628-4e44-b380-145eeae94255"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S4-blueberry-bush",
+      "role": "Blueberry bush",
+      "path": "public/assets/trees/blueberry-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "31x31",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S4_a, picked from 2+ candidates)",
+        "pixellab_id": "9cecbd62-beea-4aaa-ae6a-2d137dd4fa9f"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "R1-roots",
+      "role": "Roots spreading flat (replaces V7 roots)",
+      "path": "public/assets/trees/roots.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "42x20",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (R1_a, picked from 2+ candidates)",
+        "pixellab_id": "aad086a3-e244-451d-b1d6-6c7038719402"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "R1-roots-trail",
+      "role": "Roots running off a trunk to the right",
+      "path": "public/assets/trees/roots-trail.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "45x18",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (R1_d, picked from 2+ candidates)",
+        "pixellab_id": "8c817221-babc-40ac-a18a-2b7f081f41c1"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "P1-blossom-tree",
+      "role": "Pink blossom accent tree",
+      "path": "public/assets/trees/blossom-tree.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "48x68",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (P1_a, picked from 2+ candidates)",
+        "pixellab_id": "32534057-aec5-4def-95ef-0036e267e8de"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "P2-orange-tree",
+      "role": "Orange autumn accent tree",
+      "path": "public/assets/trees/orange-tree.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "50x70",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (P2_c, picked from 2+ candidates)",
+        "pixellab_id": "bd4eb2c5-8653-4e41-92b7-e1a30272af3e"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
     }
   ]
 }

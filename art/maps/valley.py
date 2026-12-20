@@ -189,10 +189,19 @@ if MODE=='pixellab':
         inside=x-fx0(y)
         if inside<-40: continue
         if inside<24: k=rnd.choice(['birch','birch-twin','birch','fern-a','fern-b','undergrowth'])
-        else: k=rnd.choice(['spruce','spruce','spruce','spruce-full','spruce-full','birch','undergrowth','undergrowth','fern-a','fern-b','fern-c','fern-c','fern-a']+(['stump','roots','fallen-log'] if rnd.random()<0.35 else []))
+        else: k=rnd.choice(['spruce','spruce','spruce','spruce-full','spruce-full','birch','undergrowth','low-bush','teal-bush','blueberry-bush','fern-a','fern-b','fern-c','leafy-bush']+(['stump','roots','fallen-log'] if rnd.random()<0.35 else []))
         d={'spruce':30,'spruce-full':28,'birch':24,'birch-twin':22,'undergrowth':20,'fallen-log':30,'stump':16,'roots':16}.get(k,14)
-        if free(x,y,d): placed.append((x,y)); trees.append(pt(k,round(x),round(y)))
+        if free(x,y,d):
+            placed.append((x,y)); trees.append(pt(k,round(x),round(y)))
+            if k.startswith('spruce') and rnd.random()<0.15: trees.append(pt('roots-trail',round(x)+3,round(y)+2))  # roots running off the trunk
         if len(placed)>=70: break
+# accent trees on the open meadow, spaced out like the reference: pink blossom and orange autumn, plus low shrubs
+if MODE=='pixellab':
+    for x,y,k in [(360,340,'blossom-tree'),(500,445,'orange-tree'),(140,300,'orange-tree'),(380,60,'blossom-tree'),(640,150,'blossom-tree'),
+                  (600,330,'weedy-bush'),(260,330,'leafy-bush'),(450,420,'low-bush'),(110,410,'weedy-bush')]:
+        for dx,dy in [(0,0),(16,0),(-16,0),(0,16),(0,-16),(32,0),(-32,0),(0,32),(0,-32),(32,32),(-32,-32)]:  # nearest meadow spot
+            cx,cy=int((x+dx)//16),int((y+dy-1)//16)
+            if 0<=cx<W and 0<=cy<H and cellkind[cy][cx] in ('grass','plateau'): trees.append(pt(k,x+dx,y+dy)); break
 grass=[]
 def area(x,y,w,h,props): grass.append(obj(type='',x=x,y=y,width=w,height=h,properties=props))
 # meadow grass over every grass cell, as row runs; golden patches and flower meadows in places

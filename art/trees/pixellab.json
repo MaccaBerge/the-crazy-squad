@@ -1,5 +1,5 @@
 {
-  "note": "PixelLab sources of public/assets/trees/*.png: create_object_pro_flash, 1 direction, low top-down, the nature palette (plus autumn, berry or violet where used), Marcus's south sprite as style anchor. The big two are 160x160 canvases; the rest were 96, 128 or 48 px canvases cropped to their content. autumn-* files are recolours made by art/trees/autumn.mjs. birch, birch-twin, spruce, spruce-full, undergrowth (V6 retry, kept as one clump), fern-a/b/c (cut from one V5 sheet), fallen-log, stump and roots come from the P2a forest batch (art/pixellab-p2a/results.json), with the alder as style image.",
+  "note": "PixelLab sources of public/assets/trees/*.png: create_object_pro_flash, 1 direction, low top-down, the nature palette (plus autumn, berry or violet where used), Marcus's south sprite as style anchor. The big two are 160x160 canvases; the rest were 96, 128 or 48 px canvases cropped to their content. autumn-* files are recolours made by art/trees/autumn.mjs. birch, birch-twin, spruce, spruce-full, undergrowth (V6 retry, kept as one clump), fern-a/b/c (cut from one V5 sheet), fallen-log, stump and roots come from the P2a forest batch (art/pixellab-p2a/results.json), with the alder as style image. low-bush, leafy-bush, teal-bush, weedy-bush, blueberry-bush, roots (redo), roots-trail, blossom-tree and orange-tree are picks from the P2c batch (art/pixellab-p2c/, two or more candidates each).",
   "spreading-oak": "d60ff39b-ff32-44c7-9d87-3a86f20ccc8f",
   "gnarled": "591898f3-3aa4-4874-b0a2-b81a6bfcfd35",
   "autumn-maple": "e79f9276-0c1f-4451-ac50-6885290d16e5",
@@ -21,5 +21,13 @@
   "fern-c": "4bd29f1e-cb04-449f-95bf-75add407334b",
   "fallen-log": "9fd2c0d2-e68b-4a4b-86f3-267529b1b045",
   "stump": "3c7b9126-6aff-4ef0-83af-31f81e5ce78e",
-  "roots": "8e98a638-1dfd-44f4-95fa-cfce5f3f908a"
+  "roots": "aad086a3-e244-451d-b1d6-6c7038719402",
+  "low-bush": "4ba98fb3-949e-45b5-8484-b142feffeaa6",
+  "leafy-bush": "27f7fb0c-bbce-4312-b427-b4a81378d748",
+  "teal-bush": "357c0f09-a407-4152-aea1-9bd6467dd290",
+  "weedy-bush": "f6e7481a-1628-4e44-b380-145eeae94255",
+  "blueberry-bush": "9cecbd62-beea-4aaa-ae6a-2d137dd4fa9f",
+  "roots-trail": "8c817221-babc-40ac-a18a-2b7f081f41c1",
+  "blossom-tree": "32534057-aec5-4def-95ef-0036e267e8de",
+  "orange-tree": "bd4eb2c5-8653-4e41-92b7-e1a30272af3e"
 }

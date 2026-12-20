@@ -29,11 +29,20 @@ const GREEN = {
   // Props that stand like trees but never sway: the log blocks walking, the stump is small, the roots lie flat.
   'fallen-log': { base: { x: 26, y: 25 }, block: { w: 40, h: 8 }, blocksSight: false, swayFrom: 0, sway: 0, shed: 0 },
   stump: { base: { x: 13, y: 23 }, block: { w: 12, h: 5 }, blocksSight: false, swayFrom: 0, sway: 0, shed: 0 },
-  roots: { base: { x: 15, y: 25 }, blocksSight: false, swayFrom: 0, sway: 0, shed: 0 },
+  roots: { base: { x: 21, y: 16 }, blocksSight: false, swayFrom: 0, sway: 0, shed: 0 },
+  'roots-trail': { base: { x: 3, y: 12 }, blocksSight: false, swayFrom: 0, sway: 0, shed: 0 }, // lies flat to the right of a trunk
+  // Accent trees (Fawndell reference, batch P2c): a pink blossom tree and an orange autumn tree.
+  'blossom-tree': { base: { x: 24, y: 66 }, block: { w: 6, h: 4 }, blocksSight: true, swayFrom: 50, sway: 2, shed: 0.4 },
+  'orange-tree': { base: { x: 25, y: 67 }, block: { w: 6, h: 4 }, blocksSight: true, swayFrom: 52, sway: 2, shed: 0.6, litter: 40 },
   // Bushes: whole thing sways a little, nothing blocks walking or sight (set blocksSight: true to let you hide in them), sheds least.
   'round-bush': { base: { x: 14, y: 22 }, blocksSight: false, swayFrom: 23, sway: 1, shed: 0.08 },
   'berry-bush': { base: { x: 14, y: 25 }, blocksSight: false, swayFrom: 26, sway: 1, shed: 0.08 },
   'flowering-bush': { base: { x: 15, y: 26 }, blocksSight: false, swayFrom: 27, sway: 1, shed: 0.1 },
+  'low-bush': { base: { x: 14, y: 29 }, blocksSight: false, swayFrom: 30, sway: 1, shed: 0.05 },
+  'leafy-bush': { base: { x: 15, y: 22 }, blocksSight: false, swayFrom: 23, sway: 1, shed: 0.05 },
+  'teal-bush': { base: { x: 14, y: 22 }, blocksSight: false, swayFrom: 23, sway: 1, shed: 0.05 },
+  'weedy-bush': { base: { x: 12, y: 21 }, blocksSight: false, swayFrom: 22, sway: 1, shed: 0 },
+  'blueberry-bush': { base: { x: 16, y: 29 }, blocksSight: false, swayFrom: 30, sway: 1, shed: 0.05 },
   undergrowth: { base: { x: 25, y: 41 }, blocksSight: false, swayFrom: 42, sway: 1, shed: 0.05 },
   'fern-a': { base: { x: 17, y: 27 }, blocksSight: false, swayFrom: 28, sway: 1, shed: 0 },
   'fern-b': { base: { x: 14, y: 29 }, blocksSight: false, swayFrom: 30, sway: 1, shed: 0 },
