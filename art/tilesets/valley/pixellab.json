@@ -1,8 +1,8 @@
 {
-  "note": "P1 river-valley kit, raw outputs and exact prompts in art/pixellab-p1/ (results.json). decor.png is D1 pebbles (cells 0-12), D2 grass tufts (13-22) and D3 wildflowers (23-30) cut out of their sheets, one per 16x16 cell, read left to right.",
+  "note": "P1 river-valley kit, raw outputs and exact prompts in art/pixellab-p1/ (results.json). decor.png is D1 pebbles (cells 0-12), D2 grass tufts (13-22) and D3 wildflowers (23-30) cut out of their sheets, one per 16x16 cell, read left to right. river and cliff are the meadow-grass versions from art/pixellab-p1c/; meadow-dirt is from art/pixellab-p1b/.",
   "grass-dirt": "21c48c4c-67a3-4177-984a-fe3addd28dd6",
-  "river": "87e81b90-e0b4-464b-aa7f-daf1f536961a",
-  "cliff": "d7121413-8279-4ad1-b339-af837061777c",
+  "river": "71be65f6-8f8b-4006-9a29-3f3366fd94aa",
+  "cliff": "fdbf9b73-3ce8-4581-90ea-0365040f85d3",
   "pebbles": "760f3cc3-233a-4913-85bf-8158d212d0d4",
   "grass-tufts": "9d914eaf-baec-4e6a-b07a-9ecce3111693",
   "wildflowers": "7c7f8163-2118-4796-b0f9-4acce033d448",
