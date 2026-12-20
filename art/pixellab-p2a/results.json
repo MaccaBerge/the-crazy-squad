@@ -1,0 +1,257 @@
+{
+  "palette_name": "The Crazy Squad",
+  "style_line": "16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+  "style_anchor_note": "objects took repo-handoff/public/assets/trees/alder.png as style_image (usage: copy palette use, outline, shading, detail density, not shape); PixelLab refuses an anchor larger than the canvas, so smaller canvases got a top-left crop. Tilesets got no style image (PixelLab does not take one together with a palette).",
+  "generations_at_start": {
+    "remaining": 3162,
+    "used": 158
+  },
+  "generations_at_end": {
+    "remaining": 3070,
+    "used": 250
+  },
+  "generations_used_total": 92,
+  "qa": "all 14 PNGs: every opaque pixel is in the 62-colour palette; objects have real alpha; see contact_sheet.png (3x, each on green and pink)",
+  "items": {
+    "T4": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "pixellab_id": "3034a19e-e207-402f-8981-6e73f18540e4",
+      "files": [
+        "T4_forest_floor.png",
+        "T4_forest_floor.metadata.json"
+      ],
+      "lower_base_tile_id": "b4f5d145-2835-4a00-98c6-d69b78c9fd28",
+      "lower": "dense lush meadow grass seen from above like a continuous carpet, many short overlapping grass blades in tufts, warm yellow-green and olive tones",
+      "upper": "shaded forest floor, dark green moss, brown pine needles and scattered fallen brown leaves, a few twigs, darker and cooler than the meadow",
+      "transition": "meadow grass thinning out into moss and needles",
+      "forest_floor_base_tile_id": "fcb9639c-f54b-4fdb-8709-643c0c0d6d6c",
+      "transition_size": 0.25,
+      "generations_used": 15,
+      "attempts": 1
+    },
+    "T3": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "pixellab_id": "5a828ffb-b8dd-4426-8b71-3ab9f82e1da5",
+      "files": [
+        "T3_deep_water.png",
+        "T3_deep_water.metadata.json"
+      ],
+      "upper_base_tile_id": "20df8b13-a778-40fa-aced-a8571f741615",
+      "upper": "clear turquoise river water, lighter shallow water near the edge, a few small light ripple lines",
+      "lower": "deep dark teal river water, slow soft ripples",
+      "transition": "soft gradient from turquoise to deep teal",
+      "deep_water_base_tile_id": "83eaf3e4-8010-41ec-b288-b255a09b6edb",
+      "transition_size": 0.25,
+      "generations_used": 15,
+      "attempts": 1
+    },
+    "V3a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 96,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "prompt": "slim Norwegian birch tree, white bark with dark marks, light airy canopy of small bright green leaf bundles, dusk-blue shade under the canopy. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "905b0b47-9bcd-4334-935a-e1f9464312b4",
+      "files": [
+        "V3a_birch.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1
+    },
+    "V3b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 96,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "prompt": "young Norwegian birch tree with two slim trunks, white bark with dark marks, small airy canopy of bright green leaf bundles leaning slightly right. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "78c17f0d-f595-4ec9-ac9c-671865a6811a",
+      "files": [
+        "V3b_birch.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1
+    },
+    "V4a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 112,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "prompt": "tall Norwegian spruce tree, layered drooping branches in deep green with dusk-blue shade, narrow pointed top, dark trunk visible at the base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "415a903a-2946-4c32-b797-84f13c57eb06",
+      "files": [
+        "V4a_spruce.png"
+      ],
+      "generations_used": 6,
+      "attempts": 1
+    },
+    "V4b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 112,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "prompt": "slightly smaller, fuller Norwegian spruce, dense layered branches in deep green and teal with dusk-blue shade, dark trunk at the base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "8258057a-7ad4-4a12-9bf9-271153547db6",
+      "files": [
+        "V4b_spruce.png"
+      ],
+      "generations_used": 6,
+      "attempts": 1
+    },
+    "V5": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 64,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png cropped to x0-49, y0-63 (50x64; the full 50x70 is taller than the 64 px canvas, which PixelLab refuses)",
+      "prompt": "sheet of 3 separate lush fern clumps, fronds spreading out from the centre, fern and teal greens, each about 24 to 32 px, spaced apart on a transparent background. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "4bd29f1e-cb04-449f-95bf-75add407334b",
+      "files": [
+        "V5_ferns.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1
+    },
+    "V6": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 64,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png cropped to x0-49, y0-63 (50x64; the full 50x70 is taller than the 64 px canvas, which PixelLab refuses)",
+      "prompt": "sheet of 4 separate low leafy undergrowth shrubs, fern, moss and teal greens with dusk-blue shade, each about 24 to 32 px, spaced apart on a transparent background. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "4eb8f128-5357-4635-b79e-7d59bcf9b951",
+      "files": [
+        "V6_shrubs.png",
+        "V6_shrubs_retry.png"
+      ],
+      "generations_used": 10,
+      "attempts": 2,
+      "retry": {
+        "pixellab_id": "56c5824e-62cb-4c83-b29e-efc77875ee88",
+        "seed": 1,
+        "file": "V6_shrubs_retry.png"
+      },
+      "note": "both attempts drew one merged bush instead of 4 separate shrubs; the retry is four touching plants (leafy, two moss mounds, teal leaf) that could be cut apart by hand"
+    },
+    "V7log": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 32,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png cropped to x0-49, y0-31 (50x32, canopy top only; must fit the 32 px tall canvas)",
+      "prompt": "fallen mossy tree log lying on its side, brown bark, moss on the top, broken end showing pale wood rings. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "9fd2c0d2-e68b-4a4b-86f3-267529b1b045",
+      "files": [
+        "V7_log.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1,
+      "note": "grass tufts at the base touch the bottom edge of the canvas"
+    },
+    "V7stump": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png cropped to x9-40, y0-31 (32x32, canopy top only; must fit the 32x32 canvas)",
+      "prompt": "old tree stump with moss on the top, pale wood rings on the cut top, small roots at the base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "3c7b9126-6aff-4ef0-83af-31f81e5ce78e",
+      "files": [
+        "V7_stump.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1
+    },
+    "V7roots": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png cropped to x9-40, y0-31 (32x32, canopy top only; must fit the 32x32 canvas)",
+      "prompt": "exposed twisting brown tree roots coming out of the ground, a little moss, lying flat. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "8e98a638-1dfd-44f4-95fa-cfce5f3f908a",
+      "files": [
+        "V7_roots.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1,
+      "note": "drawn as a low root-stump rather than flat roots; fills the canvas to the right edge"
+    },
+    "D5": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 64,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png cropped to x0-49, y0-63 (50x64; the full 50x70 is taller than the 64 px canvas, which PixelLab refuses)",
+      "prompt": "sheet of 10 small separate forest floor details: twigs, a pile of brown leaves, two small red mushrooms, a cluster of brown mushrooms, a pine cone, a small crack, a small puddle, each 8 to 24 px, lying flat on the ground, no outline, spaced apart on a transparent background",
+      "pixellab_id": "f1b1e67d-3a3a-4b95-b2fa-cc33e6b15c2f",
+      "files": [
+        "D5_forest_scatter.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1,
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "note": "7 pieces, not 10: twigs, leaf pile, pair of red mushrooms, brown mushroom cluster, pine cone, long stick, puddle; no crack; pieces still have a dark outline"
+    },
+    "D6": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 64,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png cropped to x0-49, y0-63 (50x64; the full 50x70 is taller than the 64 px canvas, which PixelLab refuses)",
+      "prompt": "sheet of 6 separate ragged strips of meadow grass overhang, each about 16 px wide and 8 px tall, short yellow-green and olive grass blades hanging down over an edge, no outline, spaced apart on a transparent background",
+      "pixellab_id": "8fa0dfec-e1ac-4c11-b32b-3fc58d2cbdb2",
+      "files": [
+        "D6_edge_breakers.png"
+      ],
+      "generations_used": 5,
+      "attempts": 1,
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      }
+    }
+  }
+}
