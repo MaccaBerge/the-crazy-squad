@@ -12,6 +12,8 @@ import { preloadTitle } from './title/squadTitle';
 
 /** Dev: ?map=backyard skips the title and plays that map straight away. */
 export const DEV_MAP = new URLSearchParams(location.search).get('map');
+/** Dev: ?map=iso plays the isometric test level, built from code (docs/isometric-blueprint.md). */
+const ISO = DEV_MAP === 'iso';
 
 /** Loads the shared assets with a progress bar, then shows the title (game flow blueprint §2). */
 export class PreloadScene extends Phaser.Scene {
@@ -25,7 +27,7 @@ export class PreloadScene extends Phaser.Scene {
     const bar = this.add.rectangle(width / 2 - 40, height / 2, 0, 4, 0xf0bc66).setOrigin(0, 0.5);
     this.load.on(Phaser.Loader.Events.PROGRESS, (p: number) => bar.setSize(80 * p, 4));
     // shortcut: every level's map loads up front; load per level once there are many.
-    for (const map of new Set([...LEVELS.map((l) => l.map), ...(DEV_MAP ? [DEV_MAP] : [])])) preloadMap(this, map);
+    for (const map of new Set([...LEVELS.map((l) => l.map), ...(DEV_MAP && !ISO ? [DEV_MAP] : [])])) preloadMap(this, map);
     preloadSprites(this, SQUAD);
     preloadDogs(this);
     preloadTrees(this);
@@ -37,6 +39,7 @@ export class PreloadScene extends Phaser.Scene {
     makeFont(this);
     makePickupTextures(this);
     createAnims(this, SQUAD);
+    if (ISO) return this.scene.start('iso');
     const dev = DEV_MAP && this.cache.tilemap.exists(DEV_MAP);
     if (DEV_MAP && !dev) console.warn(`?map=${DEV_MAP}: no such map in public/assets/maps, showing the title instead`);
     this.scene.start(dev ? 'level' : 'title', dev ? { map: DEV_MAP } : undefined);

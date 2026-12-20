@@ -9,6 +9,7 @@ import { PreloadScene } from './scenes/PreloadScene';
 import { SettingsScene } from './scenes/SettingsScene';
 import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { TitleScene } from './scenes/TitleScene';
+import { IsoScene } from './scenes/IsoScene';
 import { WEATHER } from './nature/weather';
 import { tuningPanel, tuningSection } from './tuning';
 import { ICE, SHOT } from './combat/shots';
@@ -28,7 +29,7 @@ const game = new Phaser.Game({
   backgroundColor: '#2d5a27',
   scale: { mode: Phaser.Scale.NONE, zoom, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade' },
-  scene: [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene], // the first one starts
+  scene: [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene, IsoScene], // the first one starts
 });
 addEventListener('resize', () => fitView(game));
 
