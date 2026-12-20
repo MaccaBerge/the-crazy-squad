@@ -36,6 +36,7 @@ A level's weather is a property on the map in Tiled: `weather = "sunny"`. Preset
 |---|---|---|---|---|
 | `calm` | very low | none | normal | – |
 | `sunny` | low | rare, soft | normal, warm tint | – |
+| `golden` | low–medium | soft | late-afternoon gold (`#ffe2ac`) | – |
 | `breezy` | medium | regular | normal | leaves drifting (later) |
 | `overcast` | medium | regular | slightly darker, cool tint | – |
 | `storm` | high | frequent, strong | dark, cool tint | rain (later) |
@@ -100,7 +101,7 @@ It lives in `src/nature/wind.ts` with unit tests:
 ### Where grass grows
 
 - In Tiled, a **`Grass` object layer** holds rectangles or polygons: grass areas. Properties: `density` (blades per tile), `types` (which blades), `height` (short or tall), `seed`.
-- Areas are rectangles or polygons. `density` defaults to 6 blades per tile, `seed` defaults to the object's id, `flowers` sets the share of flowers (default 0.04), `kind: "reeds"` makes a reed bed (70% reeds, the rest grass), and `kind: "autumn"` grows autumn grass: dry olive, golden and rust blades and seed heads, with 15% still green.
+- Areas are rectangles or polygons. `density` defaults to 6 blades per tile, `seed` defaults to the object's id, `flowers` sets the share of flowers (default 0.04), `kind: "reeds"` makes a reed bed (70% reeds, the rest grass), `kind: "autumn"` grows autumn grass: dry olive, golden and rust blades and seed heads, with 15% still green. `kind: "meadow"` grows warm, lush yellow-green blades with light tips (no teal), and `kind: "golden"` grows 80% straw and wheat-like seed heads in gold and olive among meadow green. The valley map covers almost every grass tile with meadow at density 22, like Nostra's full grass carpet.
 - The art is in `src/nature/bladeShapes.ts`: 6 grass blades, 3 flowers and 2 reeds, typed in as pixel rows on the cool ramps, with a weight for how often each is picked. Code bends them into the poses. The map test rejects ellipses, points and odd densities.
 - At level load, a **seeded scatter** fills each area with blades. Blades get a small random base lean and a random pose offset, so they don't all look alike.
 - Static grass painted on the ground tiles under them makes the area look full even where blades are sparse.
@@ -163,6 +164,7 @@ A field can hold **tens of thousands of blades**, so:
 - Trees are **points on a `Trees` object layer** in Tiled, with the tree type as the object's type. The point is where the trunk meets the ground. The map test rejects unknown types.
 - **Depth:** a tree sorts with the actors by its base y, so you walk in front of the trunk below it and behind the canopy above it.
 - **Trunk collision:** a static body at the base blocks movement; the canopy doesn't.
+- **Shade:** every tree and bush has a flat, hard-edged oval of shade a little down-right of its trunk, as wide as its image, in night blue at about 26% (rim) and 42% (core). It draws above the grass and the actors, so blades and anyone standing there are shaded, and below canopies (`addShadow` in `src/nature/trees.ts`).
 - **Canopy fade:** when the local player's feet are above the tree's base and an opaque tree pixel is just above them, the tree fades to 45%, and back when they leave.
 
 ### Falling leaves
