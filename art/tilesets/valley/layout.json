@@ -2,10 +2,79 @@
   "columns": 16,
   "rows": 10,
   "pieces": [
-    { "name": "grass-dirt", "file": "grass-dirt.png", "at": [0, 0], "size": [4, 4] },
-    { "name": "river", "file": "river.png", "at": [4, 0], "size": [4, 4] },
-    { "name": "cliff", "file": "cliff.png", "at": [8, 0], "size": [4, 8] },
-    { "name": "decor", "file": "decor.png", "at": [12, 0], "size": [4, 8] },
-    { "name": "mossy-rock", "file": "mossy-rock.png", "at": [12, 8], "size": [2, 2], "crop": true, "blocks": 1 }
+    {
+      "name": "grass-dirt",
+      "file": "grass-dirt.png",
+      "at": [
+        0,
+        0
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "river",
+      "file": "river.png",
+      "at": [
+        4,
+        0
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "cliff",
+      "file": "cliff.png",
+      "at": [
+        8,
+        0
+      ],
+      "size": [
+        4,
+        8
+      ]
+    },
+    {
+      "name": "decor",
+      "file": "decor.png",
+      "at": [
+        12,
+        0
+      ],
+      "size": [
+        4,
+        8
+      ]
+    },
+    {
+      "name": "mossy-rock",
+      "file": "mossy-rock.png",
+      "at": [
+        12,
+        8
+      ],
+      "size": [
+        2,
+        2
+      ],
+      "crop": true,
+      "blocks": 1
+    },
+    {
+      "name": "grass-fill",
+      "file": "grass-fill.png",
+      "at": [
+        0,
+        4
+      ],
+      "size": [
+        8,
+        1
+      ]
+    }
   ]
 }

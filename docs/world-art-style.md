@@ -86,5 +86,6 @@ A first try at a lusher look: grass that runs into a river over a muddy bank, a 
 
 - **Source:** raw PixelLab output and exact prompts in `art/pixellab-p1/` (`results.json`). `art/tilesets/valley/` packs grass ↔ dirt, grass ↔ river, the cliff (a 3-terrain set: low grass, plateau and the face between) and a decor sheet into `public/assets/tilesets/valley.png`.
 - **Map:** the `Valley ground` wangset paints dirt, grass and water. Cliff tiles are placed by hand: the face sits in the row below the plateau's edge. Face tiles and water tiles with two or more water corners collide; the plateau's side edges don't, so you can walk up onto it.
+- **Breaking up the grass:** plain grass cells use one of 8 fill tiles (`art/tilesets/valley/grass-fill.mjs`, seeded specks and tufts in the grass colours), and Ground tiles with the `patches` property get large dark and light patches over their grass pixels (`src/world/groundPatches.ts`), so a big field reads as one meadow instead of a repeating tile.
 - **Decor:** pebbles, tufts and flowers are single tiles on the Decor layer for now. A seeded scatter layer comes later.
 - **Known issues:** the plateau grass is lighter and yellower than the ground grass, the river's edges are stepped along the grid, and grass can now touch water (the dirt-strip rule above doesn't apply to this set).
