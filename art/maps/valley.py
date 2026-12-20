@@ -217,7 +217,7 @@ ts={'firstgid':G,'name':'valley','image':'../tilesets/valley.png','imagewidth':2
     'wangsets':[{'name':'Valley ground','type':'corner','tile':-1,'colors':[
         {'name':'Dirt','color':'#d2ad80','tile':-1,'probability':1},{'name':'Grass','color':'#3f7a2e','tile':-1,'probability':1},{'name':'Water','color':'#549e9f','tile':-1,'probability':1},{'name':'Meadow','color':'#8ebe48','tile':-1,'probability':1},{'name':'Forest floor','color':'#4f4a1c','tile':-1,'probability':1},{'name':'Deep water','color':'#27596c','tile':-1,'probability':1}],'wangtiles':wt}]}
 m={'compressionlevel':-1,'height':H,'width':W,'infinite':False,'orientation':'orthogonal','renderorder':'right-down','tiledversion':'1.11.0','type':'map','version':'1.10',
-   'tilewidth':16,'tileheight':16,'properties':[{'name':'weather','type':'string','value':'golden'}],'tilesets':[ts],
+   'tilewidth':16,'tileheight':16,'properties':[{'name':'weather','type':'string','value':'haze' if MODE=='pixellab' else 'golden'}],'tilesets':[ts],
    'layers':[tl(1,'Ground',ground),tl(2,'Decor',decor),tl(3,'Walls',walls),tl(4,'Above',above),og(5,'Grass',grass),og(6,'Trees',trees),og(7,'Entities',ents)],
    'nextlayerid':8,'nextobjectid':oid[0]}
 json.dump(m,open(R+'public/assets/maps/'+('valley' if MODE=='pixellab' else 'valley-meadow')+'.tmj','w'),indent=1)

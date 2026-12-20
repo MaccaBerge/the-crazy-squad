@@ -12,6 +12,7 @@ import { LocalController } from '../input/localController';
 import { defaultMove, stepVelocity } from '../movement';
 import { Party, SWAP_ACTIONS, type SwapAction } from '../party/party';
 import { DEFAULT_WEATHER, isWeather, WEATHER } from '../nature/weather';
+import { Fog } from '../nature/fog';
 import { footForce } from '../nature/forces';
 import { bladesFromMap, Grass, scatter } from '../nature/grass';
 import { Hanging } from '../nature/hanging';
@@ -126,6 +127,7 @@ export class LevelScene extends Phaser.Scene {
   private leaves!: FallingLeaves;
   private hanging!: Hanging;
   private look!: WeatherLook;
+  private fog!: Fog;
   private dogs!: Dogs;
   private brains: DogAI[] = [];
   private pack: Phaser.GameObjects.GameObject[] = []; // thinking dogs' sprites; colliders read this array live, so spawned dogs just join it
@@ -345,7 +347,8 @@ export class LevelScene extends Phaser.Scene {
     this.reached = new Set(cp?.reached);
     this.drawZones();
     onStage(this.active, spawn.x, spawn.y);
-    this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? []);
+    this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? [], tuning);
+    this.fog = new Fog(this);
     this.pack = this.brains.map((d) => d.sprite);
     for (const d of this.doors) {
       const body = this.physics.add.staticBody(d.x, d.y, d.w, d.h);
@@ -1334,6 +1337,7 @@ export class LevelScene extends Phaser.Scene {
     this.leaves.update(this.worldT, worldDt, tuning);
     this.hanging.update(this.worldT, worldDt, tuning);
     this.look.update(Math.min(delta / 1000, 0.05), tuning.light);
+    this.fog.update(this.worldT, tuning, s);
     this.dogs.face(this.active.x, this.active.y - 8);
     for (const d of this.brains) d.update(this.time.now, this.physics.world.drawDebug);
     if (this.grass) {

@@ -246,3 +246,9 @@ Each step is its own PR.
 - DaFluffyPotato's pygame-grass (MIT): blade images, tile caching, `apply_force`, wind as a sine over time and position, darkening with lean. Tree sway by moving leaf clumps, from his foliage animation.
 - Slynyrd, *Pixelblog 44: Top Down Trees* (2023): leaf bundles, sphere shading, light-order layering, trunk and shadow.
 - Phaser 4 `SpriteGPULayer` docs: per-member frames, large member counts.
+
+## Fog and low sun (2026-12, Fawndell reference)
+
+- **Fog** (`src/nature/fog.ts`): a weather's `fog` (0–1) and `fogColor` draw soft banks that lie in the world and slide downwind. It is drawn at half the game's resolution in 1/16 alpha steps, so its edges stay pixel-made, and it thins around the player so they never vanish in it. It sits under roofs and above everything else.
+- **Low sun** (`src/nature/trees.ts`): a weather's `sun` (shadow length per pixel of height) and `sunDir` (degrees, 0 = right) replace a tree's short oval with its own silhouette laid flat on the ground. It's one flat night-blue colour at 28% alpha, and like the oval it shades grass and anyone standing in it.
+- **`haze` preset:** peach-pink light, lavender fog at 0.7, sun 0.6 toward 32°. The valley map (`?map=valley`) uses it.
