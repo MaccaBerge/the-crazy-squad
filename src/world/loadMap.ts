@@ -1,5 +1,5 @@
 import * as Phaser from 'phaser';
-import { addGroundPatches } from './groundPatches';
+import { addMeadow } from './meadow';
 import { COLLISION_LAYERS, DEPTH, TILESETS, TILE_LAYERS, type TileLayerName } from './constants';
 
 /** Queue a map and every tileset image for loading. Call from a scene's preload(). */
@@ -22,7 +22,7 @@ export function loadMap(scene: Phaser.Scene, key: string) {
     layers[name] = layer;
   }
 
-  addGroundPatches(scene, map, layers.Ground);
+  addMeadow(scene, map, layers.Ground);
 
   scene.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
   scene.cameras.main.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
