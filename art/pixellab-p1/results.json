@@ -1,0 +1,251 @@
+{
+  "palette_name": "The Crazy Squad",
+  "items": {
+    "T1": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "tileset_adherence": 100,
+      "text_guidance_scale": 8,
+      "spread_x": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "note": "tileset_adherence, text_guidance_scale and spread_x are accepted but have no effect in the current PixelLab tool",
+      "pixellab_id": "21c48c4c-67a3-4177-984a-fe3addd28dd6",
+      "files": [
+        "T1_grass_dirt.png",
+        "T1_grass_dirt.metadata.json"
+      ],
+      "lower_base_tile_id": "3c807bff-29b3-4a34-8343-963b0b713993",
+      "lower": "calm pale sandy dirt ground",
+      "upper": "lush rich green meadow grass, three or four green tones, small clusters of darker and lighter blades, a few tiny tufts, soft ragged edge where it meets the dirt, no flowers, no outlines",
+      "transition": "short grass blades spilling over the dirt edge",
+      "transition_size": 0.25,
+      "grass_base_tile_id": "dc38c583-ffe5-4a3c-a69b-55faab6b6381"
+    },
+    "T1v": {
+      "tool": "create_tiles_pro",
+      "pixellab_id": "22942e9a-4c82-488c-8376-61f63a72f502",
+      "files": [
+        "T1v_grass_variants/tile_0.png ... tile_15.png"
+      ],
+      "tile_type": "square_topdown",
+      "tile_size": 16,
+      "tile_view": "top-down",
+      "outline_mode": "segmentation",
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "prompt": "4 numbered tiles, each: lush rich green meadow grass, three or four green tones, small clusters of darker and lighter blades, a few tiny tufts, no flowers, no outlines",
+      "note": "one call returns a full 16-tile sheet; drawn flat top-down so they fill a 16x16 cell; not pixel-matched to T1's grass base tile"
+    },
+    "T2": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "tileset_adherence": 100,
+      "text_guidance_scale": 8,
+      "spread_x": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "note": "tileset_adherence, text_guidance_scale and spread_x are accepted but have no effect in the current PixelLab tool",
+      "pixellab_id": "87e81b90-e0b4-464b-aa7f-daf1f536961a",
+      "files": [
+        "T2_river_grass.png",
+        "T2_river_grass.metadata.json"
+      ],
+      "lower": "clear turquoise river water, lighter shallow water near the edge, a few small light ripple lines",
+      "lower_walkable": false,
+      "upper_base_tile_id": "dc38c583-ffe5-4a3c-a69b-55faab6b6381",
+      "transition": "low muddy earth bank with small stones and wet dark soil, a thin line of white foam on the water",
+      "transition_size": 0.25,
+      "water_base_tile_id": "20df8b13-a778-40fa-aced-a8571f741615"
+    },
+    "E1": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "tileset_adherence": 100,
+      "text_guidance_scale": 8,
+      "spread_x": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "note": "25 tiles on a 4x8 sheet; pick tiles via pattern_4x4 in the metadata",
+      "pixellab_id": "d7121413-8279-4ad1-b339-af837061777c",
+      "files": [
+        "E1_cliff.png",
+        "E1_cliff.metadata.json"
+      ],
+      "lower_base_tile_id": "dc38c583-ffe5-4a3c-a69b-55faab6b6381",
+      "upper": "raised grassy plateau, the same lush grass on top",
+      "transition": "one-tile-tall cliff face of packed brown earth and purple-grey rocks, roots and hanging grass at the top lip, darker at the bottom",
+      "transition_size": 1.0,
+      "plateau_base_tile_id": "e68786d8-a174-462f-83d0-694f11de52ea"
+    },
+    "V1": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 96,
+      "height": 112,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "weeping willow tree by a river, long drooping branches of teal and fern green leaves in bundles, thick gnarled trunk with roots at the base, dark shaded underside of the canopy. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "f74b0683-f059-4a24-9841-fafe75b9f82e",
+      "files": [
+        "V1_willow.png"
+      ]
+    },
+    "V2": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 80,
+      "height": 96,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "medium round alder tree, dense leafy canopy built from clustered leaf bundles, fern and teal greens with dusk-blue shade, straight dark trunk, small roots. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "849d0fd9-24ed-4b91-b056-679dde5380b6",
+      "files": [
+        "V2_alder.png"
+      ]
+    },
+    "D1": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 64,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "sheet of 12 small separate pebbles and flat stones, purple-grey, 4 to 12 px each, lying flat on the ground, no outline, spaced apart on a transparent background",
+      "pixellab_id": "760f3cc3-233a-4913-85bf-8158d212d0d4",
+      "files": [
+        "D1_pebbles.png"
+      ]
+    },
+    "D2": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 64,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "sheet of 10 separate small grass tufts and clover patches, fern and moss greens, 8 to 16 px each, no outline, spaced apart",
+      "pixellab_id": "9d914eaf-baec-4e6a-b07a-9ecce3111693",
+      "files": [
+        "D2_grass_tufts.png"
+      ]
+    },
+    "D3": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 64,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "sheet of 8 separate tiny wildflower patches, white, yellow, violet and pink, 8 to 16 px each, green leaves under each, spaced apart",
+      "pixellab_id": "7c7f8163-2118-4796-b0f9-4acce033d448",
+      "files": [
+        "D3_wildflowers.png"
+      ]
+    },
+    "D4_32_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "purple-grey rock, rounded with flat lit top, moss on the top-left, small pebbles at its base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "seed": 0,
+      "pixellab_id": "9914c475-cdac-4883-92fc-5c89517c798a",
+      "files": [
+        "D4_rock_32_a.png"
+      ]
+    },
+    "D4_32_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "purple-grey rock, rounded with flat lit top, moss on the top-left, small pebbles at its base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "seed": 7,
+      "pixellab_id": "37795e8f-7147-413c-ade9-207edbebe605",
+      "files": [
+        "D4_rock_32_b.png"
+      ],
+      "note": "retry"
+    },
+    "D4_48_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 48,
+      "height": 48,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "purple-grey rock, rounded with flat lit top, moss on the top-left, small pebbles at its base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "seed": 0,
+      "pixellab_id": "e6fe0005-c279-4d04-bf99-e3e334cf842b",
+      "files": [
+        "D4_rock_48_a.png"
+      ]
+    },
+    "D4_48_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 48,
+      "height": 48,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "purple-grey rock, rounded with flat lit top, moss on the top-left, small pebbles at its base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "seed": 7,
+      "pixellab_id": "9608e5d7-61e4-48a8-854e-c3e83a7cc2a3",
+      "files": [
+        "D4_rock_48_b.png"
+      ],
+      "note": "retry"
+    },
+    "D4_32_mossy_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "purple-grey rock, rounded with flat lit top, thick moss covering the top half, small pebbles at its base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "seed": 0,
+      "pixellab_id": "94ebc0f4-8f4e-4e09-96fd-040e62b3e142",
+      "files": [
+        "D4_rock_32_mossy_a.png"
+      ]
+    },
+    "D4_32_mossy_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": null,
+      "prompt": "purple-grey rock, rounded with flat lit top, thick moss covering the top half, small pebbles at its base. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "seed": 7,
+      "pixellab_id": "b51a4600-607d-450e-8c50-1610b31dbfa8",
+      "files": [
+        "D4_rock_32_mossy_b.png"
+      ],
+      "note": "retry"
+    }
+  }
+}
