@@ -47,3 +47,9 @@ so collision and AI stay square-grid maths and height is data.
 ## River appearance
 
 `src/world/river.ts` selects the 3×3 water mask and glint pattern. Repack with `node art/packRiver.mjs` after changing the PixelLab source or `art/riverDepth.mjs`. The depth colours and stones are baked into the 64×32 bank frames. Glints reuse one sprite per open water tile. Add `&stillWater` to freeze the waterfall and glint frames for inspection. The shallow shelf remains blocked and the bridge remains walkable.
+
+## Reflections and ripples
+
+`waterSurface.ts` groups connected water at each height. The bridge joins the channel while covering its surface. `waterEffects.ts` updates the visible water at up to 16 Hz using cached tree stamps and a shared sheet. Up to 24 rings can overlap. Ice contacts come from the projectile sweep and falling ice fragments. Fish and leaves are ambient events.
+
+Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and rain impacts. Use `river=crowd` for dogs. Add `&surface=static` for prepainted trees or `&surface=off` for the control. Rain previews impacts only. The weather sequence is planned separately.

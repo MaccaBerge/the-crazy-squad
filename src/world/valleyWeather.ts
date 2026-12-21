@@ -26,7 +26,7 @@ function glowTexture(scene:Phaser.Scene) {
 // Capture the scenery before actors are spawned. Combat flashes, HUD and pickups
 // keep their own colours while the terrain changes throughout the day.
 export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:Image[], casters:Map<Caster,number>, receivers:ShadowReceiver[],
-  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[]) {
+  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], water?:{update:(dt:number)=>void}) {
   const clock=new ValleyClock();
   const params=new URLSearchParams(location.search);
   const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
@@ -56,10 +56,13 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   let lastX:number|undefined, lastY:number|undefined;
   let sky=skyAt(clock.phase);
   const shadows=terrainShadows(scene,receivers);
+  let waterDt=0;
   const projectShadows=()=>{
     const start=probe.enabled ? performance.now() : 0;
     shadows(casters,shadowAt(clock.phase),enabled && probe.mode!=='noShadows');
     if(probe.enabled) probe.shadow=performance.now()-start;
+    water?.update(waterDt);
+    waterDt=0;
   };
   // Actor movement and animation are resolved after weather in LevelScene.update.
   scene.events.on(Phaser.Scenes.Events.POST_UPDATE,projectShadows);
@@ -92,6 +95,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   illuminate(sky);
   return (dt:number,wind:WindParams) => {
     const start=probe.enabled ? performance.now() : 0;
+    waterDt+=dt;
     elapsed+=dt;
     clock.advance(dt);
     if(elapsed>=nextLight) {

@@ -7,6 +7,7 @@ import { TILE } from './constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from './iso';
 import { makeIsoArt } from './isoArt';
 import { groundFrame } from './isoGround';
+import { waterEffects, type WaterTile } from './waterEffects';
 import { riverFrame, riverGlint } from './river';
 import { understory, meadowTufts, type ValleyArt } from './valleyNature';
 import { valleyLight } from './valleyLight';
@@ -31,7 +32,8 @@ export class IsoView {
   readonly trunks: { x: number; y: number; z: number }[] = [];
   private occluders: Occluder[] = [];
   private falls: Phaser.GameObjects.Image[] = [];
-  private glints: {image: Phaser.GameObjects.Image; rapid:boolean; phase:number}[] = [];
+  private glints: WaterTile[] = [];
+  readonly water: ReturnType<typeof waterEffects>;
   readonly casters = new Map<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, number>();
   private receivers: ShadowReceiver[] = [];
   private readonly comparison = new URLSearchParams(location.search).get('perf') === 'compare'
@@ -85,7 +87,8 @@ export class IsoView {
     const excluded = new Set(lighting);
     const scenery = scene.children.list.slice(start).filter((obj): obj is Phaser.GameObjects.Image =>
       obj instanceof Phaser.GameObjects.Image && !excluded.has(obj) && !obj.texture.key.startsWith('contact-'));
-    this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows);
+    this.water=waterEffects(scene,this.grid,this.origin,this.glints,this.casters);
+    this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,this.water);
     let tick = 0;
     if(!new URLSearchParams(location.search).has("stillWater")) scene.time.addEvent({delay: 100, loop: true, callback: () => {
       tick = (tick+1)%32;
@@ -130,7 +133,7 @@ export class IsoView {
             const {rapid,phase,flip}=riverGlint(falls,tx,ty);
             const image=this.scene.add.image(x,y,'crossing',(rapid?28:20)+phase)
               .setScale(.5).setOrigin(.5,0).setDepth(depth).setFlipX(flip);
-            this.glints.push({image,rapid,phase});
+            this.glints.push({image,rapid,phase,bed,tx,ty});
           }
           if (t.ground === 'bridge') {
             const first = tileAt(this.grid,tx-1,ty)?.ground !== 'bridge';

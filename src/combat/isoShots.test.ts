@@ -66,3 +66,18 @@ describe('isometric combat', () => {
     expect(advanceShot(terrain, shot, 0.4, [a])).toBe(0);
   });
 });
+
+it('signals one actual ice contact, never an overflight or raised bank collision',()=>{
+  const terrain=row('0~~10');
+  const hits:{x:number;y:number;z:number}[]=[];
+  const impact=(p:typeof a,z:number)=>hits.push({...p,z});
+  const high=elevate(terrain,iceBall(a,right,true));
+  expect(advanceShot(terrain,high,.5,[],impact)).toBe('wall');
+  expect(hits).toEqual([]);
+  const low=elevate(terrain,iceBall(a,right,true));
+  low.flight!.vz=-low.vel.x*.5;
+  expect(advanceShot(terrain,low,.5,[],impact)).toBe('wall');
+  expect(hits).toHaveLength(1);
+  expect(hits[0].x).toBeCloseTo(26);
+  expect(hits[0].z).toBe(0);
+});

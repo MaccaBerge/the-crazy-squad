@@ -389,6 +389,11 @@ export class LevelScene extends Phaser.Scene {
     const level = isoTestLevel();
     this.entrance = cabinDoor(level.cabin);
     const river = new URLSearchParams(location.search).get('river');
+    if (river === 'reflection' || river === 'crowd') {
+      level.spawn=cellFeet({x:18,y:20},this.party.active.body.h);
+      if(river==='reflection') level.dogs=[];
+      else level.dogs.forEach((dog,i)=>Object.assign(dog,{tx:[17,19,20][i],ty:20}));
+    }
     if (river === 'bridge' || river === 'falls') {
       level.spawn = cellFeet(river === 'bridge' ? { x: 16, y: 20 } : { x: 11, y: 17 }, this.party.active.body.h);
       level.dogs = [];
@@ -1213,7 +1218,7 @@ export class LevelScene extends Phaser.Scene {
       if (this.iso) {
         const live = shot.back ? this.brains.filter(d => !d.out) : [];
         const result = shot.t > (shot.life ?? SHOT.life) ? 'wall' :
-          advanceShot(this.iso, shot, dt * this.slow, shot.back ? live.map(d => d.feet) : [chest]);
+          advanceShot(this.iso, shot, dt * this.slow, shot.back ? live.map(d => d.feet) : [chest], this.iso.water?.ice);
         if (result === 'flying') return true;
         const at = this.shotPoint(shot);
         if (result === 'bounce') {
@@ -1318,6 +1323,9 @@ export class LevelScene extends Phaser.Scene {
   private burst(shot: Shot) {
     const at = this.shotPoint(shot);
     if (this.iso) {
+      // The burst sheds one visible shard. Only its landing disturbs the pool.
+      if(shot.flight && shot.flight.z>surfaceZ(this.iso.grid,shot.pos.x,shot.pos.y)+1)
+        this.iso.water?.ice(shot.pos,shot.flight.z);
       for (const d of this.brains) {
         const p = d.feet, z = shot.flight!.z;
         if (!d.out && Math.hypot(p.x - shot.pos.x, p.y - shot.pos.y, chestZ(this.iso, p) - z) <= ICE.burst + BODY_PAD &&
