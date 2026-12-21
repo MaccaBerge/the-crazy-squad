@@ -1,3 +1,4 @@
+import { canopyHeights, opening } from './canopy';
 import type * as Phaser from 'phaser';
 import { sortKey, STEP, tileAt, type IsoGrid } from './iso';
 import { TILE } from './constants';
@@ -14,7 +15,7 @@ function noise(x:number,y:number) {
   return (1-v)*((1-u)*value(a,b)+u*value(a+1,b))+v*((1-u)*value(a,b+1)+u*value(a+1,b+1));
 }
 
-export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number}) {
+export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabin:{x:number;y:number}) {
   const layers: Phaser.GameObjects.Image[]=[];
   const {w,h}=grid;
   const key='valley-light';
@@ -54,33 +55,50 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
   tex.getContext().putImageData(pixels,0,0);
   tex.refresh();
 
-  // Soft shafts between the crowns. The gradient vanishes before the walking lane.
-  const beamKey='valley-sun';
+  // Rotate about the pool, so the bottom stays anchored at every sun angle.
+  const beamKey='valley-sun',poolKey='sun-pool';
   if(!scene.textures.exists(beamKey)) {
-    const ray=scene.textures.createCanvas(beamKey,512,320)!;
+    const ray=scene.textures.createCanvas(beamKey,96,320)!;
     const c=ray.getContext();
-    c.transform(1,0,1.52,1,0,0);
-    for(const [x,width,alpha] of [[-130,84,.2],[-72,18,.17],[-46,8,.16],[5,34,.25],[52,5,.12]]) {
+    for(const [x,width,alpha] of [[0,56,.12],[22,16,.16],[41,7,.14],[49,36,.19],[85,6,.1]]) {
       const g=c.createLinearGradient(x,0,x+width,0);
       g.addColorStop(0,'#ffcc6800');
-      g.addColorStop(.48,'rgba(255,204,104,'+alpha+')');
+      g.addColorStop(.48,'rgba(255,211,124,'+alpha+')');
       g.addColorStop(1,'#ffcc6800');
       c.fillStyle=g;
       c.fillRect(x,0,width,320);
     }
-    c.resetTransform();
     c.globalCompositeOperation='destination-in';
     const fade=c.createLinearGradient(0,0,0,320);
     fade.addColorStop(0,'#0000');
-    fade.addColorStop(.47,'#000');
+    fade.addColorStop(.55,'#000');
+    fade.addColorStop(.92,'#0009');
     fade.addColorStop(1,'#0000');
     c.fillStyle=fade;
-    c.fillRect(0,0,512,320);
+    c.fillRect(0,0,96,320);
     ray.refresh();
+    const pool=scene.textures.createCanvas(poolKey,64,32)!;
+    const ctx=pool.getContext();
+    ctx.scale(1,.5);
+    const halo=ctx.createRadialGradient(32,32,0,32,32,23);
+    halo.addColorStop(0,'#ffdc8180');
+    halo.addColorStop(1,'#ffcb5500');
+    ctx.fillStyle=halo;
+    ctx.fillRect(0,0,64,64);
+    pool.refresh();
   }
-  for(const [i,j] of [[9,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]]) {
-    layers.push(scene.add.image(origin.x+16*(i-j)-39,origin.y+8*(i+j)-47,beamKey)
-      .setOrigin(.5).setScale(.5).setDepth(20).setBlendMode('ADD'));
+  const heights=canopyHeights(grid,trunks,cabin);
+  const gaps=[];
+  for(const [i,j] of [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]]) {
+    const tile=tileAt(grid,i,j);
+    if(!tile || tile.water || tile.ramp || tile.ground==='bridge') continue;
+    const x=origin.x+TILE*(i-j),y=origin.y+8*(i+j+1)-tile.h*STEP;
+    const order=sortKey((i+.5)*TILE,(j+.5)*TILE,(tile.h-1)*STEP+.2);
+    const pool=scene.add.image(x,y,poolKey).setScale(.5).setBlendMode('ADD')
+      .setDepth(tile.h?10+order*1e-6:.21);
+    const beam=scene.add.image(x,y,beamKey).setOrigin(.5,1).setScale(.5).setDepth(20).setBlendMode('ADD');
+    layers.push(beam,pool);
+    gaps.push({beam,pool,samples:opening(grid,heights,i,j),light:0});
   }
-  return layers;
+  return {layers,gaps};
 }

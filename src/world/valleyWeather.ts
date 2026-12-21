@@ -1,3 +1,5 @@
+import { transmission } from './canopy';
+import type { valleyLight } from './valleyLight';
 import { probe } from '../valleyPerf';
 import { terrainShadows, type ShadowReceiver } from './terrainShadows';
 import * as Phaser from 'phaser';
@@ -25,14 +27,15 @@ function glowTexture(scene:Phaser.Scene) {
 
 // Capture the scenery before actors are spawned. Combat flashes, HUD and pickups
 // keep their own colours while the terrain changes throughout the day.
-export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:Image[], casters:Map<Caster,number>, receivers:ShadowReceiver[],
+export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:ReturnType<typeof valleyLight>, casters:Map<Caster,number>, receivers:ShadowReceiver[],
   windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], water?:{update:(dt:number)=>void}) {
   const clock=new ValleyClock();
   const params=new URLSearchParams(location.search);
   const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
   if (preset>=0) clock.select(preset);
-  const beams=lighting.filter(img=>img.texture.key==='valley-sun');
-  const ground=lighting.filter(img=>img.texture.key==='valley-light');
+  const {gaps}=lighting;
+  let cloudX=0,cloudY=0;
+  const ground=lighting.layers.filter(img=>img.texture.key==='valley-light');
   const objects=scenery.map(img=>({
     img, base:img.tintTopLeft,
     wet:img.texture.key==='banks' || (img.texture.key==='crossing' && Number(img.frame.name)>=4),
@@ -116,9 +119,18 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
       img.rotation=(gust.x+.04*Math.sin(t*3+img.x))*(tall ? .12 : .44);
     }
     const sun=shadowAt(clock.phase);
-    const rayAngle=Math.atan(1.52)-Math.atan(1.52*Math.sin(sun.angle)/Math.sin(.9));
-    const daylight=enabled && !sun.moon ? Math.min(1,sun.strength*3) : 0;
-    beams.forEach((beam,i)=>beam.setRotation(rayAngle).setAlpha(daylight*sky.beam*(.9+.1*Math.sin(t*.62+i))));
+    const rayAngle=-Math.atan(1.52*Math.sin(sun.angle)/Math.sin(.9));
+    const sin=Math.sin(rayAngle),cos=Math.cos(rayAngle);
+    cloudX+=dt*(4+breeze.x*32);
+    cloudY+=dt*breeze.y*24;
+    for(const gap of gaps) {
+      const {beam,pool,samples}=gap;
+      const cloud=.7+.3*Math.sin((beam.x-cloudX)/42+(beam.y-cloudY)/65);
+      const intensity=enabled ? sky.beam*transmission(samples,sun)*cloud : 0;
+      gap.light=intensity;
+      beam.setRotation(rayAngle).setAlpha(intensity);
+      pool.setAlpha(intensity*.82);
+    }
     for(const {wall,light} of lamps)
       light.setAlpha(enabled ? wall.alpha*(sky.night*.94+sky.beam*.14) : 0);
     const vapor=mixLight(0xd2f6ff,0x8abcef,sky.night);
@@ -147,7 +159,16 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
       const night=enabled ? sky.night : 0;
       const fire=m.halo ? night : 0;
       m.halo?.setPosition(x,y).setDisplaySize(12,12).setAlpha(fire*pulse*.6);
-      const alpha=pulse*(fire+.63*(1-night));
+      let shaft=0;
+      for(const {beam,light} of gaps) {
+        const dy=beam.y-y;
+        if(!light || dy<0 || dy>160) continue;
+        const along=(beam.x-x)*sin+dy*cos;
+        if(along>160) continue;
+        const dx=Math.abs((x-beam.x)*cos-dy*sin);
+        shaft=Math.max(shaft,light*Math.max(0,1-dx/25));
+      }
+      const alpha=pulse*(fire+(.24+.76*shaft)*(1-night));
       dust.fillStyle(fire>.3?0xfffc89:i%5?0xffe6a1:0xe6ba52,alpha)
         .fillRect(Math.round(x),Math.round(y),i%5===0?2:1,1);
     });

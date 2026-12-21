@@ -81,13 +81,13 @@ export class IsoView {
       toggle(probe.mode);
     }
     const windows = this.addCabin(level.cabin);
-    const lighting = valleyLight(scene,this.grid,this.origin);
+    const lighting = valleyLight(scene,this.grid,this.origin,this.trunks,level.cabin);
     for (const f of level.falls) {
       const p = this.at(f.x * TILE, f.y * TILE, STEP); // the block under the water's surface, level 0
       this.falls.push(scene.add.image(p.x, p.y, 'crossing', 4).setScale(.5).setOrigin(.5,0)
         .setDepth(this.depthOf((f.x+.5)*TILE,(f.y+.5)*TILE,.5)));
     }
-    const excluded = new Set(lighting);
+    const excluded = new Set(lighting.layers);
     const scenery = scene.children.list.slice(start).filter((obj): obj is Phaser.GameObjects.Image =>
       obj instanceof Phaser.GameObjects.Image && !excluded.has(obj) && !obj.texture.key.startsWith('contact-'));
     this.water=waterEffects(scene,this.grid,this.origin,this.glints,this.casters);
