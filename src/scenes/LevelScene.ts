@@ -52,7 +52,7 @@ import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } f
 import { playMusic, sfx } from '../audio/sound';
 import { note, text } from '../ui/font';
 import { lastDevice } from '../input/gamepad';
-import { CUTSCENES } from '../story/cutscenes';
+import { CUTSCENES, riverStops } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
 import { type CutsceneStep, Runner } from '../story/runner';
 import { SpeedFx } from '../abilities/speedFx';
@@ -202,6 +202,7 @@ export class LevelScene extends Phaser.Scene {
   private runTime = 0; // s played this run, counted only while the level runs (not paused), carried over from a checkpoint
   private reached = new Set<number>(); // checkpoints reached this run: each counts once, so walking back can't undo a later one
   private done = false; // reached the exit
+  private riverIntro=false;
   private runner?: Runner; // the cutscene playing, if any (cutscene blueprint §3)
   private endCutscene?: () => void;
   private skipNote?: Phaser.GameObjects.BitmapText;
@@ -346,7 +347,7 @@ export class LevelScene extends Phaser.Scene {
       this.shimmer = cam.filters.external.add(new Shimmer(cam)) as Shimmer;
       this.wave = cam.filters.external.add(new Shockwave(cam)) as Shockwave;
     }
-    const zoomTo = (z: number) => cam.setZoom(Phaser.Math.Clamp(z, 0.25*artScale, 3*artScale));
+    const zoomTo = (z: number) => { if(!this.runner) cam.setZoom(Phaser.Math.Clamp(z, 0.25*artScale, 3*artScale)); };
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => zoomTo(cam.zoom * Math.exp(-dy * 0.002))); // smooth on trackpads too
     this.input.keyboard!.on('keydown-MINUS', () => zoomTo(cam.zoom / 1.25));
     this.input.keyboard!.on('keydown-PLUS', () => zoomTo(cam.zoom * 1.25));
@@ -439,6 +440,11 @@ export class LevelScene extends Phaser.Scene {
       this.pickups.push({ id: p.id, kind: p.kind, world: p, img });
     }
     this.spots.clear();
+    this.riverIntro=!cp && new URLSearchParams(location.search).get('reveal')==='river';
+    if(this.riverIntro) for(const stop of riverStops) {
+      const p=this.iso.projectFeet({x:stop.x*TILE,y:stop.y*TILE});
+      this.spots.set(stop.id,{x:p.x,y:p.y-12});
+    }
     this.drawZones();
     if (cp) {
       this.party.activeIndex = cp.active;
@@ -1591,6 +1597,12 @@ export class LevelScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    if (this.iso && this.riverIntro && this.scene.isActive('hud')) {
+      this.riverIntro=false;
+      const props:Zone['props']={cutscene:'river'};
+      for(const {id} of riverStops) props[String(id)]=id;
+      this.playCutscene({id:100,kind:'Trigger',x:0,y:0,w:0,h:0,props});
+    }
     if (this.runner) this.tickCutscene(this.runner, delta);
     else if (this.controller.getIntent(performance.now()).pressed.has('pause')) {
       this.controller.consume('pause');
