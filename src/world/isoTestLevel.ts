@@ -1,3 +1,4 @@
+import type { DogKind } from '../dogs/dogs';
 // The isometric test level (?map=iso): terraces with stairs, a pond spilling over a cliff, a river with a bridge, trees
 // on every level. Built from code until the level editor exists (docs/isometric-blueprint.md, phase 1).
 
@@ -7,8 +8,10 @@ import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
 
 export interface IsoLevel {
+  cabin: Vec; // north corner in tiles, three tiles per wall
   grid: IsoGrid;
   spawn: Vec; // world px
+  dogs: { kind: DogKind; tx: number; ty: number }[];
   trees: { name: TreeName; tx: number; ty: number }[];
   falls: Vec[]; // tiles whose south cliff face carries a waterfall
 }
@@ -40,7 +43,18 @@ export function isoTestLevel(): IsoLevel {
   // A path from the spawn to the first stairs and over the bridge.
   for (let x = 9; x <= 26; x++) if (!at(x, 20).water && at(x, 20).ground !== 'bridge') at(x, 20).ground = 'path';
   for (let y = 15; y <= 20; y++) at(8, y).ground = 'path';
-  for (let x = 4; x <= 8; x++) at(x, 4).ground = 'path';
+  // Show the turn onto the low end of each west-facing stair. Continuing
+  // straight from the first flight runs into the closed side of the second.
+  for (let y = 10; y <= 13; y++) at(8, y).ground = 'path';
+  for (let y = 5; y <= 10; y++) at(9, y).ground = 'path';
+  for (let x = 5; x <= 7; x++) at(x, 5).ground = 'path';
+  for (let y = 2; y < 5; y++) at(5, y).ground = 'path';
+
+  // The east-bank cabin uses the same solid cells as a closed gate.
+  const cabin = { x: 23, y: 13 };
+  for (let y = cabin.y; y < cabin.y + 3; y++)
+    for (let x = cabin.x; x < cabin.x + 3; x++) at(x,y).gate = true;
+  for (let y = cabin.y + 1; y < 20; y++) at(cabin.x + 3,y).ground = 'path';
 
   const trees: IsoLevel['trees'] = [
     { name: 'spreading-oak', tx: 24, ty: 9 },
@@ -49,12 +63,26 @@ export function isoTestLevel(): IsoLevel {
     { name: 'small-pine', tx: 2, ty: 7 },
     { name: 'small-pine', tx: 6, ty: 1 },
     { name: 'gnarled', tx: 27, ty: 26 },
-    { name: 'autumn-maple', tx: 15, ty: 15 },
+    { name: 'slender-tree', tx: 16, ty: 14 },
+    { name: 'small-pine', tx: 14, ty: 11 },
+    { name: 'small-pine', tx: 6, ty: 15 },
+    { name: 'small-pine', tx: 10, ty: 23 },
+    { name: 'slender-tree', tx: 16, ty: 24 },
+    { name: 'small-pine', tx: 21, ty: 16 },
+    { name: 'small-pine', tx: 24, ty: 17 },
+    { name: 'small-pine', tx: 21, ty: 26 },
+    { name: 'slender-tree', tx: 8, ty: 8 },
     { name: 'round-bush', tx: 10, ty: 17 },
     { name: 'berry-bush', tx: 23, ty: 22 },
     { name: 'flowering-bush', tx: 3, ty: 10 },
     { name: 'young-oak', tx: 28, ty: 4 },
     { name: 'round-bush', tx: 12, ty: 6 },
   ];
-  return { grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] };
+  // Leave the spawn safe. One guard on the terrace and a pair across the bridge.
+  const dogs: IsoLevel['dogs'] = [
+    { kind: 'k9-cop', tx: 8, ty: 12 },
+    { kind: 'bruiser', tx: 23, ty: 20 },
+    { kind: 'k9-cop', tx: 25, ty: 18 },
+  ];
+  return { cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] };
 }

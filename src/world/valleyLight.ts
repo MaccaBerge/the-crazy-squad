@@ -1,0 +1,86 @@
+import type * as Phaser from 'phaser';
+import { sortKey, STEP, tileAt, type IsoGrid } from './iso';
+import { TILE } from './constants';
+
+
+// Continuous noise in projected art pixels. All scales share the same world origin.
+function noise(x:number,y:number) {
+  const a=Math.floor(x), b=Math.floor(y), u=x-a, v=y-b;
+  function value(i:number,j:number) {
+    let n=Math.imul(i,374761393)+Math.imul(j,668265263);
+    n=Math.imul(n^(n>>>13),1274126177);
+    return ((n^(n>>>16))>>>0)/4294967296;
+  }
+  return (1-v)*((1-u)*value(a,b)+u*value(a+1,b))+v*((1-u)*value(a,b+1)+u*value(a+1,b+1));
+}
+
+export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number}) {
+  const layers: Phaser.GameObjects.Image[]=[];
+  const {w,h}=grid;
+  const key='valley-light';
+  const tex=scene.textures.exists(key)
+    ? scene.textures.get(key) as Phaser.Textures.CanvasTexture
+    : scene.textures.createCanvas(key,w*64,h*32)!;
+  // Ambient mottling and contact shade stay on the terrain as the sun moves.
+  const pixels=tex.getContext().createImageData(w*64,h*32);
+  const data=pixels.data;
+  for(let j=0;j<h;j++) for(let i=0;i<w;i++) {
+    const tile=tileAt(grid,i,j)!;
+    if(tile.ramp || tile.ground==='bridge') continue;
+    const left=32*(h+i-j)-32, top=16*(i+j);
+    const cliff=(tileAt(grid,i-1,j)?.h??0)>tile.h || (tileAt(grid,i,j-1)?.h??0)>tile.h;
+    for(let py=0;py<32;py++) for(let px=0;px<64;px++) {
+      if(Math.abs(px-31.5)+2*Math.abs(py-15.5)>32) continue;
+      const x=left+px, y=top+py;
+      const a=x-y*1.52, b=y+x*.25;
+      const leaves=noise(x/13,y/7)*.54+noise(x/4,y/2)*.29+noise(x/31,y/23)*.17;
+      const sun=.52*noise(a/145,b/100)+.28*noise(a/61,b/50)+.20*noise(a/22,b/36);
+      const occlusion=cliff ? .45*Math.max(0,1-py/23) : 0;
+      const light=(sun-.52)*2.85+(leaves-.5)*1.75-occlusion;
+      const pos=4*((32*j+py)*64*w+64*i+px);
+      const warm=light>0;
+      data[pos]=warm?255:5;
+      data[pos+1]=warm?198:31;
+      data[pos+2]=warm?64:45;
+      data[pos+3]=Math.round(15*Math.min(warm?7:12,Math.abs(light)*(warm?9:14)))*(tile.water ? .55 : 1);
+    }
+    const frame=String(j*w+i);
+    if (!tex.has(frame)) tex.add(frame,0,64*i,32*j,64,32);
+    const order=sortKey((i+.5)*TILE,(j+.5)*TILE,(tile.h-1)*STEP+.1);
+    const layer=scene.add.image(origin.x+left/2-h*TILE,origin.y+top/2-tile.h*STEP,key,frame)
+      .setOrigin(0).setScale(.5).setDepth(tile.h ? 10+order*1e-6 : .2);
+    layers.push(layer);
+  }
+  tex.getContext().putImageData(pixels,0,0);
+  tex.refresh();
+
+  // Soft shafts between the crowns. The gradient vanishes before the walking lane.
+  const beamKey='valley-sun';
+  if(!scene.textures.exists(beamKey)) {
+    const ray=scene.textures.createCanvas(beamKey,512,320)!;
+    const c=ray.getContext();
+    c.transform(1,0,1.52,1,0,0);
+    for(const [x,width,alpha] of [[-130,84,.2],[-72,18,.17],[-46,8,.16],[5,34,.25],[52,5,.12]]) {
+      const g=c.createLinearGradient(x,0,x+width,0);
+      g.addColorStop(0,'#ffcc6800');
+      g.addColorStop(.48,'rgba(255,204,104,'+alpha+')');
+      g.addColorStop(1,'#ffcc6800');
+      c.fillStyle=g;
+      c.fillRect(x,0,width,320);
+    }
+    c.resetTransform();
+    c.globalCompositeOperation='destination-in';
+    const fade=c.createLinearGradient(0,0,0,320);
+    fade.addColorStop(0,'#0000');
+    fade.addColorStop(.47,'#000');
+    fade.addColorStop(1,'#0000');
+    c.fillStyle=fade;
+    c.fillRect(0,0,512,320);
+    ray.refresh();
+  }
+  for(const [i,j] of [[9,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]]) {
+    layers.push(scene.add.image(origin.x+16*(i-j)-39,origin.y+8*(i+j)-47,beamKey)
+      .setOrigin(.5).setScale(.5).setDepth(20).setBlendMode('ADD'));
+  }
+  return layers;
+}

@@ -93,7 +93,8 @@ export class HudScene extends Phaser.Scene {
     });
     this.bars = this.add.graphics();
     this.root.add(this.bars);
-    const place = () => this.root.setPosition(MARGIN, this.scale.height - MARGIN - FRAME);
+    const scale = new URLSearchParams(location.search).get('map') === 'iso' ? 2 : 1;
+    const place = () => this.root.setScale(scale).setPosition(MARGIN*scale, this.scale.height - (MARGIN + FRAME)*scale);
     place();
     this.scale.on(Phaser.Scale.Events.RESIZE, place);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off(Phaser.Scale.Events.RESIZE, place));

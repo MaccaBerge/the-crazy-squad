@@ -1,5 +1,7 @@
+import { isoTestLevel } from './isoTestLevel';
+import { SQUAD } from '../characters';
 import { describe, expect, it } from 'vitest';
-import { moveOnGrid, passable, project, screenToWorldDir, sortKey, STEP, surfaceZ, unproject, worldToScreenDir, type IsoGrid, type IsoTile } from './iso';
+import { alignCrossing, fitsFeet, moveFeet, passable, project, screenToWorldDir, sortKey, STEP, surfaceZ, unproject, worldToScreenDir, type IsoGrid, type IsoTile } from './iso';
 import { TILE } from './constants';
 
 /** A grid from rows of characters: a digit is a flat tile at that height, ~ water, ^ < > v a ramp up from height 0. */
@@ -98,21 +100,110 @@ describe('walking on heights', () => {
   });
 
   it('slides along a cliff instead of stopping', () => {
-    const p = moveOnGrid(g, { x: mid(1), y: mid(2) }, 6, 3, 4);
-    expect(p.x).toBe(mid(1)); // the level-1 cliff to the east blocks
+    const p = moveFeet(g, { x: mid(1), y: mid(2) }, 6, 3, { w: 8, h: 6 });
+    expect(p.x).toBe(2 * TILE - 4); // the level-1 cliff to the east blocks
     expect(p.y).toBe(mid(2) + 3);
   });
 
   it('gets onto the plateau by the stairs', () => {
     const g2 = grid(['11', '>1']);
     let p = { x: mid(0), y: mid(1) };
-    for (let i = 0; i < 10; i++) p = moveOnGrid(g2, p, 2, 0, 4);
+    for (let i = 0; i < 10; i++) p = moveFeet(g2, p, 2, 0, { w: 8, h: 6 });
     expect(Math.floor(p.x / TILE)).toBe(1);
   });
 
   it("doesn't cut a cliff's corner diagonally", () => {
     const g3 = grid(['01', '10']);
-    const p = moveOnGrid(g3, { x: TILE - 5, y: TILE - 5 }, 2, 2, 4);
-    expect(Math.floor((p.x + 4) / TILE) + Math.floor((p.y + 4) / TILE)).toBe(0);
+    const p = moveFeet(g3, { x: TILE - 5, y: TILE - 5 }, 2, 2, { w: 8, h: 6 });
+    expect(Math.floor((p.x + 3.999) / TILE) + Math.floor(p.y / TILE)).toBe(0);
   });
+});
+
+describe('isometric squad movement', () => {
+  const { grid: terrain } = isoTestLevel();
+  for (const { name, body } of SQUAD) {
+    it(`${name} climbs and descends all three stairs and crosses the bridge`, () => {
+      for (const [x, y, dx, dy, rise] of [[8, 15, 0, -32, STEP], [9, 5, -32, 0, STEP], [5, 2, -32, 0, STEP], [17, 20, 48, 0, 0]]) {
+        const start = { x: mid(x), y: mid(y) + body.h / 2 };
+        const end = moveFeet(terrain, start, dx, dy, body);
+        expect(end).toEqual({ x: start.x + dx, y: start.y + dy });
+        expect(surfaceZ(terrain, end.x, end.y) - surfaceZ(terrain, start.x, start.y)).toBe(rise);
+        expect(moveFeet(terrain, end, -dx, -dy, body)).toEqual(start);
+      }
+    });
+  }
+
+  const body = { w: 12, h: 6 };
+  it('blocks fast displacement at water, cliffs and trunks', () => {
+    const start = { x: 8, y: 10 };
+    for (const tiles of ['0~00', '0100'])
+      expect(moveFeet(grid([tiles]), start, 48, 0, body).x).toBe(10);
+    expect(moveFeet(grid(['0000']), start, 48, 0, body, [{ x: 24, y: 8, z: 0 }]).x).toBe(13);
+  });
+
+  it('refuses a wider swap at a cliff', () => {
+    const g = grid(['01']), p = { x: 12, y: 10 };
+    expect(fitsFeet(g, p, { w: 8, h: 5 })).toBe(true);
+    expect(fitsFeet(g, p, body)).toBe(false);
+  });
+
+  it('guides an off-centre approach up the first stairs without crossing the neighbouring cliff', () => {
+    for (const x of [mid(8) - 6, mid(7)]) {
+      let p = { x, y: mid(15) };
+      for (let i = 0; i < 40; i++) {
+        const d = alignCrossing(terrain, p, 0, -1, body);
+        p = moveFeet(terrain, p, d.x, d.y, body);
+      }
+      expect(surfaceZ(terrain, p.x, p.y)).toBe(x === mid(7) ? 0 : STEP);
+    }
+  });
+});
+
+describe('crossing assistance', () => {
+  const { grid: g } = isoTestLevel();
+  const body = { w: 12, h: 6 };
+
+  it('accepts a glancing west stair approach from either side at walking and sprint speeds', () => {
+    for (const side of [-1, 1]) for (const speed of [0.9, 1.8]) {
+      let p = { x: mid(9), y: mid(5) + 3 + side * 9 };
+      for (let i = 0; i < 50; i++) {
+        const d = alignCrossing(g, p, -speed, 0, body);
+        expect(Math.hypot(d.x, d.y)).toBeCloseTo(speed);
+        p = moveFeet(g, p, d.x, d.y, body);
+      }
+      expect(surfaceZ(g, p.x, p.y)).toBe(2 * STEP);
+    }
+  });
+
+  it('helps a slightly angled stick but leaves intentional diagonal movement alone', () => {
+    const p = { x: mid(8) + 6, y: 15 * TILE + body.h + 1 };
+    expect(alignCrossing(g, p, 0.1, -1, body).x).toBeLessThan(0);
+    expect(alignCrossing(g, p, 1, -1, body)).toEqual({ x: 1, y: -1 });
+  });
+
+  it('keeps a clear bridge approach straight and ignores the adjacent bank', () => {
+    for (const y of [mid(20), mid(21)]) {
+      const p = { x: mid(17), y };
+      expect(alignCrossing(g, p, 1, 0, body)).toEqual({ x: 1, y: 0 });
+    }
+  });
+});
+
+it('the marked route connects the first stairs to the lookout in both directions', () => {
+  const { grid: g } = isoTestLevel();
+  const turns = [[8, 15], [8, 10], [9, 10], [9, 5], [5, 5], [5, 2], [3, 2]];
+  for (const { body } of SQUAD) {
+    let p = { x: mid(8), y: mid(15) + body.h / 2 };
+    for (const [tx, ty] of [...turns.slice(1), ...turns.slice(0, -1).reverse()]) {
+      const target = { x: mid(tx), y: mid(ty) + body.h / 2 };
+      const dx = Math.sign(target.x - p.x) * TILE, dy = Math.sign(target.y - p.y) * TILE;
+      const steps = Math.hypot(target.x - p.x, target.y - p.y) / TILE;
+      for (let i = 0; i < steps; i++) {
+        p = moveFeet(g, p, dx, dy, body);
+        const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE);
+        expect(['path', 'stairs', 'rock']).toContain(g.tiles[y * g.w + x].ground);
+      }
+      expect(p).toEqual(target);
+    }
+  }
 });

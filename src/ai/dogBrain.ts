@@ -1,3 +1,4 @@
+import type { Vec } from '../movement';
 // The dog's decision layer (dog AI blueprint §3): a small state machine with no Phaser in it, so it can be unit-tested.
 // idle → alert ("!") → chase → windup → attack → recover, and when it loses sight: search the last seen spot → lost ("?") → idle.
 
@@ -27,7 +28,7 @@ export type Brain = { state: DogState; t: number }; // t = seconds in the curren
  * What the dog knows this step. `dist`: distance to the target, or null when there is none. `visible`: no wall between
  * them. `told`: a packmate that can see the target warned it (blueprint §2). `arrived`: it reached the last seen spot.
  */
-export type Sense = { dist: number | null; visible: boolean; told: boolean; arrived: boolean };
+export type Sense = { dist: number | null; visible: boolean; told: boolean; arrived: boolean; canBite?: boolean };
 
 export const newBrain = (): Brain => ({ state: 'idle', t: 0 });
 
@@ -61,7 +62,7 @@ export function think(b: Brain, def: BrainDef, sense: Sense, dt: number): DogSta
   return next;
 }
 
-function decide({ state, t }: Brain, def: BrainDef, { dist, visible, told, arrived }: Sense): DogState {
+function decide({ state, t }: Brain, def: BrainDef, { dist, visible, told, arrived, canBite = true }: Sense): DogState {
   const sees = (visible && dist !== null && dist <= def.sight) || told;
   const tracking = (visible && dist !== null && dist <= def.lose) || told;
   switch (state) {
@@ -71,7 +72,7 @@ function decide({ state, t }: Brain, def: BrainDef, { dist, visible, told, arriv
       return t >= def.alert ? 'chase' : 'alert';
     case 'chase':
       if (!tracking) return 'search';
-      return dist !== null && dist <= def.reach ? 'windup' : 'chase';
+      return canBite && dist !== null && dist <= def.reach ? 'windup' : 'chase';
     case 'windup': // committed: the telegraph always plays out, so it can be read and dodged
       return t >= def.windup ? 'attack' : 'windup';
     case 'attack':
@@ -89,4 +90,10 @@ function decide({ state, t }: Brain, def: BrainDef, { dist, visible, told, arriv
       if (sees) return 'alert';
       return t >= def.lost ? 'idle' : 'lost';
   }
+}
+
+/** The lunge keeps its original aim. Terrain clearance is sampled again each active step. */
+export function biteHits(feet: Vec, aim: Vec, target: Vec, lunge: { reach: number; radius: number }, canBite: boolean) {
+  const hx = feet.x + aim.x * lunge.reach, hy = feet.y + aim.y * lunge.reach;
+  return canBite && Math.hypot(target.x - hx, target.y - hy) <= lunge.radius;
 }

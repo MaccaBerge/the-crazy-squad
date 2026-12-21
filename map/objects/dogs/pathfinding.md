@@ -18,6 +18,8 @@ A* is enough for a few dogs, and paths are smoothed so dogs don't zigzag cell by
 
 ## Shape
 
+- `src/ai/isoNavigation.ts` supplies the isometric A* edge check, full-footprint shortcuts, sight, melee lines and per-dog route cache. See `src/ai/isoNavigation.test.ts` for the generated map pursuits.
+
 - `findPath` (limit 4000 cells): `src/ai/path.ts:15`
 - `clearLine` (can a feet box slide straight): `src/ai/path.ts:53`
 - `lineOfSight` (a thin ray every 4 px): `src/ai/path.ts:66`

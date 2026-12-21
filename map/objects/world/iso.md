@@ -23,16 +23,16 @@ so collision and AI stay square-grid maths and height is data.
 - `project`, `unproject`: world to screen and back
 - `screenToWorldDir`, `worldToScreenDir`: input and facing
 - `sortKey`: draw order for everything standing
-- `passable`, `surfaceZ`, `moveOnGrid`: walking on heights
+- `passable`, `surfaceZ`, `fitsFeet`, `moveFeet`, `alignCrossing`: walking on heights
 
 ## Connected to
 
-- **joins:** [map-constants](map-constants.md) (`TILE`), the isometric test level `src/world/isoTestLevel.ts`, `src/scenes/IsoScene.ts`, placeholder art `src/world/isoArt.ts`
+- **joins:** [map-constants](map-constants.md) (`TILE`), the isometric test level `src/world/isoTestLevel.ts`, `src/world/isoView.ts`, placeholder art `src/world/isoArt.ts`
 
 ## If you change this
 
-- **Hits:** `IsoScene` (the `?map=iso` level) and its tests in `src/world/iso.test.ts`.
-- **Does not hit:** the top-down game (`LevelScene`) yet; phase 2 moves it onto this.
+- **Hits:** `LevelScene.createIso` (the `?map=iso` level) and its tests in `src/world/iso.test.ts`.
+- **Does not hit:** Tiled terrain in `LevelScene.createTopDown`. Both paths share party state, movement speeds, animations and the HUD.
 
 ## Surfaces
 
@@ -43,3 +43,7 @@ so collision and AI stay square-grid maths and height is data.
 ## See
 
 - Source: [src/world/iso.ts](../../../src/world/iso.ts)
+
+## River appearance
+
+`src/world/river.ts` selects the 3×3 water mask and glint pattern. Repack with `node art/packRiver.mjs` after changing the PixelLab source or `art/riverDepth.mjs`. The depth colours and stones are baked into the 64×32 bank frames. Glints reuse one sprite per open water tile. Add `&stillWater` to freeze the waterfall and glint frames for inspection. The shallow shelf remains blocked and the bridge remains walkable.
