@@ -1,3 +1,4 @@
+import { warmMask, windowSpill, facadeSpill } from './cabinLight';
 import { stairVerge } from './verge';
 import { probe } from '../valleyPerf';
 import * as Phaser from 'phaser';
@@ -80,18 +81,18 @@ export class IsoView {
       scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.game.events.off('valley-profile', toggle));
       toggle(probe.mode);
     }
-    const windows = this.addCabin(level.cabin);
+    const {windows,spill} = this.addCabin(level.cabin);
     const lighting = valleyLight(scene,this.grid,this.origin,this.trunks,level.cabin);
     for (const f of level.falls) {
       const p = this.at(f.x * TILE, f.y * TILE, STEP); // the block under the water's surface, level 0
       this.falls.push(scene.add.image(p.x, p.y, 'crossing', 4).setScale(.5).setOrigin(.5,0)
         .setDepth(this.depthOf((f.x+.5)*TILE,(f.y+.5)*TILE,.5)));
     }
-    const excluded = new Set(lighting.layers);
+    const excluded = new Set([...lighting.layers,...spill]);
     const scenery = scene.children.list.slice(start).filter((obj): obj is Phaser.GameObjects.Image =>
       obj instanceof Phaser.GameObjects.Image && !excluded.has(obj) && !obj.texture.key.startsWith('contact-'));
     this.water=waterEffects(scene,this.grid,this.origin,this.glints,this.casters);
-    this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,this.water);
+    this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,spill,this.water);
     let tick = 0;
     if(!new URLSearchParams(location.search).has("stillWater")) scene.time.addEvent({delay: 100, loop: true, callback: () => {
       tick = (tick+1)%32;
@@ -233,9 +234,14 @@ export class IsoView {
       .setOrigin(114/224,142/192).setScale(scale);
     this.casters.set(caster,z);
     this.scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>caster.destroy());
-    return [[51,112],[93,132],[135,130],[177,112],[156,82]].map(([u,v])=>({
+    const lawn=warmMask(this.scene,'cabin-lawn',304,112,(u,v)=>windowSpill(u-40,v+140))
+      .setPosition(left-40*scale,top+140*scale).setScale(scale).setDepth(.35);
+    const timber=warmMask(this.scene,'cabin-timber',224,192,facadeSpill)
+      .setPosition(left,top).setScale(scale).setDepth(depth(0)+1e-7);
+    const windows=[[51,112],[93,132],[135,130],[177,112],[156,82]].map(([u,v])=>({
       x:left+u*scale,y:top+v*scale,depth:depth(0)+1e-7,wall:parts[0],loft:v===82,
     }));
+    return {windows,spill:[lawn,timber]};
   }
 
   private addTree(name: keyof typeof TREE_TYPES, tx: number, ty: number) {

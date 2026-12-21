@@ -1,3 +1,4 @@
+import { warmMask, hearthSpill, fireOnActor, firelight } from '../world/cabinLight';
 import * as Phaser from 'phaser';
 import { sheetDir, snapDir, type Dir } from '../art/facing';
 import type { AnimsFile } from '../art/sprites';
@@ -15,6 +16,7 @@ interface Visit {
  * controller so held keys and gamepad buttons survive both transitions. */
 export class CabinScene extends Phaser.Scene {
   private visit!: Visit;
+  private spill!: Phaser.GameObjects.Image;
   private hearth!: Phaser.GameObjects.Image;
   private actor!: Phaser.GameObjects.Sprite;
   private shade!: Phaser.GameObjects.Ellipse;
@@ -39,6 +41,8 @@ export class CabinScene extends Phaser.Scene {
     this.scale.on('resize', layout);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.scale.off('resize', layout));
     this.add.image(0, 0, 'cabin-room').setOrigin(0);
+    this.spill=warmMask(this,'hearth-rug',192,96,(x,y)=>hearthSpill(x+96,y+150))
+      .setPosition(96,150);
     this.hearth = this.add.image(248, 148, 'valley-glow').setTint(0xff8627)
       .setDisplaySize(116, 92).setBlendMode('ADD');
     // Woven threshold on the open edge, aligned with the exterior door.
@@ -58,7 +62,9 @@ export class CabinScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number) {
-    this.hearth.setAlpha(.32 + .055*Math.sin(time*.013) + .035*Math.sin(time*.029));
+    const glow=firelight(time);
+    this.hearth.setAlpha(.41*glow);
+    this.spill.setAlpha(.53*glow);
     const { controller } = this.visit;
     const intent = controller.getIntent(performance.now());
     if (intent.pressed.has('pause') || (intent.pressed.has('interact') && nearExit(this.feet))) {
@@ -71,6 +77,9 @@ export class CabinScene extends Phaser.Scene {
     controller.consume('interact');
     const before = this.feet;
     this.feet = moveInCabin(before, intent.move, Math.min(delta, 50) / 1000);
+    const {left,right}=fireOnActor(this.feet);
+    const amber=(amount:number)=>Math.round(amount*glow*85)*65536+Math.round(amount*glow*39)*256+Math.round(amount*glow*9);
+    this.actor.setTintMode(Phaser.TintModes.ADD).setTint(amber(left),amber(right),amber(left*.6),amber(right*.6));
     this.dir = snapDir(this.dir, intent.move);
     this.paint(this.feet.x !== before.x || this.feet.y !== before.y);
   }
