@@ -23,7 +23,7 @@ function art(frame:Phaser.Textures.Frame) {
 export function waterEffects(scene:Phaser.Scene,grid:IsoGrid,origin:Vec,tiles:WaterTile[],casters:Map<Actor,number>) {
   const params=new URLSearchParams(location.search);
   if(!tiles.length || params.get('surface')==='off') return;
-  const still=params.has('stillWater'), rain=params.has('rain');
+  const still=params.has('stillWater');
   const staticTrees=params.get('surface')==='static';
   const ids=waterPools(grid), rings=new Rings();
   const height=Math.ceil(tiles.length/8)*32, key='water-fx-'+height;
@@ -58,7 +58,7 @@ export function waterEffects(scene:Phaser.Scene,grid:IsoGrid,origin:Vec,tiles:Wa
   });
   type Cell=typeof cells[number];
   const visible:Cell[]=[];
-  const drops=Array.from({length:rain?12:3},()=>({
+  const drops=Array.from({length:12},()=>({
     sprite:scene.add.image(0,0,'__WHITE').setVisible(false).setDepth(20),
     x:0,y:0,pool:0,start:0,end:0,lift:0,kind:'leaf' as 'rain'|'leaf'|'ice',
   }));
@@ -79,13 +79,13 @@ export function waterEffects(scene:Phaser.Scene,grid:IsoGrid,origin:Vec,tiles:Wa
     if(z===h) rings.add(x,y,pool,'ice',time);
     else fall(x,y,pool,'ice',z-h);
   }
-  function ambient(kind:'leaf'|'rain'|'fish') {
+  function ambient(kind:'leaf'|'fish') {
     const c=visible[Math.floor(Math.random()*visible.length)];
     const x=c.x+12+Math.random()*8,y=c.y+6+Math.random()*4;
     if(!c.mask[Math.floor((y-c.y)*2)*64+Math.floor((x-c.x)*2)]) return;
     if(kind==='fish') {
       if(!c.rapid) rings.add(x,y,c.pool,kind,time);
-    } else fall(x,y,c.pool,kind,kind==='rain'?36:27);
+    } else fall(x,y,c.pool,kind,27);
   }
 
   // Trees keep one compressed, colour-graded stamp. Only the sampled row
@@ -177,7 +177,7 @@ export function waterEffects(scene:Phaser.Scene,grid:IsoGrid,origin:Vec,tiles:Wa
   }
   // Only the comparison mode pays for the extra prepainted sheet.
   const background=staticTrees ? data.slice() : undefined;
-  function update(dt:number) {
+  function update(dt:number,rain:number,wind:number,heights:Float32Array) {
     time+=dt;
     for(const d of drops) if(d.pool) {
       const t=(time-d.start)/(d.end-d.start);
@@ -186,9 +186,9 @@ export function waterEffects(scene:Phaser.Scene,grid:IsoGrid,origin:Vec,tiles:Wa
         rings.add(d.x,d.y,d.pool,d.kind,time);
         d.pool=0;
       } else {
-        const sway=d.kind==='leaf'?Math.sin(t*12)*5*(1-t):0;
+        const sway=d.kind==='leaf'?Math.sin(t*12)*5*(1-t):d.kind==='rain'?-wind*16*(1-t):0;
         d.sprite.setPosition(d.x+sway,d.y-d.lift*(1-(d.kind==='ice'?t*t:t)))
-          .setRotation(d.kind==='leaf'?t*8:.12).setVisible(true);
+          .setRotation(d.kind==='leaf'?t*8:-wind*.46).setVisible(true);
       }
     }
     if(time-last<1/16) return;
@@ -206,7 +206,12 @@ export function waterEffects(scene:Phaser.Scene,grid:IsoGrid,origin:Vec,tiles:Wa
     if(!visible.length) return;
     if(!still && time>=nextFish) { ambient('fish'); nextFish=time+5+Math.random()*5; }
     if(!still && time>=nextLeaf) { ambient('leaf'); nextLeaf=time+3+Math.random()*4; }
-    if(rain && time>=nextRain && !still) { ambient('rain'); nextRain=time+.085; }
+    if(rain && time>=nextRain && !still) {
+      const c=visible[Math.floor(Math.random()*visible.length)];
+      if(heights[c.ty*grid.w+c.tx]<=c.z)
+        fall(c.x+12+Math.random()*8,c.y+6+Math.random()*4,c.pool,'rain',36);
+      nextRain=time+.07/rain;
+    }
     if(background) data.set(background);
     else data.fill(0);
     const tick=still ? 0 : Math.floor(time*9);
