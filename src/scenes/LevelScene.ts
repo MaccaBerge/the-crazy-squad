@@ -389,6 +389,12 @@ export class LevelScene extends Phaser.Scene {
     const level = isoTestLevel();
     this.entrance = cabinDoor(level.cabin);
     const river = new URLSearchParams(location.search).get('river');
+    const grassTest=new URLSearchParams(location.search).get('grassTest');
+    if(grassTest==='path' || grassTest==='verge') {
+      const x=grassTest==='path'?8:7;
+      level.spawn=cellFeet({x,y:18},this.party.active.body.h);
+      level.dogs=[{kind:'k9-cop',tx:x,ty:15}];
+    }
     if (river === 'reflection' || river === 'crowd') {
       level.spawn=cellFeet({x:18,y:20},this.party.active.body.h);
       if(river==='reflection') level.dogs=[];
@@ -1659,7 +1665,18 @@ export class LevelScene extends Phaser.Scene {
     this.drawSlowmo(actor);
     this.drawShaders(actor);
     if (this.iso) {
-      for (const dog of this.brains) dog.update(this.time.now, this.iso.debug);
+      const grass=this.iso.verge;
+      if(grass && s.active) {
+        const sw=this.swing;
+        const sweep=sw?.def.saber && swingPhase(sw.def,sw.t)==='active' ? sw.def : undefined;
+        const fast=this.sprinting && velocity.lengthSq()>25;
+        grass.disturb(this.playerFeet,this.party.active.body.w+(fast?5:0),fast?1.45:.84,sweep,this.facing);
+      }
+      for (const dog of this.brains) {
+        dog.update(this.time.now, this.iso.debug);
+        if(grass && !dog.out) grass.disturb(dog.feet,10,dog.state==='chase'?1.25:.7);
+      }
+      grass?.step(worldDt);
       if (!s.active) actor.setVisible(false);
       return;
     }

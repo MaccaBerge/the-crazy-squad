@@ -1,3 +1,4 @@
+import { stairVerge } from './verge';
 import { probe } from '../valleyPerf';
 import * as Phaser from 'phaser';
 import type { Vec } from '../movement';
@@ -22,6 +23,7 @@ const KEY_SCALE = 1e-6;
 interface Occluder { parts: Phaser.GameObjects.Image[]; key: number; bounds: Phaser.Geom.Rectangle; front?: Vec }
 
 export class IsoView {
+  readonly verge: ReturnType<typeof stairVerge>;
   readonly weather: ReturnType<typeof valleyWeather>;
   readonly grid: IsoGrid;
   private origin = { x: 0, y: 0 }; // screen px of world (0, 0, 0)
@@ -60,6 +62,7 @@ export class IsoView {
     this.drawTiles(level.falls);
     this.prepareNature();
     meadowTufts(scene,this.grid,this.origin);
+    this.verge=stairVerge(scene,level,this.origin,this.depthOf.bind(this));
     for (const plant of understory(this.grid)) {
       if (level.trees.some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
       this.addNature(plant.kind,plant.tx,plant.ty,plant.flip);
