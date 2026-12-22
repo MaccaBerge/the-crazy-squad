@@ -9,7 +9,7 @@ import type { TreeName } from '../nature/treeTypes';
 import { TILE } from './constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from './iso';
 import { makeIsoArt } from './isoArt';
-import { look as art } from './look';
+import { look as art, sheet } from './look';
 import { bridgeRunsNorth, pathFrame, tileTop } from './tileLook';
 import { waterEffects, type WaterTile } from './waterEffects';
 import { riverGlint } from './river';
@@ -128,7 +128,7 @@ export class IsoView {
       const look = tileTop(this.grid, tx, ty);
       const top = (x: number, y: number, depth: number) => {
         if (look.sheet === 'banks') {
-          const bed = this.scene.add.image(x,y,'banks',look.frame).setOrigin(.5,0).setScale(.5).setDepth(depth);
+          const bed = this.scene.add.image(x,y,sheet('banks'),look.frame).setOrigin(.5,0).setScale(.5).setDepth(depth);
           if (t.water) {
             const {rapid,phase,flip}=riverGlint(falls,tx,ty);
             const image=this.scene.add.image(x,y,'crossing',(rapid?28:20)+phase)
@@ -148,7 +148,7 @@ export class IsoView {
         }
         if (look.sheet === 'plain')
           return this.scene.add.image(x,y,'top:' + t.ground).setOrigin(.5,0).setDepth(depth);
-        return this.scene.add.image(x,y,'iso-ground',look.frame).setScale(.5).setOrigin(.5,0)
+        return this.scene.add.image(x,y,sheet('iso-ground'),look.frame).setScale(.5).setOrigin(.5,0)
           .setFlip(look.flipX, look.flipY).setDepth(depth);
       };
       if (t.h === 0 && !t.ramp) {

@@ -25,7 +25,8 @@ The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera
 
 - **Hits:** levels being worked on live in the browser under `localStorage` key `crazy-squad/editor`. Renaming it loses them.
 - **Hits:** the Mac app shows the editor it was built with. A change reaches it with the next build.
-- **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. Nothing checks that but the app itself.
+- **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. `desktop/check.mjs` tries the built app out (`npm run check` in `desktop/`): it shares, paints, saves, reopens and plays, in a folder of its own. `SQUAD_PICTURES=<folder>` keeps pictures of the game too.
+- **Hits:** the buttons `desktop/check.mjs` clicks, by their `data-` names.
 - **Does not hit:** the game. It never loads anything from `src/editor/`.
 
 ## Surfaces

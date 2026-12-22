@@ -18,6 +18,7 @@ import { ICE, SHOT } from './combat/shots';
 import { BLADE } from './combat/blade';
 import { MINIGUN } from './abilities/minigun';
 import { DRONE } from './abilities/drone';
+import { wholeTextures } from './fx/wholeTextures';
 import { fitView, viewSize } from './view';
 
 const density = ["density", "terrain"].includes(new URLSearchParams(location.search).get("map") ?? "");
@@ -31,6 +32,7 @@ const game = new Phaser.Game({
   roundPixels: true,
   backgroundColor: '#2d5a27',
   scale: { mode: density ? Phaser.Scale.FIT : Phaser.Scale.NONE, zoom, autoCenter: Phaser.Scale.CENTER_BOTH },
+  callbacks: { postBoot: wholeTextures },
   physics: { default: 'arcade' },
   scene: density ? [DensityScene] : [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, CabinScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene], // the first one starts
 });

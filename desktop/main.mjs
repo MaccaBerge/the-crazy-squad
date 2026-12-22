@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from 'electron';
+import { check, checkHome } from './check.mjs';
 import { ICLOUD_FOLDER, readIf, shareLevel, siteFile, workFiles, writeSafely } from './files.mjs';
 
 const ORIGIN = 'squad://editor', PAGE = `${ORIGIN}/editor.html`;
@@ -13,6 +14,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/cs
 
 // A real origin, so storage and the game's frame work as they do on a website.
 protocol.registerSchemesAsPrivileged([{ scheme: 'squad', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
+
+const trial = process.env.SQUAD_CHECK ? checkHome() : undefined; // its own files, so it never touches real levels
+if (trial) app.setPath('userData', trial);
 
 let win;
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
@@ -65,20 +69,7 @@ function open() {
   win.webContents.on('will-frame-navigate', (e) => { if (!e.url.startsWith(`${ORIGIN}/`)) e.preventDefault(); });
   win.on('closed', () => { win = undefined; });
   win.loadURL(PAGE);
-  if (process.env.SQUAD_CHECK) check();
-}
-
-/** For the build (SQUAD_CHECK=1): opens the editor and the game in it, and quits with 0 if both came up. */
-async function check() {
-  const ask = (js) => win.webContents.executeJavaScript(js);
-  const until = async (js) => { for (let i = 0; i < 300; i++) { if (await ask(js).catch(() => false)) return; await new Promise((r) => setTimeout(r, 200)); } throw new Error(`Never true: ${js}`); };
-  try {
-    await until("!document.getElementById('loading') && !!window.desktop");
-    await ask("document.getElementById('from').click()");
-    await until("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')");
-    console.log('The editor and the game both opened.');
-    app.exit(0);
-  } catch (e) { console.error(e); app.exit(1); }
+  if (trial) check(win, trial).then((ok) => app.exit(ok ? 0 : 1));
 }
 
 // One window, or two would save over each other.

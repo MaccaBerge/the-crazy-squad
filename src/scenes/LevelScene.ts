@@ -5,6 +5,8 @@ import { cellFeet } from '../ai/path';
 import { IsoView } from '../world/isoView';
 import { atCabinDoor, cabinDoor } from '../world/cabin';
 import { chosenLevel } from '../world/chosenLevel';
+import { useLook } from '../world/look';
+import { denseView } from '../view';
 import { isoTestLevel, type IsoLevel } from '../world/isoTestLevel';
 import { alignCrossing, fitsFeet, moveFeet, screenToWorldDir, surfaceZ, worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
@@ -48,7 +50,7 @@ import { bounceMove, fire, ICE, iceBall, meet, type Shot, SHOT, sendBack } from 
 import { BLADE, Cooldown, Guard } from '../combat/blade';
 import { Minigun, MINIGUN, scrapShot } from '../abilities/minigun';
 import { type Door, isDoorLook, isPuzzleVerb, type Puzzle, PUZZLE_REACH, puzzleAt, solve, tryWork, VERB_COLOR, Work } from '../world/puzzles';
-import { type LevelDef, levelById, LEVELS } from '../levels';
+import { type LevelDef, levelById, LEVELS, nextLevel } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
 import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
@@ -201,7 +203,7 @@ export class LevelScene extends Phaser.Scene {
   private waveFrom = { x: 0, y: 0, at: -Infinity, size: 1 }; // world point, start time, and 1 = full size
 
   private level?: LevelDef = LEVELS[0]; // undefined when playing a bare map (dev ?map=): then nothing is saved
-  private mapKey = LEVELS[0].map;
+  private mapKey = LEVELS[0].map ?? 'iso'; // 'iso': an isometric level, from the editor or built in code
   private zones: Zone[] = [];
   private checkpoint?: Checkpoint; // the last one reached this run (game flow blueprint §4)
   private flags = new Map<number, Phaser.GameObjects.Graphics>(); // checkpoint id → its flag
@@ -239,7 +241,7 @@ export class LevelScene extends Phaser.Scene {
    */
   init(data?: { level?: string; map?: string; checkpoint?: Checkpoint; played?: number[] }) {
     const level = data?.level ? levelById(data.level) : undefined;
-    if (level) (this.level = level), (this.mapKey = level.map);
+    if (level) (this.level = level), (this.mapKey = level.map ?? 'iso');
     else if (data?.map) (this.level = undefined), (this.mapKey = data.map);
     this.checkpoint = data?.checkpoint;
     this.played = new Set(data?.played);
@@ -307,6 +309,7 @@ export class LevelScene extends Phaser.Scene {
     this.sweat = [];
     makePlaceholderTextures(this, SQUAD);
     createAnims(this, SQUAD);
+    denseView(this.game, this.mapKey === 'iso');
     if (this.mapKey === 'iso') this.createIso();
     else this.createTopDown();
     this.facingDot = this.add.image(0, 0, 'dot');
@@ -428,7 +431,8 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private createIso() {
-    const chosen = chosenLevel(this), level: IsoLevel = chosen ?? isoTestLevel();
+    const chosen = chosenLevel(this.level?.file), level: IsoLevel = chosen ?? isoTestLevel();
+    useLook(level.look);
     this.isoName = level.name;
     this.entrance = level.cabin && cabinDoor(level.cabin);
     if (!chosen) this.reviewSpots(level);
@@ -444,11 +448,12 @@ export class LevelScene extends Phaser.Scene {
     this.taken = new Set(cp?.taken);
     this.reached = new Set(cp?.reached);
     this.treats = run.pickups.filter(p => p.kind === 'treat').map(p => String(p.id));
+    const found = this.foundBefore();
     this.pickups = [];
     for (const p of run.pickups) {
       if (this.taken.has(p.id)) continue;
       const at = this.iso.projectFeet(p);
-      const img = this.add.image(at.x, at.y, pickupTexture(p.kind)).setOrigin(0.5, 1).setDepth(at.depth);
+      const img = this.add.image(at.x, at.y, pickupTexture(p.kind)).setOrigin(0.5, 1).setDepth(at.depth).setAlpha(found.has(String(p.id)) ? 0.45 : 1);
       this.tweens.add({ targets: img, y: at.y - 2, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
       this.pickups.push({ id: p.id, kind: p.kind, world: p, img });
     }
@@ -509,7 +514,7 @@ export class LevelScene extends Phaser.Scene {
     this.pickups = [];
     this.taken = new Set(this.checkpoint?.taken);
     this.treats = treatIds(this.cache.tilemap.get(this.mapKey).data);
-    const found = new Set(this.level && loadSave()?.completed[this.level.id]?.collectibles); // treats found in an earlier run
+    const found = this.foundBefore();
     this.waterfalls = new Waterfalls(this);
     spawnEntities(map, {
       Waterfall: (o) => this.waterfalls.add(o.id, Math.round(o.x ?? 0), Math.round(o.y ?? 0), Math.round(o.width ?? 0), Math.round(o.height ?? 0)),
@@ -585,6 +590,11 @@ export class LevelScene extends Phaser.Scene {
     this.leaves = new FallingLeaves(this, this.trees.sources);
     this.hanging = new Hanging(this, map.getObjectLayer('Hanging')?.objects ?? []);
     this.look = new WeatherLook(this, tuning.light);
+  }
+
+  /** Treats found in an earlier run. */
+  private foundBefore() {
+    return new Set(this.level && loadSave()?.completed[this.level.id]?.collectibles);
   }
 
   private openPause() {
@@ -1591,14 +1601,14 @@ export class LevelScene extends Phaser.Scene {
     this.done = true;
     sfx(this, 'complete');
     const time = this.runTime, level = this.level;
-    const next = level && LEVELS[LEVELS.indexOf(level) + 1];
+    const next = level && nextLevel(level);
     let best: number | undefined, saved = true;
     const foundNow = this.treats.filter((id) => this.taken.has(Number(id)));
     let treats = foundNow.length;
     if (level) {
       const save = loadSave() ?? newSave(LEVELS[0].id);
       best = completeLevel(save, level.id, time, next?.id, foundNow);
-      treats = save.completed[level.id].collectibles.length; // found over every finished run
+      treats = save.completed[level.id].collectibles.filter((id) => this.treats.includes(id)).length; // found over every finished run
       saved = writeSave(save);
     }
     this.scene.pause();

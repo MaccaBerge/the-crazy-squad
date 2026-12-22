@@ -32,7 +32,23 @@ function saveLevels(): Plugin {
   };
 }
 
+/**
+ * The game imports every level file (src/levels.ts), so writing one would reload each open page, the editor that wrote it
+ * too. This drops only the stale copy: the next page load gets the new level.
+ */
+function quietLevels(): Plugin {
+  return {
+    name: 'quiet-levels',
+    enforce: 'post',
+    hotUpdate({ file, modules }) {
+      if (!/\/public\/assets\/levels\/[^/]+\.json$/.test(file)) return;
+      for (const m of modules) for (const stale of [m, ...m.importers]) this.environment.moduleGraph.invalidateModule(stale);
+      return [];
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [saveLevels()],
+  plugins: [saveLevels(), quietLevels()],
   build: { rollupOptions: { input: { game: resolve(import.meta.dirname, 'index.html'), editor: resolve(import.meta.dirname, 'editor.html') } } },
 });

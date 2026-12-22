@@ -71,10 +71,10 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 - **Paths lie on corners, everything else on tiles.** The path art is made that way, and it lets a path run on past a tile's edge.
 - **Hand-set looks sit on top of the terrain.** They change only the picture. "Make automatic again" removes them all.
 - **Play uses the game in a frame** with the level handed over in `sessionStorage`. The editor can't drift from the game, and stopping always gives a clean slate.
+- **A finished level is in the game at once.** Every file in `public/assets/levels/` is in level select, after the route and always open. One entry in `LEVELS` (`src/levels.ts`) gives it a place on the route instead.
 - **Stairs climb north or west only**, as the art and `iso.ts` do.
 
 ## Next
 
 - Updates for the Mac app without sending a new file.
-- Editor levels in the level select.
 - Light, snow and story tools, puzzles and gates.

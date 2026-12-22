@@ -22,6 +22,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `toIsoLevel`: a `Level` as the game plays it
 - `problems`: what would stop the squad from finishing
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
+- `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 
 ## Connected to
 
@@ -30,6 +31,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 ## If you change this
 
 - **Hits:** every file in `public/assets/levels/` and every level saved in a builder's browser. Add keys with a default, or raise `format` and convert.
+- **Hits:** saved treats are remembered by tile. Moving one makes it a new treat.
 - **Hits:** `tileLook.ts` changes the look of the test level too.
 - **Does not hit:** Tiled maps.
 
@@ -37,6 +39,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 
 | Surface | Role |
 |---|---|
+| level select | lists every level file ([levels](../flow/levels.md)) |
 | `?map=iso&level=<name>` | plays a level file |
 | `npm test` | checks every level file can be finished |
 

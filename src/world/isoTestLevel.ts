@@ -13,6 +13,7 @@ import type { Zone } from './zones';
 
 export interface IsoLevel {
   name: string;
+  look?: 'valley' | 'summer'; // the art set
   cabin?: Vec; // north corner in tiles, three tiles per wall
   grid: IsoGrid;
   spawn: Vec; // world px
