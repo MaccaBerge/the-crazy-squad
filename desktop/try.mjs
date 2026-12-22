@@ -1,6 +1,5 @@
 // npm run check [-- <Electron flags>]: runs the built Mac app's check (check.mjs), or the unbuilt app's anywhere else. It
-// passes only when the check says it reached its end. A Mac app started beside an open editor can quit at once with
-// exit code 0, before any of our code runs; a profile of its own avoids that.
+// passes only when the check says it reached its end: an app that never started can leave exit code 0 behind too.
 
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
