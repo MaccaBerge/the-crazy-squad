@@ -1,0 +1,95 @@
+// The way through a level, drawn over it while building: where the squad can walk, the way to the exit, and what blocks it.
+
+import type { Vec } from '../movement';
+import { TILE } from '../world/constants';
+import { project, STEP, tileAt } from '../world/iso';
+import type { Level, Thing } from '../world/levelFile';
+import type { Spot, Stop, Way, Why } from '../world/way';
+import type { Camera } from './camera';
+
+/** What a stop is called on the level, and what the builder can do about it. */
+const WORDS: Record<Why, [string, string]> = {
+  water: ['Water', 'Water is in the way. A bridge leads across.'],
+  ice: ['Open water', "This ice path never freezes. The squad can't get to what freezes it, or nothing does."],
+  cliff: ['Too steep', 'The land is too steep here. Stairs lead up, or make both sides the same height.'],
+  stairs: ['Stairs', "The stairs don't meet the land here."],
+  gate: ['Closed gate', "This gate stays closed. The squad can't get to what opens it, or nothing does."],
+  tree: ['Too tight', "There is no room to get past here. Move or erase what stands here."],
+  lamp: ['Too tight', 'A light stands in the way. Move it to make room.'],
+  chest: ['Too tight', 'The chest stands in the way. Move it to make room.'],
+  cabin: ['Cabin', 'The cabin stands in the way.'],
+  furniture: ['Furniture', 'Furniture stands in the way.'],
+  floor: ['No floor', 'There is no floor here.'],
+  door: ['Door', "The squad has to be able to stand here, level with the cabin's floor."],
+};
+export const tipOf = (s: Stop) => WORDS[s.why][1];
+export const stopAt = (way: Way, x: number, y: number, home?: Thing) => way.stops.find((s) => s.spots.some((p) => p.x === x && p.y === y && p.home === home));
+
+const GREEN = '#7fd05a', AMBER = '#ffb13d', RED = '#ff6a55', DARK = '#241520';
+
+export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home: Thing | undefined, origin: Vec, { scale: s, dpr }: Camera) {
+  const { grid: g } = l, here = new Path2D(), ends = new Path2D(), rim = new Path2D(), edge = new Path2D();
+  const at = (x: number, y: number, z: number) => { const p = project(x * TILE, y * TILE, z * STEP); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
+  /** The corners of a tile's top, on the slope if it is stairs. */
+  const corners = (x: number, y: number) => {
+    const t = tileAt(g, x, y)!, up = (side: string) => t.h + (t.ramp && side.includes(t.ramp) ? 1 : 0);
+    return [at(x, y, up('NW')), at(x + 1, y, up('NE')), at(x + 1, y + 1, up('SE')), at(x, y + 1, up('SW'))];
+  };
+  const face = (to: Path2D, c: readonly (readonly [number, number])[]) => { c.forEach((p, i) => (i ? to.lineTo(...p) : to.moveTo(...p))); to.closePath(); };
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+    const r = way.reach(x, y, home);
+    if (r === 'closed') continue;
+    const c = corners(x, y);
+    face(r === 'here' ? here : ends, c);
+    const line = r === 'here' ? rim : edge;
+    [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => { if (way.reach(x + dx, y + dy, home) !== r) line.moveTo(...c[i]), line.lineTo(...c[(i + 1) % 4]); });
+  }
+  (ctx.fillStyle = `${GREEN}48`), ctx.fill(here);
+  (ctx.fillStyle = `${AMBER}58`), ctx.fill(ends);
+  ctx.lineWidth = 1.5 * dpr;
+  (ctx.strokeStyle = `${AMBER}b0`), ctx.stroke(edge);
+  (ctx.strokeStyle = `${GREEN}b0`), ctx.stroke(rim);
+
+  // How much room a trunk takes on the ground: 5 px round its middle, as in the game (fitsFeet).
+  ctx.lineWidth = 1.5 * dpr;
+  for (const t of home ? l.things.filter((o) => o.kind === 'lantern' || o.kind === 'campfire' || o.kind === 'chest') : way.solid) {
+    const [x, y] = at(t.x + 0.5, t.y + 0.5, tileAt(g, t.x, t.y)!.h), r = 5 * Math.SQRT2 * s;
+    ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7);
+    (ctx.fillStyle = `${DARK}a0`), ctx.fill();
+    (ctx.strokeStyle = '#ffffff90'), ctx.stroke();
+  }
+
+  const mine = (p: Spot) => p.home === home, middle = (p: Spot) => { const t = tileAt(g, p.x, p.y)!; return at(p.x + 0.5, p.y + 0.5, t.h + (t.ramp ? 0.5 : 0)); };
+  const line = new Path2D();
+  way.route.forEach((p, i) => { if (mine(p)) { const was = way.route[i - 1]; if (i && mine(was) && Math.abs(was.x - p.x) < 2 && Math.abs(was.y - p.y) < 2) line.lineTo(...middle(p)); else line.moveTo(...middle(p)); } });
+  ctx.setLineDash([7 * dpr, 5 * dpr]), (ctx.lineJoin = 'round');
+  for (const [colour, width] of [[DARK, 5], ['#fff', 2.5]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * dpr), ctx.stroke(line);
+  ctx.setLineDash([]), (ctx.lineJoin = 'miter');
+
+  for (const stop of way.stops) {
+    const spots = stop.spots.filter((p) => mine(p) && tileAt(g, p.x, p.y));
+    if (!spots.length) continue;
+    const red = new Path2D();
+    for (const p of spots) face(red, corners(p.x, p.y));
+    (ctx.fillStyle = `${RED}a0`), ctx.fill(red);
+    for (const [colour, width] of [[DARK, 5], [RED, 2.5]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * dpr), ctx.stroke(red);
+    // Its name on a sign, so it is found from far out too.
+    const [x, y] = middle(spots[spots.length >> 1]), text = WORDS[stop.why][0], tall = 24 * dpr, top = y - 30 * dpr - tall;
+    ctx.font = `600 ${13 * dpr}px 'Figtree Variable', system-ui`, (ctx.textAlign = 'center');
+    const wide = ctx.measureText(text).width + 18 * dpr;
+    ctx.beginPath(), ctx.roundRect(x - wide / 2, top, wide, tall, 7 * dpr);
+    ctx.moveTo(x - 7 * dpr, top + tall), ctx.lineTo(x, y - 20 * dpr), ctx.lineTo(x + 7 * dpr, top + tall), ctx.closePath();
+    (ctx.fillStyle = RED), ctx.fill();
+    (ctx.fillStyle = DARK), ctx.fillText(text, x, top + 16.5 * dpr);
+  }
+}
+
+const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+/** What is wrong with the level, with a button where it can be shown. `data-show` is its place in `findings`. */
+export const findingsList = (way: Way) => way.findings.map((f, i) => (f.stops.length ? `<li><button data-show="${i}"><span>${esc(f.text)}</span><b>Show</b></button></li>` : `<li>${esc(f.text)}</li>`)).join('');
+
+export function wayPanel(way: Way): string {
+  const ends = way.stops.length ? '<span style="--dot:#ff6a55">In the way</span>' : '';
+  return `<p><span style="--dot:${GREEN}">The squad gets here</span><span style="--dot:${AMBER}">Never gets here</span>${ends}</p>`
+    + (way.findings.length ? `<ul class="notes">${findingsList(way)}</ul>` : '<p>The squad can walk from the start to the exit.</p>');
+}

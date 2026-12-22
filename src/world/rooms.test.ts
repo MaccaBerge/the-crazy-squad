@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { TILE } from './constants';
 import { passable, tileAt } from './iso';
-import { newLevel, placeId, problems, readLevel, toIsoLevel, writeLevel, type Level, type Thing } from './levelFile';
+import { newLevel, placeId, readLevel, toIsoLevel, writeLevel, type Level, type Thing } from './levelFile';
+import { problems } from './way';
 import { FLOOR, hasFloor, newRoom, NOTHING, ROOM_SIZE, roomAt, roomLevel, shell, turned, type Shell } from './rooms';
 
 /** A level with a cabin at (4, 4) whose door opens on (7, 5), and an exit in the corner. */

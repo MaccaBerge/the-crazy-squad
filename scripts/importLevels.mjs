@@ -16,7 +16,7 @@ if (!existsSync(from)) {
 }
 
 const vite = await createServer({ root, logLevel: 'error', server: { middlewareMode: true, watch: null, ws: false }, optimizeDeps: { noDiscovery: true } });
-const { readLevel, problems } = await vite.ssrLoadModule('/src/world/levelFile.ts');
+const { readLevel } = await vite.ssrLoadModule('/src/world/levelFile.ts'), { problems } = await vite.ssrLoadModule('/src/world/way.ts');
 const { levelText, slug } = await vite.ssrLoadModule('/src/editor/store.ts');
 await vite.close();
 

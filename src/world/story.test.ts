@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { Runner } from '../story/runner';
-import { newLevel, placeId, problems, readLevel, toIsoLevel, writeLevel, type Level, type Thing } from './levelFile';
+import { newLevel, placeId, readLevel, toIsoLevel, writeLevel, type Level, type Thing } from './levelFile';
+import { problems } from './way';
 import { dress, gateRow, startStory, tidyStory, twin, unfinished, type Scene } from './story';
 import { tileAt } from './iso';
 

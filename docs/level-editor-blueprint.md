@@ -35,6 +35,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options and a picked lamp's, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tool's options, and rain and snow on the canvas |
 | `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and the Copy tool's options |
+| `src/world/way.ts` | where the squad can walk, and what is in its way: the check in the menu, and on levels that ship |
+| `src/editor/wayView.ts` | the way, drawn over the level |
 | `src/editor/overview.ts`, `miniature.ts` | the level map in the corner, and a level drawn small |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
 | `src/world/plants.ts` | a plant's size and colour, and how much grows by itself |
@@ -212,6 +214,19 @@ Drag over the level with the Copy tool, then click to put the copy down as often
 - **A saved area is a small level** in the same format, kept with the work in progress (`stamps`). A new thing a level can hold is copied by itself. If it points at another thing or a tile, add it to `relink` in `story.ts`.
 
 Saved areas stay on that Mac. To hand one over, put it in a level and share that.
+
+## The way
+
+W, or the Way button, shows where the squad can walk. It follows along while the builder paints.
+
+- **Green is where the squad gets, amber is where it never does.** What has no colour is closed: water, cliffs, buildings and shut gates.
+- **A dark circle is the room a trunk, a lamp or a chest takes.** Leaves take none. The squad squeezes past two that touch at a corner, but not between two side by side.
+- **A dashed line is the easiest way from the start to the exit.** If something is in the way, the line goes straight through it, and the place is red with a sign. Point at it to read what would help.
+- **It shows the fewest places that have to be cleared**, so one gap in a row of trees and not every tree.
+- **A gate that stays shut also shows what keeps the squad from its switch.**
+- **"Show" beside a problem goes there**, in the level menu too, and into the building if it is inside one. On a phone the list is only in the menu.
+
+It goes by whole tiles, so it can call a gap closed that the thinnest of the squad just fits through.
 
 ## The level map
 

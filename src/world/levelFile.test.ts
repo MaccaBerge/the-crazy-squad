@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { isoRun } from './isoRun';
 import { isoTestLevel } from './isoTestLevel';
-import { fromIsoLevel, newLevel, problems, readLevel, toIsoLevel, writeLevel, type Level } from './levelFile';
+import { fromIsoLevel, newLevel, readLevel, toIsoLevel, writeLevel, type Level } from './levelFile';
+import { problems } from './way';
 import { DEFAULT_LIGHT } from './lighting';
 import { TILE } from './constants';
 import { tileAt } from './iso';

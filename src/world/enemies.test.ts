@@ -2,7 +2,8 @@ import { expect, test } from 'vitest';
 import { BREEDS, withSight } from '../dogs/breeds';
 import type { DogKind } from '../dogs/kinds';
 import { Arrivals, groupRuns, room, waitsForItself, type Group } from './enemies';
-import { newLevel, placeId, problems, readLevel, toIsoLevel, writeLevel, type Level, type Thing } from './levelFile';
+import { newLevel, placeId, readLevel, toIsoLevel, writeLevel, type Level, type Thing } from './levelFile';
+import { problems } from './way';
 import { dress, tidyStory, type Scene } from './story';
 
 /** 12 by 12, cut in two by a cliff at x = 6 with a shut gate in its one gap. The exit is behind it. */

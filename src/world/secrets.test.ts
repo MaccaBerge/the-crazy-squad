@@ -2,7 +2,8 @@ import { beforeEach, expect, test } from 'vitest';
 import { IsoNavigation } from '../ai/isoNavigation';
 import { TILE } from './constants';
 import { alignCrossing, moveFeet, passable, tileAt } from './iso';
-import { newLevel, problems, readLevel, toIsoLevel, writeLevel, type Level } from './levelFile';
+import { newLevel, readLevel, toIsoLevel, writeLevel, type Level } from './levelFile';
+import { problems } from './way';
 import { edgeOf, POWER, riseOf, Secrets, WALL } from './secrets';
 
 let l: Level;

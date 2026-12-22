@@ -20,7 +20,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 
 - `readLevel`, `writeLevel`: file to `Level` and back. `readLevel` throws a message a level builder can read
 - `toIsoLevel`: a `Level` as the game plays it
-- `problems`: what would stop the squad from finishing
+- `surveyWay` and `problems` ([way.ts](../../../src/world/way.ts)): where the squad can walk, and what would stop it from finishing
 - `light` (`src/world/lighting.ts`): the hour, whether time passes, the mist and the mood; `lamp` on a light is its own settings
 - `weather` (`src/world/levelWeather.ts`): the rain and the wind. Each later feature reads and writes its own key in its own file; `levelFile.ts` only calls it
 - `snow` (`src/world/snow.ts`): how deep snow lies per tile, kept on the tiles as `IsoTile.snow`
