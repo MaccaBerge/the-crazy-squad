@@ -71,7 +71,8 @@ const REED_SHARE = 0.7; // share of a reed area's blades that are reeds; the res
 const AUTUMN_SHARE = 0.85; // share of an autumn area's grass that has turned; the rest stays green
 
 /** What grows in an area: grass with some flowers, reeds with some grass, or autumn grass with some green and flowers. */
-export interface Mix { reeds?: boolean; autumn?: boolean; flowers?: number }
+export interface Mix { reeds?: boolean; autumn?: boolean; meadow?: boolean; golden?: boolean; flowers?: number }
+const GOLDEN_SHARE = 0.8; // share of a golden area's grass that is straw and seed heads; the rest is meadow green
 
 /** `count` blades scattered evenly at random over a rectangle, sorted back to front. */
 export function scatter(
@@ -79,11 +80,12 @@ export function scatter(
   count: number,
   seed: number,
   inside: (x: number, y: number) => boolean = () => true,
-  { reeds = false, autumn = false, flowers = DEFAULT_FLOWERS }: Mix = {},
+  { reeds = false, autumn = false, meadow = false, golden = false, flowers = DEFAULT_FLOWERS }: Mix = {},
 ): Blade[] {
   const rnd = seeded(seed);
   const blades = Array.from({ length: count }, () => {
-    const grass = (): BladeKind => (autumn && rnd() < AUTUMN_SHARE ? 'autumn' : 'grass');
+    const grass = (): BladeKind =>
+      golden ? (rnd() < GOLDEN_SHARE ? 'golden' : 'meadow') : meadow ? 'meadow' : autumn && rnd() < AUTUMN_SHARE ? 'autumn' : 'grass';
     const kind: BladeKind = reeds ? (rnd() < REED_SHARE ? 'reed' : 'grass') : rnd() < flowers ? 'flower' : grass();
     return {
       x: Math.floor(area.x + rnd() * area.w),
@@ -111,7 +113,7 @@ function insidePolygon(pts: { x: number; y: number }[], x: number, y: number) {
 /**
  * Blades for every area on a map's `Grass` object layer (rectangles or polygons), sorted back to front.
  * Optional properties: `density` (blades per tile), `seed` (defaults to the object's id, so each area differs),
- * `flowers` (share of blades that are flowers) and `kind` ("grass", the default, "reeds" or "autumn").
+ * `flowers` (share of blades that are flowers) and `kind` ("grass", the default, "reeds", "autumn", "meadow" or "golden").
  */
 export function bladesFromMap(areas: MapObject[]): Blade[] {
   return areas
@@ -124,7 +126,7 @@ export function bladesFromMap(areas: MapObject[]): Blade[] {
       const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
       const count = Math.round(((box.w * box.h) / TILE ** 2) * density);
       const inside = poly && ((px: number, py: number) => insidePolygon(poly, px + 0.5, py + 0.5));
-      return scatter(box, count, seed, inside, { reeds: kind === 'reeds', autumn: kind === 'autumn', flowers });
+      return scatter(box, count, seed, inside, { reeds: kind === 'reeds', autumn: kind === 'autumn', meadow: kind === 'meadow', golden: kind === 'golden', flowers });
     })
     .sort((a, b) => a.y - b.y);
 }

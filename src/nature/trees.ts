@@ -3,7 +3,7 @@ import { type MapObject, props } from '../world/spawner';
 import { DEPTH } from '../world/constants';
 import { clumpOffset, findClumps, UNDER, type Clump } from './leafClumps';
 import { isTreeName, TREE_TYPES, type TreeType } from './treeTypes';
-import type { WindParams } from './weather';
+import type { Weather, WindParams } from './weather';
 import { windAt } from './wind';
 
 // Trees (nature blueprint §5): one sprite each, depth-sorted like actors, a static hitbox at the trunk, leaf clumps
@@ -65,6 +65,59 @@ interface Tree {
   flex: number;
 }
 
+/**
+ * A tree's shade on the ground: a flat, hard-edged oval a little down-right of the trunk (light is top-left), as wide as
+ * most of the canopy, with a darker core. It sits above the grass and the actors, so blades and anyone standing in it
+ * are shaded too, and below canopies and roofs. One texture per tree type.
+ */
+function addShadow(scene: Phaser.Scene, type: string, img: HTMLImageElement, t: TreeType, x: number, y: number) {
+  const key = `tree-shadow:${type}`;
+  const w = Math.max(10, Math.round(img.width * (t.block ? 1 : 0.9)));
+  const h = Math.max(4, Math.round(w * 0.42));
+  if (!scene.textures.exists(key)) {
+    const c = scene.textures.createCanvas(key, w, h)!;
+    const ctx = c.getContext();
+    for (let py = 0; py < h; py++) for (let px = 0; px < w; px++) {
+      const d = ((px + 0.5 - w / 2) / (w / 2)) ** 2 + ((py + 0.5 - h / 2) / (h / 2)) ** 2;
+      if (d > 1) continue;
+      ctx.fillStyle = d < 0.5 ? 'rgba(28,20,64,0.42)' : 'rgba(28,20,64,0.26)'; // night blue #1c1440, two steps
+      ctx.fillRect(px, py, 1, 1);
+    }
+    c.refresh();
+  }
+  const dx = Math.round(w * 0.12);
+  return scene.add.image(x + dx, y - Math.round(h * 0.1), key).setDepth(DEPTH.Above - 1);
+}
+
+/**
+ * A low sun's cast shadow (weather `sun` > 0, Fawndell reference): the tree's own silhouette laid flat on the ground,
+ * each pixel pushed away from the sun by its height above the trunk base, so tall trees throw long shadows. One flat
+ * night-blue colour at one alpha, so overlapping parts don't stack darker. Like the oval, it sits over the grass and
+ * the actors, so anyone standing in it is shaded too. One texture per tree type and sun.
+ */
+function addLongShadow(scene: Phaser.Scene, type: string, img: HTMLImageElement, t: TreeType, x: number, y: number, w: Pick<Weather, 'sun' | 'sunDir'>) {
+  const key = `tree-long-shadow:${type}:${w.sun}:${w.sunDir}`;
+  const dx = Math.cos((w.sunDir * Math.PI) / 180) * w.sun, dy = Math.sin((w.sunDir * Math.PI) / 180) * w.sun;
+  const pad = Math.ceil(img.height * w.sun) + 2;
+  if (!scene.textures.exists(key)) {
+    const src = document.createElement('canvas');
+    src.width = img.width; src.height = img.height;
+    const sctx = src.getContext('2d')!;
+    sctx.drawImage(img, 0, 0);
+    const alpha = sctx.getImageData(0, 0, img.width, img.height).data;
+    const c = scene.textures.createCanvas(key, img.width + 2 * pad, img.height + 2 * pad)!;
+    const ctx = c.getContext();
+    ctx.fillStyle = 'rgb(28,20,64)'; // night blue #1c1440
+    for (let py = 0; py < img.height; py++) for (let px = 0; px < img.width; px++) {
+      if (alpha[(py * img.width + px) * 4 + 3] < 128) continue;
+      const height = Math.max(0, t.base.y - py);
+      ctx.fillRect(Math.round(pad + px + height * dx), Math.round(pad + t.base.y + height * dy * 0.5), 2, 2); // ground is seen at a slant: half as deep
+    }
+    c.refresh();
+  }
+  return scene.add.image(x - t.base.x - pad, y - t.base.y - pad, key).setOrigin(0).setAlpha(0.28).setDepth(DEPTH.Above - 1);
+}
+
 export class Trees {
   readonly bodies: Phaser.Physics.Arcade.StaticBody[] = [];
   /** Areas dogs can't see through, from trees whose type has blocksSight. */
@@ -72,9 +125,10 @@ export class Trees {
   readonly sources: LeafSource[] = [];
   private trees: Tree[] = [];
   private parts = new Map<string, Parts>();
+  private shadows: Phaser.GameObjects.Image[] = [];
 
   /** One tree per point on the map's `Trees` layer; the point is where the trunk meets the ground. */
-  constructor(scene: Phaser.Scene, objects: MapObject[]) {
+  constructor(scene: Phaser.Scene, objects: MapObject[], weather?: Pick<Weather, 'sun' | 'sunDir'>) {
     for (const o of objects) {
       if (!isTreeName(o.type)) continue; // the map test rejects unknown types
       const t: TreeType = TREE_TYPES[o.type];
@@ -88,6 +142,7 @@ export class Trees {
       tex.getContext().drawImage(img, 0, 0);
       tex.refresh();
       const sprite = scene.add.image(x, y, tex).setDepth(DEPTH.actors + y);
+      this.shadows.push(weather && weather.sun > 0 ? addLongShadow(scene, o.type, img, t, x, y, weather) : addShadow(scene, o.type, img, t, x, y));
       sprite.setOrigin(t.base.x / img.width, t.base.y / img.height);
       const shed = props(o).shed;
       this.sources.push({

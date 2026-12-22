@@ -1,0 +1,1132 @@
+{
+  "schema_version": 1,
+  "art_direction_brief": "art/art-direction-brief.md",
+  "note": "Asset manifest from the create-game-assets skill (.claude/skills/create-game-assets). One entry per shipped asset. technical_checks_passed is set by scripts/asset_report.py plus npm run art (palette). approved_by is filled only when Marcus approves.",
+  "assets": [
+    {
+      "id": "T1-grass-dirt",
+      "role": "Wang ground tileset, grass to dirt",
+      "path": "art/tilesets/valley/grass-dirt.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (T1)",
+        "pixellab_id": "21c48c4c-67a3-4177-984a-fe3addd28dd6"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "T2b-river-meadow",
+      "role": "Wang tileset, river water to meadow grass",
+      "path": "art/tilesets/valley/river.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1c/results.json (T2b)",
+        "pixellab_id": "71be65f6-8f8b-4006-9a29-3f3366fd94aa"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "E1b-cliff-meadow",
+      "role": "Wang cliff tileset on meadow grass (25 tiles, 4x8)",
+      "path": "art/tilesets/valley/cliff.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x128",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1c/results.json (E1b)",
+        "pixellab_id": "fdbf9b73-3ce8-4581-90ea-0365040f85d3"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "T3-meadow-dirt",
+      "role": "Wang ground tileset, meadow grass to dirt (base meadow grass)",
+      "path": "art/tilesets/valley/meadow-dirt.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1b/results.json (T3)",
+        "pixellab_id": "c0098cda-6361-4f81-83a9-29d6b06c43a3"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "D1-D3-decor",
+      "role": "Ground scatter: pebbles 0-12, tufts 13-22, flowers 23-30, one per 16px cell",
+      "path": "art/tilesets/valley/decor.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "64x128",
+        "alpha": true,
+        "anchor": "cell-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (D1, D2, D3), cut into cells by script",
+        "pixellab_id": "pebbles 760f3cc3-233a-4913-85bf-8158d212d0d4, tufts 9d914eaf-baec-4e6a-b07a-9ecce3111693, flowers 7c7f8163-2118-4796-b0f9-4acce033d448"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "D4-mossy-rock",
+      "role": "Blocking rock, 2x2 tiles, Walls/Above",
+      "path": "art/tilesets/valley/mossy-rock.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "32x32",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (D4 mossy b)",
+        "pixellab_id": "b51a4600-607d-450e-8c50-1610b31dbfa8"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "grass-fill",
+      "role": "8 seeded grass fill tiles, drawn by code",
+      "path": "art/tilesets/valley/grass-fill.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "128x16",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid"
+      ],
+      "source": {
+        "kind": "authored",
+        "url_or_tool": "art/tilesets/valley/grass-fill.mjs",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/tilesets/valley/grass-fill.mjs",
+        "pixellab_id": ""
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V1-willow",
+      "role": "Tree, sways, blocks sight",
+      "path": "public/assets/trees/willow.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "80x97",
+        "alpha": true,
+        "anchor": "base 39,88 (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "leaf-bundles"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (V1)",
+        "pixellab_id": "f74b0683-f059-4a24-9841-fafe75b9f82e"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V2-alder",
+      "role": "Tree, sways, blocks sight",
+      "path": "public/assets/trees/alder.png",
+      "status": "in-testing",
+      "technical": {
+        "dimensions": "50x70",
+        "alpha": true,
+        "anchor": "base 23,65 (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "leaf-bundles"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p1/results.json (V2)",
+        "pixellab_id": "849d0fd9-24ed-4b91-b056-679dde5380b6"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "T4-forest-floor",
+      "role": "Wang tileset, shaded forest floor to meadow grass (seed for the forest family)",
+      "path": "art/tilesets/valley/forest-floor.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 1 seed",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (T4)",
+        "pixellab_id": "3034a19e-e207-402f-8981-6e73f18540e4"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V3-birch-a",
+      "role": "Birch tree (seed for forest plants)",
+      "path": "public/assets/trees/birch.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 1 seed",
+      "technical": {
+        "dimensions": "46x75",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (V3a)",
+        "pixellab_id": "905b0b47-9bcd-4334-935a-e1f9464312b4"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V3-birch-b",
+      "role": "Birch tree, second variant",
+      "path": "public/assets/trees/birch-twin.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "41x71",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (V3b)",
+        "pixellab_id": "78c17f0d-f595-4ec9-ac9c-671865a6811a"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V4-spruce-a",
+      "role": "Big spruce",
+      "path": "public/assets/trees/spruce.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "49x92",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (V4a)",
+        "pixellab_id": "415a903a-2946-4c32-b797-84f13c57eb06"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V4-spruce-b",
+      "role": "Big spruce, second variant",
+      "path": "public/assets/trees/spruce-full.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "49x76",
+        "alpha": true,
+        "anchor": "trunk base",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (V4b)",
+        "pixellab_id": "8258057a-7ad4-4a12-9bf9-271153547db6"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V5-ferns",
+      "role": "3 fern clumps (bush entries, no hitbox)",
+      "path": "public/assets/trees/fern-a.png, fern-b.png, fern-c.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "36x30, 30x32, 29x28",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (V5)",
+        "pixellab_id": "4bd29f1e-cb04-449f-95bf-75add407334b"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "V6-shrubs",
+      "role": "4 undergrowth shrubs",
+      "path": "public/assets/trees/undergrowth.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "50x44",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (V6)",
+        "pixellab_id": "4eb8f128-5357-4635-b79e-7d59bcf9b951"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      },
+      "notes": "Asked for 4 separate shrubs; both tries drew one clump (retry kept as a single undergrowth bush)."
+    },
+    {
+      "id": "V7-log-stump-roots",
+      "role": "Fallen log (blocks), stump, exposed roots",
+      "path": "public/assets/trees/fallen-log.png, stump.png, roots.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "49x29, 27x26, 31x28",
+        "alpha": true,
+        "anchor": "bottom-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (V7log)",
+        "pixellab_id": "9fd2c0d2-e68b-4a4b-86f3-267529b1b045, 3c7b9126-6aff-4ef0-83af-31f81e5ce78e, 8e98a638-1dfd-44f4-95fa-cfce5f3f908a"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      },
+      "notes": "roots.png was replaced by P2c R1_a (flat). Log and stump are P2a."
+    },
+    {
+      "id": "D5-forest-scatter",
+      "role": "Twigs, leaf litter, mushrooms, cracks, puddle (10)",
+      "path": "art/tilesets/valley/forest-decor.png (row 0, row 1 cells 0-2)",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "16x16 cells",
+        "alpha": true,
+        "anchor": "cell-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (D5)",
+        "pixellab_id": "f1b1e67d-3a3a-4b95-b2fa-cc33e6b15c2f"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      },
+      "notes": "Row 0 redone outline-free from P2c picks (F1_e, F2_b, F3_a, F4_a, F5_a, F6_b); the puddle in row 1 is still the P2a one."
+    },
+    {
+      "id": "D6-edge-breakers",
+      "role": "Ragged grass overhangs along grass/dirt borders (6)",
+      "path": "art/tilesets/valley/forest-decor.png (row 1 cells 3-6, row 2)",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "32x16 cells",
+        "alpha": true,
+        "anchor": "top-center",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (D6)",
+        "pixellab_id": "8fa0dfec-e1ac-4c11-b32b-3fc58d2cbdb2"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "T3-deep-water",
+      "role": "Wang tileset, shallow to deep river water",
+      "path": "art/tilesets/valley/deep-water.png",
+      "status": "in-testing",
+      "batch": "P2a forest, step 2 family",
+      "technical": {
+        "dimensions": "64x64",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "match meadow seed b4f5d145"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2a/results.json (T3)",
+        "pixellab_id": "5a828ffb-b8dd-4426-8b71-3ab9f82e1da5"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "E2-terrace-cliff",
+      "role": "Wang cliff tileset, rust sandstone face, meadow on both levels (used for every cliff in the valley)",
+      "path": "art/tilesets/valley/terrace.png",
+      "status": "in-testing",
+      "batch": "P2b terraces",
+      "technical": {
+        "dimensions": "64x128",
+        "alpha": false,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "meadow on both levels"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab + art/tilesets/valley/terrace-top.mjs",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2b/results.json (E2)",
+        "pixellab_id": "3839f23e-ecf4-4e2b-b6b1-75af3bbcce89"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      },
+      "notes": "Upper level came as the darker E1b plateau grass (PixelLab can't join a terrain to itself); terrace-top.mjs swaps it for the meadow. cliff.png (E1b) gets the same swap."
+    },
+    {
+      "id": "W2-waterfall",
+      "role": "Animated waterfall over a cliff face",
+      "path": "src/nature/waterfall.ts (Waterfall rectangles on Entities)",
+      "status": "in-testing",
+      "batch": "P2b terraces",
+      "technical": {
+        "dimensions": "any width x height",
+        "alpha": true,
+        "anchor": "tile-grid",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "16px-grid",
+        "meadow on both levels"
+      ],
+      "source": {
+        "kind": "authored",
+        "url_or_tool": "code",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "src/nature/waterfall.ts",
+        "pixellab_id": ""
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      },
+      "notes": "The PixelLab W2 waterfall (art/pixellab-p2b/W2_*) is kept but unused: its rocks didn't match the cliff and its frames went off the palette. The code version uses only the water ramp."
+    },
+    {
+      "id": "S1-low-bush",
+      "role": "Low round shrub",
+      "path": "public/assets/trees/low-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "30x31",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S1_b, picked from 2+ candidates)",
+        "pixellab_id": "4ba98fb3-949e-45b5-8484-b142feffeaa6"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S2-leafy-bush",
+      "role": "Spreading leafy bush",
+      "path": "public/assets/trees/leafy-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "31x24",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S2_a, picked from 2+ candidates)",
+        "pixellab_id": "27f7fb0c-bbce-4312-b427-b4a81378d748"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S2-teal-bush",
+      "role": "Teal spreading bush",
+      "path": "public/assets/trees/teal-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "30x24",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S2_b, picked from 2+ candidates)",
+        "pixellab_id": "357c0f09-a407-4152-aea1-9bd6467dd290"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S3-weedy-bush",
+      "role": "Clump of wild grass and weeds",
+      "path": "public/assets/trees/weedy-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "26x23",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S3_a, picked from 2+ candidates)",
+        "pixellab_id": "f6e7481a-1628-4e44-b380-145eeae94255"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "S4-blueberry-bush",
+      "role": "Blueberry bush",
+      "path": "public/assets/trees/blueberry-bush.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "31x31",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (S4_a, picked from 2+ candidates)",
+        "pixellab_id": "9cecbd62-beea-4aaa-ae6a-2d137dd4fa9f"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "R1-roots",
+      "role": "Roots spreading flat (replaces V7 roots)",
+      "path": "public/assets/trees/roots.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "42x20",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (R1_a, picked from 2+ candidates)",
+        "pixellab_id": "aad086a3-e244-451d-b1d6-6c7038719402"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "R1-roots-trail",
+      "role": "Roots running off a trunk to the right",
+      "path": "public/assets/trees/roots-trail.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "45x18",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (R1_d, picked from 2+ candidates)",
+        "pixellab_id": "8c817221-babc-40ac-a18a-2b7f081f41c1"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "P1-blossom-tree",
+      "role": "Pink blossom accent tree",
+      "path": "public/assets/trees/blossom-tree.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "48x68",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (P1_a, picked from 2+ candidates)",
+        "pixellab_id": "32534057-aec5-4def-95ef-0036e267e8de"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "P2-orange-tree",
+      "role": "Orange autumn accent tree",
+      "path": "public/assets/trees/orange-tree.png",
+      "status": "in-testing",
+      "batch": "P2c fix and polish",
+      "technical": {
+        "dimensions": "50x70",
+        "alpha": true,
+        "anchor": "trunk base (treeTypes.ts)",
+        "frames": 1,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "view-3/4",
+        "light-top-left",
+        "alder style image"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-20",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab-p2c/results.json (P2_c, picked from 2+ candidates)",
+        "pixellab_id": "bd4eb2c5-8653-4e41-92b7-e1a30272af3e"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    }
+  ]
+}

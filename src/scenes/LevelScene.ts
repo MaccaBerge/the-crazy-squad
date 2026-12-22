@@ -20,6 +20,8 @@ import { LocalController } from '../input/localController';
 import { defaultMove, stepVelocity } from '../movement';
 import { Party, SWAP_ACTIONS, type SwapAction } from '../party/party';
 import { DEFAULT_WEATHER, isWeather, WEATHER } from '../nature/weather';
+import { Fog } from '../nature/fog';
+import { Waterfalls } from '../nature/waterfall';
 import { footForce } from '../nature/forces';
 import { bladesFromMap, Grass, scatter } from '../nature/grass';
 import { Hanging } from '../nature/hanging';
@@ -139,6 +141,8 @@ export class LevelScene extends Phaser.Scene {
   private leaves!: FallingLeaves;
   private hanging!: Hanging;
   private look!: WeatherLook;
+  private fog!: Fog;
+  private waterfalls!: Waterfalls;
   private dogs!: Dogs;
   private brains: DogAI[] = [];
   private pack: Phaser.GameObjects.GameObject[] = []; // thinking dogs' sprites; colliders read this array live, so spawned dogs just join it
@@ -487,7 +491,9 @@ export class LevelScene extends Phaser.Scene {
     this.taken = new Set(this.checkpoint?.taken);
     this.treats = treatIds(this.cache.tilemap.get(this.mapKey).data);
     const found = new Set(this.level && loadSave()?.completed[this.level.id]?.collectibles); // treats found in an earlier run
+    this.waterfalls = new Waterfalls(this);
     spawnEntities(map, {
+      Waterfall: (o) => this.waterfalls.add(o.id, Math.round(o.x ?? 0), Math.round(o.y ?? 0), Math.round(o.width ?? 0), Math.round(o.height ?? 0)),
       PlayerSpawn: (o) => (spawn = { x: o.x ?? spawn.x, y: o.y ?? spawn.y }),
       CameraPoint: () => {}, // only looked at by cutscenes (this.spots)
       Pickup: (o, p) => {
@@ -532,7 +538,8 @@ export class LevelScene extends Phaser.Scene {
     this.reached = new Set(cp?.reached);
     this.drawZones();
     onStage(this.active, spawn.x, spawn.y);
-    this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? []);
+    this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? [], tuning);
+    this.fog = new Fog(this);
     this.pack = this.brains.map((d) => d.sprite);
     for (const d of this.doors) {
       const body = this.physics.add.staticBody(d.x, d.y, d.w, d.h);
@@ -1686,6 +1693,8 @@ export class LevelScene extends Phaser.Scene {
     this.leaves.update(this.worldT, worldDt, tuning);
     this.hanging.update(this.worldT, worldDt, tuning);
     this.look.update(Math.min(delta / 1000, 0.05), tuning.light);
+    this.fog.update(this.worldT, tuning, s);
+    this.waterfalls.update(this.worldT);
     this.dogs.face(this.active.x, this.active.y - 8);
     for (const d of this.brains) d.update(this.time.now, this.physics.world.drawDebug);
     if (this.grass) {

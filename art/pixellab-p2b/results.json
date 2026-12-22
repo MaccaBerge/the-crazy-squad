@@ -1,0 +1,72 @@
+{
+  "palette_name": "The Crazy Squad",
+  "style_line": "16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, no long cast shadow, clean lit top surfaces, lush late-summer Norwegian nature.",
+  "style_anchor_note": "no style image this batch (PixelLab does not take one together with a palette); palette passed directly to both generations.",
+  "generations_at_start": {
+    "remaining": 3070,
+    "used": 250
+  },
+  "generations_at_end": {
+    "remaining": 3049,
+    "used": 271
+  },
+  "generations_used_total": 21,
+  "qa": "all PNGs: every opaque pixel is in the 62-colour palette, no semi-transparent pixels; waterfall frames have real alpha (541-560 of 1536 px clear per frame); tileset fully opaque. The v3 animation step takes no palette, so the 4 frames came back with 9-20 off-palette pixels each (53 in all); those were snapped to the nearest palette colour with palette.mjs nearest(); unsnapped originals kept in raw/. See contact_sheet.png (5x, strip on green and pink).",
+  "items": {
+    "E2": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "pixellab_id": "3839f23e-ecf4-4e2b-b6b1-75af3bbcce89",
+      "files": [
+        "E2_terrace_cliff.png",
+        "E2_terrace_cliff.metadata.json"
+      ],
+      "lower_base_tile_id": "b4f5d145-2835-4a00-98c6-d69b78c9fd28",
+      "lower": "dense lush meadow grass seen from above like a continuous carpet, many short overlapping grass blades in tufts, warm yellow-green and olive tones",
+      "upper_base_tile_id": "f5313358-e726-45b9-b1a4-16056e4b2721",
+      "upper": "raised terrace of the same dense warm meadow grass carpet",
+      "transition": "one-tile-tall cliff face of warm rust-orange and peach sandstone blocks with vertical cracks, lavender-violet shade toward the bottom, a little grass hanging over the top lip",
+      "transition_size": 1.0,
+      "generations_used": 15,
+      "attempts": 1,
+      "note": "PixelLab refused b4f5d145 for both lower and upper (a tileset must join two different terrains; refused calls are not charged), so upper uses E1b's plateau tile f5313358 as the fallback. The terrace top is therefore that darker, flatter green, not the lower meadow."
+    },
+    "W2": {
+      "tool": "create_object_pro_flash + animate_object (v3)",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 48,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette) on the still; animate_object v3 takes no palette",
+      "prompt": "small waterfall pouring over a one-tile rust sandstone cliff into a river below, falling water in white and pale turquoise streaks, white foam splash at the bottom, seen from the front in 3/4 top-down view, 16-bit pixel art, light from the top-left",
+      "animation": "the water streaks flow downward and the foam churns, seamless loop",
+      "frame_count": 4,
+      "keep_first_frame": false,
+      "pixellab_id": "3a9532bd-beac-4629-8097-9c2d40159f5e",
+      "animation_group_id": "b3d56d72-977a-4cc5-9235-2157798a0b87",
+      "files": [
+        "W2_waterfall_0.png",
+        "W2_waterfall_1.png",
+        "W2_waterfall_2.png",
+        "W2_waterfall_3.png",
+        "W2_waterfall_strip.png",
+        "raw/W2_waterfall_still.png",
+        "raw/W2_waterfall_0_unsnapped.png",
+        "raw/W2_waterfall_1_unsnapped.png",
+        "raw/W2_waterfall_2_unsnapped.png",
+        "raw/W2_waterfall_3_unsnapped.png"
+      ],
+      "generations_used": 6,
+      "generations_breakdown": {
+        "still": 5,
+        "animation": 1
+      },
+      "attempts": 1,
+      "note": "the cliff reads as rounded brown boulders with moss tufts rather than rust sandstone blocks; a little frame-to-frame wobble in the rock edges and foam."
+    }
+  }
+}

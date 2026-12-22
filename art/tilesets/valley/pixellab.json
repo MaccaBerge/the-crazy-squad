@@ -1,0 +1,24 @@
+{
+  "note": "P1 river-valley kit, raw outputs and exact prompts in art/pixellab-p1/ (results.json). decor.png is D1 pebbles (cells 0-12), D2 grass tufts (13-22) and D3 wildflowers (23-30) cut out of their sheets, one per 16x16 cell, read left to right. river and cliff are the meadow-grass versions from art/pixellab-p1c/; meadow-dirt is from art/pixellab-p1b/. forest-floor (T4), deep-water (T3) and forest-decor (D5 forest scatter cells 0-4 in row 0 plus the leaf pile in cells 5-6, the puddle across row 1 cells 0-2, D6 grass overhangs 2 cells wide at row 1 cells 3-6 and row 2) are from art/pixellab-p2a/. cliff.png (E1b) and terrace.png (E2 rust sandstone, art/pixellab-p2b/) get the meadow grass on their upper level by art/tilesets/valley/terrace-top.mjs, since PixelLab won't join the meadow to itself. forest-decor row 0 was redone without outlines from P2c picks: crack F1_e, twigs F2_b, mushrooms F4_a, pine cone F5_a, moss with flowers F6_b, leaf pile F3_a (cells 5-6).",
+  "grass-dirt": "21c48c4c-67a3-4177-984a-fe3addd28dd6",
+  "river": "71be65f6-8f8b-4006-9a29-3f3366fd94aa",
+  "cliff": "fdbf9b73-3ce8-4581-90ea-0365040f85d3",
+  "pebbles": "760f3cc3-233a-4913-85bf-8158d212d0d4",
+  "grass-tufts": "9d914eaf-baec-4e6a-b07a-9ecce3111693",
+  "wildflowers": "7c7f8163-2118-4796-b0f9-4acce033d448",
+  "mossy-rock": "b51a4600-607d-450e-8c50-1610b31dbfa8",
+  "meadow-dirt": "c0098cda-6361-4f81-83a9-29d6b06c43a3",
+  "forest-floor": "3034a19e-e207-402f-8981-6e73f18540e4",
+  "deep-water": "5a828ffb-b8dd-4426-8b71-3ab9f82e1da5",
+  "forest-scatter": "f1b1e67d-3a3a-4b95-b2fa-cc33e6b15c2f",
+  "edge-breakers": "8fa0dfec-e1ac-4c11-b32b-3fc58d2cbdb2",
+  "terrace": "3839f23e-ecf4-4e2b-b6b1-75af3bbcce89",
+  "forest-scatter-p2c": {
+    "F1_e": "433d5dd8-d4ae-44df-b841-f161199a229f",
+    "F2_b": "f0c7c5ed-96fe-4aad-b842-549a3a60093e",
+    "F3_a": "e4269966-f0b4-4d87-b722-efd16a9e30a9",
+    "F4_a": "82bcddb4-c620-472c-ae23-81cfaea3738b",
+    "F5_a": "56b8e6b2-309b-45e8-be95-f7aa04508d38",
+    "F6_b": "84fb92d6-c48a-4547-971e-28a1d098d435"
+  }
+}

@@ -4,6 +4,7 @@
 /** Cool nature ramps and accents, copied from art/palette.mjs (bladeShapes.palette.test.mjs keeps them in sync). Dark → light. */
 export const RAMPS = {
   fern: [0x1d5217, 0x3f7a2e, 0x629f54, 0xa1b875],
+  leaf: [0x2c4632, 0x3e6a38, 0x5e9640, 0x8ebe48, 0xc8e46c],
   moss: [0x4f4a1c, 0x6b6324, 0x818634, 0xb3b85a],
   teal: [0x0f3a3c, 0x27596c, 0x368578, 0x549e9f, 0x86c9a6],
   violet: [0x2c0d37, 0x4d1852, 0x6a3787, 0x9155a0, 0xb476b8],
@@ -13,7 +14,7 @@ export const RAMPS = {
 } as const;
 type Ramp = keyof typeof RAMPS;
 
-export type BladeKind = 'grass' | 'flower' | 'reed' | 'autumn';
+export type BladeKind = 'grass' | 'flower' | 'reed' | 'autumn' | 'meadow' | 'golden';
 
 /**
  * One drawing, top row first, root row last. `.` is empty, a digit is a step of `ramp` (0 = darkest),
@@ -45,6 +46,15 @@ export const SHAPES: Shape[] = [
   { name: 'golden tall', kind: 'autumn', ramp: 'autumn', weight: 2, rows: ['3.', '3.', '3.', '2.', '2.', '21', '21', '11', '10', '10'] },
   { name: 'rust hook', kind: 'autumn', ramp: 'autumn', weight: 1.5, rows: ['.2', '.2', '1.', '1.', '1.', '0.', '0.', '0.'] },
   { name: 'seed head', kind: 'autumn', ramp: 'moss', head: 'autumn', rows: ['d.', 'dc', 'c.', '2.', '2.', '1.', '1.', '1.'] },
+  // Meadow grass: warm, lush yellow-greens with light tips, no teal, for sunny open meadows.
+  { name: 'leaf short', kind: 'meadow', ramp: 'leaf', weight: 3, rows: ['4', '3', '3', '2', '2', '1'] },
+  { name: 'leaf tall', kind: 'meadow', ramp: 'leaf', weight: 2, rows: ['4.', '3.', '3.', '3.', '2.', '2.', '21', '21', '11', '11', '10'] },
+  { name: 'leaf hook', kind: 'meadow', ramp: 'leaf', weight: 2, rows: ['.4', '.3', '3.', '2.', '2.', '1.', '1.', '1.'] },
+  { name: 'olive tall', kind: 'meadow', ramp: 'moss', rows: ['3', '3', '3', '2', '2', '2', '1', '1', '1', '1'] },
+  // Golden grass: tall straw and seed heads in gold and olive (no rust), for wheat-coloured patches in a meadow.
+  { name: 'wheat head', kind: 'golden', ramp: 'moss', head: 'autumn', weight: 2, rows: ['e.', 'ed', 'd.', 'dc', 'c.', '3.', '2.', '2.', '1.', '1.', '1.'] },
+  { name: 'golden blade', kind: 'golden', ramp: 'autumn', weight: 2, rows: ['4', '4', '3', '3', '3', '2', '2', '2'] },
+  { name: 'straw short', kind: 'golden', ramp: 'moss', weight: 2, rows: ['3', '3', '3', '2', '2', '1'] },
   {
     name: 'cattail', kind: 'reed', ramp: 'moss', head: 'wood',
     rows: ['2.', 'dc', 'cb', 'cb', 'cb', 'ba', '2.', '2.', '2.', '2.', '2.', '1.', '1.', '1.', '1.', '1.', '1.'],
