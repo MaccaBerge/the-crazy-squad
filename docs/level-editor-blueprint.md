@@ -1,6 +1,6 @@
 # Level editor blueprint
 
-Our own editor for isometric levels, made so Christian can build a level without touching code. It replaces Tiled for new levels. Open it with `npm run dev` at `http://localhost:5173/editor.html`.
+Our own editor for isometric levels, made so Christian can build a level without touching code. It replaces Tiled for new levels. Open it with `npm run dev` at `http://localhost:5173/editor.html`. Add `?level=<name>` to open a level from `public/assets/levels/`; your own changed copy opens if you have one.
 
 ## What it should feel like
 

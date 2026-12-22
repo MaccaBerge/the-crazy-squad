@@ -41,7 +41,7 @@ import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
 import { DesktopStore } from './desktop';
-import { BrowserStore, sampleLevel, type LevelStore } from './store';
+import { BrowserStore, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, INDOOR_TOOLS, nameIn, offered, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -1003,6 +1003,12 @@ function run(art: Art) {
     fresh.title = ready ? 'A new version is here. Your work is kept.' : 'The next version needs a new app.';
   });
   fresh.onclick = () => { saveNow(); if (!unsaved) void window.desktop!.update!(); };
+  // editor.html?level=<name> opens a level the game has. Once it is among the levels here, that one opens, changes and all.
+  const asked = new URLSearchParams(location.search).get('level'), mine = levels.findIndex((l) => slug(l.name) === asked);
+  if (mine >= 0) { if (mine !== open) show(mine); } else if (asked) {
+    void fetch(`${import.meta.env.BASE_URL}assets/levels/${encodeURIComponent(asked)}.json`).then((r) => r.json()).then((f) => add(readLevel(f)))
+      .catch((e) => console.error(`?level=${asked} could not be opened:`, e));
+  }
   // Drawn at once: a covered window gets no animation frames, and the app would take that for an editor that never started.
   render(performance.now());
   void window.desktop?.started?.();
