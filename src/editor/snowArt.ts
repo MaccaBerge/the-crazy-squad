@@ -80,8 +80,13 @@ export function groundSnow(g: IsoGrid, look: Look, art: Art): (x: number, y: num
 export function snowSample(depth: SnowDepth | 0): Cut | undefined {
   if (!depth) return;
   const { w, h } = TILE_ART, img = document.createElement('canvas'), data = new ImageData(img.width = w, img.height = h);
-  const tiles = Array.from({ length: 25 }, (_, i) => ({ h: 0, ground: 'grass', ...(i === 12 || depth > 1 ? { snow: depth } : {}) }));
-  new SnowSurface({ w: 5, h: 5, tiles }).paint(2, 2, data.data, 0, w);
+  const surface = new SnowSurface({ w: 9, h: 9, tiles: Array.from({ length: 81 }, () => ({ h: 0, ground: 'grass', snow: depth })) });
+  // A dusting is patchy: show a tile that is about two thirds white.
+  for (let i = 1; i < 8; i++) {
+    surface.paint(i, 4, data.data, 0, w);
+    const white = data.data.filter((v, k) => k % 4 === 3 && v).length / (w * h / 2);
+    if (depth > 1 || (white > 0.5 && white < 0.8)) break;
+  }
   img.getContext('2d')!.putImageData(data, 0, 0);
   return { img, x: 0, y: 0, w, h };
 }
