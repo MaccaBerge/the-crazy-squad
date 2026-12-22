@@ -43,6 +43,7 @@ body.indoors :is(#map,#mapbtn){display:none}
 .seg{display:flex;background:var(--back);border-radius:9px;padding:3px}
 .seg button{flex:1;height:38px;font-size:14px;color:var(--soft)}
 .seg button[aria-pressed=true]{background:var(--raise);color:var(--ink);font-weight:500}
+.seg:has([data-v=Furniture]) button{flex:auto;font-size:13px}
 .switch{display:flex;align-items:center;justify-content:space-between;text-align:left;min-height:44px;font-weight:600;width:100%}
 .switch:hover{background:none}
 .switch b{width:46px;height:27px;border-radius:14px;background:#4c4d4f;position:relative;flex:none;transition:background .15s}

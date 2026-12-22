@@ -53,6 +53,9 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/world/secretArt.ts`, `secretsView.ts` | their pictures, and how they stand in the game |
 | `src/editor/secretPanel.ts` | the Secrets tool's options, and what they do to a level |
 | `src/editor/storyPanel.ts`, `storyTool.ts`, `storyArt.ts` | the Story tool's options, what they do to a level, and its pictures |
+| `src/world/rooms.ts`, `roomsView.ts` | the insides of buildings: floor, walls and furniture, and how they stand in the game |
+| `src/editor/roomArt.ts` | a room and its light on the canvas |
+| `art/rooms.mjs` | paints the floors, walls and furniture |
 | `src/editor/main.ts` | the window: pointer, touch, keyboard, menus, Play |
 
 The editor draws with canvas 2D rather than Phaser: it needs no physics or weather, and starts at once. The hour, the lamps and the sunbeams you placed are shown with the game's own numbers while the Light or the Weather tool is picked, or with the Light button (L). Otherwise you build in plain daylight. Shadows, reflections, mist and fireflies are seen in Play.
@@ -94,7 +97,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin |
 | `name`, `look` | the title, and the art set: `valley` or `summer` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -114,6 +117,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `sound` | what is not as usual of `music` (`none`, or one of `TRACKS` in `levelSound.ts`) and `nature` (nature is heard by itself) |
 | `voice` | on a placed sound (`sound-river`, `sound-falls`, `sound-wind`, `sound-fire`, `sound-birds`, `sound-crickets`): `reach` in tiles and `loud` in per cent, when not as usual |
 | `plant` | on a tree, bush or rock: what is not as usual of `size` (50 to 160 per cent) and `colour` (`fresh`, `dark`, `gold`, `red`) |
+| `inside` | on a cabin: `look` (`stone`) and `light` (`dim`, `dark`) when not as usual, `floor` (rows, `#` where there is floor) and its own `things`, furniture among them. Left out, the cabin has the painted room it always had |
 | `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
 A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever water meets lower water to the south or east.
@@ -198,7 +202,7 @@ Drag over the level with the Copy tool, then click to put the copy down as often
 - **A copy stands on its own.** A copied terminal opens the copied gate. A link to something outside the area is let go, and the level menu says what is missing.
 - **"Bring the ground" off** puts down only the things, where they fit.
 - **Mirror swaps left and right.** There is no turning, because stairs climb north or west only.
-- **The squad's start is never copied or covered**, and a level keeps the one cabin it has.
+- **The squad's start is never copied or covered**. A copied cabin brings a copy of its inside.
 - **A saved area is a small level** in the same format, kept with the work in progress (`stamps`). A new thing a level can hold is copied by itself. If it points at another thing or a tile, add it to `relink` in `story.ts`.
 
 Saved areas stay on that Mac. To hand one over, put it in a level and share that.
@@ -221,6 +225,24 @@ A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then ch
 - **Wild plants** are the ones that grow by themselves and follow the land. How much grows by water, cliffs, paths and elsewhere can be set, and which kinds. Keep these turns them into ordinary plants.
 - **Colours are painted by code** from the same five pictures, so a new colour needs no new art.
 
+## Inside a building
+
+Pick a cabin and press Edit the inside, or double-click it with Move. The room opens with the same tools. Back outside returns to the level.
+
+- **A building and its inside are one thing.** The inside is kept on the cabin, so moving, copying or removing the cabin takes it along. Nothing has to be linked by hand.
+- **It starts furnished**, as the painted cabin room, in pieces that can be moved.
+- **You lay floor, and the walls follow.** They stand along the far edges and stay low where there is floor behind them. The near sides are open, so the squad is always seen.
+- **Furniture turns its back to the wall beside it.** Turn does it by hand. Windows need a wall. A rug can lie under something.
+- **The doormat is the way in and out.** There is always exactly one, and it can't be erased.
+- **Wood or stone, and bright, dim or dark.** The hour and the weather outside don't reach in. Lamps and fireplaces give light.
+- **Dogs, treats, checkpoints, chests, scenes and puzzles work inside.** Treats inside count with the rest, and a checkpoint inside brings the squad back there.
+- **Dogs stay in the place they are in.** They stand still while the squad is somewhere else.
+- **Play here starts on the doormat** when a room is open.
+- **Undo leads to where the change was made**, in or out.
+- **Not possible yet:** a puzzle inside that opens a gate outside, or the other way round.
+
+In the game the rooms lie on the same grid as the level, far off to the east, with nothing in between. Walking, sight, shots and scenes therefore need no rules of their own indoors.
+
 ## Decisions
 
 - **Paths lie on corners, everything else on tiles.** The path art is made that way, and it lets a path run on past a tile's edge.
@@ -238,5 +260,7 @@ A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then ch
 
 ## Next
 
+- Links between a room and the level outside, so a terminal indoors can open a gate outdoors.
+- More buildings than the cabin.
 - Sprites for the terminal, machine, valve and gate.
 - Comic panels and walking actors in scenes.

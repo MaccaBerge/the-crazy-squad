@@ -11,6 +11,7 @@
 - [Map constants](map-constants.md) - Tile size, layer and object names Tiled must use (verified)
 - [Map loading](map-loading.md) - Tiled maps to layers and colliders (verified)
 - [Plants](plants.md) - Sizes and colours of plants, wild plants, and the editor's planting brush (verified)
+- [Rooms](rooms.md) - The insides of buildings, from the level file to the running game (verified)
 - [Secrets](secrets.md) - Hidden paths, cracked walls and treat chests in isometric levels, from the level file to the running game (verified)
 - [Snow](snow.md) - Snow painted on isometric levels, the tracks in it, and what it does to Jonas' ice (verified)
 - [Spawner](spawner.md) - Entity objects in a map to game objects (verified)

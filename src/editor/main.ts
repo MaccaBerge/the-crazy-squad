@@ -735,7 +735,8 @@ function run(art: Art) {
   }
   function removePicked() { const t = picked; if (!t || !canErase(t)) return; doc.edit((l) => remove(l, t)); picked = undefined; refresh(); }
 
-  function rail() { $('rail').innerHTML = tools().map((t, i) => `<button data-tool="${t.id}" title="${nameIn(t.id, indoors())}${i < 9 ? ` (${i + 1})` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${nameIn(t.id, indoors())}</button>`).join(''); }
+  /** A tool keeps its number key inside a building. */
+  function rail() { $('rail').innerHTML = tools().map((t) => [t, TOOLS.indexOf(t)] as const).map(([t, i]) => `<button data-tool="${t.id}" title="${nameIn(t.id, indoors())}${i < 9 ? ` (${i + 1})` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${nameIn(t.id, indoors())}</button>`).join(''); }
   rail();
   $('back').onclick = goOut;
   $('rail').onclick = (e) => {
@@ -891,8 +892,8 @@ function run(art: Art) {
     refresh();
     const file = writeLevel(doc.whole), { home: h } = doc;
     if (here) {
-      const middle = here === true ? cam.pick(doc.level.grid, { x: innerWidth / 2, y: innerHeight / 2 }) : here, start = file.things.find((t) => t.kind === 'start');
-      // Inside a building the squad starts in the room. The game goes by that start before the level's own.
+      const middle = here === true && h ? doc.level.things.find((t) => t.kind === 'mat') : here === true ? cam.pick(doc.level.grid, { x: innerWidth / 2, y: innerHeight / 2 }) : here, start = file.things.find((t) => t.kind === 'start');
+      // Inside a building the squad starts in the room, on the doormat. The game goes by that start before the level's own.
       if (h) file.things.find((t) => t.kind === 'cabin' && t.x === h.x && t.y === h.y)!.inside!.things.push({ kind: 'start', ...nearestStand(doc.level, middle ?? floor()) });
       else if (middle && start) Object.assign(start, nearestStand(doc.level, middle));
     }
@@ -953,7 +954,7 @@ function run(art: Art) {
       if (e.code === 'KeyV' && clip) e.preventDefault(), hold(clip);
       return;
     }
-    const tool = tools()[+e.key - 1], move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    const nth = TOOLS[+e.key - 1], tool = nth && tools().includes(nth) ? nth : undefined, move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
     else if (tool) setTool(tool.id);
     else if (o.tool === 'plants' && (e.key === '[' || e.key === ']')) (o.plants.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.plants.wide) + (e.key === ']' ? 1 : -1)))]), refresh();

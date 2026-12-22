@@ -1127,6 +1127,39 @@
         "technical_checks_passed": true,
         "approved_by": ""
       }
+    },
+    {
+      "id": "iso-rooms",
+      "role": "Floors, walls and furniture for the insides of buildings",
+      "path": "public/assets/iso/rooms.png",
+      "status": "in-testing",
+      "batch": "building interiors",
+      "technical": {
+        "dimensions": "512x494",
+        "alpha": true,
+        "anchor": "north corner of the tile it stands on (src/world/roomFrames.json)",
+        "frames": 75,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "derived",
+        "url_or_tool": "art/rooms.mjs",
+        "creator": "Claude for Marcus Linna Berge",
+        "created_at": "2026-12-22",
+        "license": "project-owned (PixelLab output and code)",
+        "attribution": "",
+        "prompt_or_source_record": "Furniture cut from public/assets/iso/cabin-room.png (PixelLab object db0b688f-5716-4311-a778-c0013d2d11d3); floors, walls and the rest painted in code"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
     }
   ]
 }
