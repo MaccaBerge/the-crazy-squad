@@ -4,6 +4,7 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
+import { DEFAULT_PLANT, readPlant, type PlantLook } from '../world/plants';
 import { isDog, isPlant, type Level, type Thing } from '../world/levelFile';
 import { FLAMES, LIGHT_ART } from '../world/lightArt';
 import { disguise, isBlock, isSecret, riseOf } from '../world/secrets';
@@ -11,8 +12,9 @@ import { isLight } from '../world/lighting';
 import { riverGlint } from '../world/river';
 import { rootsOn } from '../world/tallGrass';
 import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLook';
-import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
+import { footPlants, isTree, plantFit, tuftAt, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
+import { wildPlants } from './grow';
 import { GATE_FOOT } from './storyArt';
 import { groundSnow, snowSample, snowy, type Use } from './snowArt';
 
@@ -61,7 +63,7 @@ function terrain(l: Level, art: Art, use: Use): Item[] {
       }
       const lies = snow(x, y);
       if (lies) items.push(tilePiece(lies, p, t.ground === 'bridge' ? (flat ? DECK_SNOW : cap + 0.02) : flat ? SNOW : cap + 0.03));
-      const tuft = tuftAt(g, x, y);
+      const tuft = tuftAt(g, x, y, l.wild);
       if (tuft) items.push({ ...tilePiece(art.tufts(tuft.frame), { x: p.x, y: p.y + 8 }, flat ? TUFT : cap + 0.5, tuft.flip), oy: 16 });
     }
     for (let k = 0; k < t.h; k++) {
@@ -78,13 +80,13 @@ function terrain(l: Level, art: Art, use: Use): Item[] {
   return items;
 }
 
-function plant(l: Level, art: Art, kind: ValleyArt, tx: number, ty: number, flip: boolean, thing?: Thing): Item[] {
-  const x = mid(tx), y = mid(ty), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z), fit = plantFit(kind, tx, ty);
-  const snow = tileAt(l.grid, tx, ty)!.snow, cut = snowy(art.thing[kind], kind, snow), shade = art.contact[isTree(kind) ? 36 : kind === 'granite' ? 21 : 15];
+function plant(l: Level, art: Art, kind: ValleyArt, tx: number, ty: number, flip: boolean, look: Readonly<PlantLook>, thing?: Thing): Item[] {
+  const x = mid(tx), y = mid(ty), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z), fit = plantFit(kind, tx, ty, look.size), k = look.size / 100;
+  const snow = tileAt(l.grid, tx, ty)!.snow, cut = snowy(art.plant(kind, look.colour), kind, snow), shade = art.contact[isTree(kind) ? 36 : kind === 'granite' ? 21 : 15];
   return [
-    { cut: shade, ...p, ox: shade.w / 2, oy: shade.h / 2, scale: 0.5, depth: depth - 0.08, alpha: 0.35, thing },
+    { cut: shade, ...p, ox: shade.w / 2, oy: shade.h / 2, scale: 0.5 * k, depth: depth - 0.08, alpha: 0.35, thing },
     { cut, ...p, ox: cut.w / 2, oy: cut.h * fit.originY, scale: fit.scale, depth, flip, thing },
-    ...footPlants(l.grid, kind, tx, ty).map((f): Item => {
+    ...footPlants(l.grid, kind, tx, ty, k).map((f): Item => {
       const foot = f.flowers ? 'heather' : 'fern', c = snowy(art.thing[foot], foot, snow);
       return { cut: c, x: Math.round(p.x + f.dx), y: Math.round(p.y + f.dy), ox: c.w / 2, oy: c.h * 0.83, scale: f.scale, depth: sortKey(f.x, f.y, z + 0.02), flip: f.dx < 0, thing };
     }),
@@ -107,10 +109,10 @@ function block(l: Level, art: Art, t: Thing): Item[] {
 
 /** Everything drawn for one thing. */
 export function thingItems(l: Level, art: Art, t: Thing): Item[] {
-  if (isPlant(t.kind)) return plant(l, art, t.kind, t.x, t.y, !!t.flip, t);
+  if (isPlant(t.kind)) return plant(l, art, t.kind, t.x, t.y, !!t.flip, readPlant(t.plant), t);
   if (isBlock(t)) return block(l, art, t);
   const as = disguise(t);
-  if (as && as !== 'rock') return plant(l, art, as, t.x, t.y, !!t.flip, t);
+  if (as && as !== 'rock') return plant(l, art, as, t.x, t.y, !!t.flip, DEFAULT_PLANT, t);
   const cut = t.kind === 'cabin' ? snowy(art.thing.cabin, 'cabin', tileAt(l.grid, t.x + 1, t.y + 1)?.snow) : art.thing[t.kind];
   if (t.kind === 'cabin') {
     // Cut into upright slices, each sorted by the wall tile behind it, so things beside the cabin sort right.
@@ -138,10 +140,8 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
 }
 
 export function picture(l: Level, art: Art, use: Use = 'level'): Item[] {
-  const planted = new Set(l.things.filter((t) => isPlant(t.kind) || isSecret(t.kind)).map((t) => t.y * l.grid.w + t.x));
-  // Wild plants keep out of the cabin; the game closes those tiles.
+  // Tall grass keeps out of the cabin; the game closes those tiles.
   const cabin = l.things.find((t) => t.kind === 'cabin'), inside = (x: number, y: number) => !!cabin && x >= cabin.x && y >= cabin.y && x < cabin.x + 3 && y < cabin.y + 3;
-  const wild = l.scatter ? understory(l.grid).filter((p) => !planted.has(p.ty * l.grid.w + p.tx) && !inside(p.tx, p.ty)) : [];
   const tall = l.grid.tiles.flatMap((t, i) => (t.tall && !inside(i % l.grid.w, Math.floor(i / l.grid.w)) ? rootsOn(l.grid, i % l.grid.w, Math.floor(i / l.grid.w)) : [])).map((r): Item => {
     const cut = art.tall(r.variant), p = project(r.x, r.y, r.z);
     return { cut, x: Math.round(p.x), y: Math.round(p.y), ox: cut.w / 2, oy: cut.h, scale: 0.5, depth: sortKey(r.x, r.y, r.z + 0.5) };
@@ -149,7 +149,7 @@ export function picture(l: Level, art: Art, use: Use = 'level'): Item[] {
   return [
     ...terrain(l, art, use),
     ...tall,
-    ...wild.flatMap((p) => plant(l, art, p.kind, p.tx, p.ty, p.flip)),
+    ...wildPlants(l).flatMap((p) => plant(l, art, p.kind, p.tx, p.ty, p.flip, DEFAULT_PLANT)),
     ...l.things.flatMap((t) => thingItems(l, art, t)),
   ].sort((a, b) => a.depth - b.depth);
 }

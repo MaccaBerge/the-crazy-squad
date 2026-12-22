@@ -1,6 +1,6 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { fitsFeet, reachable, surfaceZ, type IsoGrid, type Trunk } from '../world/iso';
+import { fitsFeet, reachable, surfaceZ, trunksNear, type IsoGrid, type Trunk } from '../world/iso';
 import { cellFeet, findPath, type Cell } from './path';
 
 export const DOG_FEET = { w: 12, h: 6 };
@@ -43,7 +43,7 @@ export class IsoNavigation {
       if (this.grid.tiles[Math.floor(y / TILE) * this.grid.w + Math.floor(x / TILE)]?.gate || surfaceZ(this.grid, x, y) >= z) return false;
       const k = at(x, y);
       if (this.grid.tiles[k]?.veil && k !== from && k !== to) return false; // a hidden path hides who is behind it, not who is in it
-      if (this.trunks.some(r => z >= r.z && z < r.z + 32 && (x - r.x) ** 2 + (y - r.y) ** 2 < 25)) return false;
+      if (trunksNear(this.trunks, { x, y }).some(r => z >= r.z && z < r.z + 32 && (x - r.x) ** 2 + (y - r.y) ** 2 < 25)) return false;
     }
     return true;
   }

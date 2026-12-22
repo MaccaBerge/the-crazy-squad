@@ -9,7 +9,8 @@ import type { Look, ThingKind } from '../world/levelFile';
 import { paintTall, TUFT } from '../world/tallGrass';
 import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
-import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
+import { recolour, type PlantColour } from '../world/plants';
+import { paintTufts, ROOTED, rootOut, valleyArt, type ValleyArt } from '../world/valleyNature';
 import { paintGroup } from './enemyPanel';
 import { CHEST, CRACKS, paintChest, paintCracks } from '../world/secretArt';
 import { SOUND_KINDS } from '../world/levelSound';
@@ -93,6 +94,19 @@ export async function loadArt() {
     rootOut(kind, data);
     ctx.putImageData(data, 0, 0);
   }));
+  const coloured = new Map<string, Cut>();
+  /** A plant with other leaves. */
+  const plant = (kind: ValleyArt, colour: PlantColour = 'natural'): Cut => {
+    const key = kind + colour, from = rooted[valleyArt.indexOf(kind)];
+    let cut = coloured.get(key);
+    if (!cut) coloured.set(key, (cut = whole(colour === 'natural' ? from : canvas(from.width, from.height, (ctx) => {
+      ctx.drawImage(from, 0, 0);
+      const data = ctx.getImageData(0, 0, from.width, from.height);
+      recolour(kind, data.data, colour);
+      ctx.putImageData(data, 0, 0);
+    }))));
+    return cut;
+  };
   const contact = (size: number) => canvas(size * 2, Math.ceil(size * 0.34) * 2, (ctx) => {
     ctx.fillStyle = '#102315';
     ctx.ellipse(size, Math.ceil(size * 0.34), size, size * 0.34, 0, 0, 7);
@@ -113,6 +127,7 @@ export async function loadArt() {
   return {
     valley: (look: Look, frame: number) => sheet(terrain[look].valley, 64, 32)(frame),
     banks: (look: Look, frame: number) => sheet(terrain[look].banks, 64, 32)(frame),
+    plant,
     ledge: sheet(ledge, 64, 64),
     crossing: sheet(crossing, 64, 64),
     tufts: sheet(canvas(512, 32, paintTufts), 64, 32),

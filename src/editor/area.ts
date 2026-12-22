@@ -31,7 +31,7 @@ export function take(l: Level, a: Area, name = 'Copy'): Stamp {
     (t.x -= a.x), (t.y -= a.y);
     relink(t, (id) => (ids.has(id) ? id : undefined), (c) => (inside(a, c.x, c.y) ? { x: c.x - a.x, y: c.y - a.y } : undefined));
   }
-  return { ...newLevel(name, 1), look: l.look, scatter: l.scatter, grid, things };
+  return { ...newLevel(name, 1), look: l.look, scatter: l.scatter, wild: structuredClone(l.wild), grid, things };
 }
 
 /** The same area as seen in a mirror: left and right on the screen change places. Stairs still climb the way the art can. */

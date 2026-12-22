@@ -2,7 +2,7 @@
 
 import type { Placeable } from './edit';
 
-export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather' | 'enemies' | 'secrets' | 'sound' | 'copy';
+export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather' | 'enemies' | 'secrets' | 'sound' | 'copy' | 'plants';
 
 export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] = [
   { id: 'move', name: 'Move', icon: '<path d="m6 3 12 9-6 1.2L9 19z"/>', hint: 'Drag a plant, an enemy or a marker to a new spot.' },
@@ -18,6 +18,7 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
   { id: 'secrets', name: 'Secrets', icon: '<path d="M12 15a4 4 0 1 0-3.6-2.3L3.5 17.6V21H7v-2.5h2.5V16l1.1-1.1A4 4 0 0 0 12 15zM13.5 9.7v.1" transform="translate(2.5 -1)"/>', hint: 'Click a secret to change it, or pick a new one on the right.' },
   { id: 'sound', name: 'Sound', icon: '<path d="M9 17.5V6l10-2v11.5M9 9l10-2"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>', hint: 'Click the level to place a sound. Click one that is there to change it.' },
   { id: 'copy', name: 'Copy', icon: '<path d="M4 4h3M10 4h3M4 4v3M4 10v3M16 4v2M4 16h2"/><rect x="9" y="9" width="11" height="11" rx="1.5"/>', hint: 'Drag over the level to pick an area to copy.' },
+  { id: 'plants', name: 'Plants', icon: '<path d="M12 21v-9M12 13C12 8.5 9 6 4 6c0 4.5 3 7 8 7zM12 10.5C12 6 15 3.5 20 3.5c0 4.5-3 7-8 7z"/>', hint: 'Drag to plant. Then change the settings, and the plants follow.' },
 ];
 
 export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;

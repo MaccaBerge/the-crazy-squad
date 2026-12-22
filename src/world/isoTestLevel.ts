@@ -11,6 +11,7 @@ import type { LevelSound, Source } from './levelSound';
 import type { LevelWeather } from './levelWeather';
 import type { LampLook, LevelLight, LightKind } from './lighting';
 import type { PickupKind } from './pickups';
+import type { PlantLook, Wild } from './plants';
 import type { SecretSpot } from './secrets';
 import type { StoryRun } from './story';
 import type { Fall } from './tileLook';
@@ -25,7 +26,7 @@ export interface IsoLevel {
   spawn: Vec; // world px
   dogs: ({ kind: DogKind; tx: number; ty: number } & DogPlan)[];
   trees: { name: TreeName; tx: number; ty: number }[];
-  plants?: { kind: ValleyArt; tx: number; ty: number; flip?: boolean }[]; // placed in the level editor
+  plants?: { kind: ValleyArt; tx: number; ty: number; flip?: boolean; look?: Partial<PlantLook> }[]; // placed in the level editor
   light?: LevelLight; // unset: lighting.ts's DEFAULT_LIGHT
   weather?: LevelWeather; // unset: levelWeather.ts's DEFAULT_SKY
   sound?: LevelSound; // unset: levelSound.ts's DEFAULT_SOUND
@@ -34,6 +35,7 @@ export interface IsoLevel {
   beams?: { tx: number; ty: number }[]; // where sunbeams fall; none: the usual few (valleyLight.ts)
   secrets?: SecretSpot[];
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
+  wild?: Wild; // how much of that, and of the tufts in the grass; unset: plants.ts's DEFAULT_WILD
   falls: Fall[]; // cliff faces that carry a waterfall
   run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[]; story?: StoryRun; groups?: GroupRun[] }; // unset: isoRun.ts
 }

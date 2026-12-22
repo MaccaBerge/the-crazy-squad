@@ -57,7 +57,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     // Not the summer banks: they contain meadow pixels too, so their light stays identical to the grass beside them.
     wet:img.texture.key==='banks' || (img.texture.key==='crossing' && Number(img.frame.name)>=4),
   }));
-  const foliage=scenery.filter(img=>['rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts'].includes(img.texture.key));
+  const foliage=scenery.filter(img=>['rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts'].includes(img.texture.key.split('~')[0]));
   const bounds=scene.cameras.main.getBounds();
   const veil=scene.add.rectangle(bounds.centerX,bounds.centerY,bounds.width,bounds.height,0xffffff).setDepth(21);
   glowTexture(scene);
