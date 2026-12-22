@@ -81,8 +81,14 @@ export function clockText(hour: number): string {
   return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 }
 
-/** How thick the mist lies, given what the hour brings by itself. */
-export const mistAt = (mist: Mist, natural: number) => (mist === 'none' ? 0 : mist === 'thick' ? Math.max(1.8, natural) : natural);
+/**
+ * The banks of mist drifting over the view: how many, how tall in px (from, and up to that much more) and how dense at
+ * most. `natural`: what the hour brings by itself, 0 to 1. Thick mist covers what is behind it, the other only brightens it.
+ */
+export const mistAt = (mist: Mist, natural: number) => mist === 'thick'
+  ? { banks: MIST_BANKS, tall: [56, 54], alpha: 0.5, covers: true }
+  : { banks: 15, tall: [20, 21], alpha: mist === 'none' ? 0 : natural * 0.19, covers: false };
+export const MIST_BANKS = 26;
 
 // ---------- the mood ----------
 
@@ -184,6 +190,17 @@ export function lampAt(lamp: Lamp, x: number, y: number, z: number, up = 0): num
   // Ground above the flame only catches the edge of it, and ground at the foot of a cliff is in the cliff's shadow.
   const shade = z - lamp.z >= height ? 0.3 : lamp.z - z >= STEP ? 0.45 : 1;
   return near * near * (3 - 2 * near) * shade;
+}
+
+/**
+ * How much of its own glow each lamp keeps, given the others round it. Glows in the air add up, so without this a few
+ * lamps together turn the ground white. `size`: how far a lamp's glow reaches to either side, `flat`: seen at half height.
+ */
+export function glowShares(lamps: Vec[], size: (n: number) => number, flat: boolean): number[] {
+  return lamps.map((a, n) => 1 / lamps.reduce((sum, b, m) => {
+    const apart = Math.hypot(a.x - b.x, (a.y - b.y) * (flat ? 2 : 1)) / ((size(n) + size(m)) / 2);
+    return m === n ? sum : sum + Math.max(0, 1 - apart);
+  }, 1));
 }
 
 /** The colour something is multiplied by, `light` (0 to 1) of the way from the sky's light to lamplight. */

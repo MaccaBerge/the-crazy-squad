@@ -1,15 +1,16 @@
 // The Mac app: one window round the level editor. The built game and editor travel inside it, so Play works offline.
 // Files are handled in files.mjs; the page reaches them only through preload.cjs.
 
-import { existsSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron';
 import { check, checkHome } from './check.mjs';
+import { RELEASE, updates } from './updates.mjs';
 import { ICLOUD_FOLDER, readIf, shareLevel, siteFile, workFiles, writeSafely } from './files.mjs';
 
 const ORIGIN = 'squad://editor', PAGE = `${ORIGIN}/editor.html`;
-const site = app.isPackaged ? join(process.resourcesPath, 'site') : join(import.meta.dirname, '../dist');
+const bundled = app.isPackaged ? join(process.resourcesPath, 'site') : join(import.meta.dirname, '../dist');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.tmj': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2', '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.svg': 'image/svg+xml' };
 
 // A real origin, so storage and the game's frame work as they do on a website.
@@ -19,6 +20,43 @@ const trial = process.env.SQUAD_CHECK ? checkHome() : undefined; // its own file
 if (trial) app.setPath('userData', trial);
 
 let win;
+/** Newer sites from GitHub, one build number at a time. SQUAD_UPDATES=<address of an update.json> looks elsewhere; an app run from the code looks only there. */
+const PATIENCE = trial ? 10_000 : 30_000, HOUR = 3_600_000;
+const address = process.env.SQUAD_UPDATES ?? (app.isPackaged || trial ? `${RELEASE}/download/editor/update.json` : undefined);
+mkdirSync(join(app.getPath('userData'), 'Updates'), { recursive: true });
+/** A trial only pretends to reach GitHub: check.mjs puts files `online`. */
+const pretend = { online: {}, now: () => sites.site, look: () => look() };
+const pretended = async (from) => { const f = pretend.online[from.split('/').pop()]; return new Response(f, { status: f ? 200 : 404 }); };
+const sites = updates({ folder: join(app.getPath('userData'), 'Updates'), bundled, url: address, fetch: trial ? pretended : (...a) => net.fetch(...a) });
+let news = {}; // what the last look brought: { newApp } when a newer app is needed
+let looking, patience;
+
+const offer = () => ({ ready: !!sites.waiting, newApp: !!news.newApp });
+/** Looks for a newer site, and tells the page when there is one. Being offline is no trouble: it looks again later. */
+const look = () => looking ??= (address ? sites.check() : Promise.resolve({})).then((n) => { news = n; tell(); }).finally(() => { looking = undefined; });
+const quietly = () => look().catch((e) => console.warn(`No update: ${e.message}`));
+const tell = () => { if (win) win.webContents.send('update', offer()); };
+
+/** Shows the newest site. The page saves the level before it goes. */
+function turnTo() {
+  const levels = join(app.getPath('userData'), 'Work/levels.json');
+  if (existsSync(levels)) copyFileSync(levels, join(app.getPath('userData'), 'Work/levels-before-update.json'));
+  sites.use();
+  win.webContents.reloadIgnoringCache();
+  expectStart();
+}
+/** The page says when it is up (`started`). If it never does, the site before it comes back. */
+function expectStart() {
+  clearTimeout(patience);
+  patience = setTimeout(() => { if (win && sites.failed()) { console.warn(`Back to build ${sites.build}.`); win.webContents.reloadIgnoringCache(); expectStart(); } }, PATIENCE);
+}
+async function lookNow() {
+  const say = (message, detail) => dialog.showMessageBox(win, { message, detail });
+  try { await look(); } catch { return say('No answer from GitHub.', 'Check that you are online, and try again.'); }
+  if (sites.waiting || news.newApp) say('There is a new version.', 'Press the button at the top left of the editor when it suits you.');
+  else say('You have the newest version.', `Build ${sites.build}`);
+}
+const update = () => (sites.waiting ? turnTo() : news.newApp && shell.openExternal(RELEASE));
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const settings = () => { try { return JSON.parse(readIf(settingsFile()) ?? '{}'); } catch { return {}; } };
 
@@ -51,6 +89,8 @@ function menu() {
     { label: 'File', submenu: [
       { label: 'Show Shared Folder', click: async () => { const f = levelFolder() ?? await chooseFolder(); if (f) shell.openPath(f); } },
       { label: 'Change Shared Folder…', click: chooseFolder },
+      { type: 'separator' },
+      { label: 'Check for Updates…', click: lookNow },
       { type: 'separator' }, { role: 'close' },
     ] },
     { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
@@ -68,8 +108,9 @@ function open() {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-frame-navigate', (e) => { if (!e.url.startsWith(`${ORIGIN}/`)) e.preventDefault(); });
   win.on('closed', () => { win = undefined; });
+  expectStart();
   win.loadURL(PAGE);
-  if (trial) check(win, trial).then((ok) => app.exit(ok ? 0 : 1));
+  if (trial) check(win, trial, pretend).then((ok) => app.exit(ok ? 0 : 1));
 }
 
 // One window, or two would save over each other.
@@ -77,12 +118,14 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
   app.on('window-all-closed', () => app.quit());
+  sites.use();
+  app.setAboutPanelOptions({ version: `build ${sites.build}` });
   app.whenReady().then(() => {
     protocol.handle('squad', async ({ url }) => {
-      const { host, pathname } = new URL(url), file = host === 'editor' ? siteFile(site, pathname) : undefined;
+      const { host, pathname } = new URL(url), file = host === 'editor' ? siteFile(sites.site, pathname) : undefined;
       try {
         if (!file) throw new Error('outside the site');
-        return new Response(await readFile(file), { headers: { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream' } });
+        return new Response(await readFile(file), { headers: { 'Content-Type': TYPES[extname(file)] ?? 'application/octet-stream', 'Cache-Control': 'no-store' } });
       } catch { return new Response('Not found', { status: 404 }); }
     });
 
@@ -99,7 +142,13 @@ else {
       return file ? readFile(file, 'utf8') : undefined;
     });
 
+    answer('update:state', 'handle', offer);
+    answer('update:use', 'handle', update);
+    answer('started', 'handle', () => { clearTimeout(patience); sites.started(); });
+
     menu();
     open();
+    setTimeout(quietly, 3000);
+    setInterval(quietly, HOUR);
   });
 }

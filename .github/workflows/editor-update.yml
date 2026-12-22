@@ -1,0 +1,43 @@
+name: Editor update
+
+# Puts the newest editor and game on the `editor` release. Every Mac app looks there and updates itself (desktop/updates.mjs).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['src/**', 'public/**', '*.html', 'package*.json', 'tsconfig.json', 'vite.config.*', 'desktop/pack.mjs', 'desktop/updates.mjs', 'desktop/files.mjs', '.github/workflows/editor-update.yml']
+
+permissions:
+  contents: write
+
+concurrency: editor-update # one at a time, so an older build never lands on top of a newer one
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # desktop/pack.mjs numbers the build by counting commits
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: node desktop/pack.mjs out
+      - name: Publish
+        run: |
+          gh release view editor >/dev/null 2>&1 || gh release create editor --latest=false --title "Level editor updates" \
+            --notes "The Mac level editor fetches its updates from here by itself. There is nothing to download by hand."
+          # The site first: update.json must never name a file that isn't there yet.
+          gh release upload editor out/site-*.bin --clobber
+          gh release upload editor out/update.json --clobber
+      - name: Keep the three newest
+        run: |
+          gh release view editor --json assets --jq '.assets[].name | select(test("^site-[0-9]+\\.bin$"))' | sort -t- -k2 -rn | tail -n +4 |
+            while read -r old; do gh release delete-asset editor "$old" --yes; done

@@ -10,7 +10,7 @@ import { windFrame } from '../nature/wind';
 import { mixLight, type WindParams } from '../nature/weather';
 import { lampLight, tintLit, type Lit } from './lamps';
 import { steadyCloud, type LevelWeather } from './levelWeather';
-import { lampPower, mistAt, moodSky, multiply, phaseAt, underCloud, windowPower, type Lamp, type LevelLight } from './lighting';
+import { lampPower, MIST_BANKS, mistAt, moodSky, multiply, phaseAt, underCloud, windowPower, type Lamp, type LevelLight } from './lighting';
 import { ValleyClock, daySeconds, shadowAt } from './valleyClock';
 
 type Image = Phaser.GameObjects.Image;
@@ -68,7 +68,8 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   }));
   const lamplight=lampLight(scene,lamps,scenery);
   const spray=falls.flatMap(fall=>Array.from({length:12},(_,i)=>({fall,i,puff:glow()})));
-  const fog=Array.from({length:15},(_,i)=>({i,puff:glow(),x:wrap(i*.618),y:wrap(i*.387)}));
+  // Three steps that share no rhythm, or the banks that show at one moment all lie in one corner.
+  const fog=Array.from({length:MIST_BANKS},(_,i)=>({i,puff:glow(),x:wrap(i*.8192),y:wrap(i*.671),age:i*.5497}));
   const dust=scene.add.graphics().setDepth(23);
   const motes=Array.from({length:120},(_,i)=>({
     x:wrap(i*.618034),y:wrap(i*.41421356),halo:i%3===0?glow().setTint(0xffdf63):undefined,
@@ -185,14 +186,19 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
         .setPosition(fall.x-16+16*along+age*(breeze.x*18-9),fall.y+24+8*along-age*19)
         .setAlpha(Math.sin(age*Math.PI)*(.106+sky.fog*.036));
     }
+    const mist=mistAt(light.mist,sky.fog);
+    // Mist that covers is lit by the sky; mist that only brightens is a light itself.
+    const bank=mist.covers?mixLight(0xdfe9ec,0x5b78a6,sky.night):vapor;
     for(const patch of fog) {
       const {i,puff}=patch;
-      patch.x=wrap(patch.x+((3+breeze.x*15)*dt-scrollX)/(view.width+180));
-      patch.y=wrap(patch.y+(breeze.y*dt*8-scrollY)/(view.height+50));
-      const age=wrap(t/24+i*.391);
-      puff.setDisplaySize(175,20+i%4*7).setTint(vapor)
-        .setPosition(view.x+patch.x*(view.width+180)-90,view.y+patch.y*(view.height+50)-25+5*Math.sin(t*.3+i))
-        .setAlpha(enabled?mistAt(light.mist,sky.fog)*.19*Math.sin(age*Math.PI):0);
+      patch.x=wrap(patch.x+((3+breeze.x*15)*dt-scrollX)/(view.width+260));
+      patch.y=wrap(patch.y+(breeze.y*dt*8-scrollY)/(view.height+110));
+      puff.setVisible(enabled && i<mist.banks && mist.alpha>0);
+      if(!puff.visible) continue;
+      const age=wrap(t/24+patch.age);
+      puff.setDisplaySize(mist.covers?260:175,mist.tall[0]+i%4/3*mist.tall[1]).setTint(bank).setBlendMode(mist.covers?'NORMAL':'ADD')
+        .setPosition(view.x+patch.x*(view.width+260)-130,view.y+patch.y*(view.height+110)-55+5*Math.sin(t*.3+i))
+        .setAlpha(mist.alpha*Math.sin(age*Math.PI));
     }
     dust.clear();
     drawRain(dust,view,rain,drift,dt,scrollX,scrollY);

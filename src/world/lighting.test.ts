@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { blendLamps, clockText, DEFAULT_LAMP, DEFAULT_LIGHT, flicker, LAMP_COLOURS, lampAt, lampNumbers, lampPower, LIGHTS, lit, mistAt, moodSky, phaseAt, readLamp, readLight, TIMES, WARM, windowPower, writeLamp, writeLight, type Lamp } from './lighting';
+import { blendLamps, clockText, DEFAULT_LAMP, DEFAULT_LIGHT, flicker, glowShares, LAMP_COLOURS, lampAt, lampNumbers, lampPower, LIGHTS, lit, mistAt, moodSky, phaseAt, readLamp, readLight, TIMES, WARM, windowPower, writeLamp, writeLight, type Lamp } from './lighting';
 import { skyAt } from './valleyClock';
 
 const lamp: Lamp = { kind: 'lantern', x: 100, y: 100, z: 0 };
@@ -54,13 +54,25 @@ test('the top of a tree is darker than its foot', () => {
   expect(lampAt(lamp, 110, 100 - 60, 0, 60)).toBeLessThan(lampAt(lamp, 110, 100, 0, 0));
 });
 
+test('lamps close together share one glow, a lamp alone keeps its own', () => {
+  const shares = (...x: number[]) => glowShares(x.map((n) => ({ x: n, y: 0 })), () => 40, false);
+  expect(shares(0, 100)).toEqual([1, 1]);
+  const crowd = shares(0, 0, 0, 0);
+  expect(crowd.reduce((a, b) => a + b)).toBeCloseTo(1);
+  const [near] = shares(0, 20);
+  expect(near).toBeGreaterThan(0.5);
+  expect(near).toBeLessThan(1);
+});
+
 test('lamplight takes over from the sky', () => {
   expect(lit(0x487aca, 0)).toBe(0x487aca);
   expect(lit(0x487aca, 1)).toBe(WARM);
 });
 
 test('mist follows the hour unless the level says otherwise', () => {
-  expect([mistAt('natural', 0.25), mistAt('none', 1), mistAt('thick', 0)]).toEqual([0.25, 0, 1.8]);
+  expect(mistAt('natural', 1).alpha).toBeGreaterThan(mistAt('natural', 0.25).alpha);
+  expect([mistAt('none', 1).alpha, mistAt('natural', 0).alpha]).toEqual([0, 0]);
+  expect(mistAt('thick', 0).alpha).toBeGreaterThan(2 * mistAt('natural', 1).alpha);
 });
 
 test('a flame flickers but never goes out', () => {

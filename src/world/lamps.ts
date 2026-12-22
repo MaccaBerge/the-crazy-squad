@@ -4,7 +4,7 @@
 
 import type * as Phaser from 'phaser';
 import { FLAMES, LIGHT_ART, paintLight } from './lightArt';
-import { blendLamps, flicker, lampAt, lampNumbers, lit, type Lamp, type LampColour, type LightKind } from './lighting';
+import { blendLamps, flicker, glowShares, lampAt, lampNumbers, lit, type Lamp, type LampColour, type LightKind } from './lighting';
 import { STEP } from './iso';
 import { mixLight } from '../nature/weather';
 
@@ -58,6 +58,8 @@ export function lampLight(scene: Phaser.Scene, lamps: Lamp[], scenery: Image[]) 
     groups[lamp].push(found);
     return found;
   };
+  const flames = lamps.map((l, n) => ({ x: l.x, y: l.y - numbers[n].height }));
+  const share = { air: glowShares(flames, (n) => numbers[n].glow, false), ground: glowShares(lamps, (n) => numbers[n].reach * 0.75, true) };
   const glows = lamps.map((l, n) => {
     const { height, glow, reach: r, air, on } = numbers[n];
     const add = (y: number, w: number, h: number, tint: number) => scene.add.image(l.x, y, 'valley-glow').setDisplaySize(w, h).setDepth(22).setBlendMode('ADD').setTint(tint);
@@ -70,8 +72,8 @@ export function lampLight(scene: Phaser.Scene, lamps: Lamp[], scenery: Image[]) 
       const view = scene.cameras.main.worldView;
       lamps.forEach((l, n) => {
         const { reach: r, steady, bright } = numbers[n], strength = power * (steady ? 1 : flicker(t, n * 1.7));
-        glows[n].air.setAlpha(Math.min(1, 0.5 * strength * bright));
-        glows[n].ground.setAlpha(Math.min(1, 0.2 * strength * bright));
+        glows[n].air.setAlpha(share.air[n] * Math.min(1, 0.5 * strength * bright));
+        glows[n].ground.setAlpha(share.ground[n] * Math.min(1, 0.2 * strength * bright));
         if (!all && (l.x + r < view.left || l.x - r > view.right || l.y + r < view.top || l.y - r > view.bottom)) return;
         for (const g of groups[n]) paint(g, strength);
       });

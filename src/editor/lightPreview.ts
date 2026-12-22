@@ -7,7 +7,7 @@ import { project, STEP, tileAt } from '../world/iso';
 import type { Level } from '../world/levelFile';
 import { transmission } from '../world/canopy';
 import { steadyCloud } from '../world/levelWeather';
-import { flicker, isLight, lampNumbers, lampPower, moodSky, phaseAt, underCloud } from '../world/lighting';
+import { flicker, glowShares, isLight, lampNumbers, lampPower, moodSky, phaseAt, underCloud } from '../world/lighting';
 import { shadowAt } from '../world/valleyClock';
 import { paintRay, rayLean } from '../world/valleyLight';
 
@@ -54,7 +54,8 @@ export function drawLight(ctx: CanvasRenderingContext2D, l: Level, origin: Vec, 
   ctx.fillStyle = css(channels(sky.haze), sky.veil);
   ctx.fillRect(0, 0, width, height);
   ctx.globalCompositeOperation = 'lighter';
-  for (const p of lamps) pool(ctx, p.x, p.y - p.height * scale, p.glow * scale, 1, channels(p.air), Math.min(1, 0.4 * p.live));
+  const share = glowShares(lamps.map((p) => ({ x: p.x, y: p.y - p.height * scale })), (n) => lamps[n].glow * scale, false);
+  lamps.forEach((p, n) => pool(ctx, p.x, p.y - p.height * scale, p.glow * scale, 1, channels(p.air), share[n] * Math.min(1, 0.4 * p.live)));
   const sun = shadowAt(phase), beam = Math.min(1, l.light.beams / 100 * sky.beam * transmission(OPEN, sun) * 0.85 * (1 - 0.94 * cloud));
   ctx.globalAlpha = beam;
   if (beam > 0.01) for (const t of l.things) if (t.kind === 'sunbeam') {

@@ -713,6 +713,17 @@ function run(art: Art) {
   setTool('ground');
   $('loading').remove();
   requestAnimationFrame(frame);
+  // The Mac app: an update waits here until it suits, or until the app is opened again.
+  const fresh = $<HTMLButtonElement>('update');
+  void window.desktop?.onUpdate?.(({ ready, newApp }) => {
+    fresh.hidden = !ready && !newApp;
+    fresh.textContent = ready ? 'Update' : 'Get the new app';
+    fresh.title = ready ? 'A new version is here. Your work is kept.' : 'The next version needs a new app.';
+  });
+  fresh.onclick = () => { saveNow(); if (!unsaved) void window.desktop!.update!(); };
+  // Drawn at once: a covered window gets no animation frames, and the app would take that for an editor that never started.
+  render(performance.now());
+  void window.desktop?.started?.();
   if (import.meta.env.DEV) Object.assign(window, { editor: { doc, cam, options: o } }); // for poking at it from the console
 }
 
