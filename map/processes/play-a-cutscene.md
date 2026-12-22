@@ -27,6 +27,8 @@ While a cutscene plays the squad stands still, can't be hurt, dogs hold still an
 4. `tickCutscene`: skip presses, `runner.tick`; when done, mark played, close the bars, clear presses: `src/scenes/LevelScene.ts:704`.
 5. A `back` step hands the camera back to the rig: `src/scenes/LevelScene.ts:697`.
 
+Isometric levels differ in where the steps come from: `startScenes` in `LevelScene.ts` starts them, see [story](../objects/world/story.md).
+
 ## If you change this
 
 - **Hits:** a pan step looks where an object stood on the map, not where it is now; moving actors need the planned actor steps. The HUD's children are moved by the bars.

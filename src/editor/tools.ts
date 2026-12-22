@@ -12,7 +12,7 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
   { id: 'erase', name: 'Erase', icon: '<path d="m9 19-5-5L14 4l6 6-9 9zM8.5 9.5l6 6M9 19h11"/>', hint: 'Click or drag over plants, enemies, stairs and bridges. The ground stays.' },
   { id: 'light', name: 'Light', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>', hint: 'Set the hour on the right. Click the level to place a lantern or a campfire.' },
   { id: 'snow', name: 'Snow', icon: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>', hint: 'Drag to paint snow. Hold ⌥ and click to use the depth under the pointer.' },
-  { id: 'story', name: 'Story', icon: '<path d="M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5"/>', hint: 'Click a scene, a puzzle or a gate to change it, or pick a new one on the right.' },
+  { id: 'story', name: 'Story', icon: '<path d="M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5"/>', hint: 'Click a story piece to change it, or pick a new one on the right.' },
 ];
 
 export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;
