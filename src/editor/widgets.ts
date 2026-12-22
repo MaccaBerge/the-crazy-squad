@@ -1,5 +1,7 @@
 // The building blocks every tool's options are made of. Each click reports `data-act` and `data-v` to main.ts.
 
+import { clockText } from '../world/lighting';
+
 export const seg = (name: string, value: unknown, options: [unknown, string][], label = name) =>
   `<div class="seg" role="group" aria-label="${label}">${options.map(([v, text]) => `<button data-act="${name}" data-v="${v}" aria-pressed="${v === value}">${text}</button>`).join('')}</div>`;
 
@@ -9,3 +11,19 @@ export const card = (act: string, v: string | number, label: string, on: boolean
 
 export const toggle = (act: string, label: string, on: boolean) =>
   `<button class="switch" data-act="${act}" role="switch" aria-checked="${on}">${label}<b></b></button>`;
+
+/** What a slider's number reads as. */
+const READS = {
+  clock: clockText,
+  share: (n: number) => `${n}%`,
+  tone: (n: number) => (n > 0 ? `+${n}` : `${n}`),
+  minutes: (n: number) => `${n} min`,
+};
+/** A named slider. While it is dragged only its number changes, so it stays in the hand (`moved`). */
+export const slider = (act: string, label: string, value: number, [min, max]: readonly [number, number], reads: keyof typeof READS, step = 5, bare = false) =>
+  `<label class="slide${bare ? '' : ' named'}">${bare ? '' : `<span>${label}</span>`}<input id="${act}" type="range" min="${min}" max="${max}" step="${step}" value="${value}" data-act="${act}" data-reads="${reads}" aria-label="${label}" aria-valuetext="${READS[reads](value)}"><output>${READS[reads](value)}</output></label>`;
+export function moved(input: HTMLInputElement) {
+  const text = READS[input.dataset.reads as keyof typeof READS](+input.value);
+  input.nextElementSibling!.textContent = text;
+  input.setAttribute('aria-valuetext', text);
+}

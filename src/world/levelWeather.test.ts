@@ -1,0 +1,27 @@
+import { expect, test } from 'vitest';
+import { WEATHER } from '../nature/weather';
+import { prevailing } from '../nature/wind';
+import { DEFAULT_SKY, RAINS, readWeather, steadyCloud, steadyRain, WINDS, windOf, writeWeather } from './levelWeather';
+import { rainfall } from './rain';
+
+test('the usual weather is left out of the file, odd weather falls back', () => {
+  expect(writeWeather(readWeather(undefined))).toBeUndefined();
+  expect(readWeather({ rain: 'frogs', wind: 3, blows: 'up' })).toEqual(DEFAULT_SKY);
+  expect(writeWeather({ rain: 'heavy', wind: 'breeze', blows: 'left' })).toEqual({ rain: 'heavy', blows: 'left' });
+});
+
+test('weather that lasts falls as hard as the editor shows it, at any moment', () => {
+  for (const r of RAINS) if (steadyRain(r) !== undefined) for (const t of [0, 35, 80]) expect(rainfall(t, r)).toBe(steadyRain(r));
+  expect(rainfall(35, 'natural')).toBe(rainfall(35, null));
+  expect([steadyCloud('clear'), steadyCloud('natural')]).toEqual([0, 0]);
+  expect(steadyCloud('cloudy')).toBeGreaterThan(steadyCloud('drizzle'));
+});
+
+test('the usual wind is the one isometric levels always had, and it can blow the other way', () => {
+  const { windBase, windGust, gustEvery, windDir, windVeer } = WEATHER.sunny;
+  expect(windOf(DEFAULT_SKY)).toEqual({ windBase, windGust, gustEvery, windDir, windVeer });
+  for (const wind of WINDS) for (const t of [0, 20, 60]) {
+    expect(Math.cos(prevailing(t, windOf({ ...DEFAULT_SKY, wind })))).toBeGreaterThan(0);
+    expect(Math.cos(prevailing(t, windOf({ ...DEFAULT_SKY, wind, blows: 'left' })))).toBeLessThan(0);
+  }
+});

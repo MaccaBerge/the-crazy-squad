@@ -6,7 +6,8 @@ import type { Vec } from '../movement';
 import type { IsoGrid, IsoTile } from './iso';
 import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
-import type { LevelLight, LightKind } from './lighting';
+import type { LevelWeather } from './levelWeather';
+import type { LampLook, LevelLight, LightKind } from './lighting';
 import type { PickupKind } from './pickups';
 import type { StoryRun } from './story';
 import type { Fall } from './tileLook';
@@ -23,7 +24,9 @@ export interface IsoLevel {
   trees: { name: TreeName; tx: number; ty: number }[];
   plants?: { kind: ValleyArt; tx: number; ty: number; flip?: boolean }[]; // placed in the level editor
   light?: LevelLight; // unset: lighting.ts's DEFAULT_LIGHT
-  lights?: { kind: LightKind; tx: number; ty: number }[];
+  weather?: LevelWeather; // unset: levelWeather.ts's DEFAULT_SKY
+  lights?: { kind: LightKind; tx: number; ty: number; look?: Partial<LampLook> }[];
+  beams?: { tx: number; ty: number }[]; // where sunbeams fall; none: the usual few (valleyLight.ts)
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
   verge?: boolean; // the reactive grass beside the first stairs, made for this level only
   falls: Fall[]; // cliff faces that carry a waterfall

@@ -1,0 +1,46 @@
+// A level's weather: what falls from the sky, and the wind. The game (valleyWeather.ts, LevelScene) and the level editor
+// (editor/weatherPreview.ts) both read it from here. No Phaser.
+
+import { WEATHER, type WindParams } from '../nature/weather';
+
+export const RAINS = ['natural', 'clear', 'cloudy', 'drizzle', 'heavy'] as const;
+/** `natural`: showers come and go by themselves, every minute and a half. The others last. On a level with snow, it snows. */
+export type Rain = (typeof RAINS)[number];
+export const WINDS = ['still', 'breeze', 'windy', 'storm'] as const;
+export type Wind = (typeof WINDS)[number];
+
+export interface LevelWeather {
+  rain: Rain;
+  wind: Wind;
+  blows: 'right' | 'left';
+}
+/** What a level has when its file doesn't say. */
+export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', wind: 'breeze', blows: 'right' };
+
+/** Reads the `weather` key of a level file. Anything missing or odd becomes the default. */
+export function readWeather(data: unknown): LevelWeather {
+  const w = (data && typeof data === 'object' ? data : {}) as Partial<LevelWeather>;
+  return {
+    rain: RAINS.includes(w.rain as Rain) ? w.rain! : DEFAULT_SKY.rain,
+    wind: WINDS.includes(w.wind as Wind) ? w.wind! : DEFAULT_SKY.wind,
+    blows: w.blows === 'left' ? 'left' : 'right',
+  };
+}
+
+/** Only what differs from the usual, or undefined. */
+export function writeWeather(w: LevelWeather): Partial<LevelWeather> | undefined {
+  const changed = (Object.keys(DEFAULT_SKY) as (keyof LevelWeather)[]).filter((k) => w[k] !== DEFAULT_SKY[k]);
+  return changed.length ? Object.fromEntries(changed.map((k) => [k, w[k]])) : undefined;
+}
+
+const LIKE = { still: WEATHER.calm, breeze: WEATHER.sunny, windy: WEATHER.breezy, storm: WEATHER.storm } satisfies Record<Wind, WindParams>;
+/** The wind as everything that sways reads it. */
+export function windOf({ wind, blows }: LevelWeather): WindParams {
+  const { windBase, windGust, gustEvery, windDir, windVeer } = LIKE[wind];
+  return { windBase, windGust, gustEvery, windDir: blows === 'left' ? 180 - windDir : windDir, windVeer };
+}
+
+/** How much falls in weather that lasts. Undefined when it comes and goes. */
+export const steadyRain = (r: Rain) => ({ natural: undefined, clear: 0, cloudy: 0, drizzle: 0.25, heavy: 1 })[r];
+/** How grey the sky is in weather that lasts. */
+export const steadyCloud = (r: Rain) => (r === 'cloudy' ? 0.85 : steadyRain(r) ?? 0);

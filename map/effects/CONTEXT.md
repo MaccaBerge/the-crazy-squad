@@ -27,7 +27,7 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | map layer, object or zone names | [map-constants](../objects/world/map-constants.md), [spawner](../objects/world/spawner.md), [zones](../objects/world/zones.md), [add-a-level](../processes/add-a-level.md) |
 | walls, tile collision, tilesets, tile size | [map-loading](../objects/world/map-loading.md), [grid](../objects/world/grid.md), [collision](../objects/world/collision.md), [pathfinding](../objects/dogs/pathfinding.md) |
 | the isometric level format, or how a tile looks | [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md), [level-editor](../objects/world/level-editor.md) |
-| the time of day, lamps or mist of a level | [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md), [level-editor](../objects/world/level-editor.md) |
+| the time of day, mood, lamps, mist, rain or wind of a level | [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md), [level-editor](../objects/world/level-editor.md) |
 | the level editor, or a new thing to place in it | [level-editor](../objects/world/level-editor.md), [level-file](../objects/world/level-file.md) |
 | snow, or art that snow lies on | [snow](../objects/world/snow.md), [level-file](../objects/world/level-file.md) |
 | scenes, puzzles or gates in an isometric level | [story](../objects/world/story.md), [cutscenes](../objects/look/cutscenes.md), [puzzles](../objects/play/puzzles.md), [level-file](../objects/world/level-file.md) |

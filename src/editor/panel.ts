@@ -4,13 +4,14 @@ import type { Level, Look, Thing } from '../world/levelFile';
 import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
-import { lightPanel } from './lightPanel';
+import { isPlaced, lampPanel, lightPanel } from './lightPanel';
 import { storyPalette, storyThing, type Aim } from './storyPanel';
 import { isStory } from '../world/story';
 import { snowSample, snowy } from './snowArt';
 import { snowPanel } from './snowPanel';
+import { weatherPanel } from './weatherPanel';
 import { CATALOGUE, CATEGORIES, search, type Category, type ToolId } from './tools';
-import { card, seg, toggle } from './widgets';
+import { card, moved, seg, toggle } from './widgets';
 
 export interface Options {
   tool: ToolId;
@@ -25,6 +26,7 @@ export interface Options {
   query: string;
   armed: boolean; // Story: clicking the level puts down `thing`
   aim?: Aim; // Story: a click on the level answers this
+  live?: boolean; // the game is running and the panel shows its light and weather
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
 }
 
@@ -33,14 +35,15 @@ const DIRT = ['No dirt', 'Top corner', 'Right corner', 'Upper right edge', 'Bott
 const SHORE = ['Open water', 'Upper right', 'Lower right', 'Right', 'Lower left', 'Upper right and lower left', 'Bottom', 'All but the upper left', 'Upper left', 'Top', 'Upper left and lower right', 'All but the lower left', 'Left', 'All but the lower right', 'All but the upper right', 'All round'];
 
 export class Panel {
-  constructor(private readonly root: HTMLElement, private readonly art: Art, private readonly act: (what: string, value: string) => void) {
+  constructor(private readonly root: HTMLElement, private readonly art: Art, /** `held`: a slider still in the hand, so the panel must stay as it is. */ private readonly act: (what: string, value: string, held?: boolean) => void) {
     root.addEventListener('click', (e) => {
       const b = (e.target as Element).closest<HTMLElement>('button[data-act]');
       if (b) act(b.dataset.act!, b.dataset.v ?? '');
     });
     root.addEventListener('input', (e) => {
       const input = e.target as HTMLInputElement;
-      if (input.id === 'find') act('query', input.value);
+      if (input.type === 'range') moved(input), act(input.dataset.act!, input.value, true);
+      else if (input.id === 'find') act('query', input.value);
       else if (input.dataset.act) act(input.dataset.act, input.value);
     });
     root.addEventListener('change', (e) => { if ((e.target as HTMLInputElement).type === 'range') act('settled', ''); });
@@ -49,7 +52,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => lightPanel(o, l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)) }[o.tool]();
+    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) : { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -87,6 +90,7 @@ export class Panel {
 
   private move(l: Level, picked?: Thing) {
     if (picked && isStory(picked.kind)) return storyThing(l, picked);
+    if (picked && isPlaced(picked.kind)) return lampPanel(picked);
     if (!picked) {
       const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).length;
       return `<section><h2>Nothing picked</h2><p>Click something in the level to move, flip or copy it.</p></section><section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants')}</dt><dd>plants you placed</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`;

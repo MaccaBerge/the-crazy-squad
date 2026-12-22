@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clockText, DEFAULT_LIGHT, flicker, lampAt, lampPower, LIGHTS, lit, mistAt, phaseAt, readLight, TIMES, WARM, writeLight, type Lamp } from './lighting';
+import { blendLamps, clockText, DEFAULT_LAMP, DEFAULT_LIGHT, flicker, LAMP_COLOURS, lampAt, lampNumbers, lampPower, LIGHTS, lit, mistAt, moodSky, phaseAt, readLamp, readLight, TIMES, WARM, windowPower, writeLamp, writeLight, type Lamp } from './lighting';
 import { skyAt } from './valleyClock';
 
 const lamp: Lamp = { kind: 'lantern', x: 100, y: 100, z: 0 };
@@ -65,4 +65,52 @@ test('mist follows the hour unless the level says otherwise', () => {
 
 test('a flame flickers but never goes out', () => {
   for (let t = 0; t < 20; t += 0.1) expect(Math.abs(flicker(t, 3) - 1)).toBeLessThan(0.12);
+});
+
+const red = (c: number) => c >> 16, blue = (c: number) => c & 255;
+
+test('the usual mood leaves every sky as it was', () => {
+  for (let p = 0; p < 4; p += 0.25) expect(moodSky(DEFAULT_LIGHT, p)).toEqual(skyAt(p));
+});
+
+test('each mood setting does what its name says', () => {
+  const plain = skyAt(2), mood = (change: object) => moodSky({ ...DEFAULT_LIGHT, ...change }, 2);
+  const tone = (c: number) => red(c) / blue(c);
+  expect(tone(mood({ warmth: 80 }).tint)).toBeGreaterThan(tone(plain.tint));
+  expect(tone(mood({ warmth: -80 }).tint)).toBeLessThan(tone(plain.tint));
+  expect(red(mood({ brightness: -50 }).tint)).toBeLessThan(red(plain.tint) * 0.7);
+  expect(blue(mood({ brightness: 50 }).tint)).toBeGreaterThan(blue(plain.tint));
+  expect(mood({ haze: 0 }).veil).toBe(0);
+  expect(mood({ shadows: 50 }).shade).toBe(plain.shade / 2);
+});
+
+test('numbers outside the sliders are pulled back in', () => {
+  expect(readLight({ day: 0, warmth: 900, haze: -5, motes: 'many', lamps: 'maybe' })).toEqual({ ...DEFAULT_LIGHT, day: 1, warmth: 100, haze: 0 });
+});
+
+test('lamps can burn all day or never, and come up when a level is darkened', () => {
+  const noon = skyAt(1), night = skyAt(3), at = (s: typeof noon, change: object) => lampPower(s, { ...DEFAULT_LIGHT, ...change });
+  expect(at(noon, { lamps: 'always' })).toBeGreaterThan(0.7);
+  expect([at(night, { lamps: 'off' }), windowPower(night, { lamps: 'off' })]).toEqual([0, 0]);
+  expect(at(noon, { brightness: -100 })).toBeGreaterThan(0.5);
+  expect(at(night, {})).toBe(lampPower(night));
+});
+
+test('a lamp keeps only what is not as usual, and odd settings fall back', () => {
+  expect(writeLamp(DEFAULT_LAMP)).toBeUndefined();
+  expect(writeLamp({ colour: 'blue', reach: 100, bright: 9999 })).toEqual({ colour: 'blue', bright: 200 });
+  expect(readLamp({ colour: 'toString', reach: null, steady: 1 })).toEqual(DEFAULT_LAMP);
+});
+
+test('reach stretches the pool, and the usual lamp is unchanged', () => {
+  const wide = { ...lamp, look: { reach: 200 } };
+  expect(lampAt(wide, 200, 100, 0)).toBeCloseTo(lampAt(lamp, 150, 100, 0));
+  expect(lampNumbers(lamp)).toMatchObject({ ...LIGHTS.lantern, bright: 1, on: WARM });
+});
+
+test('where two lamps meet their colours mix by strength', () => {
+  const { red: r, blue: b } = LAMP_COLOURS;
+  expect(blendLamps([{ on: WARM, light: 0.3 }, { on: WARM, light: 0.1 }])).toBe(WARM);
+  expect(blendLamps([{ on: r.on, light: 1 }, { on: b.on, light: 0 }])).toBe(r.on);
+  expect(red(blendLamps([{ on: r.on, light: 0.5 }, { on: b.on, light: 0.5 }]))).toBe(Math.round((red(r.on) + red(b.on)) / 2));
 });

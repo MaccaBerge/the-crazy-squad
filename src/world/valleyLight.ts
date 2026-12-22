@@ -16,8 +16,31 @@ function noise(x:number,y:number) {
   return (1-v)*((1-u)*value(a,b)+u*value(a+1,b))+v*((1-u)*value(a,b+1)+u*value(a+1,b+1));
 }
 
+/** One sunbeam, 96 × 320, standing on its bottom edge. The level editor shows it too. */
+export function paintRay(c:CanvasRenderingContext2D) {
+  for(const [x,width,alpha] of [[0,56,.12],[22,16,.16],[41,7,.14],[49,36,.19],[85,6,.1]]) {
+    const g=c.createLinearGradient(x,0,x+width,0);
+    g.addColorStop(0,'#ffcc6800');
+    g.addColorStop(.48,'rgba(255,211,124,'+alpha+')');
+    g.addColorStop(1,'#ffcc6800');
+    c.fillStyle=g;
+    c.fillRect(x,0,width,320);
+  }
+  c.globalCompositeOperation='destination-in';
+  const fade=c.createLinearGradient(0,0,0,320);
+  fade.addColorStop(0,'#0000');
+  fade.addColorStop(.55,'#000');
+  fade.addColorStop(.92,'#0009');
+  fade.addColorStop(1,'#0000');
+  c.fillStyle=fade;
+  c.fillRect(0,0,96,320);
+  c.globalCompositeOperation='source-over';
+}
+/** How far a sunbeam leans, given where the sun is. */
+export const rayLean=(sunAngle:number)=>-Math.atan(1.52*Math.sin(sunAngle)/Math.sin(.9));
+
 export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabin?:{x:number;y:number},
-  snowAt?:(i:number,j:number,px:number,py:number)=>boolean) {
+  snowAt?:(i:number,j:number,px:number,py:number)=>boolean, placed:readonly {tx:number;ty:number}[]=[]) {
   const layers: Phaser.GameObjects.Image[]=[];
   const {w,h}=grid;
   const key='valley-light';
@@ -68,23 +91,7 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
   const beamKey='valley-sun',poolKey='sun-pool';
   if(!scene.textures.exists(beamKey)) {
     const ray=scene.textures.createCanvas(beamKey,96,320)!;
-    const c=ray.getContext();
-    for(const [x,width,alpha] of [[0,56,.12],[22,16,.16],[41,7,.14],[49,36,.19],[85,6,.1]]) {
-      const g=c.createLinearGradient(x,0,x+width,0);
-      g.addColorStop(0,'#ffcc6800');
-      g.addColorStop(.48,'rgba(255,211,124,'+alpha+')');
-      g.addColorStop(1,'#ffcc6800');
-      c.fillStyle=g;
-      c.fillRect(x,0,width,320);
-    }
-    c.globalCompositeOperation='destination-in';
-    const fade=c.createLinearGradient(0,0,0,320);
-    fade.addColorStop(0,'#0000');
-    fade.addColorStop(.55,'#000');
-    fade.addColorStop(.92,'#0009');
-    fade.addColorStop(1,'#0000');
-    c.fillStyle=fade;
-    c.fillRect(0,0,96,320);
+    paintRay(ray.getContext());
     ray.refresh();
     const pool=scene.textures.createCanvas(poolKey,64,32)!;
     const ctx=pool.getContext();
@@ -98,7 +105,9 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
   }
   const heights=canopyHeights(grid,trunks,cabin);
   const gaps=[];
-  for(const [i,j] of [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]]) {
+  // The builder's own sunbeams take the place of the usual few, and always find a gap in the leaves.
+  const spots=placed.length ? placed.map(b=>[b.tx,b.ty]) : [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]];
+  for(const [i,j] of spots) {
     const tile=tileAt(grid,i,j);
     if(!tile || tile.water || tile.ramp || tile.ground==='bridge') continue;
     const x=origin.x+TILE*(i-j),y=origin.y+8*(i+j+1)-tile.h*STEP;
@@ -107,7 +116,7 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
       .setDepth(tile.h?10+order*1e-6:.21);
     const beam=scene.add.image(x,y,beamKey).setOrigin(.5,1).setScale(.5).setDepth(20).setBlendMode('ADD');
     layers.push(beam,pool);
-    gaps.push({beam,pool,samples:opening(grid,heights,i,j),light:0});
+    gaps.push({beam,pool,samples:placed.length ? new Float32Array(33).fill(1) : opening(grid,heights,i,j),light:0});
   }
   return {layers,gaps,sites:impactSites(grid,heights,origin),heights};
 }

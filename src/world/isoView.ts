@@ -19,7 +19,8 @@ import { valleyLight } from './valleyLight';
 import { shadowReceiver, type ShadowReceiver } from './terrainShadows';
 import { FLAMES } from './lightArt';
 import { addLight } from './lamps';
-import type { Lamp } from './lighting';
+import { DEFAULT_SKY } from './levelWeather';
+import { DEFAULT_LIGHT, type Lamp } from './lighting';
 import { valleyWeather } from './valleyWeather';
 import type { IsoLevel } from './isoTestLevel';
 
@@ -81,9 +82,9 @@ export class IsoView {
     for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip);
     const lamps = (level.lights ?? []).map((l): Lamp & ReturnType<typeof addLight> => {
       const x = (l.tx+.5)*TILE, y = (l.ty+.5)*TILE, z = surfaceZ(this.grid,x,y), at = this.at(x,y,z);
-      const parts = addLight(scene,l.kind,at,this.depthOf(x,y,z),z);
+      const parts = addLight(scene,l.kind,at,this.depthOf(x,y,z),z,l.look?.colour);
       this.casters.set(parts.body,z);
-      return { ...at, z, kind: l.kind, ...parts };
+      return { ...at, z, kind: l.kind, look: l.look, ...parts };
     });
     const comparison = this.comparison;
     if (comparison) {
@@ -98,7 +99,7 @@ export class IsoView {
       toggle(probe.mode);
     }
     const {windows,spill} = level.cabin ? this.addCabin(level.cabin) : {windows:[],spill:[]};
-    const lighting = valleyLight(scene,this.grid,this.origin,this.trunks,level.cabin,this.snow?.covers);
+    const lighting = valleyLight(scene,this.grid,this.origin,this.trunks,level.cabin,this.snow?.covers,level.beams);
     // Solid like a trunk, but too low to shade the sun: `valleyLight` above has read the trees already.
     for (const l of level.lights ?? []) this.trunks.push({x:(l.tx+.5)*TILE,y:(l.ty+.5)*TILE,z:surfaceZ(this.grid,(l.tx+.5)*TILE,(l.ty+.5)*TILE)});
     for (const f of level.falls) {
@@ -111,7 +112,7 @@ export class IsoView {
       obj instanceof Phaser.GameObjects.Image && !excluded.has(obj) && !obj.texture.key.startsWith('contact-'));
     const flames = lamps.map((l) => l.flame());
     this.water=waterEffects(scene,this.grid,this.origin,this.glints,this.casters);
-    this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,spill,this.water,level.light,lamps,!!this.snow);
+    this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,spill,this.water,{...(level.light ?? DEFAULT_LIGHT)},lamps,!!this.snow,level.weather ?? DEFAULT_SKY);
     const {palette} = art;
     if (palette === 'summer' || palette === 'study') summerPalette(scene, scenery, palette === 'study');
     this.snow?.dressAll();
@@ -125,7 +126,7 @@ export class IsoView {
     let burn = 0;
     if (flames.length) scene.time.addEvent({delay: 100, loop: true, callback: () => {
       burn++;
-      flames.forEach((f,i) => f.setFrame(1+(burn+i*3)%FLAMES));
+      flames.forEach((f,i) => f.setFrame(1+(burn+i*3)%FLAMES).setVisible(this.weather.light.lamps!=='off'));
     }});
 
     this.footprint = scene.add.graphics().setDepth(100).setVisible(false);
