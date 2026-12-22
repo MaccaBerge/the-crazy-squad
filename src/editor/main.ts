@@ -307,7 +307,7 @@ function run(art: Art) {
       (o.category = CATALOGUE[o.thing].category), (o.query = '');
       return setTool('things');
     }
-    o.ground = tile.water ? 'water' : tileAt(doc.level.grid, h.corner.x, h.corner.y)?.path ? 'path' : 'grass';
+    o.ground = tile.water ? 'water' : tileAt(doc.level.grid, h.corner.x, h.corner.y)?.path ? 'path' : tile.tall ? 'tall' : 'grass';
     setTool('ground');
   }
 

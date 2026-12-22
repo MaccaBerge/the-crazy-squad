@@ -8,6 +8,7 @@ import { isDog, isPlant, type Level, type Thing } from '../world/levelFile';
 import { FLAMES, LIGHT_ART } from '../world/lightArt';
 import { isLight } from '../world/lighting';
 import { riverGlint } from '../world/river';
+import { rootsOn } from '../world/tallGrass';
 import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLook';
 import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
@@ -122,8 +123,13 @@ export function picture(l: Level, art: Art): Item[] {
   // Wild plants keep out of the cabin; the game closes those tiles.
   const cabin = l.things.find((t) => t.kind === 'cabin'), inside = (x: number, y: number) => !!cabin && x >= cabin.x && y >= cabin.y && x < cabin.x + 3 && y < cabin.y + 3;
   const wild = l.scatter ? understory(l.grid).filter((p) => !planted.has(p.ty * l.grid.w + p.tx) && !inside(p.tx, p.ty)) : [];
+  const tall = l.grid.tiles.flatMap((t, i) => (t.tall && !inside(i % l.grid.w, Math.floor(i / l.grid.w)) ? rootsOn(l.grid, i % l.grid.w, Math.floor(i / l.grid.w)) : [])).map((r): Item => {
+    const cut = art.tall(r.variant), p = project(r.x, r.y, r.z);
+    return { cut, x: Math.round(p.x), y: Math.round(p.y), ox: cut.w / 2, oy: cut.h, scale: 0.5, depth: sortKey(r.x, r.y, r.z + 0.5) };
+  });
   return [
     ...terrain(l, art),
+    ...tall,
     ...wild.flatMap((p) => plant(l, art, p.kind, p.tx, p.ty, p.flip)),
     ...l.things.flatMap((t) => thingItems(l, art, t)),
   ].sort((a, b) => a.depth - b.depth);

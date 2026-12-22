@@ -56,7 +56,7 @@ Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and ra
 
 ## Reactive grass
 
-`verge.ts` seeds tufts beside the first stairs. LevelScene passes active feet, dogs and active saber arcs in world coordinates. Same-level roots use the existing foot forces and spring, grouped by tile row for proximity checks. Settled sprites retain their frame. Compare `?map=iso&grassTest=verge&time=midday&perf=quick` with `grassTest=path` or disable the band with `&verge=off`.
+`tallGrass.ts` grows five tufts on every tile marked `tall`, painted in the level editor. LevelScene passes active feet, dogs and active saber arcs in world coordinates. Same-level roots use the existing foot forces and spring, looked up by tile. Tufts in view sway in the level's wind; the rest are off the display list. Compare `?map=iso&grassTest=verge&time=midday&perf=quick` with `grassTest=path` or disable the band with `&verge=off`.
 
 ## Time of day and lamps
 

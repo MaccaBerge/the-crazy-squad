@@ -28,7 +28,7 @@ test('the test level keeps its terrain, enemies and start on the way through the
 });
 
 test('files that are not levels are refused in plain words', () => {
-  for (const no of [null, 3, {}, { format: 4 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
+  for (const no of [null, 3, {}, { format: 5 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
   const bad = (change: (f: ReturnType<typeof writeLevel>) => void) => { const f = copy(newLevel('x', 8)); change(f); return () => readLevel(f); };
   expect(bad((f) => f.heights.pop())).toThrow('wrong size');
   expect(bad((f) => { f.path = []; })).toThrow('wrong size');
@@ -113,4 +113,12 @@ test('lamp settings, sunbeams, mood and weather come back, and make a level form
     change(one);
     expect(copy(one).format).toBe(3);
   }
+});
+
+test('tall grass comes back and makes a level format 4', () => {
+  const l = newLevel('x', 8);
+  l.grid.tiles[9].tall = true;
+  expect(copy(l).format).toBe(4);
+  expect(readLevel(copy(l))).toEqual(l);
+  expect(toIsoLevel(l).grid.tiles[9].tall).toBe(true);
 });

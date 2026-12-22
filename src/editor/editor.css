@@ -108,3 +108,4 @@ select{height:42px;padding:0 8px}
 .dots button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 #playbar #tune{background:none;color:var(--ink);font-weight:500}#playbar #tune:hover,#playbar #tune[aria-pressed=true]{background:var(--raise)}
 body.playing.tuning #side{display:flex;z-index:1;max-height:calc(100% - 88px)}
+.grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}

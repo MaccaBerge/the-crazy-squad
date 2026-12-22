@@ -6,6 +6,7 @@ import { TILE } from '../world/constants';
 import { LIGHT_ART, paintLight } from '../world/lightArt';
 import { LIGHT_KINDS, type LampColour, type LightKind } from '../world/lighting';
 import type { Look, ThingKind } from '../world/levelFile';
+import { paintTall, TUFT } from '../world/tallGrass';
 import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
 import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
@@ -97,6 +98,7 @@ export async function loadArt() {
   };
   /** A light that is burning, as one picture. */
   const burning = (k: LightKind) => canvas(LIGHT_ART[k].w, LIGHT_ART[k].h, (ctx) => { for (const f of [0, 1]) { const c = light(k, f); ctx.drawImage(c.img, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h); } });
+  const tall = sheet(canvas(TUFT.poses * TUFT.w, TUFT.variants * TUFT.h, paintTall), TUFT.w, TUFT.h);
   const standing = squad.width / 32, idle = anims.anims['idle-down'].frames[0];
 
   return {
@@ -105,6 +107,8 @@ export async function loadArt() {
     ledge: sheet(ledge, 64, 64),
     crossing: sheet(crossing, 64, 64),
     tufts: sheet(canvas(512, 32, paintTufts), 64, 32),
+    /** A tuft of tall grass, upright. */
+    tall: (variant: number) => tall(variant * TUFT.poses + TUFT.upright),
     contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
     /** A light's body (0) or a frame of its flame (1 to 8). */
     light,

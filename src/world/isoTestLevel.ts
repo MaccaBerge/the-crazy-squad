@@ -28,7 +28,6 @@ export interface IsoLevel {
   lights?: { kind: LightKind; tx: number; ty: number; look?: Partial<LampLook> }[];
   beams?: { tx: number; ty: number }[]; // where sunbeams fall; none: the usual few (valleyLight.ts)
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
-  verge?: boolean; // the reactive grass beside the first stairs, made for this level only
   falls: Fall[]; // cliff faces that carry a waterfall
   run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[]; story?: StoryRun }; // unset: isoRun.ts
 }
@@ -95,6 +94,9 @@ export function isoTestLevel() {
     { name: 'young-oak', tx: 28, ty: 4 },
     { name: 'round-bush', tx: 12, ty: 6 },
   ];
+  // Tall grass on both sides of the way up the first stairs.
+  for (let y = 11; y <= 19; y++) for (const x of [7, 9])
+    if (y !== 14 && at(x, y).ground === 'grass' && !trees.some((t) => t.tx === x && t.ty === y)) at(x, y).tall = true;
   // Leave the spawn safe. One guard on the terrace and a pair across the bridge.
   const dogs: IsoLevel['dogs'] = [
     { kind: 'k9-cop', tx: 8, ty: 12 },
@@ -108,5 +110,5 @@ export function isoTestLevel() {
     { kind: 'lantern', tx: 27, ty: 17 },
     { kind: 'lantern', tx: 9, ty: 16 },
   ];
-  return { name: 'Terrace Trail', lights, scatter: true, verge: true, cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] } satisfies IsoLevel;
+  return { name: 'Terrace Trail', lights, scatter: true, cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] } satisfies IsoLevel;
 }
