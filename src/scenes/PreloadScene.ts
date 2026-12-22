@@ -27,9 +27,10 @@ export class PreloadScene extends Phaser.Scene {
       this.load.image('cabin-room', 'assets/iso/cabin-room.png');
       this.load.image('valley-cabin', 'assets/iso/cabin.png');
       for (const name of valleyArt) this.load.image('nature:'+name, 'assets/iso/'+name+'.png');
-      this.load.spritesheet('banks', 'assets/iso/banks.png', { frameWidth: 64, frameHeight: 32 });
+      const summer = new URLSearchParams(location.search).get('palette') === 'summer';
+      this.load.spritesheet('banks', summer ? 'assets/iso/summer-banks.png' : 'assets/iso/banks.png', { frameWidth: 64, frameHeight: 32 });
       this.load.spritesheet('crossing', 'assets/iso/crossing.png', { frameWidth: 64, frameHeight: 64 });
-      this.load.spritesheet('valley', 'assets/iso/pixellab.png', { frameWidth: 64, frameHeight: 32 });
+      this.load.spritesheet('valley', summer ? 'assets/iso/summer-meadow.png' : 'assets/iso/pixellab.png', { frameWidth: 64, frameHeight: 32 });
       this.load.spritesheet('ledge', 'assets/iso/ledge.png', { frameWidth: 64, frameHeight: 64 });
     }
     const { width, height } = this.scale;

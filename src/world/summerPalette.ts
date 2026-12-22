@@ -2,9 +2,14 @@ import type Phaser from 'phaser';
 
 // Optional colour study. Bake each sheet once and keep the original frame
 // coordinates so animated water, wind and the existing light cycle still work.
-export function summerPalette(scene: Phaser.Scene, scenery: Phaser.GameObjects.Image[]) {
-  const keys = new Set(['valley','banks','crossing','ledge','valley-cabin',
+export function summerPalette(scene: Phaser.Scene, scenery: Phaser.GameObjects.Image[], gradeTerrain: boolean) {
+  const keys = new Set(['crossing','ledge','valley-cabin',
     'rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts']);
+  // The new PixelLab terrain already has summer colours baked in.
+  if (gradeTerrain) {
+    keys.add('valley');
+    keys.add('banks');
+  }
   for (const img of scenery) {
     const source = img.texture;
     if (!keys.has(source.key)) continue;

@@ -73,3 +73,7 @@ For fixed conditions append `&weather=clear`, `&weather=drizzle` or `&weather=he
 Add `&reveal=river` to `?map=iso` for the eight-second intro on a fresh start. LevelScene projects riverStops at terrain height and uses the checkpoint runner and skip controls. Checkpoint restores bypass the intro.
 
 Use `?map=iso&perf=review` for three stationary 60-second samples per location after ten seconds of warmup each. Keep the tab visible through all 15 passes. The final overlay lists bridge, falls, terrace, cabin and spawn in order. Movement, combat, cabin transitions and memory require separate checks.
+
+## Summer terrain
+
+Use `&palette=summer` for PixelLab summer grass, paths and riverbanks, or `&palette=study` for the previous colour study. Omit both for original terrain. Run `node art/packSummer.mjs` to project the two 32×32 source sets in art/pixellab/summer onto 64×32 diamonds. The 16 path masks follow grid corners. The 512 bank masks use cell centres. Mixed grass and water tiles receive meadow lighting to avoid colour seams.
