@@ -27,6 +27,13 @@ Adding a level is data, not code, so Christian can do it. The tests catch the mi
 4. Run `npm test`: `src/world/maps.test.ts` checks the map, `src/levels.test.ts` checks every level has a map and ids are unique.
 5. Try it with `?map=<map>`, or from level select.
 
+## Isometric levels
+
+1. Run `npm run dev` and open `/editor.html`.
+2. Build the level. The level menu lists anything that would stop the squad from finishing.
+3. Choose "Save into the game". It writes `public/assets/levels/<name>.json`. A file from someone else goes in through "Open file", or straight into that folder.
+4. Run `npm test`, and play it at `?map=iso&level=<name>`. Editor levels are not in level select yet.
+
 ## If you change this
 
 - **Hits:** where the entry goes decides what unlocks it. Changing an existing id drops it from saves.

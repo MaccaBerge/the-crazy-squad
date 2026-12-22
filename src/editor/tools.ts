@@ -1,0 +1,43 @@
+// The five tools and everything that can be placed, in the words the editor uses.
+
+import type { Placeable } from './edit';
+
+export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase';
+
+export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] = [
+  { id: 'move', name: 'Move', icon: '<path d="m6 3 12 9-6 1.2L9 19z"/>', hint: 'Drag a plant, an enemy or a marker to a new spot.' },
+  { id: 'ground', name: 'Ground', icon: '<path d="M4 20c0-3 1.5-5 4-5 1.8 0 3 1.2 3 3s-1.5 3-4 3H4zM10.5 15.5 19 4l1.5 1.3L13 17"/>', hint: 'Drag to paint. Hold ⌥ and click to use what is under the pointer.' },
+  { id: 'land', name: 'Land', icon: '<path d="M3 17l5-3 4 2.5L21 11v5l-9 5-9-4zM12 10V3M9 6l3-3 3 3"/>', hint: 'Hold and drag up or down. A click raises one step, ⇧ click lowers.' },
+  { id: 'things', name: 'Things', icon: '<path d="M12 21v-6M12 3c4 0 6.5 2.7 6.5 6S16 15 12 15s-6.5-2.7-6.5-6S8 3 12 3z"/>', hint: 'Click the level to place, or drag something in from the right.' },
+  { id: 'erase', name: 'Erase', icon: '<path d="m9 19-5-5L14 4l6 6-9 9zM8.5 9.5l6 6M9 19h11"/>', hint: 'Click or drag over plants, enemies, stairs and bridges. The ground stays.' },
+];
+
+export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+export const CATALOGUE: Record<Placeable, { name: string; category: Category }> = {
+  spruce: { name: 'Spruce', category: 'Plants' },
+  birch: { name: 'Birch', category: 'Plants' },
+  fern: { name: 'Fern', category: 'Plants' },
+  heather: { name: 'Heather', category: 'Plants' },
+  granite: { name: 'Rocks', category: 'Plants' },
+  'k9-cop': { name: 'K9 cop', category: 'Enemies' },
+  bruiser: { name: 'Bruiser', category: 'Enemies' },
+  'heavy-gunner': { name: 'Heavy gunner', category: 'Enemies' },
+  'long-shot': { name: 'Long shot', category: 'Enemies' },
+  'mad-bomber': { name: 'Mad bomber', category: 'Enemies' },
+  stairs: { name: 'Stairs', category: 'Build' },
+  bridge: { name: 'Bridge', category: 'Build' },
+  cabin: { name: 'Cabin', category: 'Build' },
+  start: { name: 'Squad start', category: 'Squad' },
+  checkpoint: { name: 'Checkpoint', category: 'Squad' },
+  exit: { name: 'Exit', category: 'Squad' },
+  treat: { name: 'Cat treat', category: 'Squad' },
+  heal: { name: 'Dog treat', category: 'Squad' },
+};
+export const PLACEABLE = Object.keys(CATALOGUE) as Placeable[];
+
+export function search(query: string, category: Category): Placeable[] {
+  const q = query.trim().toLowerCase();
+  return PLACEABLE.filter((k) => (q ? `${CATALOGUE[k].name} ${CATALOGUE[k].category}`.toLowerCase().includes(q) : CATALOGUE[k].category === category));
+}

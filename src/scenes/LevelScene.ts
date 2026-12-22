@@ -4,7 +4,8 @@ import { DOG_FEET, IsoNavigation } from '../ai/isoNavigation';
 import { cellFeet } from '../ai/path';
 import { IsoView } from '../world/isoView';
 import { atCabinDoor, cabinDoor } from '../world/cabin';
-import { isoTestLevel } from '../world/isoTestLevel';
+import { chosenLevel } from '../world/chosenLevel';
+import { isoTestLevel, type IsoLevel } from '../world/isoTestLevel';
 import { alignCrossing, fitsFeet, moveFeet, screenToWorldDir, surfaceZ, worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
@@ -115,6 +116,7 @@ function offStage(s: CharSprite) {
 
 export class LevelScene extends Phaser.Scene {
   private iso?: IsoView;
+  private isoName = '';
   private entrance?: Vec;
   private biteGap = 0;
   private isoNav?: IsoNavigation;
@@ -386,9 +388,8 @@ export class LevelScene extends Phaser.Scene {
     });
   }
 
-  private createIso() {
-    const level = isoTestLevel();
-    this.entrance = cabinDoor(level.cabin);
+  /** Dev: URL parameters that start the test level at one of its review spots. */
+  private reviewSpots(level: IsoLevel) {
     const river = new URLSearchParams(location.search).get('river');
     const grassTest=new URLSearchParams(location.search).get('grassTest');
     if(grassTest==='path' || grassTest==='verge') {
@@ -410,6 +411,7 @@ export class LevelScene extends Phaser.Scene {
       level.dogs = [];
     }
     const cabin = new URLSearchParams(location.search).get('cabin');
+    if (!level.cabin) return;
     if (cabin === 'rear') {
       level.spawn=cellFeet({x:level.cabin.x+1,y:level.cabin.y-1},this.party.active.body.h);
       level.dogs=[];
@@ -419,12 +421,19 @@ export class LevelScene extends Phaser.Scene {
       level.spawn = cellFeet({ x: level.cabin.x + 3, y }, this.party.active.body.h);
       level.dogs = [];
     }
+  }
+
+  private createIso() {
+    const chosen = chosenLevel(this), level: IsoLevel = chosen ?? isoTestLevel();
+    this.isoName = level.name;
+    this.entrance = level.cabin && cabinDoor(level.cabin);
+    if (!chosen) this.reviewSpots(level);
     this.travelled.set(0, 0);
     this.iso = new IsoView(this, level);
     this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
     this.physics.world.setBounds(0, 0, level.grid.w * TILE, level.grid.h * TILE);
     const cp = this.checkpoint, spawn = cp ?? level.spawn;
-    const run = isoRun(level.grid, cp?.solved);
+    const run = level.run ? { ...level.run, puzzles: [], doors: [] } : isoRun(level.grid, cp?.solved);
     this.zones = run.zones;
     this.puzzles = run.puzzles;
     this.doors = run.doors;
@@ -440,7 +449,7 @@ export class LevelScene extends Phaser.Scene {
       this.pickups.push({ id: p.id, kind: p.kind, world: p, img });
     }
     this.spots.clear();
-    this.riverIntro=!cp && new URLSearchParams(location.search).get('reveal')==='river';
+    this.riverIntro=!cp && !chosen && new URLSearchParams(location.search).get('reveal')==='river';
     if(this.riverIntro) for(const stop of riverStops) {
       const p=this.iso.projectFeet({x:stop.x*TILE,y:stop.y*TILE});
       this.spots.set(stop.id,{x:p.x,y:p.y-12});
@@ -1587,7 +1596,7 @@ export class LevelScene extends Phaser.Scene {
     }
     this.scene.pause();
     this.scene.pause('hud');
-    this.scene.launch('complete', { name: level?.name ?? (this.iso ? 'Terrace Trail' : this.mapKey), level: level?.id, next: next?.id, time, best, saved, treats: this.treats.length ? [treats, this.treats.length] : undefined });
+    this.scene.launch('complete', { name: level?.name ?? (this.iso ? this.isoName : this.mapKey), level: level?.id, next: next?.id, time, best, saved, treats: this.treats.length ? [treats, this.treats.length] : undefined });
   }
 
   private flash(s: CharSprite, color: number) {

@@ -5,14 +5,15 @@ import { probe } from '../valleyPerf';
 import * as Phaser from 'phaser';
 import type { Vec } from '../movement';
 import type { AnimsFile } from '../art/sprites';
-import { TREE_TYPES, type TreeType } from '../nature/treeTypes';
+import type { TreeName } from '../nature/treeTypes';
 import { TILE } from './constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from './iso';
 import { makeIsoArt } from './isoArt';
-import { groundFrame } from './isoGround';
+import { look as art } from './look';
+import { bridgeRunsNorth, pathFrame, tileTop } from './tileLook';
 import { waterEffects, type WaterTile } from './waterEffects';
-import { riverFrame, riverGlint } from './river';
-import { understory, meadowTufts, type ValleyArt } from './valleyNature';
+import { riverGlint } from './river';
+import { footPlants, isTree, meadowTufts, plantFit, ROOTED, rootOut, treeArt, understory, type ValleyArt } from './valleyNature';
 import { valleyLight } from './valleyLight';
 import { shadowReceiver, type ShadowReceiver } from './terrainShadows';
 import { valleyWeather } from './valleyWeather';
@@ -65,11 +66,13 @@ export class IsoView {
     this.prepareNature();
     meadowTufts(scene,this.grid,this.origin);
     this.verge=stairVerge(scene,level,this.origin,this.depthOf.bind(this));
-    for (const plant of understory(this.grid)) {
-      if (level.trees.some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
+    const plants = level.plants ?? [];
+    if (level.scatter) for (const plant of understory(this.grid)) {
+      if ([...level.trees, ...plants].some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
       this.addNature(plant.kind,plant.tx,plant.ty,plant.flip);
     }
     for (const t of level.trees) this.addTree(t.name, t.tx, t.ty);
+    for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip);
     const comparison = this.comparison;
     if (comparison) {
       const toggle = (mode: string) => {
@@ -82,19 +85,19 @@ export class IsoView {
       scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.game.events.off('valley-profile', toggle));
       toggle(probe.mode);
     }
-    const {windows,spill} = this.addCabin(level.cabin);
+    const {windows,spill} = level.cabin ? this.addCabin(level.cabin) : {windows:[],spill:[]};
     const lighting = valleyLight(scene,this.grid,this.origin,this.trunks,level.cabin);
     for (const f of level.falls) {
-      const p = this.at(f.x * TILE, f.y * TILE, STEP); // the block under the water's surface, level 0
-      this.falls.push(scene.add.image(p.x, p.y, 'crossing', 4).setScale(.5).setOrigin(.5,0)
-        .setDepth(this.depthOf((f.x+.5)*TILE,(f.y+.5)*TILE,.5)));
+      const k = f.k ?? 0, p = this.at(f.x * TILE, f.y * TILE, (k + 1) * STEP);
+      this.falls.push(scene.add.image(p.x, p.y, 'crossing', 4).setScale(.5).setOrigin(.5,0).setFlipX(!!f.east)
+        .setDepth(this.depthOf((f.x+.5)*TILE,(f.y+.5)*TILE,k*STEP+.5)));
     }
     const excluded = new Set([...lighting.layers,...spill]);
     const scenery = scene.children.list.slice(start).filter((obj): obj is Phaser.GameObjects.Image =>
       obj instanceof Phaser.GameObjects.Image && !excluded.has(obj) && !obj.texture.key.startsWith('contact-'));
     this.water=waterEffects(scene,this.grid,this.origin,this.glints,this.casters);
     this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,spill,this.water);
-    const palette = new URLSearchParams(location.search).get('palette');
+    const {palette} = art;
     if (palette === 'summer' || palette === 'study') summerPalette(scene, scenery, palette === 'study');
     let tick = 0;
     if(!new URLSearchParams(location.search).has("stillWater")) scene.time.addEvent({delay: 100, loop: true, callback: () => {
@@ -118,24 +121,14 @@ export class IsoView {
   /** Flat level-0 ground goes in one unsorted band at the bottom; every raised piece is sorted with the characters. */
   private drawTiles(falls: IsoLevel["falls"]) {
     const { w, h } = this.grid;
-    const dirt = (x: number, y: number) => {
-      const t = tileAt(this.grid, x, y);
-      // The path brush uses vertices. Carry dirt across both ends of the full stair width.
-      const bridge = (i: number, j: number) => tileAt(this.grid,i,j)?.ground === 'bridge';
-      return bridge(x,y) || bridge(x-1,y) || bridge(x,y-1) || bridge(x-1,y-1) ||
-        t?.ground === 'path' || !!t?.ramp ||
-        !!tileAt(this.grid,x-1,y)?.ramp || !!tileAt(this.grid,x,y-1)?.ramp ||
-        !!tileAt(this.grid,x-1,y-1)?.ramp;
-    };
     for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
       const t = tileAt(this.grid, tx, ty)!;
       const cx = (tx + 0.5) * TILE, cy = (ty + 0.5) * TILE;
-      const frame = groundFrame(tx, ty, dirt);
-      const bank = riverFrame(this.grid,tx,ty);
+      const frame = pathFrame(this.grid, tx, ty);
+      const look = tileTop(this.grid, tx, ty);
       const top = (x: number, y: number, depth: number) => {
-        if (bank && (t.water || t.ground === 'bridge' || t.ground === 'sand' ||
-            (t.ground === 'grass' && !(frame%16)))) {
-          const bed = this.scene.add.image(x,y,'banks',bank).setOrigin(.5,0).setScale(.5).setDepth(depth);
+        if (look.sheet === 'banks') {
+          const bed = this.scene.add.image(x,y,'banks',look.frame).setOrigin(.5,0).setScale(.5).setDepth(depth);
           if (t.water) {
             const {rapid,phase,flip}=riverGlint(falls,tx,ty);
             const image=this.scene.add.image(x,y,'crossing',(rapid?28:20)+phase)
@@ -143,20 +136,20 @@ export class IsoView {
             this.glints.push({image,rapid,phase,bed,tx,ty});
           }
           if (t.ground === 'bridge') {
-            const first = tileAt(this.grid,tx-1,ty)?.ground !== 'bridge';
+            const north = bridgeRunsNorth(this.grid,tx,ty), z = t.h*STEP;
+            const first = tileAt(this.grid,north ? tx : tx-1,north ? ty-1 : ty)?.ground !== 'bridge';
             const piece = (i: number, d: number) => this.scene.add.image(x,y-16,'crossing',i)
-              .setScale(.5).setOrigin(.5,0).setDepth(d);
-            piece(first ? 0 : 1, 1);
-            piece(2, this.depthOf(cx,ty*TILE-.1,0));
-            piece(3, this.depthOf(cx,(ty+1)*TILE,.1));
+              .setScale(.5).setOrigin(.5,0).setDepth(d).setFlipX(north);
+            piece(first ? 0 : 1, t.h ? depth+1e-8 : 1);
+            piece(2, north ? this.depthOf(tx*TILE-.1,cy,z) : this.depthOf(cx,ty*TILE-.1,z));
+            piece(3, north ? this.depthOf((tx+1)*TILE,cy,z+.1) : this.depthOf(cx,(ty+1)*TILE,z+.1));
           }
           return bed;
         }
-        if (t.ground !== 'grass' && t.ground !== 'path')
+        if (look.sheet === 'plain')
           return this.scene.add.image(x,y,'top:' + t.ground).setOrigin(.5,0).setDepth(depth);
-        const solid = frame % 16 === 0 || frame % 16 === 15;
-        return this.scene.add.image(x,y,'valley',frame % 16).setScale(.5).setOrigin(.5,0)
-          .setFlip(solid && !!(frame & 16), solid && !!(frame & 32)).setDepth(depth);
+        return this.scene.add.image(x,y,'valley',look.frame).setScale(.5).setOrigin(.5,0)
+          .setFlip(look.flipX, look.flipY).setDepth(depth);
       };
       if (t.h === 0 && !t.ramp) {
         const p = this.at(tx * TILE, ty * TILE);
@@ -190,9 +183,8 @@ export class IsoView {
     }
   }
 
-  // Key out the painted turf below the foliage so roots sit directly on the meadow.
   private prepareNature() {
-    for (const kind of ['spruce','birch','heather']) {
+    for (const kind of ROOTED) {
       const key = 'rooted:'+kind;
       if (this.scene.textures.exists(key)) continue;
       const source = this.scene.textures.get('nature:'+kind).getSourceImage() as HTMLImageElement;
@@ -201,13 +193,7 @@ export class IsoView {
       const ctx = tex.getContext();
       ctx.drawImage(source,0,0);
       const data = ctx.getImageData(0,0,w,h);
-      const a = data.data;
-      for (let y=Math.floor(h*.77);y<h;y++) for (let x=0;x<w;x++) {
-        const i = (y*w+x)*4;
-        if (kind==='heather') {
-          a[i+3] *= Math.max(0,1-(y-24)/3);
-        } else if (a[i+1]>a[i] && a[i+1]>a[i+2]) a[i+3]=0;
-      }
+      rootOut(kind,data);
       ctx.putImageData(data,0,0);
       tex.refresh();
     }
@@ -247,17 +233,15 @@ export class IsoView {
     return {windows,spill:[lawn,timber]};
   }
 
-  private addTree(name: keyof typeof TREE_TYPES, tx: number, ty: number) {
-    const type: TreeType = TREE_TYPES[name];
-    const kind = type.block ? (name === 'slender-tree' || name === 'young-oak' ? 'birch' : 'spruce')
-      : name === 'flowering-bush' ? 'heather' : 'fern';
+  private addTree(name: TreeName, tx: number, ty: number) {
+    const kind = treeArt(name);
     this.addNature(kind,tx,ty,false);
   }
 
   private addNature(kind: ValleyArt, tx: number, ty: number, flip: boolean) {
     const x = (tx+.5)*TILE, y = (ty+.5)*TILE, z = surfaceZ(this.grid,x,y);
     const p = this.at(x,y,z), depth = this.depthOf(x,y,z);
-    const tree = kind === 'spruce' || kind === 'birch';
+    const tree = isTree(kind), fit = plantFit(kind,tx,ty);
     const size = tree ? 36 : kind === 'granite' ? 21 : 15;
     // A separate geometry draw for every ellipse interrupts sprite batching.
     // Bake each size at art density, keeping the original layer and opacity.
@@ -276,25 +260,14 @@ export class IsoView {
     if (this.comparison) {
       this.comparison.set(patch,this.scene.add.ellipse(p.x,p.y,size,size*.34,0x102315,.35).setDepth(patch.depth));
     }
-    const key = (tree || kind==='heather' ? 'rooted:' : 'nature:') + kind;
+    const key = (ROOTED.includes(kind) ? 'rooted:' : 'nature:') + kind;
     const img = this.scene.add.image(p.x,p.y,key).setDepth(depth)
-      .setScale(!tree && (tx+ty)%3===0 ? .375 : .5).setFlipX(flip)
-      .setOrigin(.5,tree ? (kind === 'spruce' ? .87 : .925) : .79);
-    if (tree || kind==='granite' || kind==='heather') {
-      const seed = tx*31+ty*17;
-      const count = tree ? 5 : 2;
-      for(let i=0;i<count;i++) {
-        const dx = ((seed+11*i)%23-11)*(tree?1.35:.74);
-        const dy = ((seed+5*i)%9-4)*.6;
-        const flowers = (seed+i)%4===0;
-        const footX=x+dy+dx/2, footY=y+dy-dx/2;
-        const ground=tileAt(this.grid,Math.floor(footX/TILE),Math.floor(footY/TILE));
-        if (!ground || ground.h*STEP!==z || !['grass','sand'].includes(ground.ground)) continue;
-        this.scene.add.image(Math.round(p.x+dx),Math.round(p.y+dy),flowers?'rooted:heather':'nature:fern')
-          .setOrigin(.5,.83).setScale((seed+i)%2 ? .25 : .375).setFlipX(dx<0)
-          .setTint(flowers?0xffedcb:dy<0?0x8fb298:0xfaffad)
-          .setDepth(this.depthOf(footX,footY,z+.02));
-      }
+      .setScale(fit.scale).setFlipX(flip).setOrigin(.5,fit.originY);
+    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.grid,kind,tx,ty)) {
+      this.scene.add.image(Math.round(p.x+dx),Math.round(p.y+dy),flowers?'rooted:heather':'nature:fern')
+        .setOrigin(.5,.83).setScale(scale).setFlipX(dx<0)
+        .setTint(flowers?0xffedcb:dy<0?0x8fb298:0xfaffad)
+        .setDepth(this.depthOf(footX,footY,z+.02));
     }
     if (!tree) return;
     this.casters.set(img,z);

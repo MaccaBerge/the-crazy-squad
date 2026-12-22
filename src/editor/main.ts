@@ -1,0 +1,555 @@
+// The level editor (editor.html): wires the window, the pointer and the keyboard to the level. The rules live elsewhere:
+// edit.ts changes levels, document.ts undoes, store.ts keeps them, picture.ts draws, panel.ts shows a tool's options.
+
+import '@fontsource-variable/figtree';
+import './editor.css';
+import type { Vec } from '../movement';
+import { DRAFT_KEY } from '../world/draft';
+import { TILE } from '../world/constants';
+import { project, STEP, tileAt } from '../world/iso';
+import { LOOKS, newLevel, problems, readLevel, writeLevel, type Level, type Look, type Thing } from '../world/levelFile';
+import { loadArt, type Art } from './art';
+import { Camera } from './camera';
+import { LevelDoc } from './document';
+import { blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
+import { Panel, type Options } from './panel';
+import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
+import { BrowserStore, sampleLevel } from './store';
+import { CATALOGUE, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
+
+const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const LANDING = 260; // ms a placed thing takes to settle
+
+function run(art: Art) {
+  const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), store = new BrowserStore(import.meta.env.DEV);
+  const saved = store.load(), levels = saved.levels;
+  let open = saved.open;
+  const doc = new LevelDoc(levels[open], changed);
+  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '' };
+  let grid = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
+  const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto ? 'auto' : o.piece);
+  const refresh = () => (panel.show(o, doc.level, picked), redraw());
+
+  // ---------- keeping the work ----------
+  let saveTimer = 0, unsaved = false;
+  function changed() {
+    levels[open] = doc.level;
+    unsaved = true;
+    $('saved').textContent = 'Saving…';
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveNow, 400);
+    history();
+  }
+  function saveNow() {
+    if (!unsaved) return;
+    try {
+      store.save(levels, open);
+      unsaved = false;
+      $('saved').textContent = 'Saved';
+    } catch (e) {
+      console.error(e);
+      $('saved').textContent = 'Not saved: the browser is out of space';
+    }
+  }
+  addEventListener('pagehide', saveNow);
+  function history() {
+    $<HTMLButtonElement>('undo').disabled = !doc.canUndo;
+    $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
+  }
+  function travel(step: 'undo' | 'redo') { const { name } = doc.level; doc[step](); doc.level.name = name; picked = undefined; levels[open] = doc.level; history(); refresh(); }
+
+  // ---------- drawing ----------
+  let items: Item[] = [], drawn = -1, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
+  const redraw = () => { dirty = true; };
+  const settle = (t: Thing) => { if (!calm.matches) (landed.set(t, performance.now()), (landing = performance.now() + LANDING)); };
+  const squash = (now: number) => (t: Thing) => {
+    const at = landed.get(t), k = at === undefined ? 1 : (now - at) / LANDING;
+    return k >= 1 ? 1 : 1 + Math.sin(k * Math.PI * 2.5) * (1 - k) * 0.2 - (1 - k) * 0.25;
+  };
+  const list = () => { if (drawn !== doc.version) (items = picture(doc.level, art)), (drawn = doc.version); return items; };
+
+  function render(now: number) {
+    const origin = cam.origin, l = doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
+    ctx.fillStyle = '#191a1b';
+    ctx.fillRect(0, 0, view.width, view.height);
+    let shown = list();
+    if (o.tool === 'things' && hover && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
+      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
+    drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
+    overlay(origin);
+  }
+
+  /** A tile's outline on its own height. `corner`: centred on its north corner, where paths are painted. */
+  function outline(origin: Vec, c: Cell, line: string, fill = '', width = 1.5, corner = false) {
+    const t = tileAt(doc.level.grid, c.x, c.y);
+    if (!t) return;
+    const p = project(c.x * TILE, c.y * TILE, t.h * STEP + (corner ? TILE / 2 : 0)), s = cam.scale, x = origin.x + p.x * s, y = origin.y + p.y * s;
+    ctx.beginPath();
+    for (const [dx, dy] of [[0, 0], [TILE, TILE / 2], [0, TILE], [-TILE, TILE / 2]]) ctx.lineTo(x + dx * s, y + dy * s);
+    ctx.closePath();
+    if (fill) (ctx.fillStyle = fill), ctx.fill();
+    (ctx.strokeStyle = line), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
+  }
+
+  function label(origin: Vec, t: Thing, text: string) {
+    const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), up = t.kind === 'start' ? 26 : 11;
+    ctx.font = `600 ${13 * cam.dpr}px 'Figtree Variable', system-ui`;
+    ctx.textAlign = 'center';
+    (ctx.lineWidth = 3 * cam.dpr), (ctx.strokeStyle = '#241520'), (ctx.fillStyle = '#ffd75e');
+    ctx.strokeText(text, origin.x + p.x * cam.scale, origin.y + (p.y - up) * cam.scale);
+    ctx.fillText(text, origin.x + p.x * cam.scale, origin.y + (p.y - up) * cam.scale);
+  }
+
+  function overlay(origin: Vec) {
+    const { grid: g, things } = doc.level;
+    if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
+    if (o.tool === 'ground' && !o.auto) {
+      ctx.fillStyle = '#fff';
+      g.tiles.forEach((t, i) => {
+        if (!t.piece) return;
+        const p = project((i % g.w + 0.5) * TILE, (Math.floor(i / g.w) + 0.5) * TILE, t.h * STEP);
+        ctx.fillRect(origin.x + (p.x - 1) * cam.scale, origin.y + (p.y - 1) * cam.scale, 2 * cam.scale, 2 * cam.scale);
+      });
+    }
+    // The two that matter most stay findable, also behind a tree.
+    for (const t of things) if (t.kind === 'exit' || t.kind === 'start') label(origin, t, t.kind === 'exit' ? 'Exit' : 'Start');
+    if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
+    if (!hover) return;
+    if (o.tool === 'ground' || o.tool === 'land') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
+    else if (o.tool === 'things') { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
+    else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
+    else outline(origin, hover, '#ffffff80', '', 1);
+  }
+
+  // ---------- what the pointer is on ----------
+  type Hover = NonNullable<ReturnType<Camera['pick']>>;
+  type Drag =
+    | { kind: 'pan'; last: Vec }
+    | { kind: 'paint' | 'level' | 'place' | 'erase'; last: Vec; height: number }
+    | { kind: 'pull'; cells: Cell[]; from: number[]; y: number; steps: number; moved: boolean; lower: boolean }
+    | { kind: 'move'; thing: Thing; start: Vec; moved: boolean }
+    | { kind: 'done' };
+  let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
+
+  const onCorners = () => o.tool === 'ground' && o.ground === 'path' && o.auto;
+  const reach = (h: Hover): Cell[] => (o.tool === 'ground' && o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, onCorners() ? h.corner : h, o.size));
+  const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, doc.level.things.find((t) => t.kind === o.thing && (t.kind === 'start' || t.kind === 'cabin')));
+  const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(list(), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
+  function victim(): Thing | 'built' | undefined {
+    if (!mouse || !hover) return;
+    const t = under(mouse), tile = tileAt(doc.level.grid, hover.x, hover.y);
+    return t && canErase(t) ? t : tile?.ramp || tile?.ground === 'bridge' ? 'built' : undefined;
+  }
+
+  // ---------- the tools at work ----------
+  function put(h: Cell) {
+    const made = place(doc.level, o.thing, h.x, h.y);
+    if (made) doc.touch();
+    if (made && made !== true) settle(made);
+  }
+  function erase() {
+    const v = victim();
+    if (!v || !hover) return;
+    if (v === 'built') clearBuilt(doc.level, hover.x, hover.y);
+    else remove(doc.level, v);
+    doc.touch();
+  }
+  function press(e: PointerEvent, h: Hover) {
+    const at = { x: e.clientX, y: e.clientY }, height = tileAt(doc.level.grid, h.x, h.y)!.h;
+    if (o.tool === 'move') {
+      picked = under(at);
+      drag = picked ? { kind: 'move', thing: picked, start: at, moved: false } : { kind: 'pan', last: at };
+      if (picked) doc.begin();
+      return refresh();
+    }
+    doc.begin();
+    if (o.tool === 'ground') {
+      paint(doc.level, reach(h), o.ground, edges());
+      drag = o.fill ? { kind: 'done' } : { kind: 'paint', last: at, height };
+    } else if (o.tool === 'land') {
+      const cells = reach(h);
+      if (o.pull) drag = { kind: 'pull', cells, from: cells.map((c) => tileAt(doc.level.grid, c.x, c.y)!.h), y: e.clientY, steps: 0, moved: false, lower: e.shiftKey };
+      else (drag = { kind: 'level', last: at, height }), setHeights(doc.level, cells, () => height, edges());
+    } else if (o.tool === 'things') (drag = { kind: 'place', last: at, height }), put(h);
+    else (drag = { kind: 'erase', last: at, height }), erase();
+    doc.touch();
+  }
+  function pull(steps: number) {
+    if (drag?.kind !== 'pull') return;
+    const { cells, from } = drag;
+    doc.rewind();
+    setHeights(doc.level, cells, (i) => from[i] + steps, edges());
+    doc.touch();
+  }
+  function moveTo(at: Vec, y: number) {
+    if (!drag) return;
+    if (drag.kind === 'pull') {
+      const steps = Math.round((drag.y - y) * cam.dpr / cam.scale / STEP);
+      drag.moved ||= steps !== 0;
+      if (steps !== drag.steps) (drag.steps = steps), pull(steps);
+    } else if (drag.kind === 'move') {
+      drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
+      if (!drag.moved || !hover || blocked(doc.level, drag.thing.kind, hover.x, hover.y, drag.thing)) return;
+      (drag.thing.x = hover.x), (drag.thing.y = hover.y), doc.touch();
+    } else if ('last' in drag && drag.kind !== 'pan') {
+      // Fast strokes skip tiles between two events, so walk the line in between.
+      const { last } = drag, n = Math.max(1, Math.ceil(Math.hypot(at.x - last.x, at.y - last.y) * cam.dpr / (5 * cam.scale)));
+      let seen = '';
+      for (let i = 1; i <= n; i++) {
+        const h = cam.pick(doc.level.grid, { x: last.x + (at.x - last.x) * i / n, y: last.y + (at.y - last.y) * i / n });
+        const spot = h && (onCorners() ? h.corner : h), key = `${spot?.x},${spot?.y}`;
+        if (!h || key === seen) continue;
+        seen = key;
+        if (drag.kind === 'paint') paint(doc.level, reach(h), o.ground, edges());
+        else if (drag.kind === 'level') { const { height } = drag; setHeights(doc.level, reach(h), () => height, edges()); }
+        else if (drag.kind === 'place' && o.thing === 'bridge') put(h);
+      }
+      if (drag.kind === 'erase') erase();
+      drag.last = at;
+      doc.touch();
+    }
+  }
+  function release() {
+    if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
+    if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
+    drag = undefined;
+    doc.commit();
+    if (o.tool === 'ground') refresh();
+    redraw();
+  }
+  function cancel() { doc.cancel(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.level; redraw(); }
+  function eyedrop(at: Vec, h: Hover) {
+    const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
+    if (t || tile.ramp || tile.ground === 'bridge') {
+      o.thing = t?.kind ?? (tile.ramp ? 'stairs' : 'bridge');
+      (o.category = CATALOGUE[o.thing].category), (o.query = '');
+      return setTool('things');
+    }
+    o.ground = tile.water ? 'water' : tileAt(doc.level.grid, h.corner.x, h.corner.y)?.path ? 'path' : 'grass';
+    setTool('ground');
+  }
+
+  // ---------- pointer ----------
+  const fingers = new Map<number, Vec>();
+  let pinch: { x: number; y: number; d: number; step: number } | undefined, space = false;
+  const two = () => { const [a, b] = [...fingers.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) }; };
+  view.addEventListener('pointerdown', (e) => {
+    const at = { x: e.clientX, y: e.clientY };
+    view.focus({ preventScroll: true });
+    closePops();
+    view.setPointerCapture(e.pointerId);
+    if (e.pointerType === 'touch') {
+      fingers.set(e.pointerId, at);
+      if (fingers.size === 2) return cancel(), void (pinch = { ...two(), step: 0 });
+      if (fingers.size > 2) return;
+    }
+    if (drag) return;
+    mouse = at;
+    hover = cam.pick(doc.level.grid, at);
+    if (e.button || space || !hover) drag = { kind: 'pan', last: at };
+    else if (e.altKey && (o.tool === 'ground' || o.tool === 'things')) eyedrop(at, hover);
+    else press(e, hover);
+    chip();
+    redraw();
+  });
+  view.addEventListener('pointermove', (e) => {
+    const at = { x: e.clientX, y: e.clientY };
+    if (fingers.has(e.pointerId)) fingers.set(e.pointerId, at);
+    redraw();
+    if (pinch) {
+      if (fingers.size < 2) return;
+      const now = two();
+      cam.pan(now.x - pinch.x, now.y - pinch.y);
+      (pinch.x = now.x), (pinch.y = now.y);
+      const step = Math.round(Math.log2(now.d / pinch.d) * 1.3);
+      if (step !== pinch.step) zoom(step - pinch.step, now), (pinch.step = step);
+      return cam.keepIn(doc.level.grid);
+    }
+    mouse = at;
+    if (drag?.kind === 'pan') return cam.pan(at.x - drag.last.x, at.y - drag.last.y), cam.keepIn(doc.level.grid), void (drag.last = at);
+    if (drag?.kind !== 'pull') hover = cam.pick(doc.level.grid, at);
+    moveTo(at, e.clientY);
+    chip();
+  });
+  const lift = (e: PointerEvent) => {
+    fingers.delete(e.pointerId);
+    if (pinch) { if (!fingers.size) pinch = undefined; return; }
+    if (e.type === 'pointercancel') cancel();
+    else if (drag) release();
+    if (e.pointerType === 'touch') hover = mouse = undefined;
+    chip();
+  };
+  view.addEventListener('pointerup', lift);
+  view.addEventListener('pointercancel', lift);
+  view.addEventListener('pointerleave', () => { if (!drag) (hover = mouse = undefined), chip(), redraw(); });
+  view.addEventListener('contextmenu', (e) => e.preventDefault());
+  let wheel = 0;
+  view.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) { // a trackpad pinch arrives as ctrl + wheel
+      wheel += e.deltaY;
+      if (Math.abs(wheel) > 15) zoom(wheel > 0 ? -1 : 1, { x: e.clientX, y: e.clientY }), (wheel = 0);
+      return;
+    }
+    cam.pan(-e.deltaX, -e.deltaY);
+    cam.keepIn(doc.level.grid);
+    if (mouse && !drag) hover = cam.pick(doc.level.grid, mouse);
+    redraw();
+  }, { passive: false });
+
+  /** The note beside the pointer: a height, or why something can't go here. */
+  function chip() {
+    const c = $('chip'), no = o.tool === 'things' && !drag && whyNot();
+    const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
+    const text = mouse && hover ? no || height : '';
+    c.hidden = !text;
+    c.className = no ? 'no' : '';
+    c.textContent = text || '';
+    if (text && mouse) (c.style.left = `${Math.min(mouse.x + 18, innerWidth - c.offsetWidth - 8)}px`), (c.style.top = `${Math.max(8, mouse.y - 36)}px`);
+  }
+
+  // Dragging something out of the panel.
+  let carry: { kind: Options['thing']; from: Vec; on: boolean } | undefined, carried = false;
+  $('side').addEventListener('pointerdown', (e) => {
+    carried = false;
+    const kind = (e.target as Element).closest<HTMLElement>('[data-act=thing]')?.dataset.v;
+    if (kind && e.pointerType !== 'touch') carry = { kind: kind as Options['thing'], from: { x: e.clientX, y: e.clientY }, on: false };
+  });
+  addEventListener('pointermove', (e) => {
+    if (!carry) return;
+    if (!carry.on) {
+      if (Math.hypot(e.clientX - carry.from.x, e.clientY - carry.from.y) < 6) return;
+      (carry.on = true), (o.thing = carry.kind), refresh();
+    }
+    mouse = { x: e.clientX, y: e.clientY };
+    hover = document.elementFromPoint(e.clientX, e.clientY) === view ? cam.pick(doc.level.grid, mouse) : undefined;
+    chip();
+    redraw();
+  });
+  addEventListener('pointerup', () => {
+    if (carry?.on) { carried = true; if (hover) { const h = hover; doc.begin(); put(h); doc.commit(); chip(); redraw(); } }
+    carry = undefined;
+  });
+  addEventListener('pointercancel', () => { carry = undefined; });
+
+  // ---------- options ----------
+  function act(what: string, v: string) {
+    if (what === 'ground') (o.ground = v as Options['ground']), (o.piece = v === 'path' ? 15 : 0);
+    if (what === 'piece') o.piece = +v;
+    if (what === 'auto') o.auto = !o.auto;
+    if (what === 'size') o.size = +v;
+    if (what === 'fill') o.fill = v === 'true';
+    if (what === 'pull') o.pull = v === 'true';
+    if (what === 'query') o.query = v;
+    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; }
+    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v)!);
+    if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
+    if (picked) {
+      const t = picked;
+      if (what === 'flip') doc.edit(() => (t.flip ? delete t.flip : (t.flip = true)));
+      if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
+      if (what === 'remove') removePicked();
+    }
+    if (o.ground === 'path' && !o.auto && what === 'auto') o.piece = 15;
+    refresh();
+  }
+  function removePicked() { const t = picked; if (!t || !canErase(t)) return; doc.edit((l) => remove(l, t)); picked = undefined; refresh(); }
+
+  $('rail').innerHTML = TOOLS.map((t, i) => `<button data-tool="${t.id}" title="${t.name} (${i + 1})"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${t.name}</button>`).join('');
+  $('rail').onclick = (e) => {
+    const id = (e.target as Element).closest<HTMLElement>('button')?.dataset.tool as ToolId | undefined;
+    if (!id) return;
+    document.body.classList.toggle('folded', id === o.tool && !document.body.classList.contains('folded')); // on a phone, a second tap folds the options away
+    setTool(id);
+  };
+  function setTool(id: ToolId) {
+    o.tool = id;
+    if (id !== 'move') picked = undefined;
+    document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
+    $('hint').textContent = TOOLS.find((t) => t.id === id)!.hint;
+    $('side').scrollTop = 0;
+    refresh();
+    chip();
+  }
+
+  // ---------- view ----------
+  function zoom(step: number, at: Vec = { x: innerWidth / 2, y: innerHeight / 2 }) { cam.zoom(step, at); cam.keepIn(doc.level.grid); showZoom(); }
+  function showZoom() { $('zoom').querySelector('span')!.textContent = `${+(cam.scale / cam.dpr).toFixed(1)}×`; redraw(); }
+  const small = () => innerWidth <= 720;
+  function fit() { cam.fit(doc.level.grid, small() ? { l: 8, r: 8, t: 70, b: 70 } : { l: 110, r: 290, t: 80, b: 70 }); showZoom(); }
+  function resize() {
+    const first = cam.w === 1;
+    cam.dpr = devicePixelRatio || 1;
+    cam.w = view.width = Math.round(innerWidth * cam.dpr);
+    cam.h = view.height = Math.round(innerHeight * cam.dpr);
+    if (first) home();
+    redraw();
+  }
+  /** Opens a level at the squad's start, close enough to work. */
+  function home() {
+    const s = doc.level.things.find((t) => t.kind === 'start') ?? { x: doc.level.grid.w / 2, y: doc.level.grid.h / 2 }, p = project((s.x + 0.5) * TILE, (s.y + 0.5) * TILE);
+    cam.scale = 2 * Math.max(1, Math.round(cam.dpr));
+    (cam.x = p.x + (small() ? 0 : 60 / cam.scale)), (cam.y = p.y - 40);
+    showZoom();
+  }
+  addEventListener('resize', resize);
+  $('in').onclick = () => zoom(1);
+  $('out').onclick = () => zoom(-1);
+  $('fit').onclick = fit;
+  $('grid').onclick = () => { grid = !grid; $('grid').setAttribute('aria-pressed', String(grid)); redraw(); };
+
+  // ---------- levels ----------
+  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const title = () => { $('lvl').querySelector('span')!.textContent = doc.level.name; document.title = `${doc.level.name} · Crazy Squad level editor`; };
+  let sizing = false, removing = false, said = '';
+  function menu() {
+    const l = doc.level, wrong = problems(l);
+    $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
+      <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer' }[k]}</button>`).join('')}</div>
+      <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>
+      ${wrong.length ? `<ul class="notes">${wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><hr>
+      ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
+      ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[24, 'Small'], [32, 'Medium'], [48, 'Large']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
+      <div class="row"><button class="wide" data-m="file">Open file</button><button class="wide" data-m="sample">Open sample</button></div>
+      ${levels.length > 1 ? `<button class="wide danger" data-m="remove">${removing ? 'Really delete it? This can\'t be undone' : 'Delete this level'}</button>` : ''}
+      <input id="file" type="file" accept=".json,application/json" hidden>`;
+  }
+  function show(i: number) {
+    doc.cancel();
+    open = i;
+    const next = new LevelDoc(levels[i], changed);
+    next.version = doc.version + 1;
+    Object.assign(doc, next);
+    (picked = undefined), (said = ''), (sizing = removing = false);
+    title(), history(), resize(), home(), refresh(), changed();
+  }
+  function add(l: Level) { levels.push(l); show(levels.length - 1); }
+  $('menu').addEventListener('input', (e) => {
+    if ((e.target as Element).id !== 'lname') return;
+    doc.level.name = (e.target as HTMLInputElement).value.trim() || 'Untitled';
+    title(), changed();
+    const row = $('menu').querySelector('[aria-current=true]');
+    if (row) row.textContent = doc.level.name;
+  });
+  $('menu').addEventListener('change', async (e) => {
+    const file = (e.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    try { add(readLevel(JSON.parse(await file.text()))); } catch (err) { said = err instanceof SyntaxError ? 'That file is not a level.' : (err as Error).message; }
+    menu();
+  });
+  $('menu').addEventListener('click', async (e) => {
+    const b = (e.target as Element).closest<HTMLElement>('button[data-m]');
+    if (!b) return;
+    const { m, v } = b.dataset;
+    if (m !== 'remove') removing = false;
+    if (m === 'look') doc.edit((l) => { l.look = v as Look; }), refresh();
+    if (m === 'scatter') doc.edit((l) => { l.scatter = !l.scatter; }), refresh();
+    if (m === 'open') show(+v!);
+    if (m === 'sizes') sizing = true;
+    if (m === 'new') add(newLevel(`Level ${levels.length + 1}`, +v!));
+    if (m === 'sample') add(sampleLevel());
+    if (m === 'file') return $('file').click();
+    if (m === 'remove') { if (removing) { levels.splice(open, 1); show(Math.max(0, open - 1)); } else removing = true; }
+    if (m === 'deliver') try { said = await store.deliver(doc.level); } catch (err) { said = `Not saved. ${(err as Error).message}`; }
+    menu();
+  });
+  function closePops() { for (const id of ['menu', 'keys']) $(id).hidden = true; for (const id of ['lvl', 'keysbtn']) $(id).setAttribute('aria-expanded', 'false'); }
+  function pop(id: string, button: string) {
+    const show = $(id).hidden;
+    closePops();
+    if (!show) return;
+    if (id === 'menu') (said = ''), (sizing = removing = false), menu();
+    $(id).hidden = false;
+    $(button).setAttribute('aria-expanded', 'true');
+  }
+  $('lvl').onclick = () => pop('menu', 'lvl');
+  $('keysbtn').onclick = () => pop('keys', 'keysbtn');
+  $('undo').onclick = () => travel('undo');
+  $('redo').onclick = () => travel('redo');
+
+  // ---------- play: the real game, in a frame ----------
+  function play(here: boolean) {
+    if (playing) return;
+    cancel(), closePops(), chip();
+    const file = writeLevel(doc.level);
+    if (here) {
+      const middle = cam.pick(doc.level.grid, { x: innerWidth / 2, y: innerHeight / 2 }), start = file.things.find((t) => t.kind === 'start');
+      if (middle && start) Object.assign(start, nearestStand(doc.level, middle));
+    }
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(file));
+    const frame = (playing = document.createElement('iframe'));
+    frame.id = 'game';
+    frame.title = 'The game';
+    frame.src = `${import.meta.env.BASE_URL}?map=iso&level=draft`;
+    frame.onload = () => {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopImmediatePropagation(), stop(); }, true);
+    };
+    $('playbar').before(frame);
+    $('playtip').textContent = 'WASD to walk, J to attack, 1 to 4 to swap';
+    $('playbar').hidden = false;
+    document.body.classList.add('playing');
+  }
+  function stop() {
+    playing?.remove();
+    playing = undefined;
+    $('playbar').hidden = true;
+    document.body.classList.remove('playing');
+    view.focus();
+    redraw();
+  }
+  $('play').onclick = () => play(true);
+  $('from').onclick = () => play(false);
+  $('stop').onclick = stop;
+
+  // ---------- keyboard ----------
+  addEventListener('keydown', (e) => {
+    if (playing) return void (e.key === 'Escape' && stop());
+    if ((e.target as Element).matches?.('input')) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops()));
+    if (e.metaKey || e.ctrlKey) {
+      if (e.code === 'KeyZ') e.preventDefault(), travel(e.shiftKey ? 'redo' : 'undo');
+      if (e.code === 'KeyS') e.preventDefault(), saveNow();
+      return;
+    }
+    const tool = TOOLS['12345'.indexOf(e.key)], move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
+    else if (tool) setTool(tool.id);
+    else if (e.key === '[' || e.key === ']') (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
+    else if (e.code === 'KeyA') act('auto', '');
+    else if (e.code === 'KeyP') play(true);
+    else if (e.key === '0') fit();
+    else if (e.key === '+' || e.key === '=') zoom(1);
+    else if (e.key === '-') zoom(-1);
+    else if (e.key === '#') $('grid').click();
+    else if (e.key === '?') pop('keys', 'keysbtn');
+    else if (e.key === 'Escape') closePops(), drag && cancel(), (picked = undefined), refresh();
+    else if (e.key === 'Delete' || e.key === 'Backspace') removePicked();
+    else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
+  });
+  addEventListener('keyup', (e) => { if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
+  addEventListener('blur', () => { (space = false), (view.style.cursor = ''); });
+  // A clicked button hands the keyboard back to the level, so Space and the shortcuts keep working.
+  document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement) b.blur(); });
+
+  // ---------- go ----------
+  let last = -1;
+  function frame(now: number) {
+    const tick = calm.matches ? 0 : Math.floor(now / 100);
+    if (!playing && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
+    requestAnimationFrame(frame);
+  }
+  title();
+  history();
+  resize();
+  setTool('ground');
+  $('loading').remove();
+  requestAnimationFrame(frame);
+  if (import.meta.env.DEV) Object.assign(window, { editor: { doc, cam, options: o } }); // for poking at it from the console
+}
+
+loadArt().then(run).catch((e: Error) => {
+  console.error(e);
+  $('loading').textContent = `The editor could not open. ${e.message}`;
+});

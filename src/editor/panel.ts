@@ -1,0 +1,111 @@
+// The options beside the level: what the chosen tool can do. It only shows state and reports clicks (`act`); main.ts decides.
+
+import type { Level, Look, Thing } from '../world/levelFile';
+import type { Art, Cut } from './art';
+import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
+import { CATALOGUE, CATEGORIES, search, type Category, type ToolId } from './tools';
+
+export interface Options {
+  tool: ToolId;
+  ground: Ground;
+  piece: number; // the piece picked by hand, 0–15
+  auto: boolean; // automatic edges
+  size: number;
+  fill: boolean;
+  pull: boolean; // Land: pull heights, or level them out
+  thing: Placeable;
+  category: Category;
+  query: string;
+}
+
+const seg = (name: string, value: unknown, options: [unknown, string][]) =>
+  `<div class="seg" role="group" aria-label="${name}">${options.map(([v, label]) => `<button data-act="${name}" data-v="${v}" aria-pressed="${v === value}">${label}</button>`).join('')}</div>`;
+const card = (act: string, v: string | number, label: string, on: boolean, title = '') =>
+  `<button class="pic" data-act="${act}" data-v="${v}" aria-pressed="${on}"${title ? ` title="${title}" aria-label="${title}"` : ''}><canvas data-art="${act}:${v}"></canvas>${label}</button>`;
+
+const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water']];
+const DIRT = ['No dirt', 'Top corner', 'Right corner', 'Upper right edge', 'Bottom corner', 'Top and bottom', 'Lower right edge', 'All but the left', 'Left corner', 'Upper left edge', 'Left and right', 'All but the bottom', 'Lower left edge', 'All but the right', 'All but the top', 'All dirt'];
+const SHORE = ['Open water', 'Upper right', 'Lower right', 'Right', 'Lower left', 'Upper right and lower left', 'Bottom', 'All but the upper left', 'Upper left', 'Top', 'Upper left and lower right', 'All but the lower left', 'Left', 'All but the lower right', 'All but the upper right', 'All round'];
+
+export class Panel {
+  constructor(private readonly root: HTMLElement, private readonly art: Art, private readonly act: (what: string, value: string) => void) {
+    root.addEventListener('click', (e) => {
+      const b = (e.target as Element).closest<HTMLElement>('button[data-act]');
+      if (b) act(b.dataset.act!, b.dataset.v ?? '');
+    });
+    root.addEventListener('input', (e) => { if ((e.target as Element).id === 'find') act('query', (e.target as HTMLInputElement).value); });
+  }
+
+  show(o: Options, l: Level, picked?: Thing) {
+    const typing = document.activeElement?.id === 'find';
+    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase() }[o.tool]();
+    this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
+    if (typing) {
+      const find = this.root.querySelector<HTMLInputElement>('#find');
+      find?.focus();
+      find?.setSelectionRange(o.query.length, o.query.length);
+    }
+  }
+
+  private edges(o: Options) {
+    const about = o.auto ? 'Shores and path edges finish themselves.' : o.tool === 'ground' ? 'You choose the exact piece. Nothing around it changes.' : 'Shores and paths keep the look they have now.';
+    return `<section><button class="switch" data-act="auto" role="switch" aria-checked="${o.auto}">Automatic edges<b></b></button><p>${about}</p></section>`;
+  }
+
+  private sizes = (o: Options) => `<section><h3>Brush size</h3>${seg('size', o.size, [[1, 'Small'], [3, 'Medium'], [5, 'Large']])}</section>`;
+
+  private ground(o: Options, l: Level) {
+    const names = o.ground === 'water' ? SHORE : DIRT, byHand = l.grid.tiles.filter((t) => t.piece).length;
+    return `<section><h2>Ground</h2><div class="grid">${GROUND_NAMES.map(([g, name]) => card('ground', g, name, g === o.ground)).join('')}</div></section>${this.edges(o)}`
+      + (o.auto || o.ground === 'grass' ? '' : `<section><h3>Piece</h3><div class="grid four">${names.map((n, i) => card('piece', i, '', i === o.piece, n)).join('')}</div></section>`)
+      + (byHand ? `<section><p>${byHand === 1 ? '1 tile has a look' : `${byHand} tiles have looks`} set by hand.</p><button class="wide" data-act="tidy">Make automatic again</button></section>` : '')
+      + `<section><h3>Paint with</h3>${seg('fill', o.fill, [[false, 'Brush'], [true, 'Fill area']])}</section>${o.fill ? '' : this.sizes(o)}`;
+  }
+
+  private land(o: Options) {
+    return `<section><h2>Land</h2>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out']])}<p>${o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.sizes(o)}${this.edges(o)}`;
+  }
+
+  private things(o: Options) {
+    const found = search(o.query, o.category), value = o.query.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+    return `<section><h2>Things</h2><input id="find" type="search" placeholder="Search" aria-label="Search things" value="${value}"></section><section>`
+      + (o.query.trim() ? '' : seg('category', o.category, CATEGORIES.map((c) => [c, c])))
+      + (found.length ? `<div class="grid">${found.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div>` : '<p>Nothing with that name.</p>') + '</section>';
+  }
+
+  private erase = () => "<section><h2>Erase</h2><p>Removes plants, enemies, stairs, bridges and markers. The squad's start point can be moved but not erased.</p></section>";
+
+  private move(l: Level, picked?: Thing) {
+    if (!picked) {
+      const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).length;
+      return `<section><h2>Nothing picked</h2><p>Click something in the level to move, flip or copy it.</p></section><section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants')}</dt><dd>plants you placed</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`;
+    }
+    const plant = CATALOGUE[picked.kind].category === 'Plants';
+    const buttons = [plant ? '<button class="wide" data-act="flip">Flip</button>' : '', ONLY_ONE.includes(picked.kind) ? '' : '<button class="wide" data-act="copy">Copy</button>'].join('');
+    return `<section><h2>${CATALOGUE[picked.kind].name}</h2><div class="pic"><canvas data-art="thing:${picked.kind}"></canvas></div>${buttons ? `<div class="row">${buttons}</div>` : ''}${canErase(picked) ? '<button class="wide" data-act="remove">Remove</button>' : '<p>The squad starts here when the level begins.</p>'}</section>`;
+  }
+
+  private draw(c: HTMLCanvasElement, o: Options, look: Look) {
+    const [act, v] = c.dataset.art!.split(':'), a = this.art, ctx = () => c.getContext('2d')!;
+    const put = (cut: Cut, x = 0, y = 0) => ctx().drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, x, y, cut.w, cut.h);
+    const size = (w: number, h: number, shown: number) => { c.width = w; c.height = h; c.style.height = `${shown}px`; };
+    if (act === 'ground') {
+      size(64, 48, 48);
+      put(v === 'water' ? a.banks(look, 511) : a.valley(look, v === 'path' ? 15 : 0));
+      ctx().globalCompositeOperation = 'destination-over';
+      put(a.ledge(0));
+    } else if (act === 'piece') {
+      const piece = handPiece(o.ground, +v), frame = +piece.slice(1);
+      size(64, 32, 28);
+      put(piece[0] === 's' ? a.banks(look, frame) : a.valley(look, frame));
+    } else if (v === 'stairs') (size(64, 64, 56), put(a.ledge(4)));
+    else if (v === 'bridge') (size(64, 64, 56), put(a.crossing(2)), put(a.crossing(0)), put(a.crossing(3)));
+    else {
+      const cut = a.thing[v as Thing["kind"]];
+      size(cut.w, cut.h, shownHeight(cut));
+      put(cut);
+    }
+  }
+}
+/** Small art is shown bigger, by a whole number. */
+const shownHeight = (cut: Cut) => (cut.h <= 14 ? cut.h * 3 : cut.h <= 32 ? cut.h * 2 : Math.min(60, cut.h));

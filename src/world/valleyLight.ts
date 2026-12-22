@@ -16,7 +16,7 @@ function noise(x:number,y:number) {
   return (1-v)*((1-u)*value(a,b)+u*value(a+1,b))+v*((1-u)*value(a,b+1)+u*value(a+1,b+1));
 }
 
-export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabin:{x:number;y:number}) {
+export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabin?:{x:number;y:number}) {
   const layers: Phaser.GameObjects.Image[]=[];
   const {w,h}=grid;
   const key='valley-light';

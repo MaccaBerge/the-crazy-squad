@@ -1,0 +1,45 @@
+---
+type: object
+cluster: world
+universe: live
+status: verified
+verified: 2026-12-22 (new)
+description: The isometric level format, and how a level file becomes what the game plays
+entity: src/world/levelFile.ts
+---
+
+# Level file
+
+`src/world/levelFile.ts`: reads, checks and writes `public/assets/levels/<name>.json`, and turns one into the `IsoLevel` that [iso](iso.md) levels are built from. `src/world/tileLook.ts` decides which picture each tile gets, for the game and the editor.
+
+## Why this shape
+
+Terrain is rows of characters, so a change reads as a map in a diff. Looks picked by hand are kept apart from the terrain, so they never change where the squad can walk.
+
+## Shape
+
+- `readLevel`, `writeLevel`: file to `Level` and back. `readLevel` throws a message a level builder can read
+- `toIsoLevel`: a `Level` as the game plays it
+- `problems`: what would stop the squad from finishing
+- `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
+
+## Connected to
+
+- **joins:** [iso](iso.md), [zones](zones.md), [dog-kinds](../dogs/dog-kinds.md) (names in `things`), [level-editor](level-editor.md)
+
+## If you change this
+
+- **Hits:** every file in `public/assets/levels/` and every level saved in a builder's browser. Add keys with a default, or raise `format` and convert.
+- **Hits:** `tileLook.ts` changes the look of the test level too.
+- **Does not hit:** Tiled maps.
+
+## Surfaces
+
+| Surface | Role |
+|---|---|
+| `?map=iso&level=<name>` | plays a level file |
+| `npm test` | checks every level file can be finished |
+
+## See
+
+- Source: [src/world/levelFile.ts](../../../src/world/levelFile.ts), [src/world/tileLook.ts](../../../src/world/tileLook.ts), [src/world/chosenLevel.ts](../../../src/world/chosenLevel.ts)

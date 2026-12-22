@@ -18,22 +18,24 @@ const ICONS: Record<PickupKind, { rows: string[]; body: string; detail: string }
 
 export const pickupTexture = (k: PickupKind) => `pickup-${k}`;
 
-/** Draws the pickup icons once per game. */
+/** A pickup's icon with its dark outline, on a canvas of its own. */
+export function paintPickup(k: PickupKind): HTMLCanvasElement {
+  const { rows, body, detail } = ICONS[k], canvas = document.createElement('canvas');
+  const w = canvas.width = rows[0].length + 2, h = canvas.height = rows.length + 2, ctx = canvas.getContext('2d')!;
+  const at = (x: number, y: number) => rows[y - 1]?.[x - 1] ?? '.';
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const c = at(x, y), edge = c === '.' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(x + dx, y + dy) !== '.');
+      if (c === '.' && !edge) continue;
+      ctx.fillStyle = c === '#' ? body : c === 'o' ? detail : '#241520';
+      ctx.fillRect(x, y, 1, 1);
+    }
+  return canvas;
+}
+
+/** Makes the pickup textures once per game. */
 export function makePickupTextures(scene: Phaser.Scene) {
-  for (const k of PICKUP_KINDS) {
-    if (scene.textures.exists(pickupTexture(k))) continue;
-    const { rows, body, detail } = ICONS[k], w = rows[0].length + 2, h = rows.length + 2;
-    const tex = scene.textures.createCanvas(pickupTexture(k), w, h)!, ctx = tex.getContext();
-    const at = (x: number, y: number) => rows[y - 1]?.[x - 1] ?? '.';
-    for (let y = 0; y < h; y++)
-      for (let x = 0; x < w; x++) {
-        const c = at(x, y), edge = c === '.' && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => at(x + dx, y + dy) !== '.');
-        if (c === '.' && !edge) continue;
-        ctx.fillStyle = c === '#' ? body : c === 'o' ? detail : '#241520';
-        ctx.fillRect(x, y, 1, 1);
-      }
-    tex.refresh();
-  }
+  for (const k of PICKUP_KINDS) if (!scene.textures.exists(pickupTexture(k))) scene.textures.addCanvas(pickupTexture(k), paintPickup(k));
 }
 
 type TiledObject = { id: number; type?: string; properties?: { name: string; value: unknown }[] };

@@ -22,6 +22,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | finding your way round the code | [map/AGENTS.md](map/AGENTS.md) |
 | designing how something should work | the matching blueprint in [docs/](docs/) |
 | adding a level | [map/processes/add-a-level.md](map/processes/add-a-level.md) |
+| changing the level editor (`/editor.html`) | [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md) |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
 
 ## Commands

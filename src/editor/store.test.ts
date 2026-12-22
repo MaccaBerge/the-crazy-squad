@@ -1,0 +1,34 @@
+import { expect, test, vi } from 'vitest';
+import { newLevel, readLevel } from '../world/levelFile';
+import { BrowserStore, levelText, sampleLevel, slug } from './store';
+
+const memory = () => { const m = new Map<string, string>(); return { m, getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }; };
+
+test('names become safe file names', () => {
+  expect(['Fjellet Øst', '  Åsane!! 2 ', '../../x', '???'].map(slug)).toEqual(['fjellet-ost', 'asane-2', 'x', 'level']);
+});
+
+test('the file text reads back as the level', () => {
+  const l = sampleLevel();
+  expect(readLevel(JSON.parse(levelText(l)))).toEqual(l);
+  expect(readLevel(JSON.parse(levelText({ ...l, things: [] }))).things).toEqual([]);
+});
+
+test('a first visit starts with a sample and an empty level, and work is kept', () => {
+  const s = memory(), store = new BrowserStore(false, s);
+  expect(store.load().levels.map((l) => l.name)).toEqual(['Terrace Trail', 'My first level']);
+  store.save([newLevel('A', 8), newLevel('B', 8)], 1);
+  expect(store.load()).toEqual({ levels: [newLevel('A', 8), newLevel('B', 8)], open: 1 });
+});
+
+test('a level that can not be read is skipped and backed up, not lost', () => {
+  const s = memory(), store = new BrowserStore(false, s);
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  store.save([newLevel('A', 8)], 0);
+  const broken = JSON.parse(s.m.get('crazy-squad/editor')!);
+  broken.levels.unshift({ format: 9 });
+  s.m.set('crazy-squad/editor', JSON.stringify(broken));
+  expect(store.load().levels.map((l) => l.name)).toEqual(['A']);
+  expect(s.m.get('crazy-squad/editor/backup')).toContain('"format":9');
+  quiet.mockRestore();
+});

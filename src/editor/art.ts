@@ -1,0 +1,95 @@
+// The game's own pictures, loaded for the editor's canvas. One set for the whole editor; the look picks the terrain sheets.
+
+import type { AnimsFile } from '../art/sprites';
+import { DOG_KINDS } from '../dogs/kinds';
+import { TILE } from '../world/constants';
+import type { Look, ThingKind } from '../world/levelFile';
+import { paintPickup, PICKUP_KINDS } from '../world/pickups';
+import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
+
+export type Picture = HTMLImageElement | HTMLCanvasElement;
+/** Part of a picture: where, and how big. */
+export type Cut = { img: Picture; x: number; y: number; w: number; h: number };
+
+const load = (path: string) => new Promise<HTMLImageElement>((ok, fail) => {
+  const img = new Image();
+  img.onload = () => ok(img);
+  img.onerror = () => fail(new Error(`Could not load ${path}`));
+  img.src = import.meta.env.BASE_URL + path;
+});
+
+function canvas(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  paint(c.getContext('2d', { willReadFrequently: true })!);
+  return c;
+}
+
+const diamond = () => canvas(2 * TILE + 4, TILE + 4, (ctx) => {
+  for (const [colour, width] of [['#241520', 3], ['#ffc83d', 1]] as const) {
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (const [x, y] of [[0, -8], [16, 0], [0, 8], [-16, 0], [0, -8]]) ctx.lineTo(x + 18, y + 10);
+    ctx.stroke();
+  }
+});
+/** A checkpoint's flag as LevelScene draws it, its pole on the left. */
+const flag = () => canvas(14, 26, (ctx) => {
+  ctx.fillStyle = '#3a3340';
+  ctx.fillRect(0, 2, 2, 24);
+  const pennant = (x: number, top: number, w: number, h: number) => { for (let y = 0; y < h; y++) ctx.fillRect(x, top + y, Math.round(w * (1 - Math.abs(2 * (y + 0.5) / h - 1))), 1); };
+  pennant(1, 1, 12, 10);
+  ctx.fillStyle = '#e4483f';
+  pennant(2, 3, 9, 6);
+});
+
+export async function loadArt() {
+  const iso = (n: string) => load(`assets/iso/${n}.png`);
+  const [meadow, summerMeadow, banks, summerBanks, ledge, crossing, cabin, squad, anims, plants, dogs] = await Promise.all([
+    iso('pixellab'), iso('summer-meadow'), iso('banks'), iso('summer-banks'), iso('ledge'), iso('crossing'), iso('cabin'),
+    load('assets/sprites/marcus.png'),
+    fetch(`${import.meta.env.BASE_URL}assets/sprites/marcus.anims.json`).then((r) => r.json() as Promise<AnimsFile>),
+    Promise.all(valleyArt.map(iso)),
+    Promise.all(DOG_KINDS.map((k) => load(`assets/dogs/${k}.png`))),
+  ]);
+  const terrain: Record<Look, { valley: Picture; banks: Picture }> = { valley: { valley: meadow, banks }, summer: { valley: summerMeadow, banks: summerBanks } };
+  const whole = (img: Picture): Cut => ({ img, x: 0, y: 0, w: img.width, h: img.height });
+  const sheet = (img: Picture, w: number, h: number) => (frame: number): Cut => {
+    const across = Math.floor(img.width / w);
+    return { img, x: frame % across * w, y: Math.floor(frame / across) * h, w, h };
+  };
+  const rooted = valleyArt.map((kind, i) => !ROOTED.includes(kind) ? plants[i] : canvas(plants[i].width, plants[i].height, (ctx) => {
+    ctx.drawImage(plants[i], 0, 0);
+    const data = ctx.getImageData(0, 0, plants[i].width, plants[i].height);
+    rootOut(kind, data);
+    ctx.putImageData(data, 0, 0);
+  }));
+  const contact = (size: number) => canvas(size * 2, Math.ceil(size * 0.34) * 2, (ctx) => {
+    ctx.fillStyle = '#102315';
+    ctx.ellipse(size, Math.ceil(size * 0.34), size, size * 0.34, 0, 0, 7);
+    ctx.fill();
+  });
+  const standing = squad.width / 32, idle = anims.anims['idle-down'].frames[0];
+
+  return {
+    valley: (look: Look, frame: number) => sheet(terrain[look].valley, 64, 32)(frame),
+    banks: (look: Look, frame: number) => sheet(terrain[look].banks, 64, 32)(frame),
+    ledge: sheet(ledge, 64, 64),
+    crossing: sheet(crossing, 64, 64),
+    tufts: sheet(canvas(512, 32, paintTufts), 64, 32),
+    contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
+    /** What stands for a thing. Dogs and the squad are one idle frame. */
+    thing: Object.fromEntries([
+      ['cabin', whole(cabin)],
+      ['exit', whole(diamond())],
+      ['checkpoint', whole(flag())],
+      ['start', { img: squad, x: idle % standing * 32, y: Math.floor(idle / standing) * 32, w: 32, h: 32 }],
+      ...valleyArt.map((k, i) => [k, whole(rooted[i])]),
+      ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
+      ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right
+    ]) as Record<ThingKind, Cut>,
+  };
+}
+export type Art = Awaited<ReturnType<typeof loadArt>>;
