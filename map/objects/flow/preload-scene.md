@@ -29,7 +29,7 @@ Everything loads up front, so no later screen waits. `?map=<key>` jumps straight
 
 ## If you change this
 
-- **Hits:** a new asset type needs its preload call here, or the first scene using it finds nothing. A map not in `LEVELS` only loads when named by `?map=`.
+- **Hits:** a new asset type needs its preload call here, or the first scene using it finds nothing. A map not in `LEVELS` only loads when named by `?map=`. The isometric art loads when some level is a level file, or for `?map=iso`.
 - **Does not hit:** the save; the title's menu.
 
 ## Surfaces

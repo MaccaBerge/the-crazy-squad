@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { text } from '../ui/font';
 import { menu } from '../ui/menu';
+import { uiView } from '../view';
 import type { LevelScene } from './LevelScene';
 
 type Result = { name: string; level?: string; next?: string; time: number; best?: number; saved: boolean; treats?: [number, number] }; // treats: found (all runs), on the map
@@ -17,7 +18,7 @@ export class CompleteScene extends Phaser.Scene {
   }
 
   create(r: Result) {
-    const { width: w, height: h } = this.scale, level = this.scene.get('level') as LevelScene;
+    const [w, h] = uiView(this), level = this.scene.get('level') as LevelScene;
     this.add.rectangle(0, 0, w, h, 0x1d1a24, 0.85).setOrigin(0);
     text(this, w / 2, h * 0.25, 'Level complete', { scale: 2, color: 0xf0bc66 });
     text(this, w / 2, h * 0.36, r.name);

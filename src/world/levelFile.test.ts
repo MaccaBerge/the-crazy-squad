@@ -67,3 +67,11 @@ for (const [name, text] of Object.entries(files))
   test(`${name.split('/').at(-1)} can be played to the end`, () => {
     expect(problems(readLevel(JSON.parse(text)))).toEqual([]);
   });
+
+test('a treat keeps its id when the level around it changes', () => {
+  const l = newLevel('x', 12);
+  l.things.push({ kind: 'treat', x: 3, y: 2 });
+  const id = toIsoLevel(l).run!.pickups[0].id;
+  l.things.unshift({ kind: 'exit', x: 1, y: 1 }, { kind: 'treat', x: 9, y: 9 });
+  expect(toIsoLevel(l).run!.pickups.map((p) => p.id)).toContain(id);
+});

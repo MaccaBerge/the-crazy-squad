@@ -18,20 +18,30 @@ const seen = new WeakSet<KeyboardEvent>();
 /**
  * A vertical list of choices, centred at x from y down: keys move and pick, the mouse hovers and clicks, Esc runs
  * `back`. The chosen item is gold with a pointer. Lives as long as the scene. `depth`: 10 is over the title's painting
- * and its reflection.
+ * and its reflection. `rows`: how many choices show at once; a longer list scrolls, with the wheel too.
  */
-export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void, start = 0, depth = 10) {
-  let at = start;
+export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[], back?: () => void, start = 0, depth = 10, rows = Infinity) {
+  let at = start, first = 0; // first: the choice on the top row
   const labels = items.map((it, i) =>
-    text(scene, x, y + i * 12, '').setDepth(depth).setInteractive({ useHandCursor: true })
+    text(scene, x, y, '').setDepth(depth).setInteractive({ useHandCursor: true })
       .on('pointerover', () => at !== i && ((at = i), sfx(scene, 'ui-move'), draw()))
       .on('pointerdown', () => ((at = i), draw(), pick(it))),
   );
-  const draw = () =>
+  // What there is above and below the rows that show. A click goes there.
+  const more = (row: number, to: () => number) =>
+    text(scene, x, y + row * 12, '', { color: 0x8a7f8f }).setDepth(depth).setVisible(false).setInteractive({ useHandCursor: true })
+      .on('pointerdown', () => ((at = to()), sfx(scene, 'ui-move'), draw()));
+  const scrolls = items.length > rows, above = more(-1, () => Math.max(0, first - 1)), below = more(rows === Infinity ? 0 : rows, () => Math.min(items.length - 1, first + rows));
+  const draw = () => {
+    if (scrolls) first = Math.min(Math.max(first, at - rows + 1), at);
+    above.setText(`${first} more above`.toUpperCase()).setVisible(first > 0);
+    below.setText(`${items.length - first - rows} more below`.toUpperCase()).setVisible(scrolls && first + rows < items.length);
     labels.forEach((t, i) => {
+      t.setY(Math.round(y + (i - first) * 12)).setVisible(i >= first && i < first + rows);
       const label = typeof items[i].label === 'function' ? items[i].label() : items[i].label;
       t.setText(i === at ? `> ${label} <`.toUpperCase() : label.toUpperCase()).setTint(i === at ? SLOWMO.gold : 0xf1e0c6);
     });
+  };
   const pick = (it: MenuItem) => (sfx(scene, 'ui-pick'), it.pick());
   const act = (to: 'up' | 'down' | 'left' | 'right' | 'pick' | 'back') => {
     if (scene.cameras.main.fadeEffect.isRunning) return; // leaving: a quick second press mustn't open another screen
@@ -68,14 +78,16 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
       if (time >= nextRepeat) act(held), (nextRepeat = time + 120);
     } else held = undefined;
   };
+  const onWheel = (_p: unknown, _o: unknown, _dx: number, dy: number) => { if (dy && at + Math.sign(dy) >= 0 && at + Math.sign(dy) < items.length) act(dy > 0 ? 'down' : 'up'); };
+  if (scrolls) scene.input.on('wheel', onWheel);
   const settle = () => pad.settle(); // coming back from a screen on top (Settings): the B that closed it is still down
-  const off = () => (scene.input.keyboard?.off('keydown', onKey), scene.events.off(Phaser.Scenes.Events.UPDATE, onPad), scene.events.off(Phaser.Scenes.Events.RESUME, settle));
+  const off = () => (scene.input.keyboard?.off('keydown', onKey), scene.input.off('wheel', onWheel), scene.events.off(Phaser.Scenes.Events.UPDATE, onPad), scene.events.off(Phaser.Scenes.Events.RESUME, settle));
   scene.input.keyboard!.on('keydown', onKey);
   scene.events.on(Phaser.Scenes.Events.UPDATE, onPad);
   scene.events.on(Phaser.Scenes.Events.RESUME, settle);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN, off);
   draw();
-  return { redraw: draw, at: () => at, destroy: () => (off(), labels.forEach((t) => t.destroy())) };
+  return { redraw: draw, at: () => at, destroy: () => (off(), [...labels, above, below].forEach((t) => t.destroy())) };
 }
 
 /** Fades the camera out, then starts `key` (scene changes fade, game flow blueprint §2). */

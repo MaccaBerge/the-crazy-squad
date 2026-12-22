@@ -2,15 +2,13 @@ import * as Phaser from 'phaser';
 import { createAnims, preloadSprites } from '../art/sprites';
 import { SQUAD } from '../characters';
 import { preloadDogs } from '../dogs/dogs';
-import { LEVELS } from '../levels';
+import { LEVELS, MADE } from '../levels';
 import { preloadTrees } from '../nature/trees';
 import { preloadSounds } from '../audio/sound';
 import { makeFont } from '../ui/font';
 import { makePickupTextures } from '../world/pickups';
 import { preloadMap } from '../world/loadMap';
 import { preloadTitle } from './title/squadTitle';
-import { preloadLevel } from '../world/chosenLevel';
-import { look } from '../world/look';
 import { valleyArt } from '../world/valleyNature';
 
 /** Dev: ?map=backyard skips the title and plays that map straight away. */
@@ -25,15 +23,12 @@ export class PreloadScene extends Phaser.Scene {
   }
 
   preload() {
-    if (ISO) {
+    if (ISO || [...LEVELS, ...MADE].some((l) => l.file)) {
       this.load.image('cabin-room', 'assets/iso/cabin-room.png');
       this.load.image('valley-cabin', 'assets/iso/cabin.png');
       for (const name of valleyArt) this.load.image('nature:'+name, 'assets/iso/'+name+'.png');
-      preloadLevel(this, () => {
-        const summer = look.palette === 'summer';
-        this.load.spritesheet('banks', summer ? 'assets/iso/summer-banks.png' : 'assets/iso/banks.png', { frameWidth: 64, frameHeight: 32 });
-        this.load.spritesheet('iso-ground', summer ? 'assets/iso/summer-meadow.png' : 'assets/iso/pixellab.png', { frameWidth: 64, frameHeight: 32 });
-      });
+      for (const [key, file] of [['banks', 'banks'], ['summer-banks', 'summer-banks'], ['iso-ground', 'pixellab'], ['summer-iso-ground', 'summer-meadow']])
+        this.load.spritesheet(key, `assets/iso/${file}.png`, { frameWidth: 64, frameHeight: 32 });
       this.load.spritesheet('crossing', 'assets/iso/crossing.png', { frameWidth: 64, frameHeight: 64 });
       this.load.spritesheet('ledge', 'assets/iso/ledge.png', { frameWidth: 64, frameHeight: 64 });
     }
@@ -42,7 +37,7 @@ export class PreloadScene extends Phaser.Scene {
     const bar = this.add.rectangle(width / 2 - 40, height / 2, 0, 4, 0xf0bc66).setOrigin(0, 0.5);
     this.load.on(Phaser.Loader.Events.PROGRESS, (p: number) => bar.setSize(80 * p, 4));
     // shortcut: every level's map loads up front; load per level once there are many.
-    for (const map of new Set([...LEVELS.map((l) => l.map), ...(DEV_MAP && !ISO ? [DEV_MAP] : [])])) preloadMap(this, map);
+    for (const map of new Set([...LEVELS.flatMap((l) => l.map ?? []), ...(DEV_MAP && !ISO ? [DEV_MAP] : [])])) preloadMap(this, map);
     preloadSprites(this, SQUAD);
     preloadDogs(this);
     preloadTrees(this);

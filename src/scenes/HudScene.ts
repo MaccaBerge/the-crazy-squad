@@ -8,6 +8,7 @@ import { MINIGUN } from '../abilities/minigun';
 import type { AbilityDef } from '../abilities/ability';
 import { tuning } from './LevelScene';
 import { lastDevice } from '../input/gamepad';
+import { uiScale } from '../view';
 
 const GAP = 4;
 const MARGIN = 4;
@@ -93,7 +94,7 @@ export class HudScene extends Phaser.Scene {
     });
     this.bars = this.add.graphics();
     this.root.add(this.bars);
-    const scale = new URLSearchParams(location.search).get('map') === 'iso' ? 2 : 1;
+    const scale = uiScale();
     const place = () => this.root.setScale(scale).setPosition(MARGIN*scale, this.scale.height - (MARGIN + FRAME)*scale);
     place();
     this.scale.on(Phaser.Scale.Events.RESIZE, place);

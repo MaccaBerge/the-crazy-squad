@@ -1,6 +1,7 @@
 import * as Phaser from 'phaser';
 import { text } from '../ui/font';
 import { menu } from '../ui/menu';
+import { uiView } from '../view';
 import type { LevelScene } from './LevelScene';
 
 /** Squad down (game flow blueprint §4): all four are out. Over the paused level: try again, or leave. */
@@ -10,7 +11,7 @@ export class DownScene extends Phaser.Scene {
   }
 
   create() {
-    const { width: w, height: h } = this.scale, level = this.scene.get('level') as LevelScene;
+    const [w, h] = uiView(this), level = this.scene.get('level') as LevelScene;
     this.add.rectangle(0, 0, w, h, 0x1d1a24, 0.8).setOrigin(0);
     this.cameras.main.fadeIn(300);
     text(this, w / 2, h * 0.3, 'Squad down', { scale: 2, color: 0xe3723c });

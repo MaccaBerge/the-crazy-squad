@@ -103,16 +103,17 @@ export function toIsoLevel(l: Level): IsoLevel {
   const grid = walls(l), mid = (n: number) => n * TILE + TILE / 2;
   const start = l.things.find((t) => t.kind === 'start') ?? { x: grid.w >> 1, y: grid.h >> 1 };
   const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [];
-  l.things.forEach((t, i) => {
-    const id = i + 1, box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
+  for (const t of l.things) {
+    // By place, so the treats someone has found stay found when the level around them changes.
+    const id = t.y * MAX_SIZE + t.x + 1, box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
     if (t.kind === 'exit') zones.push({ id, kind: 'LevelExit', ...box });
     else if (t.kind === 'checkpoint') zones.push({ id, kind: 'Checkpoint', ...box });
     else if (isPickupKind(t.kind)) pickups.push({ id, kind: t.kind, x: mid(t.x), y: mid(t.y) });
     else if (isDog(t.kind)) dogs.push({ kind: t.kind, tx: t.x, ty: t.y });
     else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip });
-  });
+  }
   const cabin = l.things.find((t) => t.kind === 'cabin');
-  return { name: l.name, grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(grid), run: { zones, pickups }, ...(cabin ? { cabin: { x: cabin.x, y: cabin.y } } : {}) };
+  return { name: l.name, look: l.look, grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(grid), run: { zones, pickups }, ...(cabin ? { cabin: { x: cabin.x, y: cabin.y } } : {}) };
 }
 
 /** What would stop the squad from finishing this level, in words for whoever builds it. */

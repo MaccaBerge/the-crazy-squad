@@ -3,25 +3,24 @@ type: object
 cluster: flow
 universe: live
 status: verified
-verified: 2026-12-05 99f8182
+verified: 2026-12-22 (new)
 description: Level list with best times and locks
 entity: src/scenes/LevelSelectScene.ts
 ---
 
 # Level select scene
 
-Scene key `'levels'`: every level in route order, with its best time, or locked until the one before is finished.
+Scene key `'levels'`: every level in route order, with its best time, or locked until the one before is finished. Levels from the editor follow, always open.
 
 ## Why this shape
 
-Level 1 is always open, even if storage is blocked. The cursor starts on the furthest unlocked level. A list for now; the route-map art comes later.
+Level 1 is always open, even if storage is blocked. The cursor starts on the furthest unlocked level. A list for now, scrolling when it is longer than the screen (`rows` in [ui](../look/ui.md) `menu`); the route-map art comes later.
 
 ## Shape
 
-- reads the save once on create: `src/scenes/LevelSelectScene.ts:18`
-- cursor start: `src/scenes/LevelSelectScene.ts:26`
-- open check and label with `clock(best)`: `src/scenes/LevelSelectScene.ts:30`
-- picking an open level starts `'level'` with `{ level: id }`: `src/scenes/LevelSelectScene.ts:32`
+- `create`, in `src/scenes/LevelSelectScene.ts`: reads the save once, sets the cursor, and builds each label with `clock(best)`
+- `treats`: a level's treat ids, from its Tiled map or its level file
+- picking an open level starts `'level'` with `{ level: id }`
 
 ## Connected to
 
