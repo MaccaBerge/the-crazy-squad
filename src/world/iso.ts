@@ -3,6 +3,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from './constants';
+import type { SnowDepth } from './snow';
 import type { Piece } from './tileLook';
 
 /** Screen px one height level lifts a tile: half a person. */
@@ -57,6 +58,7 @@ export interface IsoTile {
   path?: boolean; // dirt on its north corner, over any ground (tileLook.ts)
   piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into
+  snow?: SnowDepth; // how deep snow lies on it (snow.ts)
 }
 
 export interface IsoGrid {

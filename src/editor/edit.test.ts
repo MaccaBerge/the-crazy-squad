@@ -123,3 +123,15 @@ test('Play here never drops the squad in water or on a tree', () => {
   const c = nearestStand(l, { x: 5, y: 4 });
   expect(at(c.x, c.y).water || thingAt(l, c.x, c.y)).toBeFalsy();
 });
+
+test('snow stays when paths, stairs and heights change under it, and goes with water', () => {
+  l.grid.tiles.forEach((t) => (t.snow = 2));
+  setHeights(l, brush(l.grid, { x: 4, y: 4 }, 3), () => 1, 'auto');
+  place(l, 'stairs', 4, 6);
+  paint(l, [{ x: 10, y: 10 }], 'path', 'auto');
+  paint(l, [{ x: 11, y: 10 }], 'grass', 'auto');
+  paint(l, [{ x: 12, y: 12 }], 'water', 'auto');
+  expect([at(4, 4), at(4, 6), at(10, 10), at(11, 10), at(12, 12)].map((t) => t.snow)).toEqual([2, 2, 2, 2, undefined]);
+  clearBuilt(l, 4, 6);
+  expect(at(4, 6)).toMatchObject({ ground: 'grass', snow: 2 });
+});

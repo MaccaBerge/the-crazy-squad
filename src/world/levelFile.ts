@@ -8,6 +8,7 @@ import type { IsoLevel } from './isoTestLevel';
 import { DEFAULT_LIGHT, isLight, readLight, writeLight, type LevelLight, type LightKind } from './lighting';
 import { isPickupKind, type PickupKind } from './pickups';
 import { isStory, openReached, startStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
+import { readSnow, writeSnow } from './snow';
 import { findFalls, type Piece } from './tileLook';
 import { treeArt, valleyArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
@@ -53,6 +54,7 @@ export interface LevelFile {
   path: string[]; // # where dirt lies on a tile's north corner
   pieces?: Record<string, Piece>; // "x,y" → a look picked by hand
   light?: LevelLight; // the time of day and the mist, when they aren't the usual ones
+  snow?: string[]; // how deep snow lies: . none, 1 a dusting, 2 snow, 3 deep
   things: Thing[];
 }
 
@@ -69,8 +71,8 @@ export function writeLevel(l: Level): LevelFile {
   const rows = (f: (t: IsoTile) => string | number) => Array.from({ length: h }, (_, y) => tiles.slice(y * w, (y + 1) * w).map(f).join(''));
   tiles.forEach((t, i) => t.piece && (pieces[`${i % w},${Math.floor(i / w)}`] = t.piece));
   // What came after format 1. Each feature's own file says what to write, or undefined when the level doesn't use it.
-  const light = writeLight(l.light);
-  const later = { ...(light ? { light } : {}) };
+  const light = writeLight(l.light), snow = writeSnow(l.grid);
+  const later = { ...(light ? { light } : {}), ...(snow ? { snow } : {}) };
   const newer = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind) || isStory(t.kind));
   return {
     format: newer ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
@@ -98,6 +100,7 @@ export function readLevel(data: unknown): Level {
     return t;
   });
   const grid = { w, h, tiles };
+  readSnow(grid, f.snow);
   const things = (Array.isArray(f.things) ? f.things : []).map((t) => {
     if (!isThing(t?.kind) || !Number.isInteger(t.x) || !Number.isInteger(t.y) || !tileAt(grid, t.x, t.y)) throw new Error(`This level has something unknown in it: ${JSON.stringify(t)}`);
     return { kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...storyFields(t) };

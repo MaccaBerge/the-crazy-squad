@@ -1,6 +1,6 @@
 // What the tools do to a level. Pure functions on the data, so every rule is tested without a screen (edit.test.ts).
 
-import { tileAt, type IsoGrid } from '../world/iso';
+import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { dress, twin } from '../world/story';
 import { pieceNow, type Piece } from '../world/tileLook';
@@ -59,12 +59,15 @@ export function handPiece(ground: Ground, pick: number): Piece {
   return `s${bits.reduce((m, on, i) => m | (on ? 1 << i : 0), 0)}`;
 }
 
+/** What stays on a tile when the terrain under it changes: dirt on its corner, and snow. */
+const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.snow ? { snow: t.snow } : {}) });
+
 /** Stairs that no longer lead up one step turn back into the ground they stood on. */
 export function tidyStairs(g: IsoGrid) {
   g.tiles.forEach((t, i) => {
     if (!t.ramp) return;
     const x = i % g.w, y = Math.floor(i / g.w), up = t.ramp === 'N' ? tileAt(g, x, y - 1) : tileAt(g, x - 1, y);
-    if (!up || up.h !== t.h + 1 || up.water || up.ramp) g.tiles[i] = { ...makeTile(t.h, '.')!, ...(t.path ? { path: true } : {}) };
+    if (!up || up.h !== t.h + 1 || up.water || up.ramp) g.tiles[i] = { ...makeTile(t.h, '.')!, ...lying(t) };
   });
 }
 
@@ -85,7 +88,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
       if (on.kind === 'start' || on.kind === 'cabin') continue;
       l.things.splice(l.things.indexOf(on), 1);
     }
-    g.tiles[i] = makeTile(t.h, ground === 'water' ? '~' : '.')!;
+    g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow && ground !== 'water' ? { snow: t.snow } : {}) };
     if (byHand) g.tiles[i].piece = handPiece(ground, edges);
     else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path; } // the dirt on all its corners
   }
@@ -133,7 +136,7 @@ export function place(l: Level, kind: Placeable, x: number, y: number): Thing | 
   const old = ONLY_ONE.includes(kind as ThingKind) ? l.things.find((t) => t.kind === kind) : undefined;
   if (blocked(l, kind, x, y, old)) return;
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
-  if (kind === 'stairs') return (l.grid.tiles[i] = { ...makeTile(t.h, stairsAt(l.grid, x, y)!)!, ...(t.path ? { path: true } : {}) }), true;
+  if (kind === 'stairs') return (l.grid.tiles[i] = { ...makeTile(t.h, stairsAt(l.grid, x, y)!)!, ...lying(t) }), true;
   if (kind === 'bridge') return (l.grid.tiles[i] = makeTile(t.h, '=')!), true;
   if (old) l.things.splice(l.things.indexOf(old), 1);
   const thing = dress(l.things, { kind, x, y });
@@ -152,7 +155,7 @@ export function remove(l: Level, thing: Thing) {
 export function clearBuilt(l: Level, x: number, y: number): boolean {
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
   if (!t?.ramp && t?.ground !== 'bridge') return false;
-  l.grid.tiles[i] = { ...makeTile(t.h, t.ramp ? '.' : '~')!, ...(t.path ? { path: true } : {}) };
+  l.grid.tiles[i] = t.ramp ? { ...makeTile(t.h, '.')!, ...lying(t) } : { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}) };
   return true;
 }
 

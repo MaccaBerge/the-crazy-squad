@@ -44,7 +44,7 @@ export function paintTufts(ctx: CanvasRenderingContext2D) {
 /** The tuft frame on a tile, if one grows there. */
 export function tuftAt(grid: IsoGrid, i: number, j: number) {
   const t=tileAt(grid,i,j)!;
-  if(t.gate || t.ground!=='grass' || t.ramp) return;
+  if(t.gate || t.ground!=='grass' || t.ramp || (t.snow??0)>1) return; // deeper snow buries it
   const border=[[0,-1],[0,1],[1,0],[-1,0]].map(([x,y])=>tileAt(grid,i+x,j+y));
   if(border.some(n=>n?.ramp || n?.ground==='bridge')) return;
   const verge=border.some(n=>n?.ground==='path'||n?.path||n?.water||n?.h!==t.h);
@@ -67,7 +67,7 @@ export function meadowTufts(scene: Phaser.Scene, grid: IsoGrid, origin:{x:number
     const t=tileAt(grid,i,j)!;
     const depth=t.h ? 10+((i+j)*1000+(t.h-1)*STEP+.5)*1e-6 : .1;
     scene.add.image(origin.x+(i-j)*TILE,origin.y+(i+j+1)*TILE/2-t.h*STEP,TUFTS,String(tuft.frame))
-      .setScale(.5).setFlipX(tuft.flip).setDepth(depth);
+      .setScale(.5).setFlipX(tuft.flip).setDepth(depth).setState(t.h*STEP);
   }
 }
 

@@ -196,7 +196,7 @@ export class LevelScene extends Phaser.Scene {
   private deflectT = 0; // s left of the deflect animation
   private charge = 0; // s the attack button has been held (spin slash)
   private shots: Shot[] = [];
-  private bursts: { x: number; y: number; at: number }[] = []; // deep freeze bursts, drawn for BURST ms
+  private bursts: { x: number; y: number; at: number; r: number }[] = []; // deep freeze bursts, drawn for BURST ms
   private chips: { x: number; y: number; vx: number; vy: number; at: number; life: number; c: number }[] = []; // ice chips and shards
   private droneLayers: Phaser.GameObjects.Graphics[] = [];
   private flightLayers: Phaser.GameObjects.Graphics[] = [];
@@ -1416,19 +1416,20 @@ export class LevelScene extends Phaser.Scene {
 
   /** Jonas' deep freeze bursts: every dog round `at` freezes solid. */
   private burst(shot: Shot) {
-    const at = this.shotPoint(shot);
+    const at = this.shotPoint(shot), snow = this.iso?.snow, reach = ICE.burst * (snow?.lies(shot.pos) ? ICE.snowBurst : 1);
     if (this.iso) {
       // The burst sheds one visible shard. Only its landing disturbs the pool.
       if(shot.flight && shot.flight.z>surfaceZ(this.iso.grid,shot.pos.x,shot.pos.y)+1)
         this.iso.water?.ice(shot.pos,shot.flight.z);
+      snow?.freeze(shot.pos, reach);
       for (const d of this.brains) {
         const p = d.feet, z = shot.flight!.z;
-        if (!d.out && Math.hypot(p.x - shot.pos.x, p.y - shot.pos.y, chestZ(this.iso, p) - z) <= ICE.burst + BODY_PAD &&
+        if (!d.out && Math.hypot(p.x - shot.pos.x, p.y - shot.pos.y, chestZ(this.iso, p) - z) <= reach + BODY_PAD &&
           clearRay(this.iso, shot.pos, z, p)) d.freeze(ICE.freeze);
       }
     } else for (const d of this.brains) if (!d.out && Math.hypot(d.sprite.x - at.x, d.sprite.y - 8 - at.y) <= ICE.burst + BODY_PAD) d.freeze(ICE.freeze);
-    this.iceOnPuzzle(this.iso ? shot.pos : at, ICE.burst + PUZZLE_REACH);
-    this.bursts.push({ x: at.x, y: at.y, at: this.time.now });
+    this.iceOnPuzzle(this.iso ? shot.pos : at, reach + PUZZLE_REACH);
+    this.bursts.push({ x: at.x, y: at.y, at: this.time.now, r: reach });
     this.shake(120, 0.005);
     sfx(this, 'freeze');
   }
@@ -1441,7 +1442,7 @@ export class LevelScene extends Phaser.Scene {
     // Freeze bursts: a ring of frost growing to the burst's size and fading.
     this.bursts = this.bursts.filter((b) => this.time.now - b.at < BURST);
     for (const b of this.bursts) {
-      const p = (this.time.now - b.at) / BURST, r = (ICE.burst + BODY_PAD) * (0.3 + 0.7 * p);
+      const p = (this.time.now - b.at) / BURST, r = (b.r + BODY_PAD) * (0.3 + 0.7 * p);
       g.fillStyle(ICE.glow, 0.25 * (1 - p)).fillEllipse(b.x, b.y + 6, r * 2, r);
       g.lineStyle(2, ICE.core, 1 - p).strokeEllipse(b.x, b.y + 6, r * 2, r);
     }
@@ -1744,6 +1745,11 @@ export class LevelScene extends Phaser.Scene {
     this.iso?.weather(worldDt,tuning);
     const velocity = this.iso ? this.travelled : s.body.velocity;
     if (this.iso) this.iso.place({ x: s.body.center.x, y: s.body.bottom }, this.party.active.body, worldDt);
+    if (this.iso?.snow) {
+      this.iso.snow.walk(s, this.playerFeet);
+      for (const d of this.brains) if (!d.out) this.iso.snow.walk(d, d.feet);
+      this.iso.snow.update(worldDt);
+    }
     const actor = this.iso?.sprite ?? s;
     // y-sort by feet. In slow-mo he's lifted over the darkening, so he stays in full colour;
     // the dogs are lifted the same way (DogAI.update) and sorted with him, so a dog in front of him draws in front.

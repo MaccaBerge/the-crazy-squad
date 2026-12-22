@@ -12,6 +12,7 @@ import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLoo
 import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
 import { GATE_FOOT } from './storyArt';
+import { groundSnow, snowy } from './snowArt';
 
 export interface Item {
   cut: Cut;
@@ -29,18 +30,18 @@ export interface Item {
 }
 
 // Flat level-0 ground lies under everything that is sorted, as in the game.
-const GROUND = -4e6, GLINT = -3e6, DECK = -2e6, TUFT = -1e6;
+const GROUND = -4e6, GLINT = -3e6, SNOW = -2.5e6, DECK = -2e6, DECK_SNOW = -1.5e6, TUFT = -1e6;
 const mid = (n: number) => (n + 0.5) * TILE;
 
 /** A piece of terrain: 64 px wide art at half size, hung from its top corner. */
 const tilePiece = (cut: Cut, p: Vec, depth: number, flip = false): Item => ({ cut, ...p, ox: cut.w / 2, oy: 0, scale: 0.5, depth, flip });
 
 function terrain(l: Level, art: Art): Item[] {
-  const g = l.grid, items: Item[] = [], falls = findFalls(g);
+  const g = l.grid, items: Item[] = [], falls = findFalls(g), snow = groundSnow(g, l.look, art);
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
     const t = tileAt(g, x, y)!, z = t.h * STEP, flat = !t.h, cx = mid(x), cy = mid(y);
     const cap = flat ? GROUND : sortKey(cx, cy, z - STEP), at = (h: number) => project(x * TILE, y * TILE, h);
-    if (t.ramp) items.push(tilePiece(art.ledge(t.ramp === 'W' ? 5 : 4), at(z + STEP), sortKey(cx, cy, z)));
+    if (t.ramp) items.push(tilePiece(snowy(art.ledge(t.ramp === 'W' ? 5 : 4), 'ledge', t.snow), at(z + STEP), sortKey(cx, cy, z)));
     else {
       const top = tileTop(g, x, y), p = at(z);
       if (top.sheet === 'banks') items.push(tilePiece(art.banks(l.look, top.frame), p, cap));
@@ -51,18 +52,20 @@ function terrain(l: Level, art: Art): Item[] {
       }
       if (t.ground === 'bridge') {
         const north = bridgeRunsNorth(g, x, y), first = tileAt(g, north ? x : x - 1, north ? y - 1 : y)?.ground !== 'bridge';
-        const part = (i: number, depth: number) => items.push(tilePiece(art.crossing(i), { x: p.x, y: p.y - 16 }, depth, north));
+        const part = (i: number, depth: number) => items.push(tilePiece(snowy(art.crossing(i), 'crossing', t.snow), { x: p.x, y: p.y - 16 }, depth, north));
         part(first ? 0 : 1, flat ? DECK : cap + 0.01);
         part(2, north ? sortKey(x * TILE - 0.1, cy, z) : sortKey(cx, y * TILE - 0.1, z));
         part(3, north ? sortKey((x + 1) * TILE, cy, z + 0.1) : sortKey(cx, (y + 1) * TILE, z + 0.1));
       }
+      const lies = snow(x, y);
+      if (lies) items.push(tilePiece(lies, p, t.ground === 'bridge' ? (flat ? DECK_SNOW : cap + 0.02) : flat ? SNOW : cap + 0.03));
       const tuft = tuftAt(g, x, y);
       if (tuft) items.push({ ...tilePiece(art.tufts(tuft.frame), { x: p.x, y: p.y + 8 }, flat ? TUFT : cap + 0.5, tuft.flip), oy: 16 });
     }
     for (let k = 0; k < t.h; k++) {
       const south = (tileAt(g, x, y + 1)?.h ?? 0) <= k, east = (tileAt(g, x + 1, y)?.h ?? 0) <= k;
       if (!south && !east) continue;
-      const face = art.ledge((pathFrame(g, x, y) >> 4) % 4), half = { ...face, x: face.x + (south ? 0 : 32), w: south && east ? 64 : 32 };
+      const face = snowy(art.ledge((pathFrame(g, x, y) >> 4) % 4), 'ledge', k === t.h - 1 ? t.snow : 0), half = { ...face, x: face.x + (south ? 0 : 32), w: south && east ? 64 : 32 };
       items.push({ ...tilePiece(half, at((k + 1) * STEP), sortKey(cx, cy, k * STEP) + 0.02), ox: south ? 32 : 0 });
     }
   }
@@ -75,12 +78,12 @@ function terrain(l: Level, art: Art): Item[] {
 
 function plant(l: Level, art: Art, kind: ValleyArt, tx: number, ty: number, flip: boolean, thing?: Thing): Item[] {
   const x = mid(tx), y = mid(ty), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z), fit = plantFit(kind, tx, ty);
-  const cut = art.thing[kind], shade = art.contact[isTree(kind) ? 36 : kind === 'granite' ? 21 : 15];
+  const snow = tileAt(l.grid, tx, ty)!.snow, cut = snowy(art.thing[kind], kind, snow), shade = art.contact[isTree(kind) ? 36 : kind === 'granite' ? 21 : 15];
   return [
     { cut: shade, ...p, ox: shade.w / 2, oy: shade.h / 2, scale: 0.5, depth: depth - 0.08, alpha: 0.35, thing },
     { cut, ...p, ox: cut.w / 2, oy: cut.h * fit.originY, scale: fit.scale, depth, flip, thing },
     ...footPlants(l.grid, kind, tx, ty).map((f): Item => {
-      const c = art.thing[f.flowers ? 'heather' : 'fern'];
+      const foot = f.flowers ? 'heather' : 'fern', c = snowy(art.thing[foot], foot, snow);
       return { cut: c, x: Math.round(p.x + f.dx), y: Math.round(p.y + f.dy), ox: c.w / 2, oy: c.h * 0.83, scale: f.scale, depth: sortKey(f.x, f.y, z + 0.02), flip: f.dx < 0, thing };
     }),
   ];
@@ -89,7 +92,7 @@ function plant(l: Level, art: Art, kind: ValleyArt, tx: number, ty: number, flip
 /** Everything drawn for one thing. */
 export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   if (isPlant(t.kind)) return plant(l, art, t.kind, t.x, t.y, !!t.flip, t);
-  const cut = art.thing[t.kind];
+  const cut = t.kind === 'cabin' ? snowy(art.thing.cabin, 'cabin', tileAt(l.grid, t.x + 1, t.y + 1)?.snow) : art.thing[t.kind];
   if (t.kind === 'cabin') {
     // Cut into upright slices, each sorted by the wall tile behind it, so things beside the cabin sort right.
     const x = (t.x + 3) * TILE, y = (t.y + 3) * TILE, z = surfaceZ(l.grid, x - 1, y - 1), p = project(x, y, z);
