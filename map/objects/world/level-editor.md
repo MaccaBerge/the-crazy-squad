@@ -14,7 +14,7 @@ entity: src/editor/main.ts
 
 ## Why this shape
 
-The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. The desktop app only needs another `LevelStore`.
+The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. The Mac app (`desktop/`) only adds another `LevelStore`, `src/editor/desktop.ts`.
 
 ## Connected to
 
@@ -24,6 +24,8 @@ The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera
 ## If you change this
 
 - **Hits:** levels being worked on live in the browser under `localStorage` key `crazy-squad/editor`. Renaming it loses them.
+- **Hits:** the Mac app shows the editor it was built with. A change reaches it with the next build.
+- **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. Nothing checks that but the app itself.
 - **Does not hit:** the game. It never loads anything from `src/editor/`.
 
 ## Surfaces
@@ -31,6 +33,7 @@ The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera
 | Surface | Role |
 |---|---|
 | `/editor.html` | the editor |
+| Mac app | the same page in a window, built by `.github/workflows/mac-app.yml` |
 | `PUT /__levels/<name>.json` | dev server only (`vite.config.ts`): "Save into the game" writes the file |
 
 ## See

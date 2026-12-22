@@ -1,0 +1,54 @@
+{
+  "name": "crazy-squad-editor",
+  "productName": "Crazy Squad Editor",
+  "description": "The Crazy Squad level editor as a Mac app",
+  "author": "The Crazy Squad",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "npm --prefix .. run build && electron .",
+    "dist": "npm --prefix .. run build && electron-builder --mac --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "no.crazysquad.editor",
+    "files": [
+      "main.mjs",
+      "files.mjs",
+      "preload.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist",
+        "to": "site"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.developer-tools",
+      "icon": "icon.png",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "gatekeeperAssess": false,
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
+      "artifactName": "Crazy-Squad-Editor.${ext}"
+    },
+    "dmg": {
+      "sign": false
+    },
+    "directories": {
+      "output": "release"
+    }
+  }
+}

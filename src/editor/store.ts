@@ -1,5 +1,5 @@
 // Where levels live. Everything is kept in this browser as you work; a finished level becomes a file, written straight
-// into the game when the editor runs from the dev server, downloaded otherwise. A desktop app gets its own LevelStore.
+// into the game when the editor runs from the dev server, downloaded otherwise. The Mac app has its own (desktop.ts).
 
 import { fromIsoLevel, newLevel, readLevel, writeLevel, type Level, type LevelFile } from '../world/levelFile';
 import { isoRun } from '../world/isoRun';
@@ -21,6 +21,8 @@ export interface LevelStore {
   /** Hands over a finished level. Resolves to where it went, in words. */
   deliver(l: Level): Promise<string>;
   readonly deliverLabel: string;
+  /** The text of a level file the person picks. Without it, the browser's own file chooser is used. */
+  pick?(): Promise<string | undefined>;
 }
 
 const KEY = 'crazy-squad/editor';
@@ -28,6 +30,8 @@ const KEY = 'crazy-squad/editor';
 export const sampleLevel = () => { const l = isoTestLevel(); return fromIsoLevel(l, isoRun(l.grid)); };
 
 export class BrowserStore implements LevelStore {
+  pick?: LevelStore['pick'];
+
   constructor(private readonly inGame: boolean, private readonly storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage) {}
 
   load() {
@@ -45,7 +49,7 @@ export class BrowserStore implements LevelStore {
     this.storage.setItem(KEY, JSON.stringify({ levels: levels.map(writeLevel), open }));
   }
 
-  get deliverLabel() { return this.inGame ? 'Save into the game' : 'Download level file'; }
+  get deliverLabel(): string { return this.inGame ? 'Save into the game' : 'Download level file'; }
 
   async deliver(l: Level) {
     const name = `${slug(l.name)}.json`, text = levelText(l);

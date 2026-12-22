@@ -50,5 +50,6 @@ Nothing in the code names these, so a change can break them without a failing te
 | `public/assets/sprites`, `dogs`, `tilesets`, `trees` | `npm run art` (`art/*.mjs`) | those folders move, or a loader expects another name |
 | `npm test`, `npm run build` | `.github/workflows/ci.yml` | the script names change |
 | the dev server on port 5173 | `.claude/launch.json` | the port changes |
+| `editor.html`, `#loading`, `#from`, `#game`, and `dist/` | the Mac app and its build check (`desktop/main.mjs`) | a name or the build folder changes |
 | `?map=` and the `#help` element | the dev workflow, `index.html` | the URL parameter or element id changes |
 | `localStorage` keys `crazy-squad/*` | players' browsers | the keys are renamed: every save is lost |

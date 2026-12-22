@@ -30,6 +30,25 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 
 The editor draws with canvas 2D rather than Phaser: it needs no physics, light or weather, and starts at once. Lighting, reflections and weather are seen in Play.
 
+## The Mac app
+
+`desktop/` is a small Electron shell for building levels without the repo or a terminal. The built game and editor are inside it, so it works offline.
+
+| File | Job |
+|---|---|
+| `desktop/main.mjs` | the window, the menu, and serving the built site at `squad://editor` |
+| `desktop/files.mjs` | everything that touches files, with tests |
+| `desktop/preload.cjs` | the four things the page may ask for: read and write work in progress, share a level, pick a file |
+| `src/editor/desktop.ts` | the app's `LevelStore` |
+| `scripts/importLevels.mjs` | `npm run levels`: checks the shared levels and copies them into the game |
+
+- **Work in progress stays on that Mac**, in the app's own folder. Two people never save over each other while building.
+- **"Save to the shared folder" is a choice.** The folder is `Crazy Squad Levels` in iCloud Drive if it is there, otherwise the app asks. It never makes that folder, because a second one with the same name would not be the shared one.
+- **Sharing never loses a level.** What it replaces moves to `Older versions`.
+- **The app is not signed by Apple.** It has a local signature only, so the first open on a Mac goes through System Settings, Privacy & Security, Open Anyway.
+
+GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the game in it before handing it over. Build it yourself on a Mac with `npm ci && npm run dist` in `desktop/`.
+
 ## The level file
 
 `public/assets/levels/<name>.json`, played with `?map=iso&level=<name>`. Terrain is rows of characters, so a diff reads as a map.
@@ -56,6 +75,6 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 
 ## Next
 
-- The Mac app: a thin Electron shell with its own `LevelStore` that writes to the shared iCloud folder.
+- Updates for the Mac app without sending a new file.
 - Editor levels in the level select.
 - Light, snow and story tools, puzzles and gates.

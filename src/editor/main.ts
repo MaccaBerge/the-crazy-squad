@@ -14,7 +14,8 @@ import { LevelDoc } from './document';
 import { blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
-import { BrowserStore, sampleLevel } from './store';
+import { DesktopStore } from './desktop';
+import { BrowserStore, sampleLevel, type LevelStore } from './store';
 import { CATALOGUE, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -22,7 +23,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const LANDING = 260; // ms a placed thing takes to settle
 
 function run(art: Art) {
-  const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), store = new BrowserStore(import.meta.env.DEV);
+  const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), store: LevelStore = window.desktop ? new DesktopStore(window.desktop) : new BrowserStore(import.meta.env.DEV);
   const saved = store.load(), levels = saved.levels;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], changed);
@@ -49,7 +50,7 @@ function run(art: Art) {
       $('saved').textContent = 'Saved';
     } catch (e) {
       console.error(e);
-      $('saved').textContent = 'Not saved: the browser is out of space';
+      $('saved').textContent = window.desktop ? 'Not saved: the disk may be full' : 'Not saved: the browser is out of space';
     }
   }
   addEventListener('pagehide', saveNow);
@@ -433,12 +434,15 @@ function run(art: Art) {
     const row = $('menu').querySelector('[aria-current=true]');
     if (row) row.textContent = doc.level.name;
   });
-  $('menu').addEventListener('change', async (e) => {
+  $('menu').addEventListener('change', (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    try { add(readLevel(JSON.parse(await file.text()))); } catch (err) { said = err instanceof SyntaxError ? 'That file is not a level.' : (err as Error).message; }
-    menu();
+    openFile(() => file.text());
   });
+  async function openFile(read: () => Promise<string | undefined>) {
+    try { const text = await read(); if (text !== undefined) add(readLevel(JSON.parse(text))); } catch (err) { said = err instanceof SyntaxError ? 'That file is not a level.' : (err as Error).message; }
+    menu();
+  }
   $('menu').addEventListener('click', async (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button[data-m]');
     if (!b) return;
@@ -450,7 +454,7 @@ function run(art: Art) {
     if (m === 'sizes') sizing = true;
     if (m === 'new') add(newLevel(`Level ${levels.length + 1}`, +v!));
     if (m === 'sample') add(sampleLevel());
-    if (m === 'file') return $('file').click();
+    if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();
     if (m === 'remove') { if (removing) { levels.splice(open, 1); show(Math.max(0, open - 1)); } else removing = true; }
     if (m === 'deliver') try { said = await store.deliver(doc.level); } catch (err) { said = `Not saved. ${(err as Error).message}`; }
     menu();

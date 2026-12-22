@@ -12,6 +12,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | `public/assets/` | what the game loads: maps (`maps/*.tmj`), sprites, trees |
 | `art/` | art build scripts and PixelLab source sprites |
 | `tiled/` | the Tiled project for editing maps |
+| `desktop/` | the level editor as a Mac app |
 | `.claude/agents/` | the game-tester agent |
 
 ## Route by task
@@ -27,4 +28,4 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 
 ## Commands
 
-`npm run dev` (port 5173; `?map=test` skips the title) · `npm test` · `npm run build` (type check and build, what CI runs) · `npm run art` (rebuild art)
+`npm run dev` (port 5173; `?map=test` skips the title) · `npm test` · `npm run build` (type check and build, what CI runs) · `npm run levels` (bring in levels from the shared folder) · `npm run art` (rebuild art)
