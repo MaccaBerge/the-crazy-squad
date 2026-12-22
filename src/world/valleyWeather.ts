@@ -1,3 +1,4 @@
+import { rainfall, shower, wetGround } from './rain';
 import { transmission } from './canopy';
 import type { valleyLight } from './valleyLight';
 import { probe } from '../valleyPerf';
@@ -28,9 +29,12 @@ function glowTexture(scene:Phaser.Scene) {
 // Capture the scenery before actors are spawned. Combat flashes, HUD and pickups
 // keep their own colours while the terrain changes throughout the day.
 export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:ReturnType<typeof valleyLight>, casters:Map<Caster,number>, receivers:ShadowReceiver[],
-  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number)=>void}) {
+  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number,rain:number,wind:number,heights:Float32Array)=>void}) {
   const clock=new ValleyClock();
   const params=new URLSearchParams(location.search);
+  const mode=params.has('rain')?'heavy':params.get('weather');
+  const drawRain=shower(lighting.sites);
+  let rain=rainfall(0,mode),wetness=0,drift=0,cloudCover=rain;
   const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
   if (preset>=0) clock.select(preset);
   const {gaps}=lighting;
@@ -38,6 +42,8 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   const ground=lighting.layers.filter(img=>img.texture.key==='valley-light');
   const objects=scenery.map(img=>({
     img, base:img.tintTopLeft,
+    absorb:img.texture.key==='crossing' && Number(img.frame.name)<4 ? 1 :
+      img.texture.key==='valley' && Number(img.frame.name)>0 ? .82 : 0,
     wet:img.texture.key==='banks' || (img.texture.key==='crossing' && Number(img.frame.name)>=4),
   }));
   const foliage=scenery.filter(img=>['rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts'].includes(img.texture.key));
@@ -55,7 +61,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   const motes=Array.from({length:60},(_,i)=>({
     x:wrap(i*.618034),y:wrap(i*.41421356),halo:i%3===0?glow().setTint(0xffdf63):undefined,
   }));
-  let elapsed=0, nextLight=0, enabled=true;
+  let elapsed=0, nextLight=0, enabled=true, lastCloud=-1, lastWet=-1;
   let lastX:number|undefined, lastY:number|undefined;
   let sky=skyAt(clock.phase);
   const shadows=terrainShadows(scene,receivers);
@@ -64,7 +70,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     const start=probe.enabled ? performance.now() : 0;
     shadows(casters,shadowAt(clock.phase),enabled && probe.mode!=='noShadows');
     if(probe.enabled) probe.shadow=performance.now()-start;
-    water?.update(waterDt);
+    water?.update(waterDt,rain,drift,lighting.heights);
     waterDt=0;
   };
   // Actor movement and animation are resolved after weather in LevelScene.update.
@@ -73,8 +79,11 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   function illuminate(s:Sky) {
     veil.setFillStyle(s.haze,s.veil).setVisible(enabled);
     scene.cameras.main.setBackgroundColor(enabled?mixLight(0x24452f,0x091a36,s.night):0x24452f);
-    for(const {img,base,wet} of objects) {
-      const tint=enabled ? (wet?s.water:s.tint) : 0xffffff;
+    const skyTint=mixLight(s.tint,0x778fb0,cloudCover*(.48-.39*s.night));
+    const damp=mixLight(skyTint,0x293944,wetness*.38);
+    const path=mixLight(skyTint,damp,.82);
+    for(const {img,base,wet,absorb} of objects) {
+      const tint=!enabled ? 0xffffff : wet?s.water:absorb===1?damp:absorb?path:skyTint;
       if(base===0xffffff) { img.setTint(tint); continue; }
       const multiply=(shift:number)=>Math.round(((base>>shift)&255)*((tint>>shift)&255)/255)<<shift;
       img.setTint(multiply(16)|multiply(8)|multiply(0));
@@ -101,10 +110,15 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     waterDt+=dt;
     elapsed+=dt;
     clock.advance(dt);
-    if(elapsed>=nextLight) {
+    rain=enabled ? rainfall(elapsed,mode) : 0;
+    cloudCover=enabled ? Math.max(rain,rainfall(elapsed+4,mode),rainfall(Math.max(0,elapsed-4),mode)) : 0;
+    wetness=wetGround(wetness,rain,1-sky.night,dt);
+    if(elapsed>=nextLight && (clock.running || nextLight===0 || lastCloud!==cloudCover || lastWet!==wetness)) {
+      lastCloud=cloudCover;
+      lastWet=wetness;
       sky=skyAt(clock.phase);
       illuminate(sky);
-      nextLight=clock.running ? elapsed+(clock.fast ? .04 : .15) : Infinity;
+      nextLight=elapsed+(clock.fast ? .04 : .15);
     }
     const t=elapsed, cam=scene.cameras.main, view=cam.worldView;
     const scrollX=view.x-(lastX??view.x), scrollY=view.y-(lastY??view.y);
@@ -112,6 +126,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     lastY=view.y;
     const windAt=windFrame(t,wind);
     const breeze=windAt(view.centerX,view.centerY);
+    drift=breeze.x;
     for(const img of foliage) {
       if(Math.abs(img.x-view.centerX)>view.width/2+70 || Math.abs(img.y-view.centerY)>view.height/2+110) continue;
       const gust=windAt(img.x,img.y);
@@ -126,7 +141,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     for(const gap of gaps) {
       const {beam,pool,samples}=gap;
       const cloud=.7+.3*Math.sin((beam.x-cloudX)/42+(beam.y-cloudY)/65);
-      const intensity=enabled ? sky.beam*transmission(samples,sun)*cloud : 0;
+      const intensity=enabled ? sky.beam*transmission(samples,sun)*cloud*(1-cloudCover*.94) : 0;
       gap.light=intensity;
       beam.setRotation(rayAngle).setAlpha(intensity);
       pool.setAlpha(intensity*.82);
@@ -152,6 +167,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
         .setAlpha(enabled?sky.fog*.19*Math.sin(age*Math.PI):0);
     }
     dust.clear();
+    drawRain(dust,view,rain,drift,dt,scrollX,scrollY);
     motes.forEach((m,i)=>{
       m.x=wrap(m.x+(dt*(breeze.x*55+Math.sin(i+t)*2)-scrollX)/(view.width+20));
       m.y=wrap(m.y+(dt*(breeze.y*26+3+Math.cos(i+t)*2)-scrollY)/(view.height+20));
@@ -169,7 +185,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
         const dx=Math.abs((x-beam.x)*cos-dy*sin);
         shaft=Math.max(shaft,light*Math.max(0,1-dx/25));
       }
-      const alpha=pulse*(fire+(.24+.76*shaft)*(1-night));
+      const alpha=pulse*(fire+(.24+.76*shaft)*(1-night)*(1-cloudCover*.9));
       dust.fillStyle(fire>.3?0xfffc89:i%5?0xffe6a1:0xe6ba52,alpha)
         .fillRect(Math.round(x),Math.round(y),i%5===0?2:1,1);
     });

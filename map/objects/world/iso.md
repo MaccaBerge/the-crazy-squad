@@ -61,3 +61,9 @@ Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and ra
 ## Canopy sunlight
 
 `canopy.ts` samples terrain, tree and cabin heights along 33 sun directions at load. Each opening in `valleyLight.ts` pairs a shaft with a ground pool. `valleyWeather.ts` uses the shadow clock and wind to modulate the pair and nearby dust. Night fireflies stay independent. Review at `?map=iso&terrace=1&time=golden-hour`, then press Y for the fast clock.
+
+## Weather cycle
+
+The outdoor clock in `valleyWeather.ts` drives a 90-second clear, drizzle, shower and clearing loop in `rain.ts`. Rain starts after 12 seconds, reaches full intensity at 30 and stops at 53. Ground moisture persists and drains faster in daylight. Cabin visits pause the outdoor scene. The canopy height map filters impact sites and the water renderer clips rings to exposed pools.
+
+For fixed conditions append `&weather=clear`, `&weather=drizzle` or `&weather=heavy`. The older `&rain` preview now selects heavy rain. Use `&weather=clear` to repeat pre-weather benchmarks.

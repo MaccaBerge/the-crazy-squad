@@ -1,3 +1,4 @@
+import { impactSites } from './rain';
 import { canopyHeights, opening } from './canopy';
 import type * as Phaser from 'phaser';
 import { sortKey, STEP, tileAt, type IsoGrid } from './iso';
@@ -100,5 +101,5 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
     layers.push(beam,pool);
     gaps.push({beam,pool,samples:opening(grid,heights,i,j),light:0});
   }
-  return {layers,gaps};
+  return {layers,gaps,sites:impactSites(grid,heights,origin),heights};
 }
