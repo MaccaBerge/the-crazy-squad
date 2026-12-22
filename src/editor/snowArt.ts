@@ -47,17 +47,20 @@ function waterOf(art: Art, look: Look, frame: number) {
   return mask;
 }
 
-let sheet: { canvas: HTMLCanvasElement; w: number; h: number; painted: string[] } | undefined;
+/** What a picture is for. Each has its own sheet of snow, so one doesn't paint over another that is still on screen. */
+export type Use = 'level' | 'preview' | 'small';
+const sheets: Partial<Record<Use, { canvas: HTMLCanvasElement; w: number; h: number; painted: string[] }>> = {};
 
 /** The snow on a level's ground: a function from tile to its picture, or undefined where none lies. */
-export function groundSnow(g: IsoGrid, look: Look, art: Art): (x: number, y: number) => Cut | undefined {
+export function groundSnow(g: IsoGrid, look: Look, art: Art, use: Use): (x: number, y: number) => Cut | undefined {
   if (!g.tiles.some((t) => t.snow)) return () => undefined;
   const { w: tw, h: th } = TILE_ART;
+  let sheet = sheets[use];
   if (sheet?.w !== g.w || sheet.h !== g.h) {
     const canvas = document.createElement('canvas');
     canvas.width = g.w * tw;
     canvas.height = g.h * th;
-    sheet = { canvas, w: g.w, h: g.h, painted: [] };
+    sheets[use] = sheet = { canvas, w: g.w, h: g.h, painted: [] };
   }
   const { canvas, painted } = sheet, ctx = canvas.getContext('2d')!, surface = new SnowSurface(g), piece = new ImageData(tw, th);
   const lies: boolean[] = [];

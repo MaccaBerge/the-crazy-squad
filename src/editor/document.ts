@@ -35,7 +35,7 @@ export class LevelDoc {
   }
   leave() { (this.at = undefined), this.version++; }
 
-  private shot = (): Shot => ({ text: JSON.stringify(writeLevel(this.whole)), at: this.at });
+  private shot(): Shot { return { text: JSON.stringify(writeLevel(this.whole)), at: this.at }; }
   private restore({ text, at }: Shot) { (this.whole = readLevel(JSON.parse(text))), (this.at = at), this.version++; }
 
   get canUndo() { return this.past.length > 0; }

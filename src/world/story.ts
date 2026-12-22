@@ -99,6 +99,25 @@ export function twin(things: Thing[], t: Thing, x: number, y: number): Thing {
   return dress(things, { ...rest, x, y });
 }
 
+/**
+ * Points a thing that was copied with others at their copies. Every field that names another thing or a tile belongs here.
+ * `id` and `cell`: the new one for an old one, or undefined if it didn't come along.
+ */
+export function relink(t: Thing, id: (old: number) => number | undefined, cell: (old: Spot) => Spot | undefined) {
+  const ids = (old?: number) => (old === undefined ? undefined : id(old));
+  if (t.opens) t.opens = t.opens.flatMap((o) => id(o) ?? []);
+  if (t.dog?.walk) t.dog.walk = t.dog.walk.flatMap(([x, y]) => { const c = cell({ x, y }); return c ? [[c.x, c.y] as [number, number]] : []; });
+  if (t.group) (t.group.after = ids(t.group.after)), (t.group.from = t.group.from && cell(t.group.from));
+  if (!t.scene) return;
+  (t.scene.puzzle = ids(t.scene.puzzle)), (t.scene.group = ids(t.scene.group));
+  t.scene.steps = t.scene.steps.map((s): Step => {
+    if (s.do === 'open') return { do: 'open', gate: ids(s.gate) };
+    if (s.do !== 'look' || s.x === undefined || s.y === undefined) return s;
+    const at = cell({ x: s.x, y: s.y });
+    return at ? { do: 'look', ...at, on: ids(s.on) } : { do: 'look' };
+  });
+}
+
 /** After a change: what is gone is pointed at no more, and a camera that follows something knows where it is now. */
 export function tidyStory(things: Thing[]) {
   for (const t of things) {

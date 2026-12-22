@@ -4,19 +4,20 @@
 import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
 import { TILE } from './constants';
 import { enemyFields, groupRuns, type DogPlan, type Group } from './enemies';
-import { edgeHeight, passable, tileAt, type IsoGrid, type IsoTile } from './iso';
+import { edgeHeight, passable, reachable, tileAt, type IsoGrid, type IsoTile } from './iso';
 import type { IsoLevel } from './isoTestLevel';
 import { DEFAULT_SKY, readWeather, writeWeather, type LevelWeather } from './levelWeather';
 import { DEFAULT_LIGHT, isLight, newLight, readLight, writeLamp, writeLight, type LampLook, type LevelLight, type LightKind } from './lighting';
 import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Voice } from './levelSound';
 import { isPickupKind, type PickupKind } from './pickups';
+import { DEFAULT_WILD, readWild, writePlant, writeWild, type PlantLook, type Wild } from './plants';
 import { isStory, openReached, startStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
 import { isFurniture, isSolid, readFloor, readRoom, roomLevel, sizeOf, tidyRoom, wholeWorld, writeFloor, type FurnitureKind, type Room, type RoomFile } from './rooms';
 import { isSecret, secretFields, secretSpots, type Secret, type SecretKind } from './secrets';
 import { readSnow, writeSnow } from './snow';
 import { readTall, writeTall } from './tallGrass';
 import { findFalls, type Piece } from './tileLook';
-import { treeArt, valleyArt, type ValleyArt } from './valleyNature';
+import { isTree, treeArt, valleyArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
 
 export const LOOKS = ['valley', 'summer'] as const;
@@ -38,6 +39,7 @@ export interface Thing {
   y: number;
   flip?: boolean;
   lamp?: Partial<LampLook>; // a light: what is not as usual about it
+  plant?: Partial<PlantLook>; // a plant: the same
   voice?: Partial<Voice>; // a sound: what is not as usual about it
   // Story things only (story.ts):
   id?: number; // so other things can point at it
@@ -55,6 +57,7 @@ export interface Level {
   name: string;
   look: Look; // the art set it is drawn with
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
+  wild: Wild; // how much, where, and which
   light: LevelLight;
   weather: LevelWeather;
   sound: LevelSound;
@@ -64,7 +67,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 9; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -76,6 +79,7 @@ export interface LevelFile {
   weather?: Partial<LevelWeather>;
   sound?: Partial<LevelSound>;
   tall?: string[]; // ^ where tall grass grows
+  wild?: Partial<Wild>; // what grows by itself, when it isn't as usual
   snow?: string[]; // how deep snow lies: . none, 1 a dusting, 2 snow, 3 deep
   things: ThingFile[];
 }
@@ -93,9 +97,11 @@ export function makeTile(h: number, c: string): IsoTile | undefined {
 function lampField(t: Thing): Pick<Thing, 'lamp'> { const lamp = isLight(t.kind) ? writeLamp(t.lamp) : undefined; return lamp ? { lamp } : {}; }
 /** A placed sound's own settings, when it has any. */
 function voiceField(t: Thing): Pick<Thing, 'voice'> { const voice = isSound(t.kind) ? writeVoice(t.kind, t.voice) : undefined; return voice ? { voice } : {}; }
+/** A plant's own look, when it has one. */
+function plantField(t: Thing): Pick<Thing, 'plant'> { const plant = isPlant(t.kind) ? writePlant(t.plant) : undefined; return plant ? { plant } : {}; }
 
 /** A thing with every field checked and in a fixed order. For reading a file and for writing one. */
-const plain = (t: Omit<Thing, 'inside'>, grid: IsoGrid): Omit<Thing, 'inside'> => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...voiceField(t), ...storyFields(t), ...enemyFields(t, grid), ...secretFields(t) });
+const plain = (t: Omit<Thing, 'inside'>, grid: IsoGrid): Omit<Thing, 'inside'> => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...voiceField(t), ...plantField(t), ...storyFields(t), ...enemyFields(t, grid), ...secretFields(t) });
 const writeInside = ({ grid, things, room }: Level): RoomFile => ({ ...(room!.look !== 'wood' ? { look: room!.look } : {}), ...(room!.light !== 'bright' ? { light: room!.light } : {}), floor: writeFloor(grid), things: things.map((t) => plain(t, grid)) });
 
 export function writeLevel(l: Level): LevelFile {
@@ -103,7 +109,7 @@ export function writeLevel(l: Level): LevelFile {
   const rows = (f: (t: IsoTile) => string | number) => Array.from({ length: h }, (_, y) => tiles.slice(y * w, (y + 1) * w).map(f).join(''));
   tiles.forEach((t, i) => t.piece && (pieces[`${i % w},${Math.floor(i / w)}`] = t.piece));
   // What came after format 1. Each feature's own file says what to write, or undefined when the level doesn't use it.
-  const light = writeLight(l.light), snow = writeSnow(l.grid), weather = writeWeather(l.weather), tall = writeTall(l.grid), sound = writeSound(l.sound);
+  const light = writeLight(l.light), snow = writeSnow(l.grid), weather = writeWeather(l.weather), tall = writeTall(l.grid), wild = writeWild(l.wild), sound = writeSound(l.sound);
   const later = { ...(light ? { light } : {}), ...(weather ? { weather } : {}), ...(snow ? { snow } : {}) };
   const second = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind) || isStory(t.kind));
   const third = !!weather || newLight(light) || l.things.some((t) => t.kind === 'sunbeam' || lampField(t).lamp);
@@ -111,13 +117,15 @@ export function writeLevel(l: Level): LevelFile {
   const fifth = things.some((t) => t.dog || t.group || t.scene?.start === 'beaten');
   const sixth = things.some((t) => isSecret(t.kind) || t.scene?.start === 'treats');
   const seventh = !!sound || things.some((t) => isSound(t.kind));
-  const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1; // 8 is kept for plants
+  const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
+  const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: ninth ? 9 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...later,
     ...(tall ? { tall } : {}),
+    ...(wild ? { wild } : {}),
     ...(sound ? { sound } : {}),
     things,
   };
@@ -137,13 +145,13 @@ function readInside(f: RoomFile): Level {
   return l;
 }
 
-/** Reads a level file, and says what is wrong if it isn't one. */
-export function readLevel(data: unknown): Level {
+/** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
+export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 9].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
-  if (!(w >= MIN_SIZE && w <= MAX_SIZE && h >= MIN_SIZE && h <= MAX_SIZE) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
+  if (!(w >= least && w <= most && h >= least && h <= most) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
   const tiles = Array.from({ length: w * h }, (_, i) => {
     const x = i % w, y = Math.floor(i / w), high = '01234567'.indexOf(f.heights[y][x]);
     const t = high < 0 ? undefined : makeTile(high, f.ground[y][x]);
@@ -157,7 +165,7 @@ export function readLevel(data: unknown): Level {
   readSnow(grid, f.snow);
   readTall(grid, f.tall);
   const things = readThings(f.things, grid, (t) => !isFurniture(t.kind));
-  return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, light: readLight(f.light), weather: readWeather(f.weather), sound: readSound(f.sound), grid, things };
+  return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, wild: readWild(f.wild), light: readLight(f.light), weather: readWeather(f.weather), sound: readSound(f.sound), grid, things };
 }
 
 /** The tiles a thing covers. */
@@ -188,14 +196,14 @@ export function toIsoLevel(from: Level): IsoLevel {
     else if (t.kind === 'checkpoint') zones.push({ id, kind: 'Checkpoint', ...box });
     else if (isPickupKind(t.kind)) pickups.push({ id, kind: t.kind, x: mid(t.x), y: mid(t.y) });
     else if (isDog(t.kind)) dogs.push({ kind: t.kind, tx: t.x, ty: t.y, ...t.dog });
-    else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip });
+    else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip, ...(t.plant ? { look: t.plant } : {}) });
     else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: t.x, ty: t.y, ...(t.lamp ? { look: t.lamp } : {}) });
     else if (t.kind === 'sunbeam') beams.push({ tx: t.x, ty: t.y });
     else if (isSound(t.kind)) sounds.push({ loop: loopOf(t.kind), x: t.x + 0.5, y: t.y + 0.5, ...readVoice(t.kind, t.voice) });
   }
   const homes = l.things.filter((t) => t.kind === 'cabin'), story = storyRun(l.things, placeId);
   zones.push(...story.zones);
-  return { name: l.name, look: l.look, light: l.light, weather: l.weather, sound: l.sound, sounds, lights, beams, secrets: secretSpots(l.grid, l.things, placeId), grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(yard), run: { zones, pickups, story: story.story, groups: groupRuns(l.things, placeId) }, cabins: homes.map(({ x, y }) => ({ x, y })), rooms, yard };
+  return { name: l.name, look: l.look, light: l.light, weather: l.weather, sound: l.sound, sounds, lights, beams, secrets: secretSpots(l.grid, l.things, placeId), grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, wild: l.wild, falls: findFalls(yard), run: { zones, pickups, story: story.story, groups: groupRuns(l.things, placeId) }, cabins: homes.map(({ x, y }) => ({ x, y })), rooms, yard };
 }
 
 /** What would stop the squad from finishing this level, in words for whoever builds it. */
@@ -205,24 +213,37 @@ export function problems(from: Level): string[] {
   if (!start) return ['The squad has no start point.'];
   if (!exits.length) return ['There is no exit yet.'];
   const grid = walls(l), used = new Set<Thing>();
+  const doors = (x: number, y: number, go: (x: number, y: number) => void) => { for (const r of rooms) if (r.door.x === x && r.door.y === y) go(r.mat.x, r.mat.y); else if (r.mat.x === x && r.mat.y === y) go(r.door.x, r.door.y); };
   const walk = () => {
     const seen = new Set([start.y * grid.w + start.x]), queue = [[start.x, start.y]];
     const go = (x: number, y: number) => { const k = y * grid.w + x; if (!seen.has(k)) (seen.add(k), queue.push([x, y])); };
     for (const [x, y] of queue) {
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (passable(grid, x, y, x + dx, y + dy)) go(x + dx, y + dy);
-      for (const r of rooms) if (r.door.x === x && r.door.y === y) go(r.mat.x, r.mat.y); else if (r.mat.x === x && r.mat.y === y) go(r.door.x, r.door.y);
+      doors(x, y, go);
     }
     return seen;
   };
   startStory(storyRun(l.things, placeId).story, grid); // gates shut
   let seen = walk();
   while (openReached(l.things, grid, (x, y) => seen.has(y * grid.w + x), used)) seen = walk();
+  // Trees leave room to squeeze past at a corner, but not between two that stand side by side.
+  const trees = new Set(l.things.filter((t) => isPlant(t.kind) && isTree(t.kind)).map((t) => t.y * grid.w + t.x));
+  const round = () => {
+    const past = new Set([start.y * grid.w + start.x]), queue = [[start.x, start.y]];
+    const go = (x: number, y: number) => { const k = y * grid.w + x; if (!past.has(k) && !trees.has(k)) (past.add(k), queue.push([x, y])); };
+    for (const [x, y] of queue) {
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tileAt(grid, x + dx, y + dy) && reachable(grid, x, y, x + dx, y + dy)) go(x + dx, y + dy);
+      doors(x, y, go);
+    }
+    return past;
+  };
+  const exitIn = (tiles: Set<number>) => exits.some((t) => tiles.has(t.y * grid.w + t.x));
   const cut = (kind: ThingKind) => l.things.some((t) => t.kind === kind && !seen.has(t.y * grid.w + t.x));
   // The door is on the building's own ground, so the tile before it has to be level with that.
   const shut = rooms.some(({ door: d }) => { const t = tileAt(grid, d.x, d.y), wall = tileAt(grid, d.x - 1, d.y); return !t || d.x >= from.grid.w || edgeHeight(t, 'W') !== wall?.h; });
   return [
     ...(shut ? ["Something blocks a cabin's door, so the squad can't go inside."] : []),
-    ...(exits.every((t) => !seen.has(t.y * grid.w + t.x)) ? ["The squad can't walk from the start to the exit."] : []),
+    ...(!exitIn(seen) ? ["The squad can't walk from the start to the exit."] : trees.size && !exitIn(round()) ? ['Trees block the way from the start to the exit.'] : []),
     ...(cut('checkpoint') ? ["The squad can't reach every checkpoint."] : []),
     ...(cut('treat') || cut('heal') ? ["The squad can't reach every treat."] : []),
   ];
@@ -230,7 +251,7 @@ export function problems(from: Level): string[] {
 
 export function newLevel(name: string, size = 32): Level {
   const tiles = Array.from({ length: size * size }, (): IsoTile => ({ h: 0, ground: 'grass' })), c = size >> 1;
-  return { name, look: 'valley', scatter: true, light: { ...DEFAULT_LIGHT }, weather: { ...DEFAULT_SKY }, sound: { ...DEFAULT_SOUND }, grid: { w: size, h: size, tiles }, things: [{ kind: 'start', x: c, y: c }] };
+  return { name, look: 'valley', scatter: true, wild: readWild(undefined), light: { ...DEFAULT_LIGHT }, weather: { ...DEFAULT_SKY }, sound: { ...DEFAULT_SOUND }, grid: { w: size, h: size, tiles }, things: [{ kind: 'start', x: c, y: c }] };
 }
 
 /** A level built in code, as something the editor can open. Gates and puzzles stay behind. */
@@ -252,5 +273,5 @@ export function fromIsoLevel(l: IsoLevel, run: { zones: Zone[]; pickups: { kind:
     ...(l.plants ?? []).map((p) => ({ kind: p.kind, x: p.tx, y: p.ty, ...(p.flip ? { flip: true } : {}) })),
     ...(l.lights ?? []).map((p) => ({ kind: p.kind, x: p.tx, y: p.ty })),
   ];
-  return { name: l.name, look: 'valley', scatter: l.scatter, light: { ...(l.light ?? DEFAULT_LIGHT) }, weather: { ...(l.weather ?? DEFAULT_SKY) }, sound: { ...(l.sound ?? DEFAULT_SOUND) }, grid: { w: l.grid.w, h: l.grid.h, tiles }, things };
+  return { name: l.name, look: 'valley', scatter: l.scatter, wild: { ...(l.wild ?? DEFAULT_WILD) }, light: { ...(l.light ?? DEFAULT_LIGHT) }, weather: { ...(l.weather ?? DEFAULT_SKY) }, sound: { ...(l.sound ?? DEFAULT_SOUND) }, grid: { w: l.grid.w, h: l.grid.h, tiles }, things };
 }

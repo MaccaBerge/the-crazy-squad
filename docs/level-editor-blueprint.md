@@ -5,7 +5,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Twelve tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets, Sound. The options for the chosen tool are on the right.
+- Fourteen tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets, Sound, Copy, Plants. The options for the chosen tool are on the right.
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
 - It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
@@ -31,7 +31,12 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place, and the options panel |
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options and a picked lamp's, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tool's options, and rain and snow on the canvas |
+| `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and the Copy tool's options |
+| `src/editor/overview.ts`, `miniature.ts` | the level map in the corner, and a level drawn small |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
+| `src/world/plants.ts` | a plant's size and colour, and how much grows by itself |
+| `src/editor/grow.ts` | what the Plants brush grows where: the ready mixes, clumps, room beside paths, ways kept open |
+| `src/editor/plantPanel.ts` | the Plants tool's options, and a picked plant's |
 | `src/world/tallGrass.ts` | tall grass: where its tufts stand, how it sways and bends |
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
 | `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
@@ -89,9 +94,10 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones |
 | `name`, `look` | the title, and the art set: `valley` or `summer` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
+| `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
 | `weather` | what is not as usual of `rain` (`natural`, `clear`, `cloudy`, `drizzle`, `heavy`), `wind` (`still`, `breeze`, `windy`, `storm`) and `blows` (`right`, `left`) |
 | `heights` | a digit per tile, 0 to 7 |
@@ -107,6 +113,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `lamp` | on a lantern or a campfire: what is not as usual of `colour`, `reach`, `bright` (per cent) and `steady` |
 | `sound` | what is not as usual of `music` (`none`, or one of `TRACKS` in `levelSound.ts`) and `nature` (nature is heard by itself) |
 | `voice` | on a placed sound (`sound-river`, `sound-falls`, `sound-wind`, `sound-fire`, `sound-birds`, `sound-crickets`): `reach` in tiles and `loud` in per cent, when not as usual |
+| `plant` | on a tree, bush or rock: what is not as usual of `size` (50 to 160 per cent) and `colour` (`fresh`, `dark`, `gold`, `red`) |
 | `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
 A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever water meets lower water to the south or east.
@@ -180,6 +187,39 @@ Three pieces, and the cat treats. Pick one and click, or drag to make a path lon
 - **Listen plays a piece or a sound while building.** In Play they are chosen with "Light, weather and sound".
 - **All of it is our own**, written and made by the scripts in `art/sounds/`, so there is no licence to follow. A better recording can replace a file of the same name.
 - Volumes follow Music and Sound effects in Settings. While the game is paused, nature is quieter.
+
+## Copying an area
+
+Drag over the level with the Copy tool, then click to put the copy down as often as you like, in this level or another. "Save for later" keeps it in the list with a name.
+
+- **What you see before the click is the result.** The preview is the real level with the copy in it, shores and paths joined.
+- **A copy sits on the land it is put on.** It is raised or lowered as a whole, so a camp from the valley can go on a plateau.
+- **Paths join at its rim.** Everything else in the area is replaced.
+- **A copy stands on its own.** A copied terminal opens the copied gate. A link to something outside the area is let go, and the level menu says what is missing.
+- **"Bring the ground" off** puts down only the things, where they fit.
+- **Mirror swaps left and right.** There is no turning, because stairs climb north or west only.
+- **The squad's start is never copied or covered**, and a level keeps the one cabin it has.
+- **A saved area is a small level** in the same format, kept with the work in progress (`stamps`). A new thing a level can hold is copied by itself. If it points at another thing or a tile, add it to `relink` in `story.ts`.
+
+Saved areas stay on that Mac. To hand one over, put it in a level and share that.
+
+## The level map
+
+The whole level in the corner, with the start, the exit and the enemies, and a frame round what is on screen. Click or drag on it to go there. M or the Map button turns it off, and it stays the way it was left. Phones don't have room for it.
+
+## Plants
+
+A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then change the settings and watch the planted area follow.
+
+- **Six ready mixes** to start from: Forest, Birches, Autumn, Bushes, Meadow, Rocky.
+- **Settings:** how many plants, how much they stand in groups, tall grass among them, size, variation in size, colour, and how much of each kind.
+- **The area planted last follows the settings** until another one is planted or Done is pressed. Shuffle grows it another way. One drag of a slider is one undo.
+- **Growing again replaces only what the brush grew there.** What was built by hand stays.
+- **Fill area** plants everything joined to a spot at the same height, up to paths and water. **Clear** takes plants and tall grass away.
+- **Trees never close a way**, unless the builder turns that off. They also keep off paths and leave room beside them.
+- **What it grows is ordinary plants.** Each can be moved, erased, or given its own size and colour with Move.
+- **Wild plants** are the ones that grow by themselves and follow the land. How much grows by water, cliffs, paths and elsewhere can be set, and which kinds. Keep these turns them into ordinary plants.
+- **Colours are painted by code** from the same five pictures, so a new colour needs no new art.
 
 ## Decisions
 

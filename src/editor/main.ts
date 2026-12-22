@@ -10,11 +10,16 @@ import { gateRow, isDoor, isStory } from '../world/story';
 import { DRAFT_KEY } from '../world/draft';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
-import { LOOKS, newLevel, placeId, problems, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
+import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
+import { drawRoomLight } from './roomArt';
+import { isPlant, LOOKS, newLevel, placeId, problems, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
+import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
+import { NAME } from './areaPanel';
+import { Overview } from './overview';
 import { LevelDoc } from './document';
-import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, nearestStand, ONLY_ONE, paint, paintFloor, place, remove, sameGround, setHeights, shift, thingAt, turn, type Cell, type Edges } from './edit';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
 import { drawLight } from './lightPreview';
 import { paintSnow } from '../world/snow';
@@ -28,12 +33,14 @@ import { secretAct } from './secretPanel';
 import { isSound, readVoice } from '../world/levelSound';
 import { hush, listen } from './listen';
 import { isListening, soundAct, voiceAct } from './soundPanel';
+import { clearPlants, Planting } from './grow';
+import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
 import { DesktopStore } from './desktop';
 import { BrowserStore, sampleLevel, type LevelStore } from './store';
-import { CATALOGUE, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
+import { CATALOGUE, hintOf, INDOOR_TOOLS, nameIn, offered, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -44,15 +51,40 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], changed);
-  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', armed: false, snow: 2 };
+  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, plants: startPlants() };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto ? 'auto' : o.piece);
-  const refresh = () => (panel.show(o, doc.level, picked), redraw());
+  let planting: Planting | undefined; // what was planted last, while it follows the settings
+  const refresh = () => (arrive(), follows(), panel.show(o, doc.level, picked), redraw());
+  /** Undo, or opening another level, puts another level under the plants: those are let go. */
+  const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
+
+  // ---------- the inside of a building ----------
+  let at = '', outside: { x: number; y: number; scale: number } | undefined; // the building the tools are in, and where the view was before
+  const indoors = () => !!doc.level.room;
+  const tools = () => TOOLS.filter((t) => !indoors() || INDOOR_TOOLS.includes(t.id));
+  /** Undo, a click and another level can all lead in or out of a building. The tools and the view follow here. */
+  function arrive() {
+    const { home: h } = doc, now = h ? `${h.x},${h.y}` : '';
+    if (now === at) return;
+    if (!at) outside = { x: cam.x, y: cam.y, scale: cam.scale };
+    at = now;
+    document.body.classList.toggle('indoors', !!h);
+    $('back').hidden = !h;
+    (hover = undefined), (ghost = undefined);
+    if (picked && !doc.level.things.includes(picked)) picked = undefined;
+    if (h) home();
+    else if (outside) Object.assign(cam, outside), showZoom();
+    rail();
+    setTool(h ? 'things' : 'move');
+  }
+  function goIn(home: Thing) { typed(), doc.enter(home), (picked = undefined), history(), refresh(); }
+  function goOut() { cancel(); const { home: h } = doc; doc.leave(), refresh(); picked = h; refresh(); }
 
   // ---------- keeping the work ----------
   let saveTimer = 0, unsaved = false;
   function changed() {
-    levels[open] = doc.level;
+    levels[open] = doc.whole;
     unsaved = true;
     $('saved').textContent = 'Saving…';
     clearTimeout(saveTimer);
@@ -62,7 +94,7 @@ function run(art: Art) {
   function saveNow() {
     if (!unsaved) return;
     try {
-      store.save(levels, open);
+      store.save(levels, open, o.stamps);
       unsaved = false;
       $('saved').textContent = 'Saved';
     } catch (e) {
@@ -75,7 +107,7 @@ function run(art: Art) {
     $<HTMLButtonElement>('undo').disabled = !doc.canUndo;
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   }
-  function travel(step: 'undo' | 'redo') { const { name } = doc.level, was = picked; doc[step](); doc.level.name = name; o.aim = undefined; picked = was && doc.level.things.find((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)); levels[open] = doc.level; history(); refresh(); }
+  function travel(step: 'undo' | 'redo') { const { name } = doc.whole, was = picked; doc[step](); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.find((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)); levels[open] = doc.whole; history(); refresh(); }
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
@@ -97,17 +129,49 @@ function run(art: Art) {
   };
   const list = () => { if (drawn !== doc.version) (items = picture(doc.level, art)), (drawn = doc.version); return items; };
 
+  /** The level as it would be with the copy put down under the pointer, worked out again when any of that changes. */
+  let ghost: { key: string; level?: Level; items: Item[] } | undefined;
+  const spot = (): Area | undefined => { const s = o.copying.stamp; return o.tool === 'copy' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
+  function ghostNow() {
+    const s = o.copying.stamp, a = spot();
+    if (!s || !a || drag) return;
+    const key = [doc.version, a.x, a.y, o.copying.ground].join();
+    if (ghost?.key !== key || ghostOf !== s) {
+      const level = preview(doc.level, s, a, o.copying.ground);
+      (ghost = { key, level, items: level ? picture(level, art, 'preview') : [] }), (ghostOf = s);
+    }
+    return ghost.level && { level: ghost.level, items: ghost.items };
+  }
+  let ghostOf: Stamp | undefined;
+
   function render(now: number) {
-    const origin = cam.origin, l = doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
+    const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     ctx.fillStyle = '#191a1b';
     ctx.fillRect(0, 0, view.width, view.height);
-    let shown = list();
-    if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
-      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
+    let shown = next?.items ?? list();
+    if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l)))
+      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
-    if (dusk || o.tool === 'light' || o.tool === 'weather') drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (dusk || o.tool === 'light' || o.tool === 'weather' || (l.room && o.tool === 'ground')) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
-    overlay(origin);
+    overlay(origin, l);
+    if (mapped && !l.room && map.show(doc.level, doc.version, list(), now)) redraw();
+  }
+
+  /** The line round an area, on the height of each tile, and a light over it. */
+  function fence(origin: Vec, g: Level['grid'], a: Area, colour: string, fill: string) {
+    const s = cam.scale, at = (x: number, y: number, h: number) => { const p = project(x * TILE, y * TILE, h * STEP); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
+    const rim = new Path2D(), face = new Path2D();
+    for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) {
+      const h = tileAt(g, x, y)?.h ?? 0, corners = [at(x, y, h), at(x + 1, y, h), at(x + 1, y + 1, h), at(x, y + 1, h)];
+      corners.forEach((c, i) => (i ? face.lineTo(...c) : face.moveTo(...c)));
+      face.closePath();
+      [y === a.y, x === a.x + a.w - 1, y === a.y + a.h - 1, x === a.x].forEach((edge, i) => { if (edge) rim.moveTo(...corners[i]), rim.lineTo(...corners[(i + 1) % 4]); });
+    }
+    (ctx.fillStyle = fill), ctx.fill(face);
+    ctx.lineCap = 'round';
+    for (const [line, width] of [['#241520', 4], [colour, 2]] as const) (ctx.strokeStyle = line), (ctx.lineWidth = width * cam.dpr), ctx.stroke(rim);
+    ctx.lineCap = 'butt';
   }
 
   /** A tile's outline on its own height. `corner`: centred on its north corner, where paths are painted. */
@@ -122,6 +186,22 @@ function run(art: Art) {
     (ctx.strokeStyle = line), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
   }
 
+  /** The outline round a whole area, so what stands in it stays easy to see. */
+  function border(origin: Vec, cells: readonly Cell[], line: string, fill: string, width: number) {
+    const { grid: g } = doc.level, inside = new Set(cells.map((c) => c.y * g.w + c.x)), s = cam.scale, edges = new Path2D(), tiles = new Path2D();
+    for (const c of cells) {
+      const p = project(c.x * TILE, c.y * TILE, tileAt(g, c.x, c.y)!.h * STEP), at = [[0, 0], [TILE, TILE / 2], [0, TILE], [-TILE, TILE / 2]].map(([dx, dy]) => [origin.x + (p.x + dx) * s, origin.y + (p.y + dy) * s] as const);
+      at.forEach(([x, y], i) => (i ? tiles.lineTo(x, y) : tiles.moveTo(x, y)));
+      tiles.closePath();
+      [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => {
+        if (tileAt(g, c.x + dx, c.y + dy) && inside.has((c.y + dy) * g.w + c.x + dx)) return;
+        edges.moveTo(...at[i]), edges.lineTo(...at[(i + 1) % 4]);
+      });
+    }
+    (ctx.fillStyle = fill), ctx.fill(tiles);
+    (ctx.strokeStyle = line), (ctx.lineWidth = width * cam.dpr), ctx.stroke(edges);
+  }
+
   function label(origin: Vec, t: Thing, text: string) {
     const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), up = t.kind === 'hidden' || t.kind === 'wall' ? (disguise(t) === 'spruce' || disguise(t) === 'birch' ? 44 : riseOf(doc.level.grid, doc.level.things, t) * STEP + 4) : t.kind === 'start' || t.kind === 'scene' || t.kind === 'gate' || t.kind === 'group' ? 26 : isStory(t.kind) && t.kind !== 'crossing' ? 19 : 11;
     ctx.font = `600 ${13 * cam.dpr}px 'Figtree Variable', system-ui`;
@@ -131,10 +211,11 @@ function run(art: Art) {
     ctx.fillText(text, origin.x + p.x * cam.scale, origin.y + (p.y - up) * cam.scale);
   }
 
-  function overlay(origin: Vec) {
+  function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
+    if (shown.room && o.tool === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
     if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
-    if (o.tool === 'ground' && !o.auto) {
+    if (o.tool === 'ground' && !o.auto && !shown.room) {
       ctx.fillStyle = '#fff';
       g.tiles.forEach((t, i) => {
         if (!t.piece) return;
@@ -143,15 +224,22 @@ function run(art: Art) {
       });
     }
     // The two that matter most stay findable, also behind a tree.
-    for (const t of things) if (t.kind === 'exit' || t.kind === 'start') label(origin, t, t.kind === 'exit' ? 'Exit' : 'Start');
+    for (const t of things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
     if (o.tool === 'story' || setter(picked) === 'story') story(origin);
     if (o.tool === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (o.tool === 'secrets' || setter(picked) === 'secrets') secrets(origin);
     if (o.tool === 'sound' || isSound(picked?.kind)) sounds(origin);
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
+    if (o.tool === 'copy') {
+      const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
+      if (a) fence(origin, shown.grid, a, no ? '#ff8d78' : '#fff', no ? '#d2452f50' : o.copying.stamp ? '#ffffff14' : '#ffffff24');
+      if (a || !hover) return;
+    }
+    if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
     if (!hover) return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
+    else if (planter()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (onOwn()) outline(origin, aimed()!, '#fff', '', 2);
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
     else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
@@ -257,12 +345,18 @@ function run(art: Art) {
     | { kind: 'paint' | 'level' | 'place' | 'erase'; last: Vec; height: number }
     | { kind: 'pull'; cells: Cell[]; from: number[]; y: number; steps: number; moved: boolean; lower: boolean }
     | { kind: 'move'; thing: Thing; start: Vec; moved: boolean }
+    | { kind: 'area'; from: Cell }
     | { kind: 'done' };
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
 
-  const onCorners = () => o.tool === 'ground' && o.ground === 'path' && o.auto;
-  const reach = (h: Hover): Cell[] => ((o.tool === 'ground' || o.tool === 'snow') && o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, onCorners() ? h.corner : h, o.size));
-  const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, doc.level.things.find((t) => t.kind === o.thing && (t.kind === 'start' || t.kind === 'cabin')));
+  const onCorners = () => o.tool === 'ground' && !indoors() && o.ground === 'path' && o.auto;
+  const filling = () => o.fill && !indoors();
+  /** The Plants tool, when it works on the level. */
+  const planter = () => o.tool === 'plants' && o.plants.show === 'plant';
+  const reach = (h: Hover): Cell[] => o.tool === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.tool === 'ground' || o.tool === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, onCorners() ? h.corner : h, o.size));
+  /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
+  const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
+  const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level));
   const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(list(), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
   /** The thing under the pointer, for a question the Story or the Enemies tool asked. */
   const aimed = () => (mouse ? under(mouse) : undefined);
@@ -293,8 +387,42 @@ function run(art: Art) {
     else remove(doc.level, v);
     doc.touch();
   }
+  function putStamp(s: Stamp) {
+    const a = spot();
+    drag = { kind: 'done' };
+    if (a) doc.edit((l) => stamp(l, s, a, o.copying.ground)?.forEach(settle));
+  }
+  /** Takes a copy in the hand, ready to be put down as often as wanted. */
+  function hold(s: Stamp | undefined) {
+    if (s) clip = s;
+    o.copying = { ground: o.copying.ground, stamp: s };
+    setTool('copy');
+    $('hint').textContent = s ? 'Click the level to put it down, as often as you like. Esc when you are done.' : TOOLS.find((t) => t.id === 'copy')!.hint;
+  }
+  let clip: Stamp | undefined; // what ⌘V puts down
+  /** A click in the Copy tool's options. True when the panel should stay as it is. */
+  function copyAct(what: string, v: string): boolean {
+    const c = o.copying, s = c.stamp, kept = s ? o.stamps.indexOf(s) : -1;
+    if (what !== 'forget') delete c.deleting;
+    if (what === 'take' && c.area) hold(take(doc.level, c.area));
+    if (what === 'stamp') hold(o.stamps[+v]);
+    if (what === 'done') hold(undefined);
+    if (what === 'ground') c.ground = !c.ground;
+    if (what === 'mirror' && s) hold(mirrored(s)); // a saved one stays as it was saved
+    if (what === 'keep' && (s || c.area)) {
+      let n = o.stamps.length + 1;
+      while (o.stamps.some((k) => k.name === `Area ${n}`)) n++;
+      const made = { ...(s ?? take(doc.level, c.area!)), name: `Area ${n}` };
+      o.stamps.push(made), hold(made), changed();
+      $<HTMLInputElement>('stampname').select(); // to be named right away
+      return true;
+    }
+    if (what === 'stampname' && s) return (s.name = v.trim().slice(0, NAME) || 'Area'), changed(), true;
+    if (what === 'forget' && kept >= 0) { if (c.deleting) o.stamps.splice(kept, 1), hold(undefined), changed(); else c.deleting = true; }
+    return false;
+  }
   /** One dab of the Ground or the Snow brush. */
-  const dab = (h: Hover) => (o.tool === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : paint(doc.level, reach(h), o.ground, edges()));
+  const dab = (h: Hover) => o.tool === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.tool === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
   function press(e: PointerEvent, h: Hover) {
     const at = { x: e.clientX, y: e.clientY }, height = tileAt(doc.level.grid, h.x, h.y)!.h;
     if (o.aim && picked) {
@@ -305,6 +433,11 @@ function run(art: Art) {
       drag = { kind: 'done' };
       return refresh();
     }
+    if (o.tool === 'copy') {
+      if (o.copying.stamp) return putStamp(o.copying.stamp);
+      (drag = { kind: 'area', from: { x: h.x, y: h.y } }), (o.copying.area = between(h, h));
+      return;
+    }
     const on = under(at), mine = on && (setter(on) === o.tool || own(on));
     if (o.tool === 'move' || mine || (arms(o.tool) && !o.armed)) {
       if (mine) o.armed = false;
@@ -313,12 +446,16 @@ function run(art: Art) {
       if (picked) doc.begin();
       return refresh();
     }
-    if (o.tool === 'weather') return void (drag = { kind: 'pan', last: at });
+    if (o.tool === 'weather' || (o.tool === 'plants' && !planter())) return void (drag = { kind: 'pan', last: at });
     if ((o.tool === 'light' || o.tool === 'sound') && picked) (picked = undefined), refresh();
     doc.begin();
-    if (o.tool === 'ground' || o.tool === 'snow') {
+    if (o.tool === 'plants') {
+      planting = o.plants.how === 'clear' ? undefined : new Planting(doc.level);
       dab(h);
-      drag = o.fill ? { kind: 'done' } : { kind: 'paint', last: at, height };
+      drag = o.plants.how === 'fill' ? { kind: 'done' } : { kind: 'paint', last: at, height };
+    } else if (o.tool === 'ground' || o.tool === 'snow') {
+      dab(h);
+      drag = filling() ? { kind: 'done' } : { kind: 'paint', last: at, height };
     } else if (o.tool === 'land') {
       const cells = reach(h);
       if (o.pull) drag = { kind: 'pull', cells, from: cells.map((c) => tileAt(doc.level.grid, c.x, c.y)!.h), y: e.clientY, steps: 0, moved: false, lower: e.shiftKey };
@@ -340,10 +477,12 @@ function run(art: Art) {
       const steps = Math.round((drag.y - y) * cam.dpr / cam.scale / STEP);
       drag.moved ||= steps !== 0;
       if (steps !== drag.steps) (drag.steps = steps), pull(steps);
+    } else if (drag.kind === 'area') {
+      if (hover) o.copying.area = between(drag.from, hover);
     } else if (drag.kind === 'move') {
       drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
       if (!drag.moved || !hover || blocked(doc.level, drag.thing.kind, hover.x, hover.y, drag.thing)) return;
-      (drag.thing.x = hover.x), (drag.thing.y = hover.y), doc.touch();
+      shift(doc.level, drag.thing, hover.x, hover.y), doc.touch();
     } else if ('last' in drag && drag.kind !== 'pan') {
       // Fast strokes skip tiles between two events, so walk the line in between.
       const { last } = drag, n = Math.max(1, Math.ceil(Math.hypot(at.x - last.x, at.y - last.y) * cam.dpr / (5 * cam.scale)));
@@ -365,12 +504,14 @@ function run(art: Art) {
   function release() {
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
+    // A click without a drag lets the area go.
+    if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
     drag = undefined;
     doc.commit();
-    if (o.tool === 'ground' || o.tool === 'snow') refresh();
+    if (o.tool === 'ground' || o.tool === 'snow' || o.tool === 'copy' || o.tool === 'plants') refresh();
     redraw();
   }
-  function cancel() { typed(); doc.cancel(); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.level; redraw(); }
+  function cancel() { typed(); doc.cancel(); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
     if (o.tool === 'snow') return (o.snow = tile.snow ?? 0), refresh();
@@ -382,6 +523,7 @@ function run(art: Art) {
       (o.category = CATALOGUE[o.thing].category), (o.query = '');
       return setTool('things');
     }
+    if (indoors()) return (o.floor = hasFloor(doc.level.grid, h.x, h.y)), setTool('ground');
     o.ground = tile.water ? 'water' : tileAt(doc.level.grid, h.corner.x, h.corner.y)?.path ? 'path' : tile.tall ? 'tall' : 'grass';
     setTool('ground');
   }
@@ -438,6 +580,7 @@ function run(art: Art) {
   };
   view.addEventListener('pointerup', lift);
   view.addEventListener('pointercancel', lift);
+  view.addEventListener('dblclick', (e) => { const t = o.tool === 'move' ? under({ x: e.clientX, y: e.clientY }) : undefined; if (t?.kind === 'cabin') goIn(t); });
   view.addEventListener('pointerleave', () => { if (!drag) (hover = mouse = undefined), chip(), redraw(); });
   view.addEventListener('contextmenu', (e) => e.preventDefault());
   let wheel = 0;
@@ -459,9 +602,10 @@ function run(art: Art) {
     const c = $('chip'), no = placing() && !drag && !onOwn() && whyNot();
     const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const ask = o.aim && !drag && hover ? cant(hover) : '';
-    const text = mouse && hover ? no || ask || height : '';
+    const s = o.copying.stamp, a = o.tool === 'copy' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
+    const text = mouse && hover ? no || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') : '';
     c.hidden = !text;
-    c.className = no ? 'no' : '';
+    c.className = no || stuck ? 'no' : '';
     c.textContent = text || '';
     if (text && mouse) (c.style.left = `${Math.min(mouse.x + 18, innerWidth - c.offsetWidth - 8)}px`), (c.style.top = `${Math.max(8, mouse.y - 36)}px`);
   }
@@ -495,6 +639,12 @@ function run(art: Art) {
     const lamp = !o.live && picked && isPlaced(picked.kind) ? picked : undefined;
     const voice = !o.live && picked && isSound(picked.kind) ? picked : undefined;
     if (what === 'listen') return hear(v);
+    if (picked && !o.live && isPlant(picked.kind)) lookAct(doc, picked, what, v);
+    if (o.tool === 'plants' && !o.live) {
+      if (['mix', 'grow-done', 'grow-how', 'grow-show', 'wild-keep'].includes(what)) planting = undefined;
+      follows();
+      plantAct(doc, o.plants, what, v, () => planting?.again(o.plants.growth));
+    }
     if (voice) voiceAct(doc, voice, what, v);
     else if (o.tool === 'sound' || o.live) soundAct(doc, what, v);
     if (lamp) lampAct(doc, lamp, what, v);
@@ -506,6 +656,7 @@ function run(art: Art) {
     if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
     if ((lamp || voice) && what === 'done') picked = undefined;
     if (o.tool === 'snow') snowAct(doc, o, what, v);
+    if (o.tool === 'copy') { if (!copyAct(what, v)) refresh(), chip(); return; }
     if (picked && setter(picked) && settingClick(picked, what, v)) return;
     if (what === 'goto') return goTo(+v);
     if (what === 'settled') doc.commit();
@@ -517,11 +668,16 @@ function run(art: Art) {
     if (what === 'pull') o.pull = v === 'true';
     if (what === 'query') o.query = v;
     if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (isSecret(v) && o.tool !== 'secrets') setTool('secrets'); if (isSound(v) && o.tool !== 'sound') setTool('sound'); if (arms(o.tool)) (o.armed = true), (picked = undefined); }
-    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v)!);
+    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v && offered(k, indoors()))!);
+    if (what === 'floor') o.floor = v === 'true';
+    if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
+    if (what === 'roomlight') doc.edit((l) => { l.room!.light = v as RoomLight; });
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
       const t = picked;
       if (what === 'flip') doc.edit(() => (t.flip ? delete t.flip : (t.flip = true)));
+      if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
+      if (what === 'inside') return goIn(t);
       if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
       if (what === 'remove') removePicked();
     }
@@ -567,7 +723,7 @@ function run(art: Art) {
   function typed() { if (typing) clearTimeout(typing), (typing = 0), doc.commit(); }
   $('side').addEventListener('focusout', typed);
   function startAim(aim: NonNullable<Options['aim']>) { o.aim = aim; $('hint').textContent = askText(aim); }
-  function endAim() { o.aim = undefined; $('hint').textContent = TOOLS.find((t) => t.id === o.tool)!.hint; }
+  function endAim() { o.aim = undefined; $('hint').textContent = hintOf(o.tool, indoors()); }
   /** Picks a story thing or a group from the list and brings it into view. */
   function goTo(id: number) {
     const t = doc.level.things.find((k) => k.id === id);
@@ -579,7 +735,9 @@ function run(art: Art) {
   }
   function removePicked() { const t = picked; if (!t || !canErase(t)) return; doc.edit((l) => remove(l, t)); picked = undefined; refresh(); }
 
-  $('rail').innerHTML = TOOLS.map((t, i) => `<button data-tool="${t.id}" title="${t.name}${i < 9 ? ` (${i + 1})` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${t.name}</button>`).join('');
+  function rail() { $('rail').innerHTML = tools().map((t, i) => `<button data-tool="${t.id}" title="${nameIn(t.id, indoors())}${i < 9 ? ` (${i + 1})` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${nameIn(t.id, indoors())}</button>`).join(''); }
+  rail();
+  $('back').onclick = goOut;
   $('rail').onclick = (e) => {
     const id = (e.target as Element).closest<HTMLElement>('button')?.dataset.tool as ToolId | undefined;
     if (!id) return;
@@ -587,16 +745,18 @@ function run(art: Art) {
     setTool(id);
   };
   function setTool(id: ToolId) {
-    if (id !== o.tool) quiet();
+    if (id !== o.tool) quiet(), (planting = undefined);
     if (id !== o.tool) (o.armed = false), (o.aim = undefined);
+    if (id !== 'copy') o.copying = { ground: o.copying.ground };
     o.tool = id;
     if (id !== 'move' && !(picked && (setter(picked) === id || own(picked)))) picked = undefined;
-    if (id === 'light' && !isPlaced(o.thing)) o.thing = 'lantern';
+    const fits = offered(o.thing, indoors());
+    if (id === 'light' && !(fits && isPlaced(o.thing))) o.thing = 'lantern';
     if (id === 'sound' && !isSound(o.thing)) o.thing = 'sound-river';
-    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing) || isSound(o.thing))) o.thing = 'spruce';
+    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing) || isSound(o.thing) || !fits)) o.thing = indoors() ? 'table' : 'spruce';
     if (id === 'things') o.category = CATALOGUE[o.thing].category;
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
-    $('hint').textContent = TOOLS.find((t) => t.id === id)!.hint;
+    $('hint').textContent = hintOf(id, indoors());
     $('side').scrollTop = 0;
     refresh();
     chip();
@@ -606,7 +766,12 @@ function run(art: Art) {
   function zoom(step: number, at: Vec = { x: innerWidth / 2, y: innerHeight / 2 }) { cam.zoom(step, at); cam.keepIn(doc.level.grid); showZoom(); }
   function showZoom() { $('zoom').querySelector('span')!.textContent = `${+(cam.scale / cam.dpr).toFixed(1)}×`; redraw(); }
   const small = () => innerWidth <= 720;
-  function fit() { cam.fit(doc.level.grid, small() ? { l: 8, r: 8, t: 70, b: 70 } : { l: 110, r: 290, t: 80, b: 70 }); showZoom(); }
+  /** The part of a room that has floor, in tiles. */
+  function floor() {
+    const { grid: g } = doc.level, on = g.tiles.flatMap((t, i) => (t.off ? [] : [{ x: i % g.w, y: Math.floor(i / g.w) }])), x = on.map((c) => c.x), y = on.map((c) => c.y);
+    return { x: (Math.min(...x) + Math.max(...x)) / 2, y: (Math.min(...y) + Math.max(...y)) / 2 };
+  }
+  function fit() { if (indoors()) return home(); cam.fit(doc.level.grid, small() ? { l: 8, r: 8, t: 70, b: 70 } : { l: 110, r: 290, t: 80, b: 70 }); showZoom(); }
   function resize() {
     const first = cam.w === 1;
     cam.dpr = devicePixelRatio || 1;
@@ -617,9 +782,9 @@ function run(art: Art) {
   }
   /** Opens a level at the squad's start, close enough to work. */
   function home() {
-    const s = doc.level.things.find((t) => t.kind === 'start') ?? { x: doc.level.grid.w / 2, y: doc.level.grid.h / 2 }, p = project((s.x + 0.5) * TILE, (s.y + 0.5) * TILE);
+    const s = indoors() ? floor() : doc.level.things.find((t) => t.kind === 'start') ?? { x: doc.level.grid.w / 2, y: doc.level.grid.h / 2 }, p = project((s.x + 0.5) * TILE, (s.y + 0.5) * TILE);
     cam.scale = 2 * Math.max(1, Math.round(cam.dpr));
-    (cam.x = p.x + (small() ? 0 : 60 / cam.scale)), (cam.y = p.y - 40);
+    (cam.x = p.x + (small() ? 0 : 60 / cam.scale)), (cam.y = p.y - (indoors() ? 20 : 40));
     showZoom();
   }
   addEventListener('resize', resize);
@@ -629,12 +794,26 @@ function run(art: Art) {
   $('dusk').onclick = () => { dusk = !dusk; $('dusk').setAttribute('aria-pressed', String(dusk)); redraw(); };
   $('grid').onclick = () => { grid = !grid; $('grid').setAttribute('aria-pressed', String(grid)); redraw(); };
 
+  /** The map stays the way it was left. */
+  const MAP_KEY = 'crazy-squad/editor-map';
+  let mapped = false;
+  const map = new Overview($('map').querySelector('canvas')!, art, cam, (to) => { (cam.x = to.x), (cam.y = to.y), cam.keepIn(doc.level.grid), redraw(); });
+  function showMap(on: boolean) {
+    mapped = on && !small();
+    $('map').hidden = !mapped;
+    document.body.classList.toggle('mapped', mapped);
+    $('mapbtn').setAttribute('aria-pressed', String(mapped));
+    redraw();
+  }
+  $('mapbtn').onclick = () => { showMap(!mapped); localStorage.setItem(MAP_KEY, mapped ? 'on' : 'off'); };
+
   // ---------- levels ----------
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-  const title = () => { $('lvl').querySelector('span')!.textContent = doc.level.name; document.title = `${doc.level.name} · Crazy Squad level editor`; };
+  const title = () => { $('lvl').querySelector('span')!.textContent = doc.whole.name; document.title = `${doc.whole.name} · Crazy Squad level editor`; };
   let sizing = false, removing = false, said = '';
   function menu() {
-    const l = doc.level, wrong = [...problems(l), ...l.things.flatMap((t) => { const need = needs(l, t); return need ? [`${nameOf(l.things, t)}: ${need}`] : []; })];
+    const l = doc.whole, asks = (p: Level) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [`${nameOf(p.things, t)}: ${need}`] : []; });
+    const wrong = [...problems(l), ...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
       <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer' }[k]}</button>`).join('')}</div>
       <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>
@@ -652,16 +831,16 @@ function run(art: Art) {
     const next = new LevelDoc(levels[i], changed);
     next.version = doc.version + 1;
     Object.assign(doc, next);
-    (picked = undefined), (said = ''), (sizing = removing = false);
-    title(), history(), resize(), home(), refresh(), changed();
+    (picked = undefined), delete o.copying.area, (said = ''), (sizing = removing = false);
+    title(), history(), resize(), refresh(), home(), changed();
   }
   function add(l: Level) { levels.push(l); show(levels.length - 1); }
   $('menu').addEventListener('input', (e) => {
     if ((e.target as Element).id !== 'lname') return;
-    doc.level.name = (e.target as HTMLInputElement).value.trim() || 'Untitled';
+    doc.whole.name = (e.target as HTMLInputElement).value.trim() || 'Untitled';
     title(), changed();
     const row = $('menu').querySelector('[aria-current=true]');
-    if (row) row.textContent = doc.level.name;
+    if (row) row.textContent = doc.whole.name;
   });
   $('menu').addEventListener('change', (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
@@ -677,15 +856,15 @@ function run(art: Art) {
     if (!b) return;
     const { m, v } = b.dataset;
     if (m !== 'remove') removing = false;
-    if (m === 'look') doc.edit((l) => { l.look = v as Look; }), refresh();
-    if (m === 'scatter') doc.edit((l) => { l.scatter = !l.scatter; }), refresh();
+    if (m === 'look') doc.edit((_, l) => { l.look = v as Look; }), refresh();
+    if (m === 'scatter') doc.edit((_, l) => { l.scatter = !l.scatter; }), refresh();
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;
     if (m === 'new') add(newLevel(`Level ${levels.length + 1}`, +v!));
     if (m === 'sample') add(sampleLevel());
     if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();
     if (m === 'remove') { if (removing) { levels.splice(open, 1); show(Math.max(0, open - 1)); } else removing = true; }
-    if (m === 'deliver') try { said = await store.deliver(doc.level); } catch (err) { said = `Not saved. ${(err as Error).message}`; }
+    if (m === 'deliver') try { said = await store.deliver(doc.whole); } catch (err) { said = `Not saved. ${(err as Error).message}`; }
     menu();
   });
   function closePops() { for (const id of ['menu', 'keys']) $(id).hidden = true; for (const id of ['lvl', 'keysbtn']) $(id).setAttribute('aria-expanded', 'false'); }
@@ -710,17 +889,19 @@ function run(art: Art) {
     cancel(), closePops(), chip(), quiet();
     picked = keep && doc.level.things.includes(keep) ? keep : undefined;
     refresh();
-    const file = writeLevel(doc.level);
+    const file = writeLevel(doc.whole), { home: h } = doc;
     if (here) {
       const middle = here === true ? cam.pick(doc.level.grid, { x: innerWidth / 2, y: innerHeight / 2 }) : here, start = file.things.find((t) => t.kind === 'start');
-      if (middle && start) Object.assign(start, nearestStand(doc.level, middle));
+      // Inside a building the squad starts in the room. The game goes by that start before the level's own.
+      if (h) file.things.find((t) => t.kind === 'cabin' && t.x === h.x && t.y === h.y)!.inside!.things.push({ kind: 'start', ...nearestStand(doc.level, middle ?? floor()) });
+      else if (middle && start) Object.assign(start, nearestStand(doc.level, middle));
     }
     draft = file;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(file));
     const frame = (playing = document.createElement('iframe'));
     frame.id = 'game';
     frame.title = 'The game';
-    frame.src = `${import.meta.env.BASE_URL}?map=iso&level=draft${scene ? `&scene=${placeId(scene)}` : ''}`;
+    frame.src = `${import.meta.env.BASE_URL}?map=iso&level=draft${scene ? `&scene=${h ? roomPlace(placeId(h), scene) : placeId(scene)}` : ''}`;
     frame.onload = () => {
       frame.contentWindow?.focus();
       frame.contentWindow?.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopImmediatePropagation(), stop(); }, true);
@@ -733,7 +914,7 @@ function run(art: Art) {
   let draft: LevelFile | undefined;
   /** While the game runs, the light, the weather and the sound can be changed as you watch. The draft gets them too, for a restart. */
   function tune(on: boolean) {
-    o.live = on;
+    (o.live = doc.outdoors = on), doc.touch();
     document.body.classList.toggle('tuning', on);
     $('tune').setAttribute('aria-pressed', String(on));
     refresh();
@@ -741,8 +922,8 @@ function run(art: Art) {
   }
   function tellGame() {
     if (!playing || !draft) return;
-    const { light, weather, sound } = doc.level;
-    Object.assign(draft, writeLevel(doc.level), { things: draft.things }); // the squad may have started somewhere else
+    const { light, weather, sound } = doc.whole;
+    Object.assign(draft, writeLevel(doc.whole), { things: draft.things }); // the squad may have started somewhere else
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
     playing.contentWindow?.postMessage({ light, weather, sound }, location.origin);
   }
@@ -768,21 +949,26 @@ function run(art: Art) {
     if (e.metaKey || e.ctrlKey) {
       if (e.code === 'KeyZ') e.preventDefault(), travel(e.shiftKey ? 'redo' : 'undo');
       if (e.code === 'KeyS') e.preventDefault(), saveNow();
+      if (e.code === 'KeyC' && o.tool === 'copy' && o.copying.area) e.preventDefault(), copyAct('take', '');
+      if (e.code === 'KeyV' && clip) e.preventDefault(), hold(clip);
       return;
     }
-    const tool = TOOLS[+e.key - 1], move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    const tool = tools()[+e.key - 1], move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
     else if (tool) setTool(tool.id);
+    else if (o.tool === 'plants' && (e.key === '[' || e.key === ']')) (o.plants.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.plants.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
     else if (e.key === '[' || e.key === ']') (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
     else if (e.code === 'KeyA') act('auto', '');
     else if (e.code === 'KeyL') $('dusk').click();
+    else if (e.code === 'KeyM') $('mapbtn').click();
     else if (e.code === 'KeyP') play(true);
     else if (e.key === '0') fit();
     else if (e.key === '+' || e.key === '=') zoom(1);
     else if (e.key === '-') zoom(-1);
     else if (e.key === '#') $('grid').click();
     else if (e.key === '?') pop('keys', 'keysbtn');
-    else if (e.key === 'Escape') closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (o.armed = false)), refresh();
+    else if (e.key === 'Escape' && o.tool === 'copy' && !drag) closePops(), hold(undefined);
+    else if (e.key === 'Escape') closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), (o.armed = false)), refresh();
     else if (e.key === 'Delete' || e.key === 'Backspace') removePicked();
     else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
   });
@@ -802,6 +988,7 @@ function run(art: Art) {
   history();
   resize();
   setTool('ground');
+  showMap(localStorage.getItem(MAP_KEY) !== 'off');
   $('loading').remove();
   requestAnimationFrame(frame);
   // The Mac app: an update waits here until it suits, or until the app is opened again.

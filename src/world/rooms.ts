@@ -7,7 +7,8 @@ import type { Level, Thing } from './levelFile';
 import { DEFAULT_SKY } from './levelWeather';
 import { DEFAULT_LIGHT } from './lighting';
 import { DEFAULT_SOUND } from './levelSound';
-import type { Seek } from './story';
+import { DEFAULT_WILD } from './plants';
+import { relink, type Seek } from './story';
 import art from './roomFrames.json';
 
 export type Frame = keyof typeof art;
@@ -132,7 +133,7 @@ export const ROOM_SIZE = 20; // tiles there are to build on, each way
 const MIN = 1, MAX = 24;
 
 export function roomLevel(room: Room, grid: IsoGrid, things: Thing[]): Level {
-  return { name: '', look: 'valley', scatter: false, light: { ...DEFAULT_LIGHT }, weather: { ...DEFAULT_SKY }, sound: { ...DEFAULT_SOUND }, grid, things, room };
+  return { name: '', look: 'valley', scatter: false, wild: { ...DEFAULT_WILD }, light: { ...DEFAULT_LIGHT }, weather: { ...DEFAULT_SKY }, sound: { ...DEFAULT_SOUND }, grid, things, room };
 }
 
 /** What a building starts with when you first open it: the cabin's painted room, as pieces you can move. */
@@ -193,23 +194,10 @@ export const roomPlace = (home: number, t: { x: number; y: number }) => home * P
 
 /** Moves a thing to its place in the whole world: its tile, every tile it names, and every number other things know it by. */
 function moved(t: Thing, dx: number, dy: number, ids: number, place: number): Thing {
-  const c = structuredClone(t), shift = (id?: number) => (id === undefined ? undefined : id + ids);
-  const cell = (p: { x?: number; y?: number }) => { if (p.x !== undefined && p.y !== undefined) (p.x += dx), (p.y += dy); };
-  c.place = place;
-  cell(c);
+  const c = structuredClone(t);
+  (c.place = place), (c.x += dx), (c.y += dy);
   if (c.id) c.id += ids;
-  if (c.opens) c.opens = c.opens.map((id) => id + ids);
-  if (c.dog?.walk) c.dog.walk = c.dog.walk.map(([x, y]) => [x + dx, y + dy]);
-  if (c.group?.after) c.group.after += ids;
-  if (c.group?.from) cell(c.group.from);
-  if (c.scene) {
-    if (c.scene.puzzle) c.scene.puzzle += ids;
-    if (c.scene.group) c.scene.group += ids;
-    for (const s of c.scene.steps) {
-      if (s.do === 'look') { cell(s); if (s.on) s.on = shift(s.on); }
-      if (s.do === 'open' && s.gate) s.gate = shift(s.gate);
-    }
-  }
+  relink(c, (id) => id + ids, ({ x, y }) => ({ x: x + dx, y: y + dy }));
   return c;
 }
 

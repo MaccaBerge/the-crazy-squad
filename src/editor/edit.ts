@@ -23,15 +23,15 @@ const underCabin = (l: Level, c: Cell) => thingAt(l, c.x, c.y)?.kind === 'cabin'
 
 /** The cells a square brush covers; the largest loses its corners so it feels round. */
 export function brush(g: IsoGrid, at: Cell, size: number): Cell[] {
-  const r = (size - 1) / 2, out: Cell[] = [];
+  const r = (size - 1) / 2, out: Cell[] = [], round = (x: number, y: number) => r <= 2 || Math.hypot(x - at.x, y - at.y) <= r + 0.3;
   for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++)
-    if (tileAt(g, x, y) && !(r > 1 && Math.abs(x - at.x) === r && Math.abs(y - at.y) === r)) out.push({ x, y });
+    if (tileAt(g, x, y) && round(x, y) && !(r > 1 && Math.abs(x - at.x) === r && Math.abs(y - at.y) === r)) out.push({ x, y });
   return out;
 }
 
-/** Everything joined to a cell that has the same ground, path and height. */
-export function sameGround(g: IsoGrid, at: Cell): Cell[] {
-  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}${!!t.tall}`; };
+/** Everything joined to a cell that has the same ground, path and height. `tall`: tall grass is a ground of its own. */
+export function sameGround(g: IsoGrid, at: Cell, tall = true): Cell[] {
+  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}${tall && !!t.tall}`; };
   const want = like(at), seen = new Set([at.y * g.w + at.x]), out = [at];
   for (const c of out) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const n = { x: c.x + dx, y: c.y + dy }, k = n.y * g.w + n.x;

@@ -2,6 +2,7 @@ import type * as Phaser from 'phaser';
 import { tileAt, STEP, type IsoGrid } from './iso';
 import { TILE } from './constants';
 import { riverFrame } from './river';
+import { DEFAULT_WILD, WILD_KINDS, type Wild } from './plants';
 import { TREE_TYPES, type TreeName, type TreeType } from '../nature/treeTypes';
 
 export const valleyArt = ['spruce', 'birch', 'granite', 'heather', 'fern'] as const;
@@ -42,19 +43,19 @@ export function paintTufts(ctx: CanvasRenderingContext2D) {
 }
 
 /** The tuft frame on a tile, if one grows there. */
-export function tuftAt(grid: IsoGrid, i: number, j: number) {
+export function tuftAt(grid: IsoGrid, i: number, j: number, {meadow,seed}: Readonly<Wild> = DEFAULT_WILD) {
   const t=tileAt(grid,i,j)!;
   if(t.gate || t.ground!=='grass' || t.ramp || (t.snow??0)>1) return; // deeper snow buries it
   const border=[[0,-1],[0,1],[1,0],[-1,0]].map(([x,y])=>tileAt(grid,i+x,j+y));
   if(border.some(n=>n?.ramp || n?.ground==='bridge')) return;
   const verge=border.some(n=>n?.ground==='path'||n?.path||n?.water||n?.h!==t.h);
-  const hash=Math.imul(i+1,73856093)^Math.imul(j+1,19349663);
-  if((hash>>>0)%100>=(verge?63:23)) return;
+  const hash=Math.imul(i+1+seed*131,73856093)^Math.imul(j+1,19349663);
+  if((hash>>>0)%100>=(verge?63:23)*meadow/100) return;
   return {frame:verge ? (hash>>>8)&7 : 4+((hash>>>8)&3), flip:!!(hash&64)};
 }
 
 // Fine details in native art pixels. A few grouped daisies break up the repeated turf.
-export function meadowTufts(scene: Phaser.Scene, grid: IsoGrid, origin:{x:number;y:number}) {
+export function meadowTufts(scene: Phaser.Scene, grid: IsoGrid, origin:{x:number;y:number}, wild?: Wild) {
   if(!scene.textures.exists(TUFTS)) {
     const tex=scene.textures.createCanvas(TUFTS,8*64,32)!;
     paintTufts(tex.getContext());
@@ -62,7 +63,7 @@ export function meadowTufts(scene: Phaser.Scene, grid: IsoGrid, origin:{x:number
     tex.refresh();
   }
   for(let j=0;j<grid.h;j++) for(let i=0;i<grid.w;i++) {
-    const tuft=tuftAt(grid,i,j);
+    const tuft=tuftAt(grid,i,j,wild);
     if(!tuft) continue;
     const t=tileAt(grid,i,j)!;
     const depth=t.h ? 10+((i+j)*1000+(t.h-1)*STEP+.5)*1e-6 : .1;
@@ -83,18 +84,18 @@ export const ROOTED: readonly ValleyArt[] = ['spruce','birch','heather'];
 export const isTree = (kind: ValleyArt) => kind === 'spruce' || kind === 'birch';
 
 /** How a plant's picture sits on its tile: scale, and the origin within the picture. */
-export const plantFit = (kind: ValleyArt, tx: number, ty: number) => ({
-  scale: !isTree(kind) && (tx+ty)%3===0 ? .375 : .5,
+export const plantFit = (kind: ValleyArt, tx: number, ty: number, size = 100) => ({
+  scale: (!isTree(kind) && (tx+ty)%3===0 ? .375 : .5)*size/100,
   originY: kind === 'spruce' ? .87 : kind === 'birch' ? .925 : .79,
 });
 
-/** Small ferns and heather at a plant's foot. `dx`, `dy`: screen px from it; `x`, `y`: their own foot in world px. */
-export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number) {
+/** Small ferns and heather at a plant's foot. `size`: the plant's, 1 as usual. `dx`, `dy`: screen px from it; `x`, `y`: their own foot in world px. */
+export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, size = 1) {
   if (!isTree(kind) && kind!=='granite' && kind!=='heather') return [];
   const seed = tx*31+ty*17, wx=(tx+.5)*TILE, wy=(ty+.5)*TILE, level=tileAt(grid,tx,ty)!.h;
   return Array.from({length: isTree(kind) ? 5 : 2}, (_,i) => {
-    const dx = ((seed+11*i)%23-11)*(isTree(kind)?1.35:.74), dy = ((seed+5*i)%9-4)*.6;
-    return {dx,dy,x:wx+dy+dx/2,y:wy+dy-dx/2,flowers:(seed+i)%4===0,scale:(seed+i)%2 ? .25 : .375};
+    const dx = ((seed+11*i)%23-11)*(isTree(kind)?1.35:.74)*size, dy = ((seed+5*i)%9-4)*.6*size;
+    return {dx,dy,x:wx+dy+dx/2,y:wy+dy-dx/2,flowers:(seed+i)%4===0,scale:((seed+i)%2 ? .25 : .375)*Math.min(1,.4+.6*size)};
   }).filter(({x,y}) => {
     const ground=tileAt(grid,Math.floor(x/TILE),Math.floor(y/TILE));
     return ground && ground.h===level && !ground.ramp && ['grass','sand'].includes(ground.ground);
@@ -102,8 +103,11 @@ export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: numbe
 }
 
 // Low scenery follows the banks and path shoulders. Coordinates are tile centres.
-export function understory(grid: IsoGrid) {
+export function understory(grid: IsoGrid, wild: Readonly<Wild> = DEFAULT_WILD) {
+  const grows = WILD_KINDS.filter(k=>!wild.without.includes(k));
   const plants: { tx:number; ty:number; kind:ValleyArt; flip:boolean }[] = [];
+  if (!grows.length) return plants;
+  const near = new Set<string>(); // where each kind already stands, or stands beside
   for (let ty=0;ty<grid.h;ty++) for (let tx=0;tx<grid.w;tx++) {
     const tile = tileAt(grid,tx,ty)!;
     if (tile.gate || tile.path || (tile.ground !== 'grass' && tile.ground !== 'sand')) continue;
@@ -112,12 +116,14 @@ export function understory(grid: IsoGrid) {
     const water = riverFrame(grid,tx,ty);
     const path = around.some(t=>t?.ground === 'path' || t?.path);
     const lip = around.some(t=>t && t.h !== tile.h);
-    let h = Math.imul(tx+5,73856093)^Math.imul(ty+7,19349663);
+    let h = Math.imul(tx+5+wild.seed*131,73856093)^Math.imul(ty+7,19349663);
     h = Math.imul(h^(h>>>13),1274126177)>>>0;
-    if (h%100 >= (water ? 49 : lip ? 32 : path ? 25 : 9)) continue;
-    const kind = (water || lip) && (h&256) ? 'granite' : (h&512) ? 'fern' : 'heather';
-    if (plants.some(p=>p.kind===kind && Math.abs(tx-p.tx)+Math.abs(ty-p.ty)<=1)) continue;
+    if (h%100 >= (water ? 49*wild.water : lip ? 32*wild.cliffs : path ? 25*wild.paths : 9*wild.open)/100) continue;
+    const wants = (water || lip) && (h&256) ? 'granite' : (h&512) ? 'fern' : 'heather';
+    const kind = grows.includes(wants) ? wants : grows[(h>>>11)%grows.length];
+    if (near.has(kind+tx+','+ty)) continue;
     plants.push({tx,ty,kind,flip:!!(h&1024)});
+    for (const [x,y] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]) near.add(kind+(tx+x)+','+(ty+y));
   }
   return plants;
 }

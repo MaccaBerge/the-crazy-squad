@@ -7,6 +7,9 @@ import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './ed
 import { brightness, isPlaced, lampPanel, lightPanel } from './lightPanel';
 import { roomFloor } from './roomArt';
 import { furnitureBack, isFurniture } from '../world/rooms';
+import { asLevel, type Stamp } from './area';
+import { areaPanel, type Copying } from './areaPanel';
+import { miniature } from './miniature';
 import { storyPalette, storyThing, type Aim } from './storyPanel';
 import { headCount, isEnemy } from '../world/enemies';
 import { enemyPalette, enemyThing } from './enemyPanel';
@@ -16,6 +19,10 @@ import { isStory } from '../world/story';
 import { snowSample, snowy } from './snowArt';
 import { isSound } from '../world/levelSound';
 import { soundPanel, soundThing, type Listening } from './soundPanel';
+import { MIX_PICTURE, plantLook, plantPanel, type PlantOptions } from './plantPanel';
+import type { MixName } from './grow';
+import { readPlant, type PlantColour } from '../world/plants';
+import { isTree, type ValleyArt } from '../world/valleyNature';
 import { snowPanel } from './snowPanel';
 import { weatherPanel } from './weatherPanel';
 import { CATALOGUE, CATEGORIES, INDOOR_CATEGORIES, search, type Category, type ToolId } from './tools';
@@ -37,7 +44,10 @@ export interface Options {
   live?: boolean; // the game is running and the panel shows its light, weather and sound
   hears?: Listening; // what is being listened to while building
   floor: boolean; // inside a building: lay floor, or take it up
+  plants: PlantOptions;
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
+  copying: Copying;
+  stamps: Stamp[]; // areas saved to use again
 }
 
 const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water'], ['tall', 'Tall grass']];
@@ -62,7 +72,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o, !!l.room), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)) }[o.tool]();
+    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o, !!l.room), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)), copy: () => areaPanel(o.copying, l, o.stamps), plants: () => plantPanel(o, l) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -112,14 +122,18 @@ export class Panel {
     }
     const plant = CATALOGUE[picked.kind].category === 'Plants';
     const buttons = [plant ? '<button class="wide" data-act="flip">Flip</button>' : furnitureBack(picked.kind) ? '<button class="wide" data-act="turn">Turn</button>' : '', ONLY_ONE.includes(picked.kind) ? '' : '<button class="wide" data-act="copy">Copy</button>'].join('');
-    return `<section><h2>${CATALOGUE[picked.kind].name}</h2><div class="pic"><canvas data-art="thing:${picked.kind}"></canvas></div>${picked.kind === 'cabin' ? `<button class="wide go" data-act="inside">${picked.inside ? 'Edit the inside' : 'Make the inside your own'}</button><p>${picked.inside ? 'The squad goes in through the door.' : 'Until you do, the squad finds the usual cabin room behind the door.'}</p>` : ''}${buttons ? `<div class="row">${buttons}</div>` : ''}${canErase(picked) ? '<button class="wide" data-act="remove">Remove</button>' : `<p>${picked.kind === 'mat' ? 'The squad comes in and goes out here.' : 'The squad starts here when the level begins.'}</p>`}</section>`;
+    return `<section><h2>${CATALOGUE[picked.kind].name}</h2><div class="pic"><canvas data-art="thing:${picked.kind}${plant ? `:${readPlant(picked.plant).colour}` : ''}"></canvas></div>${plant ? `</section>${plantLook(picked)}<section>` : ''}${picked.kind === 'cabin' ? `<button class="wide go" data-act="inside">${picked.inside ? 'Edit the inside' : 'Make the inside your own'}</button><p>${picked.inside ? 'The squad goes in through the door.' : 'Until you do, the squad finds the usual cabin room behind the door.'}</p>` : ''}${buttons ? `<div class="row">${buttons}</div>` : ''}${canErase(picked) ? '<button class="wide" data-act="remove">Remove</button>' : `<p>${picked.kind === 'mat' ? 'The squad comes in and goes out here.' : 'The squad starts here when the level begins.'}</p>`}</section>`;
   }
 
   private draw(c: HTMLCanvasElement, o: Options, look: Look) {
-    const [act, v] = c.dataset.art!.split(':'), a = this.art, ctx = () => c.getContext('2d')!;
+    const [act, v, colour] = c.dataset.art!.split(':'), a = this.art, ctx = () => c.getContext('2d')!;
     const put = (cut: Cut, x = 0, y = 0) => ctx().drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, x, y, cut.w, cut.h);
     const size = (w: number, h: number, shown: number) => { c.width = w; c.height = h; c.style.height = `${shown}px`; };
-    if (act === 'ground') {
+    if (act === 'stamp') {
+      const s = v === 'hand' ? o.copying.stamp! : o.stamps[+v];
+      miniature(c, asLevel(s), a, v === 'hand' ? 400 : 200, v === 'hand' ? 240 : 128);
+      c.className = 'mini';
+    } else if (act === 'ground') {
       size(64, 48, 48);
       put(v === 'water' ? a.banks(look, 511) : a.valley(look, v === 'path' ? 15 : 0));
       if (v === 'tall') for (const [i, x, y] of [[0, -6, -6], [1, 16, -4], [2, 2, 1], [3, 12, 4]]) put(a.tall(i), x, y);
@@ -136,6 +150,16 @@ export class Panel {
       if (snow) put(snow);
       ctx().globalCompositeOperation = 'destination-over';
       put(snowy(a.ledge(0), 'ledge', +v));
+    } else if (act === 'mix') {
+      const mix = v as MixName, c2 = ctx(), close = !MIX_PICTURE[mix].some(([kind]) => isTree(kind));
+      size(close ? 64 : 112, close ? 50 : 88, 66);
+      c2.imageSmoothingEnabled = false;
+      for (const [x, y] of close ? [[0, 18]] : [[24, 24], [-8, 40], [56, 40], [24, 56]]) put(a.valley(look, 0), x, y);
+      if (mix === 'meadow') [[14, 26], [32, 22], [24, 31], [42, 33], [32, 40]].forEach(([x, y], i) => put(a.tall(i % 4), x - 24, y - 18));
+      for (const [kind, x, y, k, colour] of [...MIX_PICTURE[mix]].sort((p, q) => p[2] - q[2])) {
+        const cut = a.plant(kind, colour), w = cut.w * k, h = cut.h * k;
+        c2.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, Math.round(x - w / 2), Math.round(y - h * 0.88), w, h);
+      }
     } else if (act === 'piece') {
       const piece = handPiece(o.ground, +v), frame = +piece.slice(1);
       size(64, 32, 28);
@@ -143,7 +167,7 @@ export class Panel {
     } else if (v === 'stairs') (size(64, 64, 56), put(a.ledge(4)));
     else if (v === 'bridge') (size(64, 64, 56), put(a.crossing(2)), put(a.crossing(0)), put(a.crossing(3)));
     else {
-      const cut = a.thing[v as Thing["kind"]];
+      const cut = colour ? a.plant(v as ValleyArt, colour as PlantColour) : a.thing[v as Thing["kind"]];
       size(cut.w, cut.h, shownHeight(cut, isFurniture(v)));
       put(cut);
     }

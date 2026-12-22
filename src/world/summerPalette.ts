@@ -12,7 +12,7 @@ export function summerPalette(scene: Phaser.Scene, scenery: Phaser.GameObjects.I
   }
   for (const img of scenery) {
     const source = img.texture;
-    if (!keys.has(source.key)) continue;
+    if (!keys.has(source.key.split('~')[0])) continue;
     const key = 'summer:' + source.key;
     if (!scene.textures.exists(key)) {
       const sheet = source.getSourceImage() as HTMLImageElement | HTMLCanvasElement;
