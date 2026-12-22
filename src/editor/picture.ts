@@ -14,7 +14,7 @@ import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLoo
 import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
 import { GATE_FOOT } from './storyArt';
-import { groundSnow, snowSample, snowy } from './snowArt';
+import { groundSnow, snowSample, snowy, type Use } from './snowArt';
 
 export interface Item {
   cut: Cut;
@@ -38,8 +38,8 @@ const mid = (n: number) => (n + 0.5) * TILE;
 /** A piece of terrain: 64 px wide art at half size, hung from its top corner. */
 const tilePiece = (cut: Cut, p: Vec, depth: number, flip = false): Item => ({ cut, ...p, ox: cut.w / 2, oy: 0, scale: 0.5, depth, flip });
 
-function terrain(l: Level, art: Art): Item[] {
-  const g = l.grid, items: Item[] = [], falls = findFalls(g), snow = groundSnow(g, l.look, art);
+function terrain(l: Level, art: Art, use: Use): Item[] {
+  const g = l.grid, items: Item[] = [], falls = findFalls(g), snow = groundSnow(g, l.look, art, use);
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
     const t = tileAt(g, x, y)!, z = t.h * STEP, flat = !t.h, cx = mid(x), cy = mid(y);
     const cap = flat ? GROUND : sortKey(cx, cy, z - STEP), at = (h: number) => project(x * TILE, y * TILE, h);
@@ -137,7 +137,7 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   return [{ cut: shade, ...p, ox: 15, oy: shade.h / 2, scale: 0.4, depth: depth - 0.1, alpha: 0.6, thing: t }, { ...base, oy: 31, flip: t.flip }];
 }
 
-export function picture(l: Level, art: Art): Item[] {
+export function picture(l: Level, art: Art, use: Use = 'level'): Item[] {
   const planted = new Set(l.things.filter((t) => isPlant(t.kind) || isSecret(t.kind)).map((t) => t.y * l.grid.w + t.x));
   // Wild plants keep out of the cabin; the game closes those tiles.
   const cabin = l.things.find((t) => t.kind === 'cabin'), inside = (x: number, y: number) => !!cabin && x >= cabin.x && y >= cabin.y && x < cabin.x + 3 && y < cabin.y + 3;
@@ -147,7 +147,7 @@ export function picture(l: Level, art: Art): Item[] {
     return { cut, x: Math.round(p.x), y: Math.round(p.y), ox: cut.w / 2, oy: cut.h, scale: 0.5, depth: sortKey(r.x, r.y, r.z + 0.5) };
   });
   return [
-    ...terrain(l, art),
+    ...terrain(l, art, use),
     ...tall,
     ...wild.flatMap((p) => plant(l, art, p.kind, p.tx, p.ty, p.flip)),
     ...l.things.flatMap((t) => thingItems(l, art, t)),

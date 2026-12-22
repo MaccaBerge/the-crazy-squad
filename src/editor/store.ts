@@ -2,6 +2,7 @@
 // into the game when the editor runs from the dev server, downloaded otherwise. The Mac app has its own (desktop.ts).
 
 import { fromIsoLevel, newLevel, readLevel, writeLevel, type Level, type LevelFile } from '../world/levelFile';
+import { readStamp, writeStamp, type Stamp } from './area';
 import { isoRun } from '../world/isoRun';
 import { isoTestLevel } from '../world/isoTestLevel';
 
@@ -15,9 +16,9 @@ export function levelText(l: Level): string {
 }
 
 export interface LevelStore {
-  /** The levels being worked on. */
-  load(): { levels: Level[]; open: number };
-  save(levels: Level[], open: number): void;
+  /** The levels being worked on, and the areas saved to use again. */
+  load(): { levels: Level[]; open: number; stamps: Stamp[] };
+  save(levels: Level[], open: number, stamps: Stamp[]): void;
   /** Hands over a finished level. Resolves to where it went, in words. */
   deliver(l: Level): Promise<string>;
   readonly deliverLabel: string;
@@ -37,16 +38,17 @@ export class BrowserStore implements LevelStore {
   load() {
     const saved = this.storage.getItem(KEY);
     if (saved) {
-      const data = JSON.parse(saved) as { levels: LevelFile[]; open: number };
-      const levels = data.levels.flatMap((f) => { try { return [readLevel(f)]; } catch (e) { console.error('Skipped a saved level:', e); return []; } });
-      if (levels.length < data.levels.length) this.storage.setItem(`${KEY}/backup`, saved); // never lose what couldn't be read
-      if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)) };
+      const data = JSON.parse(saved) as { levels: LevelFile[]; open: number; stamps?: LevelFile[] };
+      const read = <T>(files: LevelFile[], how: (f: LevelFile) => T) => files.flatMap((f) => { try { return [how(f)]; } catch (e) { console.error('Skipped something saved:', e); return []; } });
+      const levels = read(data.levels, (f) => readLevel(f)), stamps = read(data.stamps ?? [], readStamp);
+      if (levels.length < data.levels.length || stamps.length < (data.stamps?.length ?? 0)) this.storage.setItem(`${KEY}/backup`, saved); // never lose what couldn't be read
+      if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)), stamps };
     }
-    return { levels: [sampleLevel(), newLevel('My first level')], open: 0 };
+    return { levels: [sampleLevel(), newLevel('My first level')], open: 0, stamps: [] };
   }
 
-  save(levels: Level[], open: number) {
-    this.storage.setItem(KEY, JSON.stringify({ levels: levels.map(writeLevel), open }));
+  save(levels: Level[], open: number, stamps: Stamp[]) {
+    this.storage.setItem(KEY, JSON.stringify({ levels: levels.map(writeLevel), open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}) }));
   }
 
   get deliverLabel(): string { return this.inGame ? 'Save into the game' : 'Download level file'; }
