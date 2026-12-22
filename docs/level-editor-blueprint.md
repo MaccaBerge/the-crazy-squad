@@ -5,7 +5,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Thirteen tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets, Sound, Plants. The options for the chosen tool are on the right.
+- Fourteen tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets, Sound, Copy, Plants. The options for the chosen tool are on the right.
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
 - It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
@@ -31,6 +31,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place, and the options panel |
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options and a picked lamp's, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tool's options, and rain and snow on the canvas |
+| `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and the Copy tool's options |
+| `src/editor/overview.ts`, `miniature.ts` | the level map in the corner, and a level drawn small |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
 | `src/world/plants.ts` | a plant's size and colour, and how much grows by itself |
 | `src/editor/grow.ts` | what the Plants brush grows where: the ready mixes, clumps, room beside paths, ways kept open |
@@ -185,6 +187,25 @@ Three pieces, and the cat treats. Pick one and click, or drag to make a path lon
 - **Listen plays a piece or a sound while building.** In Play they are chosen with "Light, weather and sound".
 - **All of it is our own**, written and made by the scripts in `art/sounds/`, so there is no licence to follow. A better recording can replace a file of the same name.
 - Volumes follow Music and Sound effects in Settings. While the game is paused, nature is quieter.
+
+## Copying an area
+
+Drag over the level with the Copy tool, then click to put the copy down as often as you like, in this level or another. "Save for later" keeps it in the list with a name.
+
+- **What you see before the click is the result.** The preview is the real level with the copy in it, shores and paths joined.
+- **A copy sits on the land it is put on.** It is raised or lowered as a whole, so a camp from the valley can go on a plateau.
+- **Paths join at its rim.** Everything else in the area is replaced.
+- **A copy stands on its own.** A copied terminal opens the copied gate. A link to something outside the area is let go, and the level menu says what is missing.
+- **"Bring the ground" off** puts down only the things, where they fit.
+- **Mirror swaps left and right.** There is no turning, because stairs climb north or west only.
+- **The squad's start is never copied or covered**, and a level keeps the one cabin it has.
+- **A saved area is a small level** in the same format, kept with the work in progress (`stamps`). A new thing a level can hold is copied by itself. If it points at another thing or a tile, add it to `relink` in `story.ts`.
+
+Saved areas stay on that Mac. To hand one over, put it in a level and share that.
+
+## The level map
+
+The whole level in the corner, with the start, the exit and the enemies, and a frame round what is on screen. Click or drag on it to go there. M or the Map button turns it off, and it stays the way it was left. Phones don't have room for it.
 
 ## Plants
 

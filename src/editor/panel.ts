@@ -5,6 +5,9 @@ import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
 import { isPlaced, lampPanel, lightPanel } from './lightPanel';
+import { asLevel, type Stamp } from './area';
+import { areaPanel, type Copying } from './areaPanel';
+import { miniature } from './miniature';
 import { storyPalette, storyThing, type Aim } from './storyPanel';
 import { headCount, isEnemy } from '../world/enemies';
 import { enemyPalette, enemyThing } from './enemyPanel';
@@ -40,6 +43,8 @@ export interface Options {
   hears?: Listening; // what is being listened to while building
   plants: PlantOptions;
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
+  copying: Copying;
+  stamps: Stamp[]; // areas saved to use again
 }
 
 const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water'], ['tall', 'Tall grass']];
@@ -64,7 +69,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)), plants: () => plantPanel(o, l) }[o.tool]();
+    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)), copy: () => areaPanel(o.copying, l, o.stamps), plants: () => plantPanel(o, l) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -119,7 +124,11 @@ export class Panel {
     const [act, v, colour] = c.dataset.art!.split(':'), a = this.art, ctx = () => c.getContext('2d')!;
     const put = (cut: Cut, x = 0, y = 0) => ctx().drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, x, y, cut.w, cut.h);
     const size = (w: number, h: number, shown: number) => { c.width = w; c.height = h; c.style.height = `${shown}px`; };
-    if (act === 'ground') {
+    if (act === 'stamp') {
+      const s = v === 'hand' ? o.copying.stamp! : o.stamps[+v];
+      miniature(c, asLevel(s), a, v === 'hand' ? 400 : 200, v === 'hand' ? 240 : 128);
+      c.className = 'mini';
+    } else if (act === 'ground') {
       size(64, 48, 48);
       put(v === 'water' ? a.banks(look, 511) : a.valley(look, v === 'path' ? 15 : 0));
       if (v === 'tall') for (const [i, x, y] of [[0, -6, -6], [1, 16, -4], [2, 2, 1], [3, 12, 4]]) put(a.tall(i), x, y);
