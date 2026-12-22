@@ -3,6 +3,7 @@ import { advanceShot, chestZ, clearRay, elevate } from '../combat/isoShots';
 import { DOG_FEET, IsoNavigation } from '../ai/isoNavigation';
 import { cellFeet } from '../ai/path';
 import { IsoView } from '../world/isoView';
+import type { RoomSpot } from '../world/rooms';
 import { atCabinDoor, cabinDoor } from '../world/cabin';
 import { chosenLevel } from '../world/chosenLevel';
 import { useLook } from '../world/look';
@@ -78,6 +79,7 @@ import { Shockwave, shockwaveAt } from '../fx/shockwave';
 const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) || 0;
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
 const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
+const DOOR = 180; // ms the screen takes to go dark, and to come back, on the way through a door
 const HURT = 0.18; // seconds a hit pushes you around before your input counts again
 const SABER = { glow: 0x2a63ff, edge: 0x6fa8ff, core: 0xf2f7ff }; // Marcus' blade: his blue
 const ZAP = 140; // ms a drone zap stays on screen
@@ -154,7 +156,9 @@ export class LevelScene extends Phaser.Scene {
   private music?: LevelSound['music']; // what the level's file asks for
   private sky: LevelWeather = DEFAULT_SKY;
   private isoName = '';
-  private entrance?: Vec;
+  private entrances: { door: Vec; room: number }[] = []; // cabin doors, and the room behind each: -1 is the painted one (CabinScene)
+  private rooms: readonly RoomSpot[] = []; // the insides of buildings
+  private going?: Phaser.Time.TimerEvent; // the squad is on its way through a door
   private biteGap = 0;
   private isoNav?: IsoNavigation;
   private readonly travelled = new Phaser.Math.Vector2();
@@ -343,6 +347,7 @@ export class LevelScene extends Phaser.Scene {
     this.toldChest = undefined;
     this.nextGleam = 0;
     this.queue = [];
+    this.going = undefined;
     this.speech = this.title = undefined; // they went with the HUD
     this.deflectT = 0;
     this.charge = 0;
@@ -468,14 +473,15 @@ export class LevelScene extends Phaser.Scene {
       level.dogs = [];
     }
     const cabin = new URLSearchParams(location.search).get('cabin');
-    if (!level.cabin) return;
+    const home = level.cabins?.[0];
+    if (!home) return;
     if (cabin === 'rear') {
-      level.spawn=cellFeet({x:level.cabin.x+1,y:level.cabin.y-1},this.party.active.body.h);
+      level.spawn=cellFeet({x:home.x+1,y:home.y-1},this.party.active.body.h);
       level.dogs=[];
     }
     if (cabin === '1' || cabin === 'door') {
-      const y = level.cabin.y + (cabin === 'door' ? 1 : 4);
-      level.spawn = cellFeet({ x: level.cabin.x + 3, y }, this.party.active.body.h);
+      const y = home.y + (cabin === 'door' ? 1 : 4);
+      level.spawn = cellFeet({ x: home.x + 3, y }, this.party.active.body.h);
       level.dogs = [];
     }
   }
@@ -501,7 +507,8 @@ export class LevelScene extends Phaser.Scene {
     const chosen = chosenLevel(this.level?.file), level: IsoLevel = chosen ?? isoTestLevel();
     useLook(level.look);
     this.isoName = level.name;
-    this.entrance = level.cabin && cabinDoor(level.cabin);
+    this.rooms = level.rooms ?? [];
+    this.entrances = (level.cabins ?? []).map((c) => ({ door: cabinDoor(c), room: this.rooms.findIndex((r) => r.door.x === c.x + 3 && r.door.y === c.y + 1) }));
     if (!chosen) this.reviewSpots(level);
     this.travelled.set(0, 0);
     Object.assign(tuning, windOf(level.weather ?? DEFAULT_SKY));
@@ -567,6 +574,7 @@ export class LevelScene extends Phaser.Scene {
     this.pack = this.brains.map(d => d.sprite);
     this.physics.add.collider(this.sprites, this.pack, undefined, () => !this.swing?.def.dash);
     this.physics.add.collider(this.pack, this.pack);
+    this.iso.show(this.iso.placeOf(spawn));
     this.iso.place(spawn, this.party.active.body, 0);
     this.facing = screenToWorldDir({ x: 0, y: 1 });
     this.done = false;
@@ -576,7 +584,8 @@ export class LevelScene extends Phaser.Scene {
 
   private createTopDown() {
     this.iso = this.ambience = this.music = undefined;
-    this.entrance = undefined;
+    this.entrances = [];
+    this.rooms = [];
     this.isoNav = undefined;
     const { map, layers, colliders } = loadMap(this, this.mapKey);
     const weather = (map.properties as { name: string; value: unknown }[]).find((p) => p.name === 'weather')?.value;
@@ -764,10 +773,12 @@ export class LevelScene extends Phaser.Scene {
       (this.swing = { def: spin, step: -1, t: 0, hit: new Set(), pull: 0, pulled: 0 }), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
     // Jonas keeps firing while the button is held, not only on key repeat.
     const autoFire = intent.attackHeld && !!this.party.active.attack?.[0]?.ball;
-    if (this.entrance && atCabinDoor(this.entrance, this.playerFeet) &&
-        intent.pressed.has('interact') && !this.swing && !this.minigun && !this.work) {
+    if (this.going) return void this.active.body.setVelocity(0, 0);
+    const way = this.wayThrough();
+    if (way && intent.pressed.has('interact') && !this.swing && !this.minigun && !this.work) {
       this.controller.consume('interact');
       this.active.body.setVelocity(0, 0);
+      if (way.to) return this.goThrough(way.to);
       this.scene.pause();
       this.scene.pause('hud');
       this.scene.launch('cabin', { controller: this.controller, texture: characterTexture(this.party.active) });
@@ -780,9 +791,38 @@ export class LevelScene extends Phaser.Scene {
     this.movePlayer(this.iso ? { ...intent, move: screenToWorldDir(intent.move) } : intent, dt);
   }
 
+  /** The door the squad stands at: from outside a building or, on its doormat, from inside. `to`: the tile behind it. */
+  private wayThrough(): { at: Vec; to?: Vec; out?: boolean } | undefined {
+    const feet = this.playerFeet, mat = this.rooms.find((r) => Math.floor(feet.x / TILE) === r.mat.x && Math.floor(feet.y / TILE) === r.mat.y);
+    if (mat) return { at: { x: (mat.mat.x + 0.5) * TILE, y: (mat.mat.y + 0.5) * TILE }, to: mat.door, out: true };
+    const e = this.entrances.find((o) => atCabinDoor(o.door, feet));
+    return e && { at: e.door, to: this.rooms[e.room]?.mat };
+  }
+
+  /** Through a door: dark for a moment, then the squad stands on the other side. */
+  private goThrough(to: Vec) {
+    const cam = this.cameras.main;
+    this.going = this.time.delayedCall(DOOR, () => {
+      this.going = undefined;
+      const def = this.party.active, p = cellFeet(to, def.body.h), from = this.playerFeet, b = this.active.body;
+      // What flies stays behind, but Marcus' drones come along.
+      this.shots = [];
+      for (const d of this.drones) (d.pos.x += p.x - from.x), (d.pos.y += p.y - from.y);
+      b.reset(p.x, p.y);
+      this.travelled.set(0, 0);
+      this.iso!.show(this.iso!.placeOf(p));
+      this.iso!.place(p, def.body, 0);
+      cam.centerOn(this.iso!.sprite.x, this.iso!.sprite.y);
+      cam.fadeIn(DOOR, 20, 14, 24);
+    });
+    cam.fadeOut(DOOR, 20, 14, 24);
+  }
+
   private stepDogs(dt: number, s: Vec) {
     const nav = this.isoNav;
-    const pack = this.brains.filter((d) => !d.out), feet = pack.map((d) => d.feet);
+    const here = (d: DogAI) => !this.iso || this.iso.placeOf(d.feet) === this.iso.placeOf(s); // the others can't get to you: they stand still
+    for (const d of this.brains) if (!d.out && !here(d)) d.sprite.body.setVelocity(0);
+    const pack = this.brains.filter((d) => !d.out && here(d)), feet = pack.map((d) => d.feet);
     // Every dog that's after you gets its own spot round you. The closest ones that fit (packSpace apart) take the inner
     // ring, within biting reach; the rest wait in an outer ring and step in as spots free up (dog AI blueprint §5).
     const hunters = pack.filter((d) => HUNTING.has(d.state)).sort((a, b) => Phaser.Math.Distance.BetweenPoints(a.feet, s) - Phaser.Math.Distance.BetweenPoints(b.feet, s));
@@ -1274,9 +1314,10 @@ export class LevelScene extends Phaser.Scene {
         this.prompt.setText(this.party.active.verb !== p.verb ? this.party.members.find((m) => m.verb === p.verb)!.name : lastDevice.pad ? 'B' : 'F').setTint(c).setPosition(x, y - 24 + (blink ? 0 : -1)).setVisible(true);
       }
     }
-    if (this.iso && this.entrance && atCabinDoor(this.entrance, s) && !this.runner) {
-      const door = this.iso.projectFeet(this.entrance);
-      this.prompt.setText(lastDevice.pad ? 'B ENTER' : 'F ENTER').setTint(0xffdf8b)
+    const way = this.iso && !this.runner && !this.going && this.wayThrough();
+    if (this.iso && way && !(way.out && shown)) {
+      const door = this.iso.projectFeet(way.at);
+      this.prompt.setText(`${lastDevice.pad ? 'B' : 'F'} ${way.out ? 'GO OUT' : 'ENTER'}`).setTint(0xffdf8b)
         .setPosition(door.x, door.y - 38).setVisible(true);
       shown = true;
     }
@@ -1683,12 +1724,19 @@ export class LevelScene extends Phaser.Scene {
     this.controller.clearPresses(); // a press still buffered from fighting mustn't count as the first skip press
     this.cutsceneFrom = this.cutsceneAt = this.time.now;
     const actor = this.iso?.sprite ?? this.active;
-    const spot = (st: CutsceneStep) => {
+    const spot = (st: CutsceneStep): (Vec & { place?: number }) | undefined => {
       if (st.do === 'pan') return ref(st.to);
       if (st.do === 'back') return { x: actor.x, y: actor.y - 10 };
       if (st.do !== 'look' || !this.iso) return;
       const dog = st.at.dog === undefined ? undefined : this.brains[st.at.dog], p = this.iso.projectFeet(dog && !dog.out ? dog.feet : st.at);
-      return { x: p.x, y: p.y - 10 };
+      return { x: p.x, y: p.y - 10, place: this.iso.placeOf(dog && !dog.out ? dog.feet : st.at) };
+    };
+    /** A room and the level outside are far apart: from one to the other the camera jumps. */
+    const reach = (st: CutsceneStep, p: Vec & { place?: number }) => {
+      const place = st.do === 'back' ? this.iso?.placeOf(this.playerFeet) : p.place;
+      if (place === undefined || !this.iso || place === this.iso.shown) return;
+      this.iso.show(place);
+      cam.centerOn(p.x, p.y);
     };
     cam.stopFollow();
     this.endCutscene = letterbox(hud);
@@ -1696,7 +1744,7 @@ export class LevelScene extends Phaser.Scene {
     this.runner = new Runner(steps, {
       play: (st) => {
         const p = spot(st);
-        if (p) cam.stopFollow().pan(p.x, p.y, st.ms, 'Sine.easeInOut', true);
+        if (p) reach(st, p), cam.stopFollow().pan(p.x, p.y, st.ms, 'Sine.easeInOut', true);
         if (st.do === 'say') this.speech = new SpeechBox(hud, st.who, st.text);
         if (st.do === 'title') this.title = showTitle(hud, st.text, st.ms);
         if (st.do === 'shake') this.shake(st.ms, 0.008);
@@ -1704,7 +1752,7 @@ export class LevelScene extends Phaser.Scene {
       },
       finish: (st) => {
         const p = spot(st);
-        if (p) cam.panEffect.reset(), cam.centerOn(p.x, p.y);
+        if (p) reach(st, p), cam.panEffect.reset(), cam.centerOn(p.x, p.y);
         if (st.do === 'back') this.rig.follow(actor);
         if (st.do === 'say') this.speech = this.speech?.destroy() as undefined;
         if (st.do === 'title') this.title = this.title?.() as undefined;
@@ -1893,7 +1941,7 @@ export class LevelScene extends Phaser.Scene {
     this.worldT += (delta / 1000) * this.slow;
     const worldDt = Math.min(delta / 1000, 0.05) * this.slow;
     this.iso?.weather(worldDt,tuning);
-    if (this.iso) this.ambience?.update(this.playerFeet, { ...this.iso.weather.air(), wind: this.sky.wind, snowy: !!this.iso.snow }, delta / 1000);
+    if (this.iso) this.ambience?.update(this.playerFeet, { ...this.iso.weather.air(), wind: this.sky.wind, snowy: !!this.iso.snow, indoors: this.iso.placeOf(this.playerFeet) >= 0 }, delta / 1000);
     const velocity = this.iso ? this.travelled : s.body.velocity;
     if (this.iso) this.iso.place({ x: s.body.center.x, y: s.body.bottom }, this.party.active.body, worldDt);
     if (this.iso?.snow) {

@@ -11,6 +11,7 @@ import type { LevelSound, Source } from './levelSound';
 import type { LevelWeather } from './levelWeather';
 import type { LampLook, LevelLight, LightKind } from './lighting';
 import type { PickupKind } from './pickups';
+import type { RoomSpot } from './rooms';
 import type { SecretSpot } from './secrets';
 import type { StoryRun } from './story';
 import type { Fall } from './tileLook';
@@ -20,8 +21,11 @@ import type { Zone } from './zones';
 export interface IsoLevel {
   name: string;
   look?: 'valley' | 'summer'; // the art set
-  cabin?: Vec; // north corner in tiles, three tiles per wall
-  grid: IsoGrid;
+  cabins?: Vec[]; // north corners in tiles, three tiles per wall
+  grid: IsoGrid; // everything there is to walk on
+  yard?: IsoGrid; // the part of it that is out of doors, sharing its tiles; unset: all of it
+  rooms?: RoomSpot[]; // the insides of buildings
+
   spawn: Vec; // world px
   dogs: ({ kind: DogKind; tx: number; ty: number } & DogPlan)[];
   trees: { name: TreeName; tx: number; ty: number }[];
@@ -116,5 +120,5 @@ export function isoTestLevel() {
     { kind: 'lantern', tx: 27, ty: 17 },
     { kind: 'lantern', tx: 9, ty: 16 },
   ];
-  return { name: 'Terrace Trail', lights, scatter: true, cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] } satisfies IsoLevel;
+  return { name: 'Terrace Trail', lights, scatter: true, cabins: [cabin], dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] } satisfies IsoLevel;
 }

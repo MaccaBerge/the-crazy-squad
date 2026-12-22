@@ -3,9 +3,9 @@ import { TILE } from './constants';
 import { shadowAt } from './valleyClock';
 
 // Heights in world pixels. Only the solid trees registered by IsoView cast crowns.
-export function canopyHeights(grid:IsoGrid,trunks:readonly {x:number;y:number;z:number}[],cabin?:{x:number;y:number}) {
+export function canopyHeights(grid:IsoGrid,trunks:readonly {x:number;y:number;z:number}[],cabins:readonly {x:number;y:number}[]=[]) {
   const heights=Float32Array.from(grid.tiles,t=>t.h*STEP);
-  if(cabin) for(let y=cabin.y;y<cabin.y+3;y++) for(let x=cabin.x;x<cabin.x+3;x++)
+  for(const cabin of cabins) for(let y=cabin.y;y<cabin.y+3;y++) for(let x=cabin.x;x<cabin.x+3;x++)
     if(tileAt(grid,x,y)) heights[y*grid.w+x]+=48;
   for(const tree of trunks) {
     const i=Math.floor(tree.y/TILE)*grid.w+Math.floor(tree.x/TILE);

@@ -37,7 +37,7 @@ function corners(img: Image): [number, number, number, number][] {
       const u = (x - (img.x - img.frame.cutX * k)) / k, foot = img.y + (184 - Math.abs(u - 114) / 2) * k;
       return [x, y, z, foot - y];
     }
-    if (img.originY > 0.5) return [x, y, z, img.y - y]; // standing: all of it belongs to the ground at its foot
+    if (img.texture.key === 'rooms' ? !/floor|mat|rug|skirt/.test(img.frame.name) : img.originY > 0.5) return [x, y, z, img.y - y]; // standing: all of it belongs to the ground at its foot
     return [x, y, y === bottom && img.texture.key === 'ledge' ? z - STEP : z, 0]; // lying, or a cliff down to the step below
   }));
 }

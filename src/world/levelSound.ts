@@ -61,8 +61,10 @@ export function writeVoice(kind: SoundKind, data: unknown): Partial<Voice> | und
 export interface Source extends Vec, Voice { loop: Loop }
 /** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. */
 export type Heard = Record<Loop, { loud: number; pan: number }>;
-export interface Air { night: number; rain: number; wind: Wind; snowy: boolean }
+export interface Air { night: number; rain: number; wind: Wind; snowy: boolean; indoors?: boolean }
 
+/** How much of the weather and the animals outside is heard inside a building. */
+const THROUGH_WALLS = 0.3;
 const BREATH: Record<Wind, number> = { still: 0, breeze: 0.2, windy: 0.6, storm: 1 };
 const WATER = { reach: 7, enough: 8 }; // tiles; a pool with fewer tiles than `enough` in earshot is quieter
 
@@ -94,6 +96,7 @@ export class Soundscape {
       out.rain.loud = air.snowy ? 0 : air.rain ** 0.6; // snow falls without a sound
       out.birds.loud = alive * Math.max(0, 1 - air.night * 1.6);
       out.crickets.loud = alive * Math.max(0, air.night * 1.6 - 0.6);
+      if (air.indoors) for (const l of ['wind', 'rain', 'birds', 'crickets'] as const) out[l].loud *= THROUGH_WALLS;
     }
     this.placed.forEach((s) => near(s));
     return out;

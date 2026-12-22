@@ -25,6 +25,7 @@ export class PreloadScene extends Phaser.Scene {
   preload() {
     if (ISO || [...LEVELS, ...MADE].some((l) => l.file)) {
       this.load.image('cabin-room', 'assets/iso/cabin-room.png');
+      this.load.image('rooms', 'assets/iso/rooms.png');
       this.load.image('valley-cabin', 'assets/iso/cabin.png');
       for (const name of valleyArt) this.load.image('nature:'+name, 'assets/iso/'+name+'.png');
       for (const [key, file] of [['banks', 'banks'], ['summer-banks', 'summer-banks'], ['iso-ground', 'pixellab'], ['summer-iso-ground', 'summer-meadow']])

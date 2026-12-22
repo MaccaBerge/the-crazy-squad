@@ -21,7 +21,7 @@ export class Ambience {
 
   constructor(private readonly scene: Phaser.Scene, level: IsoLevel) {
     this.sound = { ...(level.sound ?? DEFAULT_SOUND) };
-    this.scape = new Soundscape(level.grid, level.falls, (level.lights ?? []).filter((l) => l.kind === 'campfire').map((l) => ({ x: l.tx, y: l.ty })), level.sounds ?? []);
+    this.scape = new Soundscape(level.yard ?? level.grid, level.falls, [...(level.lights ?? []).filter((l) => l.kind === 'campfire').map((l) => ({ x: l.tx, y: l.ty })), ...(level.rooms ?? []).flatMap((r) => r.furniture.filter((t) => t.kind === 'fireplace'))], level.sounds ?? []);
     const { PAUSE, SHUTDOWN } = Phaser.Scenes.Events, duck = () => this.volumes(DUCK);
     scene.events.on(PAUSE, duck);
     scene.events.once(SHUTDOWN, () => { scene.events.off(PAUSE, duck); for (const p of this.playing.values()) p.sound?.destroy(); this.playing.clear(); });

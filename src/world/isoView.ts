@@ -25,6 +25,8 @@ import { valleyWeather } from './valleyWeather';
 import { addBlock, addChest, type Block } from './secretsView';
 import type { SecretSpot } from './secrets';
 import type { IsoLevel } from './isoTestLevel';
+import { addRooms } from './roomsView';
+import { roomAt, ROOM_BACKGROUND, type RoomSpot } from './rooms';
 
 const FADED = 0.4; // what a tall thing fades to while the active character is behind it
 const STANDING = 10; // depth of the sorted band; sort keys are added to it, scaled down
@@ -36,6 +38,10 @@ export class IsoView {
   readonly grass: ReturnType<typeof tallGrass>;
   readonly weather: ReturnType<typeof valleyWeather>;
   readonly grid: IsoGrid;
+  private readonly yard: IsoGrid; // the part of the grid that is out of doors: everything but the rooms
+  private readonly rooms: readonly RoomSpot[];
+  private room = -1; // the room on screen, or -1 outside
+  private outside!: Phaser.Geom.Rectangle; // how far the camera goes out of doors
   private origin = { x: 0, y: 0 }; // screen px of world (0, 0, 0)
   readonly sprite: Phaser.GameObjects.Sprite;
   private pos: Vec = { x: 0, y: 0 };
@@ -47,6 +53,8 @@ export class IsoView {
   private glints: WaterTile[] = [];
   readonly water: ReturnType<typeof waterEffects>;
   readonly snow: ReturnType<typeof isoSnow>;
+  private lit = 0;
+  private light: (t: number, all: boolean) => void = () => {};
   private readonly blocks = new Map<number, Block>(); // cracked walls and false cliffs
   private readonly chests = new Map<number, Phaser.GameObjects.Image>();
   readonly casters = new Map<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, number>();
@@ -68,24 +76,27 @@ export class IsoView {
     makeIsoArt(scene);
     const start = scene.children.list.length;
     this.grid = level.grid;
-    const { w, h } = this.grid;
-    const top = Math.max(...this.grid.tiles.map((t) => t.h)) * STEP + 160; // room above the highest tile, so the camera can centre on it
+    this.yard = level.yard ?? level.grid;
+    this.rooms = level.rooms ?? [];
+    const { w, h } = this.yard, indoors = (t: { tx: number; ty: number }) => roomAt(this.rooms, t.tx, t.ty) >= 0;
+    const top = Math.max(...this.yard.tiles.map((t) => t.h)) * STEP + 160; // room above the highest tile, so the camera can centre on it
     this.origin = { x: h * TILE, y: top };
-    this.scene.cameras.main.setBackgroundColor(0x24452f).setBounds(0, 0, (w + h) * TILE, (w + h) * TILE / 2 + top + 16);
-    this.snow = isoSnow(scene, this.grid);
+    this.outside = new Phaser.Geom.Rectangle(0, 0, (w + h) * TILE, (w + h) * TILE / 2 + top + 16);
+    this.scene.cameras.main.setBackgroundColor(0x24452f).setBounds(0, 0, this.outside.width, this.outside.height);
+    this.snow = isoSnow(scene, this.yard);
     this.drawTiles(level.falls);
     this.prepareNature();
-    meadowTufts(scene,this.grid,this.origin);
-    this.grass=tallGrass(scene,this.grid,this.origin,this.depthOf.bind(this));
+    meadowTufts(scene,this.yard,this.origin);
+    this.grass=tallGrass(scene,this.yard,this.origin,this.depthOf.bind(this));
     const plants = level.plants ?? [], secrets = level.secrets ?? [];
-    if (level.scatter) for (const plant of understory(this.grid)) {
+    if (level.scatter) for (const plant of understory(this.yard)) {
       if ([...level.trees, ...plants, ...secrets].some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
       this.addNature(plant.kind,plant.tx,plant.ty,plant.flip);
     }
     for (const t of level.trees) this.addTree(t.name, t.tx, t.ty);
     for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip);
     const veiled = this.addSecrets(secrets);
-    const lamps = (level.lights ?? []).map((l): Lamp & ReturnType<typeof addLight> => {
+    const lamps = (level.lights ?? []).filter((l) => !indoors(l)).map((l): Lamp & ReturnType<typeof addLight> => {
       const x = (l.tx+.5)*TILE, y = (l.ty+.5)*TILE, z = surfaceZ(this.grid,x,y), at = this.at(x,y,z);
       const parts = addLight(scene,l.kind,at,this.depthOf(x,y,z),z,l.look?.colour);
       this.casters.set(parts.body,z);
@@ -103,8 +114,8 @@ export class IsoView {
       scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => scene.game.events.off('valley-profile', toggle));
       toggle(probe.mode);
     }
-    const {windows,spill} = level.cabin ? this.addCabin(level.cabin) : {windows:[],spill:[]};
-    const lighting = valleyLight(scene,this.grid,this.origin,this.trunks,level.cabin,this.snow?.covers,level.beams);
+    const homes = (level.cabins ?? []).map((c) => this.addCabin(c)), windows = homes.flatMap((c) => c.windows), spill = homes.flatMap((c) => c.spill);
+    const lighting = valleyLight(scene,this.yard,this.origin,this.trunks,level.cabins,this.snow?.covers,level.beams);
     // A hidden path shades the ground like any tree, but nobody bumps into it.
     for (const t of veiled) this.trunks.splice(this.trunks.indexOf(t),1);
     for (const s of secrets) if (s.kind==='chest') this.trunks.push({x:(s.tx+.5)*TILE,y:(s.ty+.5)*TILE,z:surfaceZ(this.grid,(s.tx+.5)*TILE,(s.ty+.5)*TILE)});
@@ -119,7 +130,7 @@ export class IsoView {
     const scenery = scene.children.list.slice(start).filter((obj): obj is Phaser.GameObjects.Image =>
       obj instanceof Phaser.GameObjects.Image && !excluded.has(obj) && !obj.texture.key.startsWith('contact-'));
     const flames = lamps.map((l) => l.flame());
-    this.water=waterEffects(scene,this.grid,this.origin,this.glints,this.casters);
+    this.water=waterEffects(scene,this.yard,this.origin,this.glints,this.casters);
     this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,spill,this.water,{...(level.light ?? DEFAULT_LIGHT)},lamps,!!this.snow,level.weather ?? DEFAULT_SKY);
     const {palette} = art;
     if (palette === 'summer' || palette === 'study') summerPalette(scene, scenery, palette === 'study');
@@ -131,10 +142,15 @@ export class IsoView {
       for(const {image,rapid,phase} of this.glints)
         image.setFrame((rapid?28:20)+((rapid?tick:tick>>2)+phase)%8);
     }});
+    // The rooms come after `scenery`: the hour of the day and the weather don't reach them.
+    const inside = addRooms({ scene, at: this.at.bind(this), depthOf: this.depthOf.bind(this) }, this.grid, this.rooms, (level.lights ?? []).filter(indoors));
+    for (const { parts, x, y } of inside.tall) this.addOccluder(parts, sortKey(x, y, 0));
+    this.light = inside.light;
+    flames.push(...inside.flames);
     let burn = 0;
     if (flames.length) scene.time.addEvent({delay: 100, loop: true, callback: () => {
       burn++;
-      flames.forEach((f,i) => f.setFrame(1+(burn+i*3)%FLAMES).setVisible(this.weather.light.lamps!=='off'));
+      flames.forEach((f,i) => f.setFrame(1+(burn+i*3)%FLAMES).setVisible(i>=lamps.length || this.weather.light.lamps!=='off'));
     }});
 
     this.footprint = scene.add.graphics().setDepth(100).setVisible(false);
@@ -150,12 +166,12 @@ export class IsoView {
 
   /** Flat level-0 ground goes in one unsorted band at the bottom; every raised piece is sorted with the characters. */
   private drawTiles(falls: IsoLevel["falls"]) {
-    const { w, h } = this.grid;
+    const { w, h } = this.yard;
     for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
-      const t = tileAt(this.grid, tx, ty)!;
+      const t = tileAt(this.yard, tx, ty)!;
       const cx = (tx + 0.5) * TILE, cy = (ty + 0.5) * TILE;
-      const frame = pathFrame(this.grid, tx, ty);
-      const look = tileTop(this.grid, tx, ty);
+      const frame = pathFrame(this.yard, tx, ty);
+      const look = tileTop(this.yard, tx, ty);
       const high = t.h * STEP; // kept on each picture as its `state`: lamplight asks how high the ground it shows is (lamps.ts)
       const top = (x: number, y: number, depth: number) => {
         if (look.sheet === 'banks') {
@@ -167,8 +183,8 @@ export class IsoView {
             this.glints.push({image,rapid,phase,bed,tx,ty});
           }
           if (t.ground === 'bridge') {
-            const north = bridgeRunsNorth(this.grid,tx,ty), z = t.h*STEP;
-            const first = tileAt(this.grid,north ? tx : tx-1,north ? ty-1 : ty)?.ground !== 'bridge';
+            const north = bridgeRunsNorth(this.yard,tx,ty), z = t.h*STEP;
+            const first = tileAt(this.yard,north ? tx : tx-1,north ? ty-1 : ty)?.ground !== 'bridge';
             const piece = (i: number, d: number) => {
               const img = this.scene.add.image(x,y-16,'crossing',i)
                 .setScale(.5).setOrigin(.5,0).setDepth(d).setFlipX(north).setState(high);
@@ -204,8 +220,8 @@ export class IsoView {
         if (surface) parts.push(surface);
         const snow = cap ? cover(p,depth) : undefined;
         if (snow) parts.push(snow);
-        const south = (tileAt(this.grid,tx,ty+1)?.h ?? 0) <= k;
-        const east = (tileAt(this.grid,tx+1,ty)?.h ?? 0) <= k;
+        const south = (tileAt(this.yard,tx,ty+1)?.h ?? 0) <= k;
+        const east = (tileAt(this.yard,tx+1,ty)?.h ?? 0) <= k;
         if (south || east) {
           const face = this.scene.add.image(p.x,p.y,'ledge', (frame >> 4) % 4)
             .setScale(.5).setOrigin(.5,0).setDepth(depth).setState((k+1)*STEP);
@@ -340,7 +356,7 @@ export class IsoView {
     const img = this.scene.add.image(p.x,p.y,key).setDepth(depth)
       .setScale(fit.scale).setFlipX(flip).setOrigin(.5,fit.originY).setState(z);
     this.snow?.wear(img,kind,tx,ty);
-    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.grid,kind,tx,ty)) {
+    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.yard,kind,tx,ty)) {
       const foot = this.scene.add.image(Math.round(p.x+dx),Math.round(p.y+dy),flowers?'rooted:heather':'nature:fern')
         .setOrigin(.5,.83).setScale(scale).setFlipX(dx<0)
         .setTint(flowers?0xffedcb:dy<0?0x8fb298:0xfaffad)
@@ -356,6 +372,23 @@ export class IsoView {
   private addOccluder(parts: Phaser.GameObjects.Image[], key: number, front?: Vec) {
     const bounds = parts.reduce((r, p) => Phaser.Geom.Rectangle.Union(r, p.getBounds()), parts[0].getBounds());
     this.occluders.push({ parts, key, bounds, front });
+  }
+
+  /** Which place a spot in the world is in: a room, or -1 outside. */
+  placeOf(p: Vec) { return this.rooms.length ? roomAt(this.rooms, Math.floor(p.x / TILE), Math.floor(p.y / TILE)) : -1; }
+  get shown() { return this.room; }
+
+  /** Shows a room, or the level outside (-1). The camera keeps to it. A room smaller than the view sits in the middle. */
+  show(place: number) {
+    this.room = place;
+    const cam = this.scene.cameras.main, r = this.rooms[place];
+    this.weather.indoors(!!r);
+    if (!r) return void cam.setBounds(0, 0, this.outside.width, this.outside.height);
+    cam.setBackgroundColor(ROOM_BACKGROUND);
+    this.light(0, true);
+    const { x: left } = this.at(r.x * TILE, (r.y + r.h) * TILE), { x: right } = this.at((r.x + r.w) * TILE, r.y * TILE), top = this.at(r.x * TILE, r.y * TILE).y - 84, bottom = this.at((r.x + r.w) * TILE, (r.y + r.h) * TILE).y + 28;
+    const w = Math.max(right - left + 40, cam.width / cam.zoom), h = Math.max(bottom - top, cam.height / cam.zoom);
+    cam.setBounds((left + right - w) / 2, (top + bottom - h) / 2, w, h);
   }
 
   get debug() { return this.footprint.visible; }
@@ -400,6 +433,7 @@ export class IsoView {
     this.casters.set(this.sprite,surfaceZ(this.grid,pos.x,pos.y));
     this.sprite.setPosition(x, y).setDepth(depth);
     this.shadow.setPosition(x, y).setDepth(depth - KEY_SCALE * 0.1);
+    if (this.room >= 0) this.light((this.lit += dt), false);
     this.fadeOccluders(dt);
   }
 

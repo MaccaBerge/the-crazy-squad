@@ -26,8 +26,8 @@ test('fixed previews keep their rain intensity throughout the cycle',()=>{
 });
 
 test('ground spray avoids roof, canopy, water and ramps but reaches the deck',()=>{
-  const {grid,cabin}=isoTestLevel();
-  const heights=canopyHeights(grid,[{x:8*TILE,y:17*TILE,z:0}],cabin);
+  const { grid, cabins: [cabin] } = isoTestLevel();
+  const heights=canopyHeights(grid,[{x:8*TILE,y:17*TILE,z:0}],[cabin]);
   const sites=impactSites(grid,heights,{x:0,y:0});
   const centre=(x:number,y:number)=>({x:(x-y)*TILE,y:(x+y+1)*TILE/2});
   for(const [x,y] of [[23,13],[8,17],[18,19],[8,14]]) expect(sites).not.toContainEqual(centre(x,y));

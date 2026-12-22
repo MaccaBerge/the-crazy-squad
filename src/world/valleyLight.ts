@@ -39,7 +39,7 @@ export function paintRay(c:CanvasRenderingContext2D) {
 /** How far a sunbeam leans, given where the sun is. */
 export const rayLean=(sunAngle:number)=>-Math.atan(1.52*Math.sin(sunAngle)/Math.sin(.9));
 
-export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabin?:{x:number;y:number},
+export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabins?:readonly {x:number;y:number}[],
   snowAt?:(i:number,j:number,px:number,py:number)=>boolean, placed:readonly {tx:number;ty:number}[]=[]) {
   const layers: Phaser.GameObjects.Image[]=[];
   const {w,h}=grid;
@@ -103,7 +103,7 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
     ctx.fillRect(0,0,64,64);
     pool.refresh();
   }
-  const heights=canopyHeights(grid,trunks,cabin);
+  const heights=canopyHeights(grid,trunks,cabins);
   const gaps=[];
   // The builder's own sunbeams take the place of the usual few, and always find a gap in the leaves.
   const spots=placed.length ? placed.map(b=>[b.tx,b.ty]) : [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]];
