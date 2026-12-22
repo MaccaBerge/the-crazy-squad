@@ -49,7 +49,9 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 |---|---|
 | `desktop/main.mjs` | the window, the menu, and serving the built site at `squad://editor` |
 | `desktop/files.mjs` | everything that touches files, with tests |
-| `desktop/preload.cjs` | the four things the page may ask for: read and write work in progress, share a level, pick a file |
+| `desktop/updates.mjs` | fetching a newer editor and game, and going back from a broken one, with tests |
+| `desktop/pack.mjs` | numbers a build and packs it as an update |
+| `desktop/preload.cjs` | what the page may ask for: read and write work in progress, share a level, pick a file, update |
 | `src/editor/desktop.ts` | the app's `LevelStore` |
 | `scripts/importLevels.mjs` | `npm run levels`: checks the shared levels and copies them into the game |
 
@@ -59,6 +61,16 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 - **The app is not signed by Apple.** It has a local signature only, so the first open on a Mac goes through System Settings, Privacy & Security, Open Anyway.
 
 GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the game in it before handing it over. Build it yourself on a Mac with `npm ci && npm run dist` in `desktop/`.
+
+### Updates
+
+Every merge to main that changes the editor or the game puts a new version on the `editor` release on GitHub (`.github/workflows/editor-update.yml`). The app looks there when it opens and once an hour, and fetches a newer version quietly.
+
+- **Nobody is interrupted.** An Update button appears at the top of the editor. Until it is pressed, or the app is opened again, nothing changes.
+- **An update swaps the editor and game inside the app, not the app round them.** An app without an Apple signature may not replace itself. A change to the round part (`main.mjs`, `files.mjs`, `preload.cjs`) needs a new app: raise `APP` in `updates.mjs` when the new editor depends on it.
+- **A damaged download is thrown away.** Its checksum has to match.
+- **A version that doesn't start is dropped.** The app goes back to the one before it by itself, and never tries that one again.
+- **Work in progress is outside the editor**, so an update can't replace it. `Work/levels-before-update.json` keeps a copy from just before.
 
 ## The level file
 
@@ -135,6 +147,5 @@ Not built: comic panels and walking actors (they need art), and a puzzle for Chr
 
 ## Next
 
-- Updates for the Mac app without sending a new file.
 - Sprites for the terminal, machine, valve and gate.
 - Comic panels and walking actors in scenes.

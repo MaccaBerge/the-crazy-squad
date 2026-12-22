@@ -20,6 +20,7 @@ p{margin:0;color:var(--soft)}
 #top button{height:44px;min-width:44px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 #lvl{font-weight:600}#lvl span{overflow:hidden;text-overflow:ellipsis}#lvl svg{width:16px;height:16px}
 #saved{color:var(--soft);padding:0 12px 0 4px;font-size:14px;white-space:nowrap}
+#top #update{background:var(--raise);font-weight:600;padding:0 14px}#top #update:hover{background:var(--line)}
 #top #play{background:var(--go);color:var(--goink);font-weight:600;font-size:16px;padding:0 20px 0 14px}
 #top #play:hover{background:#97d671}#play svg{fill:currentColor;stroke:none}
 

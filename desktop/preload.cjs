@@ -17,4 +17,8 @@ contextBridge.exposeInMainWorld('desktop', {
   setItem: (key, text) => now('work:set', key, text),
   share: (name, text) => later('level:share', name, text),
   pick: () => later('level:pick'),
+  started: () => later('started'),
+  /** Calls `show` with { ready, newApp } now and whenever it changes. */
+  onUpdate: (show) => { ipcRenderer.on('update', (_event, state) => show(state)); return later('update:state').then(show); },
+  update: () => later('update:use'),
 });

@@ -1,10 +1,11 @@
 // SQUAD_CHECK=1 (npm run check): the app tries itself out and quits, with 0 if all of it worked. Everything it writes goes in a folder of
 // its own, so it can run on a Mac with real levels, and beside an open editor.
 
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OLDER } from './files.mjs';
+import { APP, pack, sha256 } from './updates.mjs';
 
 /** Said when all of it worked. The exit code alone proves nothing (try.mjs). */
 export const DONE = 'The whole check passed.';
@@ -18,7 +19,7 @@ export function checkHome() {
 }
 
 /** Shares a level, paints, saves, shares again, opens the app's page anew and plays: as a person would, with the mouse. */
-export async function check(win, home) {
+export async function check(win, home, site) {
   const page = win.webContents, shared = join(home, 'Shared');
   const ask = (js) => page.executeJavaScript(js);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,6 +39,34 @@ export async function check(win, home) {
     mouse('mouseDown', x - 90, y);
     for (let i = -80; i <= 90; i += 10) { mouse('mouseMove', x + i, y); await wait(15); }
     mouse('mouseUp', x + 90, y);
+  };
+  /** A pretended GitHub offers a good update, then one that never gets the editor up. */
+  const updating = async () => {
+    const build = async () => (await ask("fetch('/build.json').then((r) => r.json())")).build;
+    const shown = () => ask("!document.getElementById('update').hidden"), before = JSON.stringify(saved());
+    const publish = (n, change) => {
+      const made = join(home, 'Made'), file = `site-${n}.bin`;
+      cpSync(site.now(), made, { recursive: true });
+      writeFileSync(join(made, 'build.json'), JSON.stringify({ build: n }));
+      change?.(made);
+      const packed = pack(made);
+      rmSync(made, { recursive: true });
+      site.online = { [file]: packed, 'update.json': JSON.stringify({ build: n, app: APP, file, sha256: sha256(packed) }) };
+      return site.look();
+    };
+    const next = (await build()) + 1, settled = async () => (await ready()) && (await build()) === next && !(await shown());
+    await publish(next);
+    await until('an update is offered', shown);
+    await click('#update');
+    await until('the app turns to the update', settled);
+    await publish(next + 1, (made) => writeFileSync(join(made, 'editor.html'), '<p>Broken'));
+    await until('a broken update is offered', shown);
+    await click('#update');
+    await until('the broken update is shown', () => ask("document.body.textContent === 'Broken'"));
+    await until('the app goes back by itself', settled);
+    if (JSON.stringify(saved()) !== before) throw new Error('An update changed the level.');
+    await click('#from');
+    await until('the game plays after an update', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
   };
   const ready = () => ask("!document.getElementById('loading') && !!window.desktop");
   try {
@@ -64,6 +93,8 @@ export async function check(win, home) {
     await click('#lvl');
     await click('#from');
     await until('the game plays the level', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
+    await click('#stop');
+    await updating();
     if (process.env.SQUAD_PICTURES) await pictures(page, process.env.SQUAD_PICTURES, wait);
     console.log(DONE);
     return true;

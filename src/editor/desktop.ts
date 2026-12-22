@@ -10,6 +10,12 @@ export interface Desktop {
   share(name: string, text: string): Promise<{ folder: string; replaced: boolean }>;
   /** The text of a file the person picks, or undefined if they change their mind. */
   pick(): Promise<string | undefined>;
+  // The first app had no updates, so it may lack these.
+  /** The editor is up: an update that never says so is undone. */
+  started?(): Promise<void>;
+  /** Calls `show` now and whenever it changes. `ready`: a new version is here. `newApp`: it needs a new app first. */
+  onUpdate?(show: (state: { ready: boolean; newApp: boolean }) => void): Promise<void>;
+  update?(): Promise<void>;
 }
 declare global { interface Window { desktop?: Desktop } }
 

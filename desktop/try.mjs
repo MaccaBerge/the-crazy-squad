@@ -12,7 +12,7 @@ const built = join(import.meta.dirname, 'release/mac-universal/Crazy Squad Edito
 const [app, ...args] = existsSync(built) ? [built] : [createRequire(import.meta.url)('electron'), import.meta.dirname];
 const profile = mkdtempSync(join(tmpdir(), 'squad-profile-'));
 const { stdout, status } = spawnSync(app, [`--user-data-dir=${profile}`, ...process.argv.slice(2), ...args], {
-  env: { ...process.env, SQUAD_CHECK: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], timeout: 180_000,
+  env: { ...process.env, SQUAD_CHECK: '1' }, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], timeout: 300_000,
 });
 rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
 process.stdout.write(stdout ?? '');
