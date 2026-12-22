@@ -1,5 +1,6 @@
 // The level being edited, with undo. A gesture (one drag of the mouse) is one step back.
 
+import { tidyStory } from '../world/story';
 import { readLevel, writeLevel, type Level } from '../world/levelFile';
 
 const STEPS = 100;
@@ -26,6 +27,7 @@ export class LevelDoc {
   /** Ends the gesture. If nothing changed, there is nothing to undo. */
   commit() {
     if (this.before === undefined) return;
+    tidyStory(this.level.things);
     if (this.shot() !== this.before) {
       this.past.push(this.before);
       if (this.past.length > STEPS) this.past.shift();

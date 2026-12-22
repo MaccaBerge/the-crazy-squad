@@ -4,6 +4,8 @@ import type { Level, Look, Thing } from '../world/levelFile';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
 import { lightPanel } from './lightPanel';
+import { storyPalette, storyThing, type Aim } from './storyPanel';
+import { isStory } from '../world/story';
 import { CATALOGUE, CATEGORIES, search, type Category, type ToolId } from './tools';
 import { card, seg, toggle } from './widgets';
 
@@ -18,6 +20,8 @@ export interface Options {
   thing: Placeable;
   category: Category;
   query: string;
+  armed: boolean; // Story: clicking the level puts down `thing`
+  aim?: Aim; // Story: a click on the level answers this
 }
 
 const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water']];
@@ -41,7 +45,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => lightPanel(o, l) }[o.tool]();
+    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => lightPanel(o, l), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -78,6 +82,7 @@ export class Panel {
   private erase = () => "<section><h2>Erase</h2><p>Removes plants, enemies, stairs, bridges and markers. The squad's start point can be moved but not erased.</p></section>";
 
   private move(l: Level, picked?: Thing) {
+    if (picked && isStory(picked.kind)) return storyThing(l, picked);
     if (!picked) {
       const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).length;
       return `<section><h2>Nothing picked</h2><p>Click something in the level to move, flip or copy it.</p></section><section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants')}</dt><dd>plants you placed</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`;

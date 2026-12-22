@@ -2,7 +2,8 @@
 // work, and the `Door` objects they open. Pure logic; LevelScene draws them and runs the bodies.
 // A Puzzle has `verb` (whose job it is) and `opens` (an object reference to the Door it opens). A Door has `look`:
 // 'gate' (a barrier that slides away) or 'water' (that freezes over into a path).
-// shortcut: one Puzzle opens one Door through `opens`; the world blueprint's Signals (`targets`, `activate`) take over
+// Levels from the editor have them as things (story.ts), and there one puzzle can open several doors.
+// shortcut: a Tiled Puzzle opens one Door through `opens`; the world blueprint's Signals (`targets`, `activate`) take over
 // when switches and plates exist.
 // shortcut: Christian's `speed` verb is listed so maps can name it, but nothing on the map works it yet (timed switches).
 import type { Vec } from '../movement';
@@ -22,7 +23,7 @@ export const PUZZLE_REACH = 20;
 /** Each verb's colour (the ability colours, so you can tell whose job it is at a glance). */
 export const VERB_COLOR: Record<PuzzleVerb, number> = { hack: 0x4fd8f0, repair: 0xe0533d, freeze: 0x7fe3ff, speed: 0xffd23f };
 
-export type Puzzle = { id: number; verb: PuzzleVerb; x: number; y: number; opens?: number; done: boolean };
+export type Puzzle = { id: number; verb: PuzzleVerb; x: number; y: number; opens: number[]; done: boolean };
 export type Door = { id: number; look: DoorLook; x: number; y: number; w: number; h: number; open: boolean };
 
 /** What pressing interact at `p` does for a member whose verb is `verb`. */
@@ -41,12 +42,17 @@ export function puzzleAt(puzzles: Puzzle[], feet: Vec) {
   return best;
 }
 
-/** Marks `p` solved and opens its door. Returns the door it opened, if any. */
+/** Opens these doors. Returns the ones that were closed. */
+export function open(ids: number[], doors: Door[]) {
+  const opened = doors.filter((d) => !d.open && ids.includes(d.id));
+  for (const d of opened) d.open = true;
+  return opened;
+}
+
+/** Marks `p` solved and opens its doors. Returns the ones it opened. */
 export function solve(p: Puzzle, doors: Door[]) {
   p.done = true;
-  const door = doors.find((d) => d.id === p.opens);
-  if (door) door.open = true;
-  return door;
+  return open(p.opens, doors);
 }
 
 /** Work under way at a puzzle: `t` s done of WORK[verb]. */

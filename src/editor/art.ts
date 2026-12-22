@@ -6,8 +6,10 @@ import { TILE } from '../world/constants';
 import { LIGHT_ART, paintLight } from '../world/lightArt';
 import { LIGHT_KINDS, type LightKind } from '../world/lighting';
 import type { Look, ThingKind } from '../world/levelFile';
+import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
 import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
+import { paintStory } from './storyArt';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
 /** Part of a picture: where, and how big. */
@@ -95,6 +97,7 @@ export async function loadArt() {
       ['start', { img: squad, x: idle % standing * 32, y: Math.floor(idle / standing) * 32, w: 32, h: 32 }],
       ...valleyArt.map((k, i) => [k, whole(rooted[i])]),
       ...LIGHT_KINDS.map((k) => [k, whole(burning(k))]),
+      ...STORY_KINDS.map((k) => [k, whole(paintStory(k))]),
       ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
       ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right
     ]) as Record<ThingKind, Cut>,

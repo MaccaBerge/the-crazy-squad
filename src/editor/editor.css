@@ -89,3 +89,13 @@ body.playing :is(#top,#rail,#side,#zoom,#hint,.pop,#chip){display:none}
 #menu h3{margin:0;font-size:14px;font-weight:400;color:var(--soft)}
 .slide{display:flex;align-items:center;gap:10px}.slide output{width:44px;text-align:right;font-variant-numeric:tabular-nums}
 .slide input{flex:1;height:32px;padding:0;border:0;background:none;accent-color:var(--ink);cursor:pointer}
+textarea,select{font:inherit;color:inherit;background:var(--back);border:1px solid var(--line);border-radius:8px;width:100%;font-size:15px}
+textarea{padding:8px 10px;resize:none;line-height:1.35;-webkit-user-select:text;user-select:text}textarea::placeholder{color:#94938f}
+select{height:42px;padding:0 8px}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:6px}.bar span{display:flex}.bar b{font-weight:600;font-size:14px}
+.tiny{width:32px;height:32px;display:grid;place-items:center;flex:none}.tiny svg{width:17px;height:17px}
+.steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.steps li{background:var(--raise);border-radius:10px;padding:4px 8px 8px 10px;display:flex;flex-direction:column;gap:6px}
+.steps .wide{background:#47484a}.steps .wide:hover{background:#525355}.steps .tiny:hover{background:#47484a}
+.wide i{font-style:normal;font-weight:400;color:#ffe2ad;font-size:13px}
+.grid .wide{padding:0 4px;font-size:14px}

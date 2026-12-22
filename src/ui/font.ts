@@ -22,7 +22,20 @@ const GLYPHS: Record<string, string> = {
   '-': '00000 00000 01110 00000 00000', "'": '00100 00100 00000 00000 00000', '/': '00001 00010 00100 01000 10000',
   '>': '01000 00100 00010 00100 01000', '<': '00010 00100 01000 00100 00010', '(': '00010 00100 00100 00100 00010',
   ')': '01000 00100 00100 00100 01000',
+  '"': '01010 01010 00000 00000 00000', '&': '01100 10010 01101 10010 01101', '+': '00000 00100 01110 00100 00000',
+  ';': '00000 00100 00000 00100 01000', '%': '11001 11010 00100 01011 10011', '*': '00000 01010 00100 01010 00000',
 };
+// Typed text comes with curly quotes, long dashes and accents. What is left without a glyph is dropped.
+const LIKE: Record<string, string> = { '’': "'", '‘': "'", '´': "'", '`': "'", '“': '"', '”': '"', '«': '"', '»': '"', '–': '-', '—': '-', '…': '...', ß: 'SS' };
+/** Text as this font can show it. Lower case stays: it is shown as capitals. */
+export const plain = (str: string) => [...str.normalize('NFC')].map((c) => {
+  const has = (s: string) => [...s].every((l) => l.toUpperCase() in GLYPHS);
+  const like = LIKE[c] ?? c;
+  if (has(like)) return like;
+  const bare = c.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  return bare && has(bare) ? bare : /\s/.test(c) ? ' ' : '';
+}).join('');
+
 const FONT = 'pixel5', CELL = 6; // 5 px glyph + 1 px gap
 const OUTLINE = 0x1d1a24; // the shadow and outline colour
 
@@ -43,7 +56,7 @@ export function makeFont(scene: Phaser.Scene) {
 /** Pixel text, centred on (x, y), with a 1 px dark shadow so it reads on light ground too. Lower case is shown as capitals. */
 export function text(scene: Phaser.Scene, x: number, y: number, str: string, { scale = 1, color = 0xf1e0c6 } = {}) {
   // Whole pixels: centred on half of an odd screen width, every glyph lands between pixels and loses columns.
-  return scene.add.bitmapText(Math.round(x), Math.round(y), FONT, str.toUpperCase()).setScale(scale).setTint(color).setOrigin(0.5).setDropShadow(1, 1, OUTLINE, 1);
+  return scene.add.bitmapText(Math.round(x), Math.round(y), FONT, plain(str).toUpperCase()).setScale(scale).setTint(color).setOrigin(0.5).setDropShadow(1, 1, OUTLINE, 1);
 }
 
 /**
@@ -54,6 +67,7 @@ export function text(scene: Phaser.Scene, x: number, y: number, str: string, { s
 export function note(scene: Phaser.Scene, x: number, y: number, str: string, color: number) {
   x = Math.round(x);
   y = Math.round(y);
+  str = plain(str);
   const outline = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]].map(([dx, dy]) =>
     scene.add.bitmapText(dx, dy, FONT, str.toUpperCase()).setTint(OUTLINE).setOrigin(0.5));
   return scene.add.container(x, y, [...outline, scene.add.bitmapText(0, 0, FONT, str.toUpperCase()).setTint(color).setOrigin(0.5)]);

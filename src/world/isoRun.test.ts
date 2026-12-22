@@ -14,7 +14,7 @@ test('the last staircase blocks pursuit, sight and shots until the terminal open
   expect(nav.route(a, b)).toEqual([]);
   expect(nav.sees(a, b)).toBe(false);
   expect(clearRay(nav, a, 41, b)).toBe(false);
-  syncGate(grid, solve(a, run.doors)!);
+  syncGate(grid, solve(a, run.doors)[0]);
   expect(nav.route(a, b).length).toBeGreaterThan(0);
   expect(nav.sees(a, b)).toBe(true);
   expect(clearRay(nav, a, 41, b)).toBe(true);

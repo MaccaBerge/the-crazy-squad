@@ -49,7 +49,7 @@ import { Drone, DRONE } from '../abilities/drone';
 import { bounceMove, fire, ICE, iceBall, meet, type Shot, SHOT, sendBack } from '../combat/shots';
 import { BLADE, Cooldown, Guard } from '../combat/blade';
 import { Minigun, MINIGUN, scrapShot } from '../abilities/minigun';
-import { type Door, isDoorLook, isPuzzleVerb, type Puzzle, PUZZLE_REACH, puzzleAt, solve, tryWork, VERB_COLOR, Work } from '../world/puzzles';
+import { type Door, isDoorLook, isPuzzleVerb, open as openDoors, type Puzzle, PUZZLE_REACH, puzzleAt, solve, tryWork, VERB_COLOR, Work } from '../world/puzzles';
 import { type LevelDef, levelById, LEVELS, nextLevel } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
@@ -60,6 +60,8 @@ import { lastDevice } from '../input/gamepad';
 import { CUTSCENES, riverStops } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
 import { type CutsceneStep, Runner } from '../story/runner';
+import { showTitle, SpeechBox } from '../story/words';
+import { startStory, type Start, type StoryRun } from '../world/story';
 import { SpeedFx } from '../abilities/speedFx';
 import { registerFilters } from '../fx/filters';
 import { Shimmer } from '../fx/shimmer';
@@ -116,6 +118,21 @@ function onStage(s: CharSprite, x: number, y: number) {
 function offStage(s: CharSprite) {
   s.disableBody(true, true);
   s.body.debugShowBody = s.body.debugShowVelocity = false; // Phaser still draws disabled bodies otherwise
+}
+
+/** Water Jonas can freeze: a glint of frost until he has, then a sheet of ice on the tile. */
+function drawCrossing(g: Phaser.GameObjects.Graphics, p: Vec, frozen: boolean, now: number) {
+  if (!frozen) {
+    for (let i = 0; i < 5; i++) {
+      const on = Math.sin(now / 500 + i * 2.1);
+      if (on > 0) g.fillStyle(0xe6f8ff, on * 0.9).fillRect(Math.round(p.x + [-8, -2, 5, 1, -4][i]), Math.round(p.y + [0, -4, -1, 3, 2][i]), i % 2 ? 1 : 2, 1);
+    }
+    return;
+  }
+  const at = ([x, y]: number[]) => new Phaser.Math.Vector2(p.x + x, p.y + y);
+  g.fillStyle(0xc4e8f7).fillPoints([[0, -8], [16, 0], [0, 8], [-16, 0]].map(at), true);
+  g.fillStyle(0xe6f8ff).fillPoints([[0, -7], [10, -2], [-4, 5], [-14, 0]].map(at), true);
+  for (const [x1, y1, x2, y2] of [[-7, -1, -1, 1], [-1, 1, 2, 5], [-1, 1, 7, 0]]) g.lineStyle(1, 0x8fc6e0).lineBetween(p.x + x1, p.y + y1, p.x + x2, p.y + y2);
 }
 
 export class LevelScene extends Phaser.Scene {
@@ -211,9 +228,14 @@ export class LevelScene extends Phaser.Scene {
   private reached = new Set<number>(); // checkpoints reached this run: each counts once, so walking back can't undo a later one
   private done = false; // reached the exit
   private riverIntro=false;
+  private scenes: StoryRun['scenes'] = []; // cutscenes made in the level editor
+  private queue: number[] = []; // scenes about to play, by id
+  private speech?: SpeechBox;
+  private title?: () => void; // takes the cutscene title off the screen
   private runner?: Runner; // the cutscene playing, if any (cutscene blueprint §3)
   private endCutscene?: () => void;
   private skipNote?: Phaser.GameObjects.BitmapText;
+  private cutsceneFrom = 0; // when the cutscene started
   private cutsceneAt = 0; // when the cutscene started or the last skip press came, for the skip guard
   private cutsceneZone = 0; // the trigger the cutscene came from // shown after the first skip press; the second skips
   private played = new Set<number>(); // triggers already played: kept through restarts, so a death doesn't replay them
@@ -295,6 +317,9 @@ export class LevelScene extends Phaser.Scene {
     this.doors = [];
     this.doorBodies.clear();
     this.puzzleFx.clear();
+    this.scenes = [];
+    this.queue = [];
+    this.speech = this.title = undefined; // they went with the HUD
     this.deflectT = 0;
     this.charge = 0;
     this.frozenUntil = 0;
@@ -319,7 +344,7 @@ export class LevelScene extends Phaser.Scene {
     this.droneFx = this.add.graphics().setDepth(DEPTH.effects);
     this.shotFx = this.add.graphics().setDepth(DEPTH.effects);
     this.gunFx = this.add.graphics();
-    for (const t of [...this.puzzles, ...this.doors]) this.puzzleFx.set(t.id, this.add.graphics());
+    for (const t of [...this.puzzles, ...this.doors]) this.puzzleFx.set(t.id, this.add.graphics().setAlpha('open' in t && t.open && t.look === 'gate' ? 0 : 1)); // a gate opened before the checkpoint is gone
     this.prompt = text(this, 0, 0, 'F').setDepth(DEPTH.ui).setVisible(false);
 
     const artScale = this.iso ? 2 : 1;
@@ -441,7 +466,15 @@ export class LevelScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
     this.physics.world.setBounds(0, 0, level.grid.w * TILE, level.grid.h * TILE);
     const cp = this.checkpoint, spawn = cp ?? level.spawn;
-    const run = level.run ? { ...level.run, puzzles: [], doors: [] } : isoRun(level.grid, cp?.solved);
+    const story = level.run?.story, run = level.run ? { ...level.run, puzzles: story?.puzzles ?? [], doors: story?.doors ?? [] } : isoRun(level.grid, cp?.solved);
+    if (story) {
+      startStory(story, level.grid, cp?.solved, this.played);
+      this.scenes = story.scenes;
+      // The level editor's Watch plays one scene right away (&scene=<id>).
+      const watch = Number(new URLSearchParams(location.search).get('scene'));
+      if (this.scenes.some((c) => c.id === watch) && !this.played.has(watch)) this.queue.push(watch);
+      else if (!cp) this.startScenes('begin');
+    }
     this.zones = run.zones;
     this.puzzles = run.puzzles;
     this.doors = run.doors;
@@ -530,7 +563,7 @@ export class LevelScene extends Phaser.Scene {
       },
       Puzzle: (o, p) => {
         if (!isPuzzleVerb(p.verb)) return console.warn(`Puzzle ${o.id}: unknown verb "${p.verb}"`);
-        this.puzzles.push({ id: o.id, verb: p.verb, x: o.x ?? 0, y: o.y ?? 0, opens: typeof p.opens === 'number' ? p.opens : undefined, done: false });
+        this.puzzles.push({ id: o.id, verb: p.verb, x: o.x ?? 0, y: o.y ?? 0, opens: typeof p.opens === 'number' ? [p.opens] : [], done: false });
       },
       Door: (o, p) => this.doors.push({ id: o.id, look: isDoorLook(p.look) ? p.look : 'gate', x: o.x ?? 0, y: o.y ?? 0, w: o.width ?? 0, h: o.height ?? 0, open: false }),
       Dog: (o, p) => {
@@ -977,22 +1010,35 @@ export class LevelScene extends Phaser.Scene {
 
   /** A puzzle is done: its door opens (a gate slides away, water freezes over), and dogs can path through. */
   private solvePuzzle(p: Puzzle) {
-    const door = solve(p, this.doors);
+    const opened = solve(p, this.doors);
     sfx(this, 'solved');
     const at = this.iso?.projectFeet(p) ?? p;
     this.note(at.x, at.y - 30, { hack: 'Hacked', repair: 'Repaired', freeze: 'Frozen', speed: 'Done' }[p.verb], VERB_COLOR[p.verb]);
     this.shockwave(this.active, 0.25);
-    if (!door) return;
-    if (this.iso) return syncGate(this.iso.grid, door);
-    this.doorBodies.get(door.id)!.enable = false;
-    this.buildNav();
-    const g = this.puzzleFx.get(door.id)!;
-    if (door.look === 'gate') this.tweens.add({ targets: g, alpha: 0, duration: 400, ease: 'Cubic.In' }); // shuts off
+    this.openDoors(opened);
+    this.startScenes('solved', p.id);
   }
 
-  /** Jonas' ice reaching a freeze puzzle freezes it, from range: ice balls fly about 8 px over the ground. */
-  private iceOnPuzzle(at: Vec) {
-    for (const p of this.puzzles) if (!p.done && p.verb === 'freeze' && Math.hypot(p.x - at.x, p.y - 8 - at.y) <= PUZZLE_REACH / 2) this.solvePuzzle(p);
+  /** These doors just opened: the way is free, and it shows. */
+  private openDoors(opened: Door[]) {
+    for (const door of opened) {
+      const g = this.puzzleFx.get(door.id)!;
+      if (door.look === 'gate') this.tweens.add({ targets: g, alpha: 0, duration: 400, ease: 'Cubic.In' }); // shuts off
+      if (this.iso) {
+        syncGate(this.iso.grid, door);
+        if (door.look === 'water') this.tweens.add({ targets: g.setAlpha(0), alpha: 1, duration: 500 }); // freezes over
+      } else this.doorBodies.get(door.id)!.enable = false;
+    }
+    if (opened.length && !this.iso) this.buildNav();
+  }
+
+  /**
+   * Jonas' ice reaching a freeze puzzle freezes it, from range. Top-down, ice balls fly about 8 px over the ground;
+   * isometric, `at` is the spot under them.
+   */
+  private iceOnPuzzle(at: Vec, reach = PUZZLE_REACH / 2) {
+    const lift = this.iso ? 0 : 8;
+    for (const p of this.puzzles) if (!p.done && p.verb === 'freeze' && Math.hypot(p.x - at.x, p.y - lift - at.y) <= reach) this.solvePuzzle(p);
   }
 
   /** A short note rising over a spot and fading. */
@@ -1093,18 +1139,24 @@ export class LevelScene extends Phaser.Scene {
     for (const d of this.doors) {
       const g = this.puzzleFx.get(d.id)!.clear().setDepth(DEPTH.actors + d.y + d.h);
       if (this.iso) {
-        if (d.open) continue;
         const p = this.iso.projectFeet({ x: d.x + d.w / 2, y: d.y + d.h / 2 });
+        if (d.look === 'water') {
+          g.setDepth(this.iso.floorDepth(d.x / TILE, d.y / TILE));
+          drawCrossing(g, p, d.open, now);
+          continue;
+        }
+        if (d.open && g.alpha === 0) continue;
         g.setDepth(p.depth + 1e-6);
-        for (const k of [-8, 8]) g.fillStyle(0x241520).fillRect(p.x + k - 2, p.y - k / 2 - 19, 4, 20);
-        for (const h of [6, 13]) g.lineStyle(2, VERB_COLOR.hack, blink ? 1 : 0.7).lineBetween(p.x - 8, p.y + 4 - h, p.x + 8, p.y - 4 - h);
+        const turn = (d as { flip?: boolean }).flip ? -1 : 1, bar = VERB_COLOR[this.puzzles.find((q) => q.opens.includes(d.id))?.verb ?? 'hack'];
+        for (const k of [-8, 8]) g.fillStyle(0x241520).fillRect(p.x + k - 2, p.y - turn * k / 2 - 19, 4, 20);
+        for (const h of [6, 13]) g.lineStyle(2, bar, blink ? 1 : 0.7).lineBetween(p.x - 8, p.y + turn * 4 - h, p.x + 8, p.y - turn * 4 - h);
         continue;
       }
       if (d.look === 'gate') {
         if (d.open && g.alpha === 0) continue;
         g.fillStyle(0x1d1a24).fillRect(d.x, d.y, d.w, d.h);
         for (let x = d.x + 2; x < d.x + d.w - 1; x += 4) g.fillStyle(0x3a3340).fillRect(x, d.y + 1, 2, d.h - 2);
-        const c = VERB_COLOR[this.puzzles.find((p) => p.opens === d.id)?.verb ?? 'hack'];
+        const c = VERB_COLOR[this.puzzles.find((p) => p.opens.includes(d.id))?.verb ?? 'hack'];
         for (let y = d.y + 4; y < d.y + d.h - 2; y += 8) g.fillStyle(c, d.open ? 0.3 : 0.6 + 0.3 * Math.sin(now / 200 + y)).fillRect(d.x + 1, y, d.w - 2, 1);
         continue;
       }
@@ -1144,9 +1196,9 @@ export class LevelScene extends Phaser.Scene {
       if (this.work?.puzzle === p) {
         const w = 14, k = this.work.fraction;
         g.fillStyle(0x241520).fillRect(x - w / 2 - 1, y - 22, w + 2, 4).fillStyle(c).fillRect(x - w / 2, y - 21, Math.round(w * k), 2);
-      } else if (near && !shown && (this.iso || this.party.active.verb === p.verb)) {
+      } else if (near && !shown && !this.runner && (this.iso || this.party.active.verb === p.verb)) {
         shown = true;
-        this.prompt.setText(this.party.active.verb !== p.verb ? 'Marcus' : lastDevice.pad ? 'B' : 'F').setTint(c).setPosition(x, y - 24 + (blink ? 0 : -1)).setVisible(true);
+        this.prompt.setText(this.party.active.verb !== p.verb ? this.party.members.find((m) => m.verb === p.verb)!.name : lastDevice.pad ? 'B' : 'F').setTint(c).setPosition(x, y - 24 + (blink ? 0 : -1)).setVisible(true);
       }
     }
     if (this.iso && this.entrance && atCabinDoor(this.entrance, s) && !this.runner) {
@@ -1261,6 +1313,7 @@ export class LevelScene extends Phaser.Scene {
         const live = shot.back ? this.brains.filter(d => !d.out) : [];
         const result = shot.t > (shot.life ?? SHOT.life) ? 'wall' :
           advanceShot(this.iso, shot, dt * this.slow, shot.back ? live.map(d => d.feet) : [chest], this.iso.water?.ice);
+        if (shot.ice) this.iceOnPuzzle(shot.pos);
         if (result === 'flying') return true;
         const at = this.shotPoint(shot);
         if (result === 'bounce') {
@@ -1374,7 +1427,7 @@ export class LevelScene extends Phaser.Scene {
           clearRay(this.iso, shot.pos, z, p)) d.freeze(ICE.freeze);
       }
     } else for (const d of this.brains) if (!d.out && Math.hypot(d.sprite.x - at.x, d.sprite.y - 8 - at.y) <= ICE.burst + BODY_PAD) d.freeze(ICE.freeze);
-    for (const p of this.puzzles) if (!p.done && p.verb === 'freeze' && Math.hypot(p.x - at.x, p.y - 8 - at.y) <= ICE.burst + PUZZLE_REACH) this.solvePuzzle(p);
+    this.iceOnPuzzle(this.iso ? shot.pos : at, ICE.burst + PUZZLE_REACH);
     this.bursts.push({ x: at.x, y: at.y, at: this.time.now });
     this.shake(120, 0.005);
     sfx(this, 'freeze');
@@ -1507,7 +1560,11 @@ export class LevelScene extends Phaser.Scene {
         if (z.kind === 'Trigger' && z.props.once === false) this.played.delete(z.id); // replayable: again on the next walk in
         continue;
       }
-      if (z.kind === 'LevelExit') return this.complete();
+      if (z.kind === 'LevelExit') {
+        if (this.runner) return;
+        this.startScenes('end');
+        return this.queue.length ? undefined : this.complete();
+      }
       if (z.kind === 'Trigger') {
         if (!this.runner && !this.played.has(z.id)) this.playCutscene(z);
         continue;
@@ -1523,39 +1580,66 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
-  /** A Trigger's cutscene: the camera lets go of the squad, bars come in, the steps play; attack, interact or pause twice skips. */
+  /** Queues the level's scenes that start on this and haven't played. They play one after another (update). */
+  private startScenes(when: Start, puzzle?: number) {
+    for (const c of this.scenes) if (c.start === when && c.puzzle === puzzle && !this.played.has(c.id) && !this.queue.includes(c.id)) this.queue.push(c.id);
+  }
+
+  /** A Trigger's cutscene: a scene from the level editor, or one of CUTSCENES. */
   private playCutscene(z: Zone) {
-    const steps = CUTSCENES[z.props.cutscene as string];
+    const scene = this.scenes.find((c) => c.id === z.id), steps = scene?.steps ?? CUTSCENES[z.props.cutscene as string];
     if (!steps) return console.warn(`Trigger ${z.id}: unknown cutscene "${z.props.cutscene}"`);
-    const cam = this.cameras.main;
+    // shortcut: a reference to a dog looks where it stood on the map, not where it is now.
+    this.playSteps(z.id, steps, (to) => this.spots.get(z.props[to] as number));
+  }
+
+  /**
+   * Plays a cutscene: the camera lets go of the squad, bars come in, the steps play. Attack or interact goes on from a
+   * line of text; attack, interact or pause twice skips the rest. `ref`: where a `pan` step's target is.
+   */
+  private playSteps(id: number, steps: CutsceneStep[], ref: (to: string) => Vec | undefined = () => undefined) {
+    const cam = this.cameras.main, hud = this.scene.get('hud');
     if (this.slowmo) this.endSlowmo(); // it zooms and darkens the view, and its clock can't run through the cutscene
     this.swing = undefined; // a swing or knockback under way stops, so nothing hits or slides while it plays
+    this.work = undefined;
     this.hurt = 0;
     this.controller.clearPresses(); // a press still buffered from fighting mustn't count as the first skip press
-    this.cutsceneAt = this.time.now;
-    // shortcut: a reference to a dog looks where it stood on the map, not where it is now; track live actors with step 4's actor steps.
+    this.cutsceneFrom = this.cutsceneAt = this.time.now;
     const actor = this.iso?.sprite ?? this.active;
-    const spot = (st: CutsceneStep) => (st.do === 'pan' ? this.spots.get(z.props[st.to] as number) : st.do === 'back' ? { x: actor.x, y: actor.y - 10 } : undefined);
+    const spot = (st: CutsceneStep) => {
+      if (st.do === 'pan') return ref(st.to);
+      if (st.do === 'back') return { x: actor.x, y: actor.y - 10 };
+      if (st.do !== 'look' || !this.iso) return;
+      const dog = st.at.dog === undefined ? undefined : this.brains[st.at.dog], p = this.iso.projectFeet(dog && !dog.out ? dog.feet : st.at);
+      return { x: p.x, y: p.y - 10 };
+    };
     cam.stopFollow();
-    this.endCutscene = letterbox(this.scene.get('hud'));
+    this.endCutscene = letterbox(hud);
+    this.cutsceneZone = id;
     this.runner = new Runner(steps, {
       play: (st) => {
         const p = spot(st);
-        if (p) cam.pan(p.x, p.y, st.ms, 'Sine.easeInOut', true);
+        if (p) cam.stopFollow().pan(p.x, p.y, st.ms, 'Sine.easeInOut', true);
+        if (st.do === 'say') this.speech = new SpeechBox(hud, st.who, st.text);
+        if (st.do === 'title') this.title = showTitle(hud, st.text, st.ms);
+        if (st.do === 'shake') this.shake(st.ms, 0.008);
+        if (st.do === 'open') this.openDoors(openDoors(st.doors, this.doors)), sfx(this, 'solved');
       },
       finish: (st) => {
         const p = spot(st);
-        cam.panEffect.reset();
-        if (p) cam.centerOn(p.x, p.y);
+        if (p) cam.panEffect.reset(), cam.centerOn(p.x, p.y);
         if (st.do === 'back') this.rig.follow(actor);
+        if (st.do === 'say') this.speech = this.speech?.destroy() as undefined;
+        if (st.do === 'title') this.title = this.title?.() as undefined;
+        if (st.do === 'open') this.openDoors(openDoors(st.doors, this.doors)); // skipped: they open all the same
       },
     });
-    this.cutsceneZone = z.id;
   }
 
-  /** Per frame while a cutscene plays: the skip presses, then the steps. */
+  /** Per frame while a cutscene plays: the presses, then the steps. */
   private tickCutscene(runner: Runner, ms: number) {
     const press = (['attack', 'interact', 'pause'] as const).find((a) => this.controller.getIntent(performance.now()).pressed.has(a));
+    this.speech?.tick(ms);
     if (press) {
       this.controller.consume(press);
       const hud = this.scene.get('hud');
@@ -1563,7 +1647,12 @@ export class LevelScene extends Phaser.Scene {
       // trigger never skips, two deliberate presses do.
       const calm = this.time.now - this.cutsceneAt >= SKIP_CALM;
       this.cutsceneAt = this.time.now;
-      if (calm && this.skipNote) runner.skip();
+      if (this.speech && press !== 'pause') {
+        // Reading: the first press shows the whole line, the next goes on.
+        if (this.time.now - this.cutsceneFrom < SKIP_CALM) return;
+        if (this.speech.full) runner.next();
+        else this.speech.finish();
+      } else if (calm && this.skipNote) runner.skip();
       else if (calm) this.skipNote = text(hud, hud.scale.width - 28, hud.scale.height - 8, 'Skip >', { color: SLOWMO.gold });
     }
     runner.tick(ms);
@@ -1628,6 +1717,11 @@ export class LevelScene extends Phaser.Scene {
       const props:Zone['props']={cutscene:'river'};
       for(const {id} of riverStops) props[String(id)]=id;
       this.playCutscene({id:100,kind:'Trigger',x:0,y:0,w:0,h:0,props});
+    }
+    if (!this.runner && !this.done && this.active.active && this.scene.isActive('hud')) {
+      if (this.brains.length && this.brains.every((d) => d.out)) this.startScenes('clear');
+      const id = this.queue.shift(), next = this.scenes.find((c) => c.id === id);
+      if (next) this.playSteps(next.id, next.steps);
     }
     if (this.runner) this.tickCutscene(this.runner, delta);
     else if (this.controller.getIntent(performance.now()).pressed.has('pause')) {

@@ -11,6 +11,7 @@ import { riverGlint } from '../world/river';
 import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLook';
 import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
+import { GATE_FOOT } from './storyArt';
 
 export interface Item {
   cut: Cut;
@@ -103,6 +104,8 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
     const kind = t.kind, foot = LIGHT_ART[kind], frame = (tick: number) => art.light(kind, 1 + (tick + t.x * 3 + t.y) % FLAMES), whole = { ...base, ox: foot.x, oy: foot.y, scale: 0.5 };
     return [{ ...whole, cut: art.light(kind, 0) }, { ...whole, cut: frame(0), frame, depth: depth + 0.01 }];
   }
+  if (t.kind === 'gate') return [{ ...base, ox: GATE_FOOT.x, oy: GATE_FOOT.y, flip: t.flip }];
+  if (t.kind === 'crossing') return [{ ...base, oy: cut.h / 2, depth: l.grid.tiles[t.y * l.grid.w + t.x].h ? sortKey(x, y, z - STEP) + 0.05 : DECK }];
   if (t.kind === 'exit') return [{ ...base, oy: cut.h / 2, depth: depth - 0.1 }];
   if (t.kind === 'checkpoint') return [{ ...base, x: p.x + 7, ox: 0 }];
   if (t.kind !== 'start' && !isDog(t.kind)) return [base];

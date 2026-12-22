@@ -7,6 +7,7 @@ import { passable, tileAt, type IsoGrid, type IsoTile } from './iso';
 import type { IsoLevel } from './isoTestLevel';
 import { DEFAULT_LIGHT, isLight, readLight, writeLight, type LevelLight, type LightKind } from './lighting';
 import { isPickupKind, type PickupKind } from './pickups';
+import { isStory, openReached, startStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
 import { findFalls, type Piece } from './tileLook';
 import { treeArt, valleyArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
@@ -17,12 +18,21 @@ export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 64;
 export const CABIN = 3; // tiles per wall
 
 export const isPlant = (k: string): k is ValleyArt => (valleyArt as readonly string[]).includes(k);
-export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind | LightKind;
-const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k) || isLight(k));
+export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind | LightKind | StoryKind;
+const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k) || isLight(k) || isStory(k));
 export const isDog = (k: ThingKind): k is DogKind => (DOG_KINDS as readonly string[]).includes(k);
 
 /** Something standing on tile (x, y). A cabin's (x, y) is its north corner. */
-export interface Thing { kind: ThingKind; x: number; y: number; flip?: boolean }
+export interface Thing {
+  kind: ThingKind;
+  x: number;
+  y: number;
+  flip?: boolean;
+  // Story things only (story.ts):
+  id?: number; // so other things can point at it
+  opens?: number[]; // a puzzle: the gates it opens
+  scene?: Scene;
+}
 
 export interface Level {
   name: string;
@@ -61,13 +71,13 @@ export function writeLevel(l: Level): LevelFile {
   // What came after format 1. Each feature's own file says what to write, or undefined when the level doesn't use it.
   const light = writeLight(l.light);
   const later = { ...(light ? { light } : {}) };
-  const newer = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind));
+  const newer = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind) || isStory(t.kind));
   return {
     format: newer ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...later,
-    things: l.things.map(({ kind, x, y, flip }) => ({ kind, x, y, ...(flip ? { flip } : {}) })),
+    things: l.things.map((t) => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...storyFields(t) })),
   };
 }
 
@@ -90,8 +100,9 @@ export function readLevel(data: unknown): Level {
   const grid = { w, h, tiles };
   const things = (Array.isArray(f.things) ? f.things : []).map((t) => {
     if (!isThing(t?.kind) || !Number.isInteger(t.x) || !Number.isInteger(t.y) || !tileAt(grid, t.x, t.y)) throw new Error(`This level has something unknown in it: ${JSON.stringify(t)}`);
-    return { kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}) };
+    return { kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...storyFields(t) };
   });
+  tidyStory(things);
   return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, light: readLight(f.light), grid, things };
 }
 
@@ -106,14 +117,16 @@ function walls(l: Level): IsoGrid {
   return grid;
 }
 
+/** A thing's id in a run: by place, so the treats someone has found stay found when the level around them changes. */
+export const placeId = (t: Thing) => t.y * MAX_SIZE + t.x + 1;
+
 /** The level as the game plays it. */
 export function toIsoLevel(l: Level): IsoLevel {
   const grid = walls(l), mid = (n: number) => n * TILE + TILE / 2;
   const start = l.things.find((t) => t.kind === 'start') ?? { x: grid.w >> 1, y: grid.h >> 1 };
   const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [], lights: NonNullable<IsoLevel['lights']> = [];
   for (const t of l.things) {
-    // By place, so the treats someone has found stay found when the level around them changes.
-    const id = t.y * MAX_SIZE + t.x + 1, box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
+    const id = placeId(t), box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
     if (t.kind === 'exit') zones.push({ id, kind: 'LevelExit', ...box });
     else if (t.kind === 'checkpoint') zones.push({ id, kind: 'Checkpoint', ...box });
     else if (isPickupKind(t.kind)) pickups.push({ id, kind: t.kind, x: mid(t.x), y: mid(t.y) });
@@ -121,8 +134,9 @@ export function toIsoLevel(l: Level): IsoLevel {
     else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip });
     else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: t.x, ty: t.y });
   }
-  const cabin = l.things.find((t) => t.kind === 'cabin');
-  return { name: l.name, look: l.look, light: l.light, lights, grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(grid), run: { zones, pickups }, ...(cabin ? { cabin: { x: cabin.x, y: cabin.y } } : {}) };
+  const cabin = l.things.find((t) => t.kind === 'cabin'), story = storyRun(l.things, placeId);
+  zones.push(...story.zones);
+  return { name: l.name, look: l.look, light: l.light, lights, grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(grid), run: { zones, pickups, story: story.story }, ...(cabin ? { cabin: { x: cabin.x, y: cabin.y } } : {}) };
 }
 
 /** What would stop the squad from finishing this level, in words for whoever builds it. */
@@ -130,11 +144,18 @@ export function problems(l: Level): string[] {
   const start = l.things.find((t) => t.kind === 'start'), exits = l.things.filter((t) => t.kind === 'exit');
   if (!start) return ['The squad has no start point.'];
   if (!exits.length) return ['There is no exit yet.'];
-  const grid = walls(l), seen = new Set([start.y * grid.w + start.x]), queue = [[start.x, start.y]];
-  for (const [x, y] of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const k = (y + dy) * grid.w + x + dx;
-    if (!seen.has(k) && passable(grid, x, y, x + dx, y + dy)) (seen.add(k), queue.push([x + dx, y + dy]));
-  }
+  const grid = walls(l), used = new Set<Thing>();
+  const walk = () => {
+    const seen = new Set([start.y * grid.w + start.x]), queue = [[start.x, start.y]];
+    for (const [x, y] of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = (y + dy) * grid.w + x + dx;
+      if (!seen.has(k) && passable(grid, x, y, x + dx, y + dy)) (seen.add(k), queue.push([x + dx, y + dy]));
+    }
+    return seen;
+  };
+  startStory(storyRun(l.things, placeId).story, grid); // gates shut
+  let seen = walk();
+  while (openReached(l.things, grid, (x, y) => seen.has(y * grid.w + x), used)) seen = walk();
   const cut = (kind: ThingKind) => l.things.some((t) => t.kind === kind && !seen.has(t.y * grid.w + t.x));
   return [
     ...(exits.every((t) => !seen.has(t.y * grid.w + t.x)) ? ["The squad can't walk from the start to the exit."] : []),

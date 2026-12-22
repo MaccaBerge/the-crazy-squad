@@ -2,6 +2,7 @@
 
 import { tileAt, type IsoGrid } from '../world/iso';
 import { CABIN, footprint, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
+import { dress, twin } from '../world/story';
 import { pieceNow, type Piece } from '../world/tileLook';
 
 export type Cell = { x: number; y: number };
@@ -80,7 +81,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
       for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.piece; }
       continue;
     }
-    if (ground === 'water' && on) {
+    if (on && (on.kind === 'crossing') !== (ground === 'water')) {
       if (on.kind === 'start' || on.kind === 'cabin') continue;
       l.things.splice(l.things.indexOf(on), 1);
     }
@@ -115,7 +116,7 @@ export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?
   const g = l.grid, t = tileAt(g, x, y);
   if (!t) return 'Outside the level';
   const taken = (a: number, b: number) => { const on = thingAt(l, a, b); return on && on !== moving; };
-  if (kind === 'bridge') return t.water ? undefined : 'Bridges go on water';
+  if (kind === 'bridge' || kind === 'crossing') return !t.water ? `${kind === 'bridge' ? 'Bridges' : 'Ice paths'} go on water` : taken(x, y) ? 'Something is already here' : undefined;
   if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken(x, y) ? undefined : 'Stairs go at the foot of a one-step cliff';
   for (const [a, b] of footprint({ kind, x, y })) {
     const n = tileAt(g, a, b);
@@ -135,7 +136,8 @@ export function place(l: Level, kind: Placeable, x: number, y: number): Thing | 
   if (kind === 'stairs') return (l.grid.tiles[i] = { ...makeTile(t.h, stairsAt(l.grid, x, y)!)!, ...(t.path ? { path: true } : {}) }), true;
   if (kind === 'bridge') return (l.grid.tiles[i] = makeTile(t.h, '=')!), true;
   if (old) l.things.splice(l.things.indexOf(old), 1);
-  const thing: Thing = { kind, x, y };
+  const thing = dress(l.things, { kind, x, y });
+  if (kind === 'gate' && l.things.some((t) => t.kind === 'gate' && t.flip && Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) thing.flip = true; // a wide gate faces one way
   l.things.push(thing);
   return thing;
 }
@@ -159,7 +161,7 @@ export function copyNear(l: Level, thing: Thing): Thing | undefined {
   if (ONLY_ONE.includes(thing.kind)) return;
   for (let r = 1; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || blocked(l, thing.kind, thing.x + dx, thing.y + dy)) continue;
-    const copy = { ...thing, x: thing.x + dx, y: thing.y + dy };
+    const copy = twin(l.things, thing, thing.x + dx, thing.y + dy);
     l.things.push(copy);
     return copy;
   }
