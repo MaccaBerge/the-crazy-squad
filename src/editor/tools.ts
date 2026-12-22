@@ -2,7 +2,7 @@
 
 import type { Placeable } from './edit';
 
-export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light';
+export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow';
 
 export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] = [
   { id: 'move', name: 'Move', icon: '<path d="m6 3 12 9-6 1.2L9 19z"/>', hint: 'Drag a plant, an enemy or a marker to a new spot.' },
@@ -11,6 +11,7 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
   { id: 'things', name: 'Things', icon: '<path d="M12 21v-6M12 3c4 0 6.5 2.7 6.5 6S16 15 12 15s-6.5-2.7-6.5-6S8 3 12 3z"/>', hint: 'Click the level to place, or drag something in from the right.' },
   { id: 'erase', name: 'Erase', icon: '<path d="m9 19-5-5L14 4l6 6-9 9zM8.5 9.5l6 6M9 19h11"/>', hint: 'Click or drag over plants, enemies, stairs and bridges. The ground stays.' },
   { id: 'light', name: 'Light', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>', hint: 'Set the hour on the right. Click the level to place a lantern or a campfire.' },
+  { id: 'snow', name: 'Snow', icon: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>', hint: 'Drag to paint snow. Hold ⌥ and click to use the depth under the pointer.' },
 ];
 
 export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;

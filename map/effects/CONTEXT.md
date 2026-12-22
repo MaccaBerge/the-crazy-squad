@@ -29,6 +29,7 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | the isometric level format, or how a tile looks | [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md), [level-editor](../objects/world/level-editor.md) |
 | the time of day, lamps or mist of a level | [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md), [level-editor](../objects/world/level-editor.md) |
 | the level editor, or a new thing to place in it | [level-editor](../objects/world/level-editor.md), [level-file](../objects/world/level-file.md) |
+| snow, or art that snow lies on | [snow](../objects/world/snow.md), [level-file](../objects/world/level-file.md) |
 | checkpoints | [zones](../objects/world/zones.md), [restart-from-checkpoint](../processes/restart-from-checkpoint.md) |
 | cutscenes or triggers | [cutscenes](../objects/look/cutscenes.md), [zones](../objects/world/zones.md), [play-a-cutscene](../processes/play-a-cutscene.md), [camera](../objects/world/camera.md) |
 | the camera | [camera](../objects/world/camera.md), [play-a-cutscene](../processes/play-a-cutscene.md) |

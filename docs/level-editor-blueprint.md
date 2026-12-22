@@ -30,6 +30,9 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place, and the options panel |
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options, and the light on the canvas |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
+| `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
+| `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
+| `src/world/isoSnow.ts`, `src/editor/snowArt.ts` | puts those pixels on screen in the game, and in the editor |
 | `src/editor/main.ts` | the window: pointer, touch, keyboard, menus, Play |
 
 The editor draws with canvas 2D rather than Phaser: it needs no physics or weather, and starts at once. The hour and the lamps are shown with the game's own numbers while the Light tool is picked, or with the Light button (L). Otherwise you build in plain daylight. Shadows, sunbeams, reflections, mist and rain are seen in Play.
@@ -67,6 +70,7 @@ GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the 
 | `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way |
 | `path` | `#` where dirt lies on the tile's north corner |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
+| `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
 | `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire |
 
 A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever water meets lower water to the south or east.
@@ -80,8 +84,12 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 - **A new feature gets its own key, file and tool.** It reads and writes one optional key from its own file in `src/world/`, and has its own panel file. New tools go after the ones there are, so number keys never change.
 - **Lamplight is a tint per corner, not a shader.** Every picture near a lamp is coloured from the sky's light towards warm light, corner by corner (`src/world/lamps.ts`). It works with any art set, needs no normal maps, and costs no extra drawing.
 - **Stairs climb north or west only**, as the art and `iso.ts` do.
+- **Snow is painted per tile but drawn as one surface.** Its edges wander, so no tile shows. It never lies on water and never hangs over a cliff.
+- **Snow doesn't slow anyone.** Movement feels the same everywhere. The squad and the dogs leave footprints, and a trail in deep snow, until the level restarts.
+- **Jonas' deep freeze reaches half as far again over snow** (`ICE.snowBurst`), and lays fresh snow where it bursts.
+- **On a level with snow, it snows when it would have rained.**
 
 ## Next
 
 - Updates for the Mac app without sending a new file.
-- Snow and story tools, puzzles and gates.
+- Story tools, puzzles and gates.
