@@ -2,7 +2,7 @@ import type * as Phaser from 'phaser';
 import { tileAt, STEP, type IsoGrid } from './iso';
 import { TILE } from './constants';
 import { riverFrame } from './river';
-import { isBare } from './twilight';
+import { bareCorners, isBare } from './twilight';
 import { DEFAULT_WILD, FURTHEST, readPlant, WILD_KINDS, type PlantLook, type Wild } from './plants';
 import { TREE_TYPES, type TreeName, type TreeType } from '../nature/treeTypes';
 
@@ -108,10 +108,12 @@ export function standsAt(kind: ValleyArt, look?: Partial<PlantLook>): { x: numbe
 }
 /** A place off the middle for two numbers from 0 to 1. It leans away from water, cliffs, stairs, bridges, paths and bare ground. */
 export function offTheMiddle(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, u: number, v: number, much = 1) {
-  const here = tileAt(grid,tx,ty)!, far = farthest(kind)*much, onPath = (x: number, y: number) => { const t = tileAt(grid,x,y)!; return !!t.path || t.ground === 'path' || isBare(grid,x,y); };
-  const level = (dx: number, dy: number) => { const t = tileAt(grid,tx+dx,ty+dy); return !!t && t.h === here.h && !t.water && !t.ramp && t.ground !== 'bridge' && (onPath(tx,ty) || !onPath(tx+dx,ty+dy)); };
+  const here = tileAt(grid,tx,ty)!, far = farthest(kind)*much, [n,e,s,w] = bareCorners(grid,tx,ty);
+  const level = (dx: number, dy: number) => { const t = tileAt(grid,tx+dx,ty+dy); return !!t && t.h === here.h && !t.water && !t.ramp && t.ground !== 'bridge'; };
   const lean = (n: number, to: (side: number) => boolean) => { const d = Math.round((n*2-1)*far) || 0; return !d || to(Math.sign(d)) ? d : to(-Math.sign(d)) ? -d : 0; };
-  return { x: lean(u, side => level(side,0)), y: lean(v, side => level(0,side)) };
+  // Paths and bare ground are painted from corner to corner, so a tile can be half of it: lean to the greener side.
+  const east = e+s-n-w, south = s+w-n-e;
+  return { x: lean(u, side => level(side,0) && east*side <= 0), y: lean(v, side => level(0,side) && south*side <= 0) };
 }
 
 /** How a plant's picture sits on its tile: scale, and the origin within the picture. */
