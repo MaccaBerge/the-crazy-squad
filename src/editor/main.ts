@@ -905,7 +905,7 @@ function run(art: Art) {
     if (m === 'scatter') doc.edit((_, l) => { l.scatter = !l.scatter; }), refresh();
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;
-    if (m === 'new') add(newLevel(`Level ${levels.length + 1}`, +v!));
+    if (m === 'new') add({ ...newLevel(`Level ${levels.length + 1}`, +v!), look: 'twilight', light: moodLight('twilight', true) });
     if (m === 'game') try { add(await gameLevel(v!)); } catch (err) { said = (err as Error).message; }
     if (m === 'sample') add(sampleLevel());
     if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();
