@@ -37,6 +37,9 @@ export const BREEDS: Record<DogKind, Breed> = {
   'mad-bomber': { speed: 1.15, accel: 1.3, brain: { ...brain, windup: 0.4 }, maxHp: 50, poise: 0, weight: 1.2, lunge: { ...lunge, damage: 10 } },
 };
 
+/** The same dog with its own eyesight, in px. It keeps its lead on losing you, so it doesn't flicker at the edge. */
+export const withSight = (b: Breed, sight: number): Breed => ({ ...b, brain: { ...b.brain, sight, lose: sight * (b.brain.lose / b.brain.sight) } });
+
 /** PixelLab made 5 directions; the left-facing 3 are the right-facing ones mirrored (blueprint §7.2). */
 const ANIM_DIR: Record<Dir, [dir: string, flip: boolean]> = {
   right: ['east', false],

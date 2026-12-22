@@ -26,6 +26,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `snow` (`src/world/snow.ts`): how deep snow lies per tile, kept on the tiles as `IsoTile.snow`
 - `tall` (`src/world/tallGrass.ts`): where tall grass grows, kept on the tiles as `IsoTile.tall`
 - `id`, `opens`, `scene` on things ([story](story.md)): `problems` walks through gates the squad can open
+- `dog`, `group` on things ([enemies](enemies.md)): patrols, sight and groups that arrive
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
 - `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 

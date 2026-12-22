@@ -2,7 +2,7 @@
 
 import type { Placeable } from './edit';
 
-export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather';
+export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather' | 'enemies';
 
 export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] = [
   { id: 'move', name: 'Move', icon: '<path d="m6 3 12 9-6 1.2L9 19z"/>', hint: 'Drag a plant, an enemy or a marker to a new spot.' },
@@ -14,6 +14,7 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
   { id: 'snow', name: 'Snow', icon: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>', hint: 'Drag to paint snow. Hold ⌥ and click to use the depth under the pointer.' },
   { id: 'story', name: 'Story', icon: '<path d="M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5"/>', hint: 'Click a story piece to change it, or pick a new one on the right.' },
   { id: 'weather', name: 'Weather', icon: '<path d="M7 15a4 4 0 0 1 .4-8 5.5 5.5 0 0 1 10.4 1.5A3.3 3.3 0 0 1 17.5 15zM8 18l-1 2.5M12.5 18l-1 2.5M17 18l-1 2.5"/>', hint: 'Choose the weather and the wind on the right.' },
+  { id: 'enemies', name: 'Enemies', icon: '<path d="M12 12c-2.8 0-5 2.2-5 4.5 0 1.7 1.2 2.5 2.5 2.5 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.3 0 2.5-.8 2.5-2.5 0-2.3-2.2-4.5-5-4.5zM5 9.5v1.5M9.5 5v2M14.5 5v2M19 9.5v1.5"/>', hint: 'Click a dog or a group to change it, or pick a new one on the right.' },
 ];
 
 export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;
@@ -30,6 +31,7 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
   'heavy-gunner': { name: 'Heavy gunner', category: 'Enemies' },
   'long-shot': { name: 'Long shot', category: 'Enemies' },
   'mad-bomber': { name: 'Mad bomber', category: 'Enemies' },
+  group: { name: 'Group', category: 'Enemies' },
   stairs: { name: 'Stairs', category: 'Build' },
   bridge: { name: 'Bridge', category: 'Build' },
   cabin: { name: 'Cabin', category: 'Build' },

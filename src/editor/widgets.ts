@@ -17,6 +17,7 @@ const READS = {
   clock: clockText,
   share: (n: number) => `${n}%`,
   tone: (n: number) => (n > 0 ? `+${n}` : `${n}`),
+  tiles: (n: number) => `${n} tiles`,
   minutes: (n: number) => `${n} min`,
 };
 /** A named slider. While it is dragged only its number changes, so it stays in the hand (`moved`). */

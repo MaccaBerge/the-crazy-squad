@@ -22,6 +22,7 @@ The brain is pure and tested; this class is the Phaser body around it. It walks 
 
 - On `?map=iso`, the physics sprite stays hidden. `feet` reads its body, `IsoPursuit` steers it, and `IsoView.projectFeet` positions the visible dog and its tells. B shows HP, state and detours.
 
+- `patrol` (`src/ai/patrol.ts`): where it walks while idle, and where it goes back to after a chase. `arrive`: a dog of a [group](../world/enemies.md) that came for you
 - `nav` and `sight` grids, set by the level: `src/dogs/dogAI.ts:46`
 - `timeScale`: `src/dogs/dogAI.ts:61`
 - `takeHit` (damage, stagger, knockback): `src/dogs/dogAI.ts:89`

@@ -38,8 +38,10 @@ import { DEPTH, TILE, TILE_LAYERS } from '../world/constants';
 import { loadMap } from '../world/loadMap';
 import { props, spawnEntities } from '../world/spawner';
 import { DOG_KINDS, Dogs, isDogKind } from '../dogs/dogs';
-import { BREEDS } from '../dogs/breeds';
+import { BREEDS, withSight } from '../dogs/breeds';
+import { Arrivals, room } from '../world/enemies';
 import { DogAI } from '../dogs/dogAI';
+import { Patrol } from '../ai/patrol';
 import type { Vec } from '../movement';
 import { aimPull, BODY_PAD, inCone, pickTarget, toward } from '../combat/aim';
 import { comboStep, inArc, type Swing, swingPhase } from '../combat/swing';
@@ -231,6 +233,7 @@ export class LevelScene extends Phaser.Scene {
   private done = false; // reached the exit
   private riverIntro=false;
   private scenes: StoryRun['scenes'] = []; // cutscenes made in the level editor
+  private arrivals?: Arrivals<DogAI>; // the groups of a level from the editor
   private queue: number[] = []; // scenes about to play, by id
   private speech?: SpeechBox;
   private title?: () => void; // takes the cutscene title off the screen
@@ -320,6 +323,7 @@ export class LevelScene extends Phaser.Scene {
     this.doorBodies.clear();
     this.puzzleFx.clear();
     this.scenes = [];
+    this.arrivals = undefined;
     this.queue = [];
     this.speech = this.title = undefined; // they went with the HUD
     this.deflectT = 0;
@@ -524,10 +528,15 @@ export class LevelScene extends Phaser.Scene {
     this.active.setVisible(false);
     this.iso.setCharacter(characterTexture(this.party.active));
     const nav = this.isoNav = new IsoNavigation(level.grid, this.iso.trunks);
-    for (const { kind, tx, ty } of level.dogs) {
-      const p = cellFeet({ x: tx, y: ty }, DOG_FEET.h);
-      this.brains.push(new DogAI(this, kind, BREEDS[kind], p.x, p.y, { view: this.iso, nav }));
+    for (const { kind, tx, ty, sees, walk, round } of level.dogs) {
+      const [p, ...stops] = [[tx, ty], ...(walk ?? [])].map(([x, y]) => cellFeet({ x, y }, DOG_FEET.h));
+      const dog = new DogAI(this, kind, sees ? withSight(BREEDS[kind], sees * TILE) : BREEDS[kind], p.x, p.y, { view: this.iso, nav });
+      dog.patrol = new Patrol([p, ...stops], round);
+      this.brains.push(dog);
     }
+    this.arrivals = new Arrivals(level.run?.groups ?? [], cp?.beaten);
+    // What a group waits for may have happened before the checkpoint, or in a scene that won't play again.
+    for (const id of [...(cp?.solved ?? []), ...(cp?.beaten ?? []), ...this.scenes.filter((c) => c.start !== 'walk' && this.played.has(c.id)).map((c) => c.id)]) this.arrivals.after(id);
     this.pack = this.brains.map(d => d.sprite);
     this.physics.add.collider(this.sprites, this.pack, undefined, () => !this.swing?.def.dash);
     this.physics.add.collider(this.pack, this.pack);
@@ -777,7 +786,24 @@ export class LevelScene extends Phaser.Scene {
         if (d === turn && d.state === 'windup') this.biteGap = 0.25;
       });
       for (const d of this.brains) if (d.out) d.step(dt, s, tuning, () => {}); // knocked out: only its timers run
+      this.stepGroups(dt * this.slow, s);
     }
+  }
+
+  /** Groups come in when the squad walks onto their spot, one dog after another, and what waits for them goes on once they are beaten. */
+  private stepGroups(dt: number, s: Vec) {
+    const nav = this.isoNav, iso = this.iso, groups = this.arrivals;
+    if (!nav || !iso || !groups || this.done) return;
+    groups.reach(s);
+    const beaten = groups.step(dt, (g, kind, n) => {
+      const at = cellFeet(room(iso.grid, g.from, g.who.length, (c) => nav.fits(cellFeet(c, DOG_FEET.h)))[n], DOG_FEET.h);
+      const dog = new DogAI(this, kind, BREEDS[kind], at.x, at.y, { view: iso, nav });
+      dog.arrive();
+      this.brains.push(dog);
+      this.pack.push(dog.sprite); // the colliders read it live
+      return dog;
+    });
+    for (const id of beaten) this.startScenes('beaten', id);
   }
 
   private movePlayer(intent: { move: Vec; attackHeld: boolean }, dt: number) {
@@ -1035,6 +1061,7 @@ export class LevelScene extends Phaser.Scene {
     this.shockwave(this.active, 0.25);
     this.openDoors(opened);
     this.startScenes('solved', p.id);
+    this.arrivals?.after(p.id);
   }
 
   /** These doors just opened: the way is free, and it shows. */
@@ -1586,12 +1613,13 @@ export class LevelScene extends Phaser.Scene {
       }
       if (z.kind === 'Trigger') {
         if (!this.runner && !this.played.has(z.id)) this.playCutscene(z);
+        else if (!this.runner) this.arrivals?.after(z.id); // it played before the restart: who comes after it comes now
         continue;
       }
       if (this.reached.has(z.id)) continue;
       this.reached.add(z.id);
       sfx(this, 'checkpoint');
-      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id) };
+      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id), beaten: [...(this.arrivals?.beaten ?? [])] };
       this.drawFlag(this.flags.get(z.id)!, true);
       const actor = this.iso?.sprite ?? s;
       const label = note(this, actor.x, actor.y - 36, 'Checkpoint', SLOWMO.gold).setDepth(DEPTH.ui);
@@ -1600,8 +1628,8 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** Queues the level's scenes that start on this and haven't played. They play one after another (update). */
-  private startScenes(when: Start, puzzle?: number) {
-    for (const c of this.scenes) if (c.start === when && c.puzzle === puzzle && !this.played.has(c.id) && !this.queue.includes(c.id)) this.queue.push(c.id);
+  private startScenes(when: Start, cause?: number) {
+    for (const c of this.scenes) if (c.start === when && c.cause === cause && !this.played.has(c.id) && !this.queue.includes(c.id)) this.queue.push(c.id);
   }
 
   /** A Trigger's cutscene: a scene from the level editor, or one of CUTSCENES. */
@@ -1676,6 +1704,7 @@ export class LevelScene extends Phaser.Scene {
     }
     runner.tick(ms);
     if (!runner.done) return;
+    this.arrivals?.after(this.cutsceneZone);
     this.played.add(this.cutsceneZone); // only once it played or was skipped: a restart halfway shows it again
     this.runner = undefined;
     this.skipNote = this.skipNote?.destroy() as undefined;
@@ -1738,7 +1767,7 @@ export class LevelScene extends Phaser.Scene {
       this.playCutscene({id:100,kind:'Trigger',x:0,y:0,w:0,h:0,props});
     }
     if (!this.runner && !this.done && this.active.active && this.scene.isActive('hud')) {
-      if (this.brains.length && this.brains.every((d) => d.out)) this.startScenes('clear');
+      if (this.brains.length && !this.arrivals?.waiting && this.brains.every((d) => d.out)) this.startScenes('clear');
       const id = this.queue.shift(), next = this.scenes.find((c) => c.id === id);
       if (next) this.playSteps(next.id, next.steps);
     }

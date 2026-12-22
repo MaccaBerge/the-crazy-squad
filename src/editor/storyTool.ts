@@ -18,7 +18,10 @@ export function storyAct(l: Level, t: Thing, what: string, v: string): Aim | und
   if (!scene || !steps) return;
   if (act === 'start') {
     scene.start = v as Start;
-    const puzzles = l.things.filter((o) => isPuzzle(o.kind));
+    const puzzles = l.things.filter((o) => isPuzzle(o.kind)), groups = l.things.filter((o) => o.group);
+    if (v !== 'beaten') delete scene.group;
+    else if (groups.length === 1) scene.group = idOf(l.things, groups[0]);
+    else if (groups.length) return { what: 'group' };
     if (v !== 'solved') delete scene.puzzle;
     else if (puzzles.length === 1) scene.puzzle = idOf(l.things, puzzles[0]);
     else if (puzzles.length) return { what: 'puzzle' };
@@ -43,6 +46,7 @@ export function storyAct(l: Level, t: Thing, what: string, v: string): Aim | und
 /** Why a click here can't answer the question, or undefined if it can. */
 export function wrongAim(aim: Aim, on?: Thing): string | undefined {
   if (aim.what === 'puzzle') return on && isPuzzle(on.kind) ? undefined : 'Not a puzzle';
+  if (aim.what === 'group') return on?.group ? undefined : 'Not a group';
   if (aim.what !== 'look') return on && isDoor(on.kind) ? undefined : 'Not a gate';
 }
 
@@ -56,7 +60,8 @@ export function answer(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing): bool
   }
   if (!t.scene) return true;
   if (aim.what === 'puzzle') return (t.scene.puzzle = idOf(l.things, on!)), true;
+  if (aim.what === 'group') return (t.scene.group = idOf(l.things, on!)), true;
   if (aim.what === 'gate') t.scene.steps[aim.step] = { do: 'open', gate: idOf(l.things, on!) };
-  else t.scene.steps[aim.step] = { do: 'look', ...(on ? { x: on.x, y: on.y, on: idOf(l.things, on) } : { x: at.x, y: at.y }) };
+  if (aim.what === 'look') t.scene.steps[aim.step] = { do: 'look', ...(on ? { x: on.x, y: on.y, on: idOf(l.things, on) } : { x: at.x, y: at.y }) };
   return true;
 }

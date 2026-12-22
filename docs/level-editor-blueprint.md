@@ -5,7 +5,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Nine tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather. The options for the chosen tool are on the right.
+- Ten tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies. The options for the chosen tool are on the right.
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
 - It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
@@ -37,6 +37,9 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
 | `src/world/isoSnow.ts`, `src/editor/snowArt.ts` | puts those pixels on screen in the game, and in the editor |
 | `src/world/story.ts` | scenes, puzzles and gates: reading, checking, and turning them into what the game plays |
+| `src/world/enemies.ts` | what a dog sees and where it walks, and groups: reading, checking, and running them |
+| `src/ai/patrol.ts` | how a dog walks its stops |
+| `src/editor/enemyPanel.ts`, `enemyTool.ts` | the Enemies tool's options, what they do to a level, and what an enemy still needs |
 | `src/editor/storyPanel.ts`, `storyTool.ts`, `storyArt.ts` | the Story tool's options, what they do to a level, and its pictures |
 | `src/editor/main.ts` | the window: pointer, touch, keyboard, menus, Play |
 
@@ -79,7 +82,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups |
 | `name`, `look` | the title, and the art set: `valley` or `summer` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
@@ -90,7 +93,9 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `tall` | `^` where tall grass grows. Left out when there is none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
-| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, and the story pieces below |
+| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, group, and the story pieces below |
+| `dog` | on a dog: what is not as usual of `sees` (tiles), `walk` (its stops, `[x, y]`) and `round` |
+| `group` | on a group: `who` (how many of each kind), `start` (`walk` or `after`), `size` of its area, `after` (the id it comes after), `from` (where it comes in) |
 | `lamp` | on a lantern or a campfire: what is not as usual of `colour`, `reach`, `bright` (per cent) and `steady` |
 | `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
@@ -132,6 +137,18 @@ Six pieces, placed like anything else. Click one to change it.
 - **Puzzles have no sprites yet.** The game and the editor draw the same simple shapes.
 
 Not built: comic panels and walking actors (they need art), and a puzzle for Christian's speed.
+
+## Enemies
+
+Click a dog or a group to change it.
+
+- **Sees:** 2 to 18 tiles, 9 as usual. A ring in the level shows it. Cliffs, tree trunks and closed gates hide the squad.
+- **Walks:** the builder clicks its stops in order. It strolls back and forth or round, and rests at each stop. After a chase it goes back to its round, or to its spot if it has none.
+- **A group isn't there at first.** It has up to 12 dogs, a spot to come from, and a reason to come: the squad walks onto its marker, or a puzzle, a scene or another group is done. Groups after each other make waves.
+- **A group comes for the squad.** It knows where they are until it sees them itself. The dogs come in one after another, in a puff of dust.
+- **A scene can start when a group is beaten**, so an ambush can hold a gate shut. "Every enemy is beaten" counts groups that have not come yet.
+- **After a restart** a group beaten before the checkpoint stays away. The others come again.
+- **The panel says what is missing**, such as a stop the dog can't walk to.
 
 ## Decisions
 
