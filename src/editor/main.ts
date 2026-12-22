@@ -15,8 +15,10 @@ import { LevelDoc } from './document';
 import { blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
 import { lightAct } from './lightPanel';
 import { drawLight } from './lightPreview';
+import { paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
+import { snowAct } from './snowPanel';
 import { DesktopStore } from './desktop';
 import { BrowserStore, sampleLevel, type LevelStore } from './store';
 import { CATALOGUE, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
@@ -30,7 +32,7 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], changed);
-  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '' };
+  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', snow: 2 };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto ? 'auto' : o.piece);
   const refresh = () => (panel.show(o, doc.level, picked), redraw());
@@ -123,7 +125,7 @@ function run(art: Art) {
     for (const t of things) if (t.kind === 'exit' || t.kind === 'start') label(origin, t, t.kind === 'exit' ? 'Exit' : 'Start');
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
     if (!hover) return;
-    if (o.tool === 'ground' || o.tool === 'land') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
+    if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
     else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
@@ -140,7 +142,7 @@ function run(art: Art) {
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
 
   const onCorners = () => o.tool === 'ground' && o.ground === 'path' && o.auto;
-  const reach = (h: Hover): Cell[] => (o.tool === 'ground' && o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, onCorners() ? h.corner : h, o.size));
+  const reach = (h: Hover): Cell[] => ((o.tool === 'ground' || o.tool === 'snow') && o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, onCorners() ? h.corner : h, o.size));
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, doc.level.things.find((t) => t.kind === o.thing && (t.kind === 'start' || t.kind === 'cabin')));
   const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(list(), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
   function victim(): Thing | 'built' | undefined {
@@ -162,6 +164,8 @@ function run(art: Art) {
     else remove(doc.level, v);
     doc.touch();
   }
+  /** One dab of the Ground or the Snow brush. */
+  const dab = (h: Hover) => (o.tool === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : paint(doc.level, reach(h), o.ground, edges()));
   function press(e: PointerEvent, h: Hover) {
     const at = { x: e.clientX, y: e.clientY }, height = tileAt(doc.level.grid, h.x, h.y)!.h;
     if (o.tool === 'move') {
@@ -171,8 +175,8 @@ function run(art: Art) {
       return refresh();
     }
     doc.begin();
-    if (o.tool === 'ground') {
-      paint(doc.level, reach(h), o.ground, edges());
+    if (o.tool === 'ground' || o.tool === 'snow') {
+      dab(h);
       drag = o.fill ? { kind: 'done' } : { kind: 'paint', last: at, height };
     } else if (o.tool === 'land') {
       const cells = reach(h);
@@ -208,7 +212,7 @@ function run(art: Art) {
         const spot = h && (onCorners() ? h.corner : h), key = `${spot?.x},${spot?.y}`;
         if (!h || key === seen) continue;
         seen = key;
-        if (drag.kind === 'paint') paint(doc.level, reach(h), o.ground, edges());
+        if (drag.kind === 'paint') dab(h);
         else if (drag.kind === 'level') { const { height } = drag; setHeights(doc.level, reach(h), () => height, edges()); }
         else if (drag.kind === 'place' && o.thing === 'bridge') put(h);
       }
@@ -222,12 +226,13 @@ function run(art: Art) {
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
     drag = undefined;
     doc.commit();
-    if (o.tool === 'ground') refresh();
+    if (o.tool === 'ground' || o.tool === 'snow') refresh();
     redraw();
   }
   function cancel() { doc.cancel(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.level; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
+    if (o.tool === 'snow') return (o.snow = tile.snow ?? 0), refresh();
     if (t || tile.ramp || tile.ground === 'bridge') {
       o.thing = t?.kind ?? (tile.ramp ? 'stairs' : 'bridge');
       (o.category = CATALOGUE[o.thing].category), (o.query = '');
@@ -255,7 +260,7 @@ function run(art: Art) {
     mouse = at;
     hover = cam.pick(doc.level.grid, at);
     if (e.button || space || !hover) drag = { kind: 'pan', last: at };
-    else if (e.altKey && (o.tool === 'ground' || placing())) eyedrop(at, hover);
+    else if (e.altKey && (o.tool === 'ground' || o.tool === 'snow' || placing())) eyedrop(at, hover);
     else press(e, hover);
     chip();
     redraw();
@@ -343,6 +348,7 @@ function run(art: Art) {
   // ---------- options ----------
   function act(what: string, v: string) {
     if (o.tool === 'light') lightAct(doc, what, v);
+    if (o.tool === 'snow') snowAct(doc, o, what, v);
     if (what === 'time' && document.activeElement?.id === 'hour') { // redrawing the panel would take the slider out of the hand
       const hour = document.activeElement as HTMLInputElement;
       hour.nextElementSibling!.textContent = clockText(+v);

@@ -1,5 +1,6 @@
 import { sheet } from './look';
 import { rainfall, shower, wetGround } from './rain';
+import { snowfall } from './snowfall';
 import { transmission } from './canopy';
 import type { valleyLight } from './valleyLight';
 import { probe } from '../valleyPerf';
@@ -33,13 +34,13 @@ function glowTexture(scene:Phaser.Scene) {
 // keep their own colours while the terrain changes throughout the day.
 export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:ReturnType<typeof valleyLight>, casters:Map<Caster,number>, receivers:ShadowReceiver[],
   windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number,rain:number,wind:number,heights:Float32Array)=>void},
-  light:LevelLight=DEFAULT_LIGHT, lamps:Lamp[]=[]) {
+  light:LevelLight=DEFAULT_LIGHT, lamps:Lamp[]=[], snowy=false) {
   const clock=new ValleyClock();
   clock.phase=phaseAt(light.time);
   clock.running=light.moves;
   const params=new URLSearchParams(location.search);
   const mode=params.has('rain')?'heavy':params.get('weather');
-  const drawRain=shower(lighting.sites);
+  const drawRain=snowy ? snowfall() : shower(lighting.sites);
   let rain=rainfall(0,mode),wetness=0,drift=0,cloudCover=rain;
   const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
   if (preset>=0) clock.select(preset);
@@ -78,7 +79,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     const start=probe.enabled ? performance.now() : 0;
     shadows(casters,shadowAt(clock.phase),enabled && probe.mode!=='noShadows');
     if(probe.enabled) probe.shadow=performance.now()-start;
-    water?.update(waterDt,rain,drift,lighting.heights);
+    water?.update(waterDt,snowy?0:rain,drift,lighting.heights);
     waterDt=0;
   };
   // Actor movement and animation are resolved after weather in LevelScene.update.
@@ -132,7 +133,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     clock.advance(dt);
     rain=enabled ? rainfall(elapsed,mode) : 0;
     cloudCover=enabled ? Math.max(rain,rainfall(elapsed+4,mode),rainfall(Math.max(0,elapsed-4),mode)) : 0;
-    wetness=wetGround(wetness,rain,1-sky.night,dt);
+    wetness=wetGround(wetness,snowy?0:rain,1-sky.night,dt);
     if(elapsed>=nextLight && (clock.running || nextLight===0 || lastCloud!==cloudCover || lastWet!==wetness)) {
       lastCloud=cloudCover;
       lastWet=wetness;

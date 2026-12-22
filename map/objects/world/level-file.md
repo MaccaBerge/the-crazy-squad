@@ -22,6 +22,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `toIsoLevel`: a `Level` as the game plays it
 - `problems`: what would stop the squad from finishing
 - `light` (`src/world/lighting.ts`): the hour, whether time passes and the mist. Each later feature reads and writes its own key in its own file; `levelFile.ts` only calls it
+- `snow` (`src/world/snow.ts`): how deep snow lies per tile, kept on the tiles as `IsoTile.snow`
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
 - `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 

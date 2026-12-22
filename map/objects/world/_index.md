@@ -9,5 +9,6 @@
 - [Level file](level-file.md) - The isometric level format, and how a level file becomes what the game plays (verified)
 - [Map constants](map-constants.md) - Tile size, layer and object names Tiled must use (verified)
 - [Map loading](map-loading.md) - Tiled maps to layers and colliders (verified)
+- [Snow](snow.md) - Snow painted on isometric levels, the tracks in it, and what it does to Jonas' ice (verified)
 - [Spawner](spawner.md) - Entity objects in a map to game objects (verified)
 - [Zones](zones.md) - Checkpoints, level exits, cutscene triggers (verified)

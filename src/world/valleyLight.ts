@@ -16,7 +16,8 @@ function noise(x:number,y:number) {
   return (1-v)*((1-u)*value(a,b)+u*value(a+1,b))+v*((1-u)*value(a,b+1)+u*value(a+1,b+1));
 }
 
-export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabin?:{x:number;y:number}) {
+export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabin?:{x:number;y:number},
+  snowAt?:(i:number,j:number,px:number,py:number)=>boolean) {
   const layers: Phaser.GameObjects.Image[]=[];
   const {w,h}=grid;
   const key='valley-light';
@@ -45,6 +46,13 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
       data[pos+1]=warm?198:31;
       data[pos+2]=warm?64:45;
       data[pos+3]=Math.round(15*Math.min(warm?7:12,Math.abs(light)*(warm?9:14)))*(tile.water ? .55 : 1);
+      // The same light on white is far stronger: soften it, with blue shade and pale sun.
+      if(snowAt?.(i,j,px,py)) {
+        data[pos]=warm?255:70;
+        data[pos+1]=warm?222:104;
+        data[pos+2]=warm?170:168;
+        data[pos+3]*=warm?.3:.38;
+      }
     }
     const frame=String(j*w+i);
     if (!tex.has(frame)) tex.add(frame,0,64*i,32*j,64,32);

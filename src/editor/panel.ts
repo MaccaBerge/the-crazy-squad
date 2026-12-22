@@ -1,9 +1,12 @@
 // The options beside the level: what the chosen tool can do. It only shows state and reports clicks (`act`); main.ts decides.
 
 import type { Level, Look, Thing } from '../world/levelFile';
+import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
 import { lightPanel } from './lightPanel';
+import { snowSample, snowy } from './snowArt';
+import { snowPanel } from './snowPanel';
 import { CATALOGUE, CATEGORIES, search, type Category, type ToolId } from './tools';
 import { card, seg, toggle } from './widgets';
 
@@ -18,6 +21,7 @@ export interface Options {
   thing: Placeable;
   category: Category;
   query: string;
+  snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
 }
 
 const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water']];
@@ -41,7 +45,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => lightPanel(o, l) }[o.tool]();
+    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => lightPanel(o, l), snow: () => snowPanel(o, l, this.sizes(o)) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -96,6 +100,13 @@ export class Panel {
       put(v === 'water' ? a.banks(look, 511) : a.valley(look, v === 'path' ? 15 : 0));
       ctx().globalCompositeOperation = 'destination-over';
       put(a.ledge(0));
+    } else if (act === 'snow') {
+      size(64, 48, 48);
+      put(a.valley(look, 0));
+      const snow = snowSample(+v as Options['snow']);
+      if (snow) put(snow);
+      ctx().globalCompositeOperation = 'destination-over';
+      put(snowy(a.ledge(0), 'ledge', +v));
     } else if (act === 'piece') {
       const piece = handPiece(o.ground, +v), frame = +piece.slice(1);
       size(64, 32, 28);

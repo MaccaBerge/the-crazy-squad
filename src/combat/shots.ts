@@ -36,6 +36,7 @@ export const ICE = {
   slow: 0.6, // a chilled dog moves at this share of its speed (40% slower)
   bigSpeed: 170, bigRange: 150,
   burst: 24, // px round the big ball's burst that freeze
+  snowBurst: 1.5, // times as wide when it bursts over snow
   freeze: 3, // s frozen solid
   glow: 0x7fe3ff, core: 0xf0fdff,
 };
