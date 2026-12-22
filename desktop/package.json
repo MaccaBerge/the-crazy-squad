@@ -20,6 +20,7 @@
     "files": [
       "main.mjs",
       "files.mjs",
+      "check.mjs",
       "preload.cjs"
     ],
     "extraResources": [

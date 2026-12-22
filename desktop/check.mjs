@@ -1,0 +1,79 @@
+// SQUAD_CHECK=1: the app tries itself out and quits, with 0 if all of it worked. Everything it writes goes in a folder of
+// its own, so it can run on a Mac with real levels, and beside an open editor.
+
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { OLDER } from './files.mjs';
+
+/** A folder for the app's own files, with a shared folder already chosen in it. */
+export function checkHome() {
+  const home = mkdtempSync(join(tmpdir(), 'squad-check-')), folder = join(home, 'Shared');
+  mkdirSync(folder);
+  writeFileSync(join(home, 'settings.json'), JSON.stringify({ folder }));
+  return home;
+}
+
+/** Shares a level, paints, saves, shares again, opens the app's page anew and plays: as a person would, with the mouse. */
+export async function check(win, home) {
+  const page = win.webContents, shared = join(home, 'Shared');
+  const ask = (js) => page.executeJavaScript(js);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const until = async (what, test) => {
+    for (let i = 0; i < 150; i++) { try { if (await test()) return console.log(`ok  ${what}`); } catch { /* not there yet */ } await wait(200); }
+    throw new Error(`This never happened: ${what}`);
+  };
+  const click = (selector) => ask(`document.querySelector(${JSON.stringify(selector)}).click()`);
+  const water = (file) => file.ground.join('').split('~').length - 1;
+  const saved = () => { const { levels, open } = JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')); return levels[open]; };
+  const inShared = () => readdirSync(shared).filter((f) => f.endsWith('.json'));
+  const sharedLevel = () => JSON.parse(readFileSync(join(shared, inShared()[0]), 'utf8'));
+  const share = async () => { await click('#lvl'); await click('[data-m=deliver]'); };
+  const paint = async () => {
+    const [x, y] = await ask('(() => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round); })()');
+    const mouse = (type, x, y) => page.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, ...(type === 'mouseMove' ? { modifiers: ['leftButtonDown'] } : {}) });
+    mouse('mouseDown', x - 90, y);
+    for (let i = -80; i <= 90; i += 10) { mouse('mouseMove', x + i, y); await wait(15); }
+    mouse('mouseUp', x + 90, y);
+  };
+  const ready = () => ask("!document.getElementById('loading') && !!window.desktop");
+  try {
+    await until('the editor opens', ready);
+    await share();
+    await until('a level lands in the shared folder', () => inShared().length === 1 && water(sharedLevel()) >= 0);
+    let wet = water(sharedLevel());
+    await click('#lvl');
+    await click('[data-tool=ground]');
+    await click('[data-act=ground][data-v=water]');
+    await click('[data-act=size][data-v="5"]');
+    await paint();
+    await until('painted water is saved', () => water(saved()) > wet);
+    await share();
+    await until('sharing again keeps the version before it', () => water(sharedLevel()) > wet && readdirSync(join(shared, OLDER)).length === 1);
+    wet = water(saved());
+    page.reload();
+    await wait(500);
+    await until('the editor opens again', ready);
+    await click('#lvl');
+    await click('[data-m=deliver]');
+    await wait(500);
+    if (water(sharedLevel()) !== wet) throw new Error('The level changed when it was opened again.');
+    await click('#lvl');
+    await click('#from');
+    await until('the game plays the level', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
+    if (process.env.SQUAD_PICTURES) await pictures(page, process.env.SQUAD_PICTURES, wait);
+    return true;
+  } catch (e) {
+    console.error(e);
+    return false;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+}
+
+/** SQUAD_PICTURES=<folder>: also keeps pictures of the game running, to look at how it is drawn on this Mac. */
+async function pictures(page, folder, wait) {
+  mkdirSync(folder, { recursive: true });
+  await wait(6000);
+  for (let i = 0; i < 6; i++) { writeFileSync(join(folder, `game-${i}.png`), (await page.capturePage()).toPNG()); await wait(150); }
+}
