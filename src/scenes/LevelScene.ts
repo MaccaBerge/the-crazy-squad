@@ -3,10 +3,11 @@ import { advanceShot, chestZ, clearRay, elevate } from '../combat/isoShots';
 import { DOG_FEET, IsoNavigation } from '../ai/isoNavigation';
 import { cellFeet } from '../ai/path';
 import { IsoView } from '../world/isoView';
+import { PainterlyView } from '../world/painterlyView';
 import type { RoomSpot } from '../world/rooms';
 import { atCabinDoor, cabinDoor } from '../world/cabin';
 import { chosenLevel } from '../world/chosenLevel';
-import { useLook } from '../world/look';
+import { isPainterly, useLook } from '../world/look';
 import { denseView } from '../view';
 import { isoTestLevel, type IsoLevel } from '../world/isoTestLevel';
 import { alignCrossing, fitsFeet, moveFeet, screenToWorldDir, surfaceZ, worldToScreenDir } from '../world/iso';
@@ -151,7 +152,7 @@ function beside(to: Vec, from: Vec): Vec {
 }
 
 export class LevelScene extends Phaser.Scene {
-  private iso?: IsoView;
+  private iso?: IsoView | PainterlyView;
   private ambience?: Ambience;
   private music?: LevelSound['music']; // what the level's file asks for
   private sky: LevelWeather = DEFAULT_SKY;
@@ -376,7 +377,8 @@ export class LevelScene extends Phaser.Scene {
     for (const t of [...this.puzzles, ...this.doors]) this.puzzleFx.set(t.id, this.add.graphics().setAlpha('open' in t && t.open && t.look === 'gate' ? 0 : 1)); // a gate opened before the checkpoint is gone
     this.prompt = text(this, 0, 0, 'F').setDepth(DEPTH.ui).setVisible(false);
 
-    const artScale = this.iso ? 2 : 1;
+    const painterly = this.iso instanceof PainterlyView ? this.iso : undefined, artScale = this.iso && !painterly ? 2 : 1;
+    if (painterly) painterly.also = this.attackView;
     this.cameras.main.setZoom(artScale);
     this.rig = new CameraRig(this.cameras.main, tuning);
     this.rig.follow(this.iso?.sprite ?? this.active);
@@ -407,6 +409,7 @@ export class LevelScene extends Phaser.Scene {
     this.wave = this.shimmer = undefined;
     this.waveFrom.at = -Infinity;
     if (registerFilters(this.game)) {
+      painterly?.finish(cam);
       this.shimmer = cam.filters.external.add(new Shimmer(cam)) as Shimmer;
       this.wave = cam.filters.external.add(new Shockwave(cam)) as Shockwave;
     }
@@ -513,7 +516,8 @@ export class LevelScene extends Phaser.Scene {
     this.travelled.set(0, 0);
     Object.assign(tuning, windOf(level.weather ?? DEFAULT_SKY));
     this.sky = level.weather ?? DEFAULT_SKY;
-    this.iso = new IsoView(this, level);
+    if (isPainterly()) denseView(this.game, false); // its art has one px for each px of the world
+    this.iso = isPainterly() ? new PainterlyView(this, level) : new IsoView(this, level);
     this.ambience = new Ambience(this, level);
     this.music = (level.sound ?? DEFAULT_SOUND).music;
     if (chosen) this.listenToEditor();
@@ -712,7 +716,7 @@ export class LevelScene extends Phaser.Scene {
 
   // WORLD_STEP runs after Arcade integrates, before it copies body positions back
   // to sprites. Read and correct the body for every tick, even on multi-tick frames.
-  private resolveTerrain(view: IsoView, dt: number, dog?: DogAI) {
+  private resolveTerrain(view: IsoView | PainterlyView, dt: number, dog?: DogAI) {
     const b = (dog?.sprite ?? this.active).body;
     const body = dog ? DOG_FEET : this.party.active.body;
     const from = { x: b.prev.x + b.halfWidth, y: b.prev.y + b.height };

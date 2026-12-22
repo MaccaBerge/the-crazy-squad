@@ -7,8 +7,8 @@ import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
 import { isDog, type Level, type Thing } from '../world/levelFile';
 import { steadyCloud, steadyRain, windOf } from '../world/levelWeather';
 import { isLight, type Lamp } from '../world/lighting';
-import { fliesAt, isAir, readAir } from '../world/painterly/air';
-import { airSpot, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
+import { isAir, readAir } from '../world/painterly/air';
+import { airSpot, glowAt, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
 import { flora, isFlora, PASS, type FloraId } from '../world/painterly/pack';
 import { placed } from '../world/painterly/place';
 import { poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
@@ -107,38 +107,12 @@ export class PainterlyScreen {
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && (seen[n].plant?.layer !== 'ground') && seen[n].alpha === undefined));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
-    // The land and what stands on it, back to front.
-    let n = 0, from = 0, count = 0;
-    const flush = () => { if (count) stage.drawLand(from, count); count = 0; };
-    for (const run of stage.runs) {
-      const depth = run.depth === FLAT ? GROUND : run.depth;
-      let next = n;
-      while (next < seen.length && seen[next].depth < depth) next++;
-      if (next > n) flush(), stage.drawSprites(quads.slice(n, next)), (n = next);
-      if (run.depth !== FLAT && (run.right < view.x || run.left > view.x + view.w || run.bottom < view.y || run.top > view.y + view.h)) continue;
-      if (count && from + count !== run.from) flush();
-      if (!count) from = run.from;
-      count += run.count;
-    }
-    flush();
-    stage.drawSprites(quads.slice(n));
-    const flies = zones.flatMap((z) => fliesAt(z, t, air.flies));
-    if (flies.length) stage.drawSprites(flies.flatMap((f) => [this.fly(f, 5, 0xfcc549, f.f * 0.26), this.fly(f, 2, 0xfeee80, f.f)]));
+    stage.drawSorted(view, quads, seen.map((i) => i.depth));
+    stage.drawSprites(zones.flatMap((z) => glowAt(z, t, air.flies)).map((d) => stage.dot(d)));
     gl.viewport(0, 0, view.w, view.h);
     stage.finish({ ...view }, !s.lit);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.canvas, 0, this.canvas.height - view.h, view.w, view.h, origin.x + left * scale, origin.y + top * scale, view.w * scale, view.h * scale);
-  }
-
-  private dots = new Map<number, HTMLCanvasElement>();
-  private fly(at: Vec, size: number, colour: number, alpha: number): Quad {
-    let img = this.dots.get(colour);
-    if (!img) {
-      (img = document.createElement('canvas')), (img.width = img.height = 1);
-      const c = img.getContext('2d')!;
-      (c.fillStyle = `#${colour.toString(16).padStart(6, '0')}`), c.fillRect(0, 0, 1, 1), this.dots.set(colour, img);
-    }
-    return { tex: this.texture(img), u0: 0, v0: 0, u1: 1, v1: 1, w: size, h: size, ox: size > 2 ? 2 : 0, oy: size > 2 ? 2 : 0, x: at.x, y: at.y, z: 0, alpha };
   }
 }
 

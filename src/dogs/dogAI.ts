@@ -1,6 +1,7 @@
 import { surfaceZ } from '../world/iso';
 import { DOG_FEET as BODY, IsoPursuit, type IsoNavigation } from '../ai/isoNavigation';
 import type { IsoView } from '../world/isoView';
+import type { PainterlyView } from '../world/painterlyView';
 import { worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
 import { sfx } from '../audio/sound';
@@ -85,7 +86,7 @@ export class DogAI {
   /** Seconds since being knocked out, or -1 while still in the fight. */
   private ko = -1;
 
-  constructor(private scene: Phaser.Scene, readonly kind: DogKind, private breed: Breed, x: number, y: number, private iso?: { view: IsoView; nav: IsoNavigation }) {
+  constructor(private scene: Phaser.Scene, readonly kind: DogKind, private breed: Breed, x: number, y: number, private iso?: { view: IsoView | PainterlyView; nav: IsoNavigation }) {
     this.sprite = scene.physics.add.sprite(x, y, `dog-${kind}`, 2).setOrigin(0.5, 1) as DogSprite;
     this.sprite.body.setSize(BODY.w, BODY.h, false).setOffset((FRAME - BODY.w) / 2, FRAME - BODY.h);
     // Not pushable: the squad can't shove it, and two dogs that bump split the overlap instead of passing through.

@@ -15,6 +15,8 @@ export interface Ring { x: number; y: number; r: number; strength: number }
 export interface Moment { time: number; air: Air; wet: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; rings: readonly Ring[] }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
 export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; alpha?: number }
+/** A small rectangle in a Squad 64 colour. */
+export interface Dot { x: number; y: number; w: number; h: number; c: number; a: number }
 /** Slabs that lie at one depth, one after the other in the buffer. */
 export interface Run { depth: number; from: number; count: number; left: number; top: number; right: number; bottom: number }
 
@@ -54,6 +56,7 @@ export class Stage {
   private readonly looseAlpha: WebGLBuffer;
   private readonly index: WebGLBuffer;
   private readonly full: WebGLBuffer;
+  private colours?: WebGLTexture;
   private indexed = 0;
   private alphas = new Float32Array(0);
   private tiles = new Map<number, number[]>();
@@ -292,15 +295,15 @@ export class Stage {
   }
 
   /** Draws pictures that stand on the land, in this order. The game has its own sprites for them. */
-  drawSprites(list: readonly Quad[]) {
+  drawSprites(list: readonly Quad[], from = 0, to = list.length) {
     const { gl, verts, fades } = this;
-    if (!list.length) return;
+    if (from >= to) return;
     this.ready();
     this.quads(SPRITES);
-    for (let i = 0; i < list.length;) {
+    for (let i = from; i < to;) {
       const { tex } = list[i];
       let n = 0;
-      for (; i < list.length && list[i].tex === tex && n < SPRITES; i++, n++) {
+      for (; i < to && list[i].tex === tex && n < SPRITES; i++, n++) {
         const q = list[i], k = q.scale ?? 1, left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * k * (q.sy ?? 1));
         for (let c = 0; c < 4; c++) {
           const along = q.flip ? 1 - (c & 1) : c & 1;
@@ -315,6 +318,34 @@ export class Stage {
       gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, 0);
     }
     this.release(this.scene);
+  }
+
+  /**
+   * Draws the land and what stands on it, back to front, from depth `from` up to `to`. `keys`: the depth of each quad, in
+   * order. The game calls it once for what lies between two of its own sprites, the editor once for everything.
+   */
+  drawSorted(view: View, list: readonly Quad[], keys: readonly number[], from = -Infinity, to = Infinity) {
+    let n = 0, first = 0, count = 0;
+    while (n < keys.length && keys[n] < from) n++;
+    const flush = () => { if (count) this.drawLand(first, count); count = 0; };
+    const upTo = (key: number) => { let next = n; while (next < keys.length && keys[next] < key) next++; if (next > n) flush(), this.drawSprites(list, n, next), (n = next); };
+    for (const run of this.runs) {
+      if (run.depth < from) continue;
+      if (run.depth >= to) break;
+      if (run.right < view.x || run.left > view.x + view.w || run.bottom < view.y || run.top > view.y + view.h) continue;
+      upTo(run.depth);
+      if (count && first + count !== run.from) flush();
+      if (!count) first = run.from;
+      count += run.count;
+    }
+    flush(), upTo(to);
+  }
+
+  /** One px of each Squad 64 colour, side by side, for the small things that fly about. */
+  dot(d: Dot): Quad {
+    this.colours ??= this.texture(new Uint8Array(SQUAD_64.flatMap((c) => [...[1, 3, 5].map((i) => parseInt(c.replace(/^#?/, '#').slice(i, i + 2), 16)), 255])), SQUAD_64.length, 1);
+    const u = (d.c + 0.5) / SQUAD_64.length;
+    return { tex: this.colours, u0: u, v0: 0.5, u1: u, v1: 0.5, w: d.w, h: d.h, ox: 0, oy: 0, x: Math.round(d.x), y: Math.round(d.y), z: 0, alpha: d.a };
   }
 
   // ---------- the editor's own canvas ----------
@@ -348,7 +379,7 @@ export class Stage {
   destroy() {
     const { gl } = this;
     for (const t of this.targets.values()) gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.frame);
-    for (const t of [...this.sheets, this.squad]) gl.deleteTexture(t);
+    for (const t of [...this.sheets, this.squad, ...(this.colours ? [this.colours] : [])]) gl.deleteTexture(t);
     for (const b of [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full]) gl.deleteBuffer(b);
     for (const p of [this.scene, this.shade, this.mirror, this.last]) gl.deleteProgram(p.program);
   }

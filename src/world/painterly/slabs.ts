@@ -32,7 +32,7 @@ export interface Slab {
   steps?: number; // it moves: so many pictures, side by side in the sheet
   phase?: number;
   depth: number; // sortKey, or FLAT
-  tile: number; // which tile it belongs to
+  tile: number; // which tile it belongs to; a cracked wall or a false cliff on it has that number plus the tiles of the grid
 }
 
 /** Ground at height 0 lies under everything, in the order of the list. */
@@ -50,10 +50,12 @@ function rowsBack(g: IsoGrid, x: number, y: number): number {
   return high(x - 2, y) && high(x, y - 2) && high(x - 2, y - 1) && high(x - 1, y - 2) && high(x - 2, y - 2) ? 2 : 1;
 }
 
+const NO_BLOCKS: ReadonlyMap<number, number> = new Map();
 const mid = (n: number) => (n + 0.5) * TILE;
 const S = PASS.size;
 
-export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g)): Slab[] {
+/** `blocks`: how high a cracked wall or a false cliff on a tile reaches, in levels. It is a piece of cliff like any other. */
+export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks: ReadonlyMap<number, number> = NO_BLOCKS): Slab[] {
   const out: Slab[] = [], spill = new Map<number, Fall[]>();
   for (const f of falls) { const k = f.y * g.w + f.x, on = spill.get(k); if (on) on.push(f); else spill.set(k, [f]); }
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
@@ -63,11 +65,11 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g)): Slab[
       out.push({ sheet: 'twilight-pass', sx: frame * S, sy: 0, w: S, h: S, x: at.x - TILE, y: at.y, kind: 1, tile, ...rest });
     // The faces below it, from the bottom up. A cliff's picture has its south side on the left and its east side on the right.
     const raised = (k: number) => sortKey(cx, cy, k * STEP);
-    const faces = (k: number) => {
+    const faces = (k: number, on = tile) => {
       const at = project(x * TILE, y * TILE, (k + 1) * STEP), top = (k + 1) * STEP;
-      const south = tileAt(g, x, y + 1), east = tileAt(g, x + 1, y);
-      if ((south?.h ?? 0) <= k) pass(PASS.face, at, { w: S / 2, z: top + 7.75, zx: 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
-      if ((east?.h ?? 0) <= k) pass(PASS.face, { x: at.x + S / 2, y: at.y }, { sx: PASS.face * S + S / 2, w: S / 2, z: top + 15.25, zx: -0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
+      const open = (i: number, j: number) => (tileAt(g, i, j)?.h ?? 0) <= k && !(on !== tile && i < g.w && j < g.h && (blocks.get(j * g.w + i) ?? 0) > k);
+      if (open(x, y + 1)) pass(PASS.face, at, { tile: on, w: S / 2, z: top + 7.75, zx: 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
+      if (open(x + 1, y)) pass(PASS.face, { x: at.x + S / 2, y: at.y }, { tile: on, sx: PASS.face * S + S / 2, w: S / 2, z: top + 15.25, zx: -0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
     };
     for (let k = 0; k < t.h - (t.ramp ? 0 : 1); k++) faces(k);
     if (t.ramp) {
@@ -84,6 +86,14 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g)): Slab[
       out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 1, tile, ...flat });
     }
     if (t.h) faces(t.h - 1);
+    const up = blocks.get(tile) ?? 0;
+    if (up > t.h) {
+      const c = groundAt(g, x, y), on = tile + g.w * g.h, at = project(x * TILE, y * TILE, up * STEP);
+      for (let k = t.h; k < up; k++) {
+        if (k === up - 1) out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: at.x - TILE, y: at.y, kind: 1, tile: on, ...level(up * STEP), depth: raised(k) });
+        faces(k, on);
+      }
+    }
     for (const f of spill.get(tile) ?? []) {
       const k = f.k ?? 0, top = (k + 1) * STEP;
       pass(PASS.fall, project(x * TILE, y * TILE, top), { flip: !!f.east, kind: 3, steps: PASS.falls, phase: 0, z: top + (f.east ? 23.25 : 7.75), zx: f.east ? -0.5 : 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
