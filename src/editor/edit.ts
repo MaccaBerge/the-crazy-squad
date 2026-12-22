@@ -3,10 +3,10 @@
 import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { dress, twin } from '../world/story';
-import { pieceNow, type Piece } from '../world/tileLook';
+import { pieceNow, tileTop, type Piece } from '../world/tileLook';
 
 export type Cell = { x: number; y: number };
-export type Ground = 'grass' | 'path' | 'water';
+export type Ground = 'grass' | 'path' | 'water' | 'tall';
 /** Automatic edges, or the piece to put down by hand (0–15, see `handPiece`). */
 export type Edges = 'auto' | number;
 export type Placeable = ThingKind | 'stairs' | 'bridge';
@@ -27,7 +27,7 @@ export function brush(g: IsoGrid, at: Cell, size: number): Cell[] {
 
 /** Everything joined to a cell that has the same ground, path and height. */
 export function sameGround(g: IsoGrid, at: Cell): Cell[] {
-  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}`; };
+  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}${!!t.tall}`; };
   const want = like(at), seen = new Set([at.y * g.w + at.x]), out = [at];
   for (const c of out) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const n = { x: c.x + dx, y: c.y + dy }, k = n.y * g.w + n.x;
@@ -76,6 +76,14 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
   const g = l.grid, byHand = edges !== 'auto';
   if (byHand) keepLooks(g, cells);
   for (const { x, y } of cells) {
+    if (ground === 'tall') {
+      // It grows on the grass that is there. Stairs, bridges and water keep what they are; a tile that is all dirt turns to grass first.
+      if (wet(g, x, y) || tileAt(g, x, y)!.ramp || underCabin(l, { x, y })) continue;
+      const top = tileTop(g, x, y);
+      if (top.sheet === 'valley' && (top.frame & 15) === 15) paint(l, [{ x, y }], 'grass', edges);
+      tileAt(g, x, y)!.tall = true;
+      continue;
+    }
     const i = y * g.w + x, t = g.tiles[i], on = thingAt(l, x, y);
     if (ground === 'path' && !byHand) {
       // Dirt shows on the land round this corner. In open water there is none.

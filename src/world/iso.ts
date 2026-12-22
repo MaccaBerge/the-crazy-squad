@@ -51,6 +51,7 @@ export function sortKey(x: number, y: number, z: number): number {
 export type Rise = 'N' | 'S' | 'W' | 'E';
 
 export interface IsoTile {
+  tall?: boolean; // tall grass grows here, and bends for whoever walks through (tallGrass.ts)
   h: number; // height level of its top; a ramp's lower end
   ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ...
   ramp?: Rise; // a ramp or stairs from h up to h + 1

@@ -32,6 +32,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options and a picked lamp's, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tool's options, and rain and snow on the canvas |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
+| `src/world/tallGrass.ts` | tall grass: where its tufts stand, how it sways and bends |
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
 | `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
 | `src/world/isoSnow.ts`, `src/editor/snowArt.ts` | puts those pixels on screen in the game, and in the editor |
@@ -78,7 +79,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass |
 | `name`, `look` | the title, and the art set: `valley` or `summer` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
@@ -87,6 +88,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way |
 | `path` | `#` where dirt lies on the tile's north corner |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
+| `tall` | `^` where tall grass grows. Left out when there is none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
 | `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, and the story pieces below |
 | `lamp` | on a lantern or a campfire: what is not as usual of `colour`, `reach`, `bright` (per cent) and `steady` |
@@ -139,6 +141,7 @@ Not built: comic panels and walking actors (they need art), and a puzzle for Chr
 - **A finished level is in the game at once.** Every file in `public/assets/levels/` is in level select, after the route and always open. One entry in `LEVELS` (`src/levels.ts`) gives it a place on the route instead.
 - **A new feature gets its own key, file and tool.** It reads and writes one optional key from its own file in `src/world/`, and has its own panel file. New tools go after the ones there are, so number keys never change.
 - **Lamplight is a tint per corner, not a shader.** Every picture near a lamp is coloured from the sky's light towards warm light, corner by corner (`src/world/lamps.ts`). It works with any art set, needs no normal maps, and costs no extra drawing.
+- **Tall grass is a kind of ground, not a thing.** It is painted with the brush, and trees, dogs and lamps can stand in it. It hides nobody.
 - **Stairs climb north or west only**, as the art and `iso.ts` do.
 - **Snow is painted per tile but drawn as one surface.** Its edges wander, so no tile shows. It never lies on water and never hangs over a cliff.
 - **Snow doesn't slow anyone.** Movement feels the same everywhere. The squad and the dogs leave footprints, and a trail in deep snow, until the level restarts.

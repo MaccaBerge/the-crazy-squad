@@ -1825,7 +1825,7 @@ export class LevelScene extends Phaser.Scene {
     this.drawSlowmo(actor);
     this.drawShaders(actor);
     if (this.iso) {
-      const grass=this.iso.verge;
+      const grass=this.iso.grass;
       if(grass && s.active) {
         const sw=this.swing;
         const sweep=sw?.def.saber && swingPhase(sw.def,sw.t)==='active' ? sw.def : undefined;
@@ -1836,7 +1836,7 @@ export class LevelScene extends Phaser.Scene {
         dog.update(this.time.now, this.iso.debug);
         if(grass && !dog.out) grass.disturb(dog.feet,10,dog.state==='chase'?1.25:.7);
       }
-      grass?.step(worldDt);
+      grass?.step(worldDt,tuning);
       if (!s.active) actor.setVisible(false);
       return;
     }

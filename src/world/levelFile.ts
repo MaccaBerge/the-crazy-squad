@@ -10,6 +10,7 @@ import { DEFAULT_LIGHT, isLight, newLight, readLight, writeLamp, writeLight, typ
 import { isPickupKind, type PickupKind } from './pickups';
 import { isStory, openReached, startStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
 import { readSnow, writeSnow } from './snow';
+import { readTall, writeTall } from './tallGrass';
 import { findFalls, type Piece } from './tileLook';
 import { treeArt, valleyArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
@@ -48,7 +49,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -58,6 +59,7 @@ export interface LevelFile {
   pieces?: Record<string, Piece>; // "x,y" → a look picked by hand
   light?: Partial<LevelLight>; // the time of day, the mist and the mood, when they aren't the usual ones
   weather?: Partial<LevelWeather>;
+  tall?: string[]; // ^ where tall grass grows
   snow?: string[]; // how deep snow lies: . none, 1 a dusting, 2 snow, 3 deep
   things: Thing[];
 }
@@ -78,15 +80,16 @@ export function writeLevel(l: Level): LevelFile {
   const rows = (f: (t: IsoTile) => string | number) => Array.from({ length: h }, (_, y) => tiles.slice(y * w, (y + 1) * w).map(f).join(''));
   tiles.forEach((t, i) => t.piece && (pieces[`${i % w},${Math.floor(i / w)}`] = t.piece));
   // What came after format 1. Each feature's own file says what to write, or undefined when the level doesn't use it.
-  const light = writeLight(l.light), snow = writeSnow(l.grid), weather = writeWeather(l.weather);
+  const light = writeLight(l.light), snow = writeSnow(l.grid), weather = writeWeather(l.weather), tall = writeTall(l.grid);
   const later = { ...(light ? { light } : {}), ...(weather ? { weather } : {}), ...(snow ? { snow } : {}) };
   const second = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind) || isStory(t.kind));
   const third = !!weather || newLight(light) || l.things.some((t) => t.kind === 'sunbeam' || lampField(t).lamp);
   return {
-    format: third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...later,
+    ...(tall ? { tall } : {}),
     things: l.things.map((t) => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...storyFields(t) })),
   };
 }
@@ -94,7 +97,7 @@ export function writeLevel(l: Level): LevelFile {
 /** Reads a level file, and says what is wrong if it isn't one. */
 export function readLevel(data: unknown): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
   if (!(w >= MIN_SIZE && w <= MAX_SIZE && h >= MIN_SIZE && h <= MAX_SIZE) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
@@ -109,6 +112,7 @@ export function readLevel(data: unknown): Level {
   });
   const grid = { w, h, tiles };
   readSnow(grid, f.snow);
+  readTall(grid, f.tall);
   const things = (Array.isArray(f.things) ? f.things : []).map((t) => {
     if (!isThing(t?.kind) || !Number.isInteger(t.x) || !Number.isInteger(t.y) || !tileAt(grid, t.x, t.y)) throw new Error(`This level has something unknown in it: ${JSON.stringify(t)}`);
     return { kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...storyFields(t) };
@@ -187,6 +191,7 @@ export function fromIsoLevel(l: IsoLevel, run: { zones: Zone[]; pickups: { kind:
   const tiles = l.grid.tiles.map((t): IsoTile => ({
     ...makeTile(t.h, letter(t))!,
     ...(t.ground === 'path' || t.path ? { path: true } : {}),
+    ...(t.tall ? { tall: true } : {}),
   }));
   const zone = { LevelExit: 'exit', Checkpoint: 'checkpoint' } as Partial<Record<Zone['kind'], ThingKind>>;
   const things: Thing[] = [

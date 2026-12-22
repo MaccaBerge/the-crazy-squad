@@ -30,7 +30,7 @@ export interface Options {
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
 }
 
-const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water']];
+const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water'], ['tall', 'Tall grass']];
 const DIRT = ['No dirt', 'Top corner', 'Right corner', 'Upper right edge', 'Bottom corner', 'Top and bottom', 'Lower right edge', 'All but the left', 'Left corner', 'Upper left edge', 'Left and right', 'All but the bottom', 'Lower left edge', 'All but the right', 'All but the top', 'All dirt'];
 const SHORE = ['Open water', 'Upper right', 'Lower right', 'Right', 'Lower left', 'Upper right and lower left', 'Bottom', 'All but the upper left', 'Upper left', 'Top', 'Upper left and lower right', 'All but the lower left', 'Left', 'All but the lower right', 'All but the upper right', 'All round'];
 
@@ -69,8 +69,8 @@ export class Panel {
 
   private ground(o: Options, l: Level) {
     const names = o.ground === 'water' ? SHORE : DIRT, byHand = l.grid.tiles.filter((t) => t.piece).length;
-    return `<section><h2>Ground</h2><div class="grid">${GROUND_NAMES.map(([g, name]) => card('ground', g, name, g === o.ground)).join('')}</div></section>${this.edges(o)}`
-      + (o.auto || o.ground === 'grass' ? '' : `<section><h3>Piece</h3><div class="grid four">${names.map((n, i) => card('piece', i, '', i === o.piece, n)).join('')}</div></section>`)
+    return `<section><h2>Ground</h2><div class="grid two">${GROUND_NAMES.map(([g, name]) => card('ground', g, name, g === o.ground)).join('')}</div>${o.ground === 'tall' ? '<p>Sways in the wind, and bends for the squad, the dogs and blades. Paint grass over it to cut it.</p>' : ''}</section>${o.ground === 'tall' ? '' : this.edges(o)}`
+      + (o.auto || o.ground === 'grass' || o.ground === 'tall' ? '' : `<section><h3>Piece</h3><div class="grid four">${names.map((n, i) => card('piece', i, '', i === o.piece, n)).join('')}</div></section>`)
       + (byHand ? `<section><p>${byHand === 1 ? '1 tile has a look' : `${byHand} tiles have looks`} set by hand.</p><button class="wide" data-act="tidy">Make automatic again</button></section>` : '')
       + `<section><h3>Paint with</h3>${seg('fill', o.fill, [[false, 'Brush'], [true, 'Fill area']])}</section>${o.fill ? '' : this.sizes(o)}`;
   }
@@ -107,6 +107,7 @@ export class Panel {
     if (act === 'ground') {
       size(64, 48, 48);
       put(v === 'water' ? a.banks(look, 511) : a.valley(look, v === 'path' ? 15 : 0));
+      if (v === 'tall') for (const [i, x, y] of [[0, -6, -6], [1, 16, -4], [2, 2, 1], [3, 12, 4]]) put(a.tall(i), x, y);
       ctx().globalCompositeOperation = 'destination-over';
       put(a.ledge(0));
     } else if (act === 'snow') {

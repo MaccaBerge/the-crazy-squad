@@ -135,3 +135,14 @@ test('snow stays when paths, stairs and heights change under it, and goes with w
   clearBuilt(l, 4, 6);
   expect(at(4, 6)).toMatchObject({ ground: 'grass', snow: 2 });
 });
+
+test('tall grass grows on grass, never turns water or stairs into land, and is cut by painting grass', () => {
+  paint(l, [{ x: 4, y: 4 }], 'water', 'auto');
+  paint(l, [{ x: 10, y: 10 }], 'path', 15);
+  paint(l, [{ x: 4, y: 4 }, { x: 5, y: 5 }, { x: 10, y: 10 }], 'tall', 'auto');
+  expect([at(4, 4), at(5, 5).tall, at(10, 10)]).toEqual([{ h: 0, ground: 'water', water: true }, true, { h: 0, ground: 'grass', tall: true }]);
+  setHeights(l, [{ x: 5, y: 5 }], () => 2, 'auto');
+  expect(at(5, 5)).toMatchObject({ h: 2, tall: true });
+  paint(l, [{ x: 5, y: 5 }], 'grass', 'auto');
+  expect(at(5, 5).tall).toBeUndefined();
+});
