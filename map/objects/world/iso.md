@@ -53,3 +53,7 @@ so collision and AI stay square-grid maths and height is data.
 `waterSurface.ts` groups connected water at each height. The bridge joins the channel while covering its surface. `waterEffects.ts` updates the visible water at up to 16 Hz using cached tree stamps and a shared sheet. Up to 24 rings can overlap. Ice contacts come from the projectile sweep and falling ice fragments. Fish and leaves are ambient events.
 
 Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and rain impacts. Use `river=crowd` for dogs. Add `&surface=static` for prepainted trees or `&surface=off` for the control. Rain previews impacts only. The weather sequence is planned separately.
+
+## Reactive grass
+
+`verge.ts` seeds tufts beside the first stairs. LevelScene passes active feet, dogs and active saber arcs in world coordinates. Same-level roots use the existing foot forces and spring, grouped by tile row for proximity checks. Settled sprites retain their frame. Compare `?map=iso&grassTest=verge&time=midday&perf=quick` with `grassTest=path` or disable the band with `&verge=off`.
