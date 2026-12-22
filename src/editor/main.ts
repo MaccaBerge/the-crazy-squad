@@ -25,6 +25,7 @@ import { isFloor } from '../world/twilight';
 import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
 import { drawLight } from './lightPreview';
+import { moodLight, readyMood } from '../world/lighting';
 import { paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
@@ -900,11 +901,11 @@ function run(art: Art) {
     if (!b) return;
     const { m, v } = b.dataset;
     if (m !== 'remove') removing = false;
-    if (m === 'look') doc.edit((_, l) => { l.look = v as Look; }), (o.ground = isFloor(o.ground) ? 'path' : o.ground), (o.thing = isTwilightOnly(o.thing) ? 'spruce' : o.thing), refresh();
+    if (m === 'look') doc.edit((_, l) => { const mood = readyMood(l.light, l.look === 'twilight'); l.look = v as Look; if (mood) l.light = moodLight(mood, l.look === 'twilight'); }), (o.ground = isFloor(o.ground) ? 'path' : o.ground), (o.thing = isTwilightOnly(o.thing) ? 'spruce' : o.thing), refresh();
     if (m === 'scatter') doc.edit((_, l) => { l.scatter = !l.scatter; }), refresh();
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;
-    if (m === 'new') add(newLevel(`Level ${levels.length + 1}`, +v!));
+    if (m === 'new') add({ ...newLevel(`Level ${levels.length + 1}`, +v!), look: 'twilight', light: moodLight('twilight', true) });
     if (m === 'game') try { add(await gameLevel(v!)); } catch (err) { said = (err as Error).message; }
     if (m === 'sample') add(sampleLevel());
     if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();

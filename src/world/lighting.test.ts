@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { blendLamps, clockText, DEFAULT_LAMP, DEFAULT_LIGHT, flicker, glowShares, LAMP_COLOURS, lampAt, lampNumbers, lampPower, LIGHTS, lit, mistAt, moodSky, phaseAt, readLamp, readLight, TIMES, WARM, windowPower, writeLamp, writeLight, type Lamp } from './lighting';
+import { blendLamps, clockText, DEFAULT_LAMP, DEFAULT_LIGHT, flicker, glowShares, LAMP_COLOURS, lampAt, lampNumbers, lampPower, LIGHTS, lit, mistAt, moodSky, phaseAt, readLamp, readLight, READY_MOODS, moodLight, readyMood, TIMES, WARM, windowPower, writeLamp, writeLight, type Lamp } from './lighting';
 import { skyAt } from './valleyClock';
 
 const lamp: Lamp = { kind: 'lantern', x: 100, y: 100, z: 0 };
@@ -125,4 +125,14 @@ test('where two lamps meet their colours mix by strength', () => {
   expect(blendLamps([{ on: WARM, light: 0.3 }, { on: WARM, light: 0.1 }])).toBe(WARM);
   expect(blendLamps([{ on: r.on, light: 1 }, { on: b.on, light: 0 }])).toBe(r.on);
   expect(red(blendLamps([{ on: r.on, light: 0.5 }, { on: b.on, light: 0.5 }]))).toBe(Math.round((red(r.on) + red(b.on)) / 2));
+});
+
+test('a ready mood is known again until something about it is changed', () => {
+  for (const m of READY_MOODS) for (const painted of [true, false]) expect(readyMood(readLight(writeLight(moodLight(m, painted))), painted)).toBe(m);
+  expect(readyMood({ ...moodLight('twilight', true), haze: 61 }, true)).toBeUndefined();
+});
+
+test('the Twilight Clearing has the twilight mood', async () => {
+  const { default: file } = await import('../../public/assets/levels/twilight-clearing.json?raw');
+  expect(readyMood(readLight(JSON.parse(file).light), true)).toBe('twilight');
 });

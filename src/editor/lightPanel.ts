@@ -1,7 +1,7 @@
 // The Light tool's options: the hour, the mood laid over it, when lamps burn, and lights to place. And the settings of one
 // lamp, when one is picked.
 
-import { DEFAULT_LAMP, DEFAULT_LIGHT, DIALS, isLight, LAMP_COLOURS, LAMP_HOURS, LAMP_RANGES, LIGHT_KINDS, MISTS, RANGES, readLamp, TIMES, writeLamp, type Dial, type LampColour, type LampHours, type LampLook, type LevelLight, type Mist } from '../world/lighting';
+import { DEFAULT_LAMP, DEFAULT_LIGHT, DIALS, isLight, LAMP_COLOURS, LAMP_HOURS, LAMP_RANGES, LIGHT_KINDS, MISTS, moodLight, RANGES, readLamp, readyMood, TIMES, writeLamp, type Dial, type LampColour, type LampHours, type LampLook, type LevelLight, type Mist, type ReadyMood } from '../world/lighting';
 import type { Level, Thing } from '../world/levelFile';
 import type { Room } from '../world/rooms';
 import type { LevelDoc } from './document';
@@ -23,13 +23,15 @@ export const isPlaced = (k: string) => (PLACED as readonly string[]).includes(k)
 /** How light it is inside a building before any lamp. */
 export const brightness = (r: Room) => seg('roomlight', r.light, [['bright', 'Bright'], ['dim', 'Dim'], ['dark', 'Dark']], 'Light in the room');
 
-export function lightPanel(o: Options, { light, things, room }: Level): string {
+export function lightPanel(o: Options, { light, look, things, room }: Level): string {
   if (room) return `<section><h2>Light in the room</h2>${brightness(room)}<p>The hour and the weather outside don't reach in here.</p></section>
     <section><h3>Place a light</h3><div class="grid">${LIGHT_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div><p>Fireplaces give light too. Click a lamp in the room to change its colour and reach.</p></section>`;
   const now = TIMES.find((t) => t.hour % 24 === light.time)?.hour, plain = MOOD.every((k) => light[k] === DEFAULT_LIGHT[k]);
   const place = `<section><h3>Place a light</h3><div class="grid">${PLACED.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div>
       <p>${o.thing === 'sunbeam' ? (things.some((t) => t.kind === 'sunbeam') ? 'Sunbeams shine by day, most in the evening.' : 'A few fall by themselves until you place your own.') : 'Click one in the level to change its colour and reach.'}</p></section>`;
-  return `<section><h2>Time of day</h2>${seg('time', now, TIMES.map((t) => [t.hour, t.name]), 'Time of day')}
+  return `<section><h2>Ready mood</h2>${seg('ready', readyMood(light, look === 'twilight'), [['normal', 'Normal'], ['twilight', 'Twilight']], 'Ready mood')}
+      <p>Sets the hour, the light, the mist and the fireflies in one click. Everything below can still be changed.</p></section>
+    <section><h2>Time of day</h2>${seg('time', now, TIMES.map((t) => [t.hour, t.name]), 'Time of day')}
       ${slider('hour', 'Hour', light.time < FIRST ? light.time + 24 : light.time, [FIRST, FIRST + 23.75], 'clock', 0.25, true)}</section>
     <section>${toggle('moves', 'Time passes', light.moves)}${light.moves ? slider('day', 'A whole day', light.day, RANGES.day, 'minutes', 1) : '<p>It stays this hour all the way through.</p>'}</section>
     ${o.live ? '' : place}
@@ -45,6 +47,7 @@ export function lightAct(doc: LevelDoc, what: string, v: string) {
   const set = (change: Partial<LevelLight>) => { Object.assign(doc.level.light, change); };
   if (what === 'hour') doc.begin(), set({ time: +v % 24 });
   if ((DIALS as string[]).includes(what)) doc.begin(), set({ [what]: +v });
+  if (what === 'ready') doc.edit(() => set(moodLight(v as ReadyMood, doc.whole.look === 'twilight')));
   if (what === 'time') doc.edit(() => set({ time: +v % 24 }));
   if (what === 'moves') doc.edit((l) => { l.light.moves = !l.light.moves; });
   if (what === 'mist') doc.edit(() => set({ mist: v as Mist }));
