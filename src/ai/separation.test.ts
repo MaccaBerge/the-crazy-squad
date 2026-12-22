@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { ringSlots, separation } from './separation';
+import { meleeTurn, ringSlots, separation } from './separation';
 
 test('a dog is pushed away from a close packmate, harder when closer', () => {
   const near = separation([{ x: 0, y: 0 }, { x: 5, y: 0 }], 0, 20);
@@ -28,4 +28,15 @@ test('ring spots are spread evenly round the center and keep each dog on its own
   expect(gap(0, 1)).toBeCloseTo(20 * Math.sqrt(3)); // 120° apart
   expect(gap(0, 2)).toBeCloseTo(20 * Math.sqrt(3));
   expect(slots[2].x).toBeLessThan(0); // the left dog keeps a left spot
+});
+
+test('pack respects committed attacks, recovery, spacing and waiting priority', () => {
+  const a = { state: 'windup', wait: 0 }, b = { state: 'attack', wait: 0 };
+  const c = { state: 'chase', wait: 1 }, d = { state: 'chase', wait: 0 };
+  const turn = (gap = 0, blocked = false) => meleeTurn([a, b, c, d], gap, dog => dog === c ? 20 : 16, dog => !blocked || dog !== c);
+  expect(turn()).toBeUndefined();
+  a.state = 'recover';
+  expect(turn(0.1)).toBeUndefined();
+  expect(turn()).toBe(c);
+  expect(turn(0, true)).toBe(d);
 });

@@ -12,7 +12,7 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, 
  * Cells from `from` to `to` (both included) around solid cells, 8 directions, never cutting a corner.
  * `to` counts as free even if solid, since the target may stand at the edge of one. Null when there's no way there.
  */
-export function findPath(solid: SolidAt, from: Cell, to: Cell, limit = 4000): Cell[] | null {
+export function findPath(solid: SolidAt, from: Cell, to: Cell, limit = 4000, canStep?: (from: Cell, to: Cell) => boolean): Cell[] | null {
   const key = (c: Cell) => `${c.x},${c.y}`;
   const free = (x: number, y: number) => (x === to.x && y === to.y) || !solid(x, y);
   const h = (c: Cell) => {
@@ -39,6 +39,7 @@ export function findPath(solid: SolidAt, from: Cell, to: Cell, limit = 4000): Ce
     for (const [dx, dy] of STEPS) {
       const n = { x: c.x + dx, y: c.y + dy };
       if (!free(n.x, n.y) || (dx && dy && (!free(c.x + dx, c.y) || !free(c.x, c.y + dy)))) continue;
+      if (canStep && !canStep(c, n)) continue;
       const nk = key(n), cost = g.get(ck)! + (dx && dy ? Math.SQRT2 : 1);
       if (done.has(nk) || cost >= (g.get(nk) ?? Infinity)) continue;
       g.set(nk, cost);

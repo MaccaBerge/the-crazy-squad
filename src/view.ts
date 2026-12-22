@@ -9,7 +9,9 @@ let native = false;
 export function viewSize(): [number, number, number] {
   const dpr = devicePixelRatio, W = innerWidth * dpr, H = innerHeight * dpr;
   const s = native ? Math.max(1, Math.floor(dpr)) : Math.max(1, Math.floor(Math.min(W, H) / VIEW));
-  return [Math.floor(W / s), Math.floor(H / s), s / dpr];
+  // Preserve both art samples per world pixel on the isometric map.
+  const samples = !native && new URLSearchParams(location.search).get('map') === 'iso' ? 2 : 1;
+  return [samples*Math.floor(W / s), samples*Math.floor(H / s), s / (samples*dpr)];
 }
 
 /** Applies the view size now. */

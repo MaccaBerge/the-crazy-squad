@@ -5,7 +5,7 @@ import { drawLightning, type Lightning, lightning, SLOWMO } from './slowmo';
 
 const TRAIL_MS = 600; // how far back the lightning trail reaches
 const ARC_EVERY = 30; // ms between new arcs off the body
-type Sprite = Phaser.GameObjects.Sprite & { body: Phaser.Physics.Arcade.Body };
+type Sprite = Phaser.GameObjects.Sprite;
 type Arc = { l: Lightning; born: number; life: number };
 
 /**
@@ -31,14 +31,14 @@ export class SpeedFx {
    * Per rendered frame. `k` is how strong slow-mo is right now (0 off, 1 full). `bolts` off: afterimages carry the look,
    * as copies one every `gap` px (~10+ separate figures, ~2 blended).
    */
-  update(now: number, s: Sprite, k: number, { bolts = true, gap = 2, alpha = 0.5 } = {}) {
+  update(now: number, s: Sprite, v: Vec, k: number, { bolts = true, gap = 2, alpha = 0.5 } = {}) {
     const glow = this.glow.clear(), core = this.core.clear();
     if (k <= 0) {
       this.trail = [];
       this.arcs = [];
       return;
     }
-    const v = s.body.velocity, speed = v.length(), moving = speed > 10, chest = { x: s.x, y: s.y - 13 };
+    const speed = Math.hypot(v.x, v.y), moving = speed > 10, chest = { x: s.x, y: s.y - 13 };
     const back = moving ? { x: -v.x / speed, y: -v.y / speed } : { x: 0, y: 0 };
 
     // Trail: live strands of lightning along where he just ran, re-jagged every frame so they writhe, fading behind.
@@ -77,7 +77,7 @@ export class SpeedFx {
     if (moving && (bolts ? now >= this.nextGhost : Phaser.Math.Distance.BetweenPoints(s, this.lastGhost) >= gap)) {
       this.nextGhost = now + 45;
       this.lastGhost = { x: s.x, y: s.y };
-      const ghost = this.scene.add.image(s.x, s.y, s.texture.key, s.frame.name).setOrigin(0.5, 1).setFlipX(s.flipX).setDepth(s.depth - 0.5)
+      const ghost = this.scene.add.image(s.x, s.y, s.texture.key, s.frame.name).setOrigin(s.originX, s.originY).setFlipX(s.flipX).setDepth(s.depth - 1e-7)
         .setTint(bolts ? SLOWMO.orange : SLOWMO.gold).setTintMode(Phaser.TintModes.FILL).setBlendMode(Phaser.BlendModes.ADD).setAlpha((bolts ? 0.2 : alpha * Math.min(1, gap / 5)) * k * s.alpha); // closer copies overlap more, so each is fainter; they fade with his i-frame flicker too, or they pile into a white blob
       const ramp = [SLOWMO.gold, SLOWMO.orange, SLOWMO.red];
       this.scene.tweens.add({

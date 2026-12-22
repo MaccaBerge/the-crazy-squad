@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { WEATHER } from './weather';
-import { gust, prevailing, windAt } from './wind';
+import { gust, prevailing, windAt, windFrame } from './wind';
 
 const DEG = Math.PI / 180;
 const samples = (fn: (x: number, y: number, t: number) => { x: number; y: number }) => {
@@ -77,4 +77,13 @@ test('a gust travels on downwind, and gusts don\'t all head the same way', () =>
   }
   expect(checked).toBeGreaterThan(5);
   expect((Math.max(...headings) - Math.min(...headings)) / DEG).toBeGreaterThan(20);
+});
+
+test('shared wind preserves distinct gusts at each plant and across cell boundaries', () => {
+  for (const t of [0, 5.1, 103.4]) {
+    const frame = windFrame(t, WEATHER.storm);
+    for (const x of [-322, -1, 0, 37, 319, 320, 321, 680])
+      for (const y of [-3, 141, 320, 424])
+        expect(frame(x, y)).toEqual(windAt(x, y, t, WEATHER.storm));
+  }
 });

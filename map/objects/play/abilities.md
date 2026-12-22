@@ -48,3 +48,9 @@ The state machine is pure, so it ticks off the map too. The `id` names which eff
 
 - Source: [src/abilities/ability.ts](../../../src/abilities/ability.ts)
 - Design: [docs/characters-abilities-blueprint.md](../../../docs/characters-abilities-blueprint.md)
+
+## Isometric combat
+
+The isometric level shares the combat step and ability timers. `src/combat/isoShots.ts` handles absolute shot
+height, swept contact, ricochets and sight from the emitter. `LevelScene` resolves impacts and projects effects
+with `IsoView`. See `src/combat/isoShots.test.ts` and the [playtest controls](../../../docs/isometric-blueprint.md).

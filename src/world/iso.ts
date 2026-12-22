@@ -52,6 +52,7 @@ export interface IsoTile {
   h: number; // height level of its top; a ramp's lower end
   ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ...
   ramp?: Rise; // a ramp or stairs from h up to h + 1
+  gate?: boolean; // closed gate blocks the whole tile
   water?: boolean; // can't be walked into
 }
 
@@ -69,7 +70,7 @@ const OPPOSITE: Record<Rise, Rise> = { N: 'S', S: 'N', W: 'E', E: 'W' };
 
 /** The height (in levels) of a tile's edge on one side, or undefined where it can't be crossed (a ramp's sides). */
 export function edgeHeight(t: IsoTile, side: Rise): number | undefined {
-  if (t.water) return undefined;
+  if (t.water || t.gate) return undefined;
   if (!t.ramp) return t.h;
   if (side === t.ramp) return t.h + 1;
   if (side === OPPOSITE[t.ramp]) return t.h;
@@ -97,7 +98,7 @@ export function surfaceZ(g: IsoGrid, x: number, y: number): number {
 }
 
 /** Can a body standing in tile (cx, cy) reach tile (tx, ty)? Diagonals need both ways round open, so no corner cutting. */
-function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: number): boolean {
+export function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: number): boolean {
   if (cx === tx && cy === ty) return true;
   const dx = tx - cx, dy = ty - cy;
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return false;
@@ -105,22 +106,65 @@ function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: number): 
   return passable(g, cx, cy, tx, cy) && passable(g, tx, cy, tx, ty) && passable(g, cx, cy, cx, ty) && passable(g, cx, ty, tx, ty);
 }
 
-/** Is a square body of half-size `r` at (x, y) allowed, coming from the tile it was centred in? */
-function fits(g: IsoGrid, cx: number, cy: number, x: number, y: number, r: number): boolean {
-  const x0 = Math.floor((x - r) / TILE), x1 = Math.floor((x + r - 0.001) / TILE);
-  const y0 = Math.floor((y - r) / TILE), y1 = Math.floor((y + r - 0.001) / TILE);
-  for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (!reachable(g, cx, cy, tx, ty)) return false;
-  return true;
+type Feet = { w: number; h: number };
+export type Trunk = Vec & { z: number };
+
+/** Arcade positions the foot rectangle above the bottom-centre anchor. Keep the anchor
+ * itself on the same surface, even when the sole is exactly on a southern cliff edge. */
+export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[] = [], from = p): boolean {
+  const cx = Math.floor(from.x / TILE), cy = Math.floor(from.y / TILE);
+  const tile = tileAt(g, cx, cy);
+  if (!tile || tile.water || tile.gate) return false;
+  const left = p.x - body.w / 2, right = p.x + body.w / 2, top = p.y - body.h;
+  for (let y = Math.floor(top / TILE); y <= Math.floor(p.y / TILE); y++)
+    for (let x = Math.floor(left / TILE); x <= Math.floor((right - 0.001) / TILE); x++)
+      if (!reachable(g, cx, cy, x, y)) return false;
+  const z = surfaceZ(g, p.x, p.y);
+  return !trunks.some(t => Math.abs(t.z - z) <= 1 &&
+    Math.hypot(Math.max(left - t.x, 0, t.x - right), Math.max(top - t.y, 0, t.y - p.y)) < 5);
 }
 
-/**
- * Moves a body (a square footprint of half-size `r`, in world px) by (dx, dy) against the walk grid: one axis at a time,
- * so it slides along cliffs and water instead of stopping dead. Returns the new position.
- */
-export function moveOnGrid(g: IsoGrid, pos: Vec, dx: number, dy: number, r: number): Vec {
-  let { x, y } = pos;
-  const cx = () => Math.floor(x / TILE), cy = () => Math.floor(y / TILE);
-  if (dx && fits(g, cx(), cy(), x + dx, y, r)) x += dx;
-  if (dy && fits(g, cx(), cy(), x, y + dy, r)) y += dy;
-  return { x, y };
+/** Resolve the displacement Arcade already integrated. Short steps keep dashes and
+ * knockback from jumping over a trunk or cutting across an impassable corner. */
+export function moveFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Feet, trunks: readonly Trunk[] = []): Vec {
+  const count = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
+  const p = { ...from };
+  for (let i = 0; i < count; i++) {
+    const x = p.x + dx / count, y = p.y + dy / count;
+    if (dx && fitsFeet(g, { x, y: p.y }, body, trunks, p)) p.x = x;
+    if (dy && fitsFeet(g, { x: p.x, y }, body, trunks, p)) p.y = y;
+  }
+  return p;
+}
+
+/** Help a slightly off-centre approach to a narrow entrance. Allow stick drift
+ * within 14 degrees of the lane, but leave deliberate diagonal steering alone.
+ * The result is still swept against the terrain and never exceeds input speed. */
+export function alignCrossing(g: IsoGrid, p: Vec, dx: number, dy: number, body: Feet): Vec {
+  const horizontal = Math.abs(dx) > Math.abs(dy);
+  const forward = horizontal ? dx : dy, sideways = horizontal ? dy : dx;
+  if (!forward || Math.abs(sideways) > Math.abs(forward) * 0.25) return { x: dx, y: dy };
+
+  const cx = p.x, cy = p.y - body.h / 2;
+  const tx = Math.floor(cx / TILE), ty = Math.floor(cy / TILE);
+  const sx = horizontal ? Math.sign(dx) : 0, sy = horizontal ? 0 : Math.sign(dy);
+  const gap = horizontal ? Math.abs((tx + sx + 0.5) * TILE - cx) - (TILE + body.w) / 2
+    : Math.abs((ty + sy + 0.5) * TILE - cy) - (TILE + body.h) / 2;
+  if (gap > 4) return { x: dx, y: dy };
+
+  // A foot can overlap a stair even when its centre is just outside the lane.
+  for (const lane of [0, -1, 1]) {
+    const x = tx + (horizontal ? 0 : lane), y = ty + (horizontal ? lane : 0);
+    const offset = horizontal ? (y + 0.5) * TILE - cy : (x + 0.5) * TILE - cx;
+    if (Math.abs(offset) > TILE / 2 + 2) continue;
+    const next = tileAt(g, x + sx, y + sy);
+    if (!(next?.ramp || next?.ground === 'bridge') || !passable(g, x, y, x + sx, y + sy)) continue;
+    const clearance = (TILE - (horizontal ? body.h : body.w)) / 2;
+    if (Math.abs(offset - sideways) < clearance) break;
+    const speed = Math.hypot(dx, dy);
+    const slide = Math.sign(offset) * Math.min(speed * 0.8, Math.abs(offset));
+    const advance = Math.sign(forward) * Math.sqrt(speed * speed - slide * slide);
+    return horizontal ? { x: advance, y: slide } : { x: slide, y: advance };
+  }
+  return { x: dx, y: dy };
 }
