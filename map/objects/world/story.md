@@ -21,6 +21,7 @@ Story pieces are ordinary things on the map with three more fields, so moving, c
 - `storyFields`: checks a thing's `id`, `opens` and `scene`, for reading and writing
 - `idOf`, `dress`, `twin`: an id for a new piece or a copy
 - `tidyStory`: after every change, drops links to what is gone
+- `relink`: points things copied with an area at their copies. A new field that names another thing or a tile belongs in it
 - `gateRow`: gates that touch open as one
 - `storyRun`, `startStory`: what the game plays, and the doors at the start of a run
 - `openReached`, `unfinished`: the builder's help

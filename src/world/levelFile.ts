@@ -111,13 +111,13 @@ export function writeLevel(l: Level): LevelFile {
   };
 }
 
-/** Reads a level file, and says what is wrong if it isn't one. */
-export function readLevel(data: unknown): Level {
+/** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
+export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
   if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
-  if (!(w >= MIN_SIZE && w <= MAX_SIZE && h >= MIN_SIZE && h <= MAX_SIZE) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
+  if (!(w >= least && w <= most && h >= least && h <= most) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
   const tiles = Array.from({ length: w * h }, (_, i) => {
     const x = i % w, y = Math.floor(i / w), high = '01234567'.indexOf(f.heights[y][x]);
     const t = high < 0 ? undefined : makeTile(high, f.ground[y][x]);

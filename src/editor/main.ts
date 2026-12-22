@@ -13,6 +13,9 @@ import { project, STEP, tileAt } from '../world/iso';
 import { LOOKS, newLevel, placeId, problems, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
+import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
+import { NAME } from './areaPanel';
+import { Overview } from './overview';
 import { LevelDoc } from './document';
 import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
@@ -44,7 +47,7 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], changed);
-  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', armed: false, snow: 2 };
+  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', armed: false, snow: 2, copying: { ground: true }, stamps: saved.stamps };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto ? 'auto' : o.piece);
   const refresh = () => (panel.show(o, doc.level, picked), redraw());
@@ -62,7 +65,7 @@ function run(art: Art) {
   function saveNow() {
     if (!unsaved) return;
     try {
-      store.save(levels, open);
+      store.save(levels, open, o.stamps);
       unsaved = false;
       $('saved').textContent = 'Saved';
     } catch (e) {
@@ -97,17 +100,49 @@ function run(art: Art) {
   };
   const list = () => { if (drawn !== doc.version) (items = picture(doc.level, art)), (drawn = doc.version); return items; };
 
+  /** The level as it would be with the copy put down under the pointer, worked out again when any of that changes. */
+  let ghost: { key: string; level?: Level; items: Item[] } | undefined;
+  const spot = (): Area | undefined => { const s = o.copying.stamp; return o.tool === 'copy' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
+  function ghostNow() {
+    const s = o.copying.stamp, a = spot();
+    if (!s || !a || drag) return;
+    const key = [doc.version, a.x, a.y, o.copying.ground].join();
+    if (ghost?.key !== key || ghostOf !== s) {
+      const level = preview(doc.level, s, a, o.copying.ground);
+      (ghost = { key, level, items: level ? picture(level, art, 'preview') : [] }), (ghostOf = s);
+    }
+    return ghost.level && { level: ghost.level, items: ghost.items };
+  }
+  let ghostOf: Stamp | undefined;
+
   function render(now: number) {
-    const origin = cam.origin, l = doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
+    const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     ctx.fillStyle = '#191a1b';
     ctx.fillRect(0, 0, view.width, view.height);
-    let shown = list();
+    let shown = next?.items ?? list();
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
     if (dusk || o.tool === 'light' || o.tool === 'weather') drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
-    overlay(origin);
+    overlay(origin, l);
+    if (mapped && map.show(doc.level, doc.version, list(), now)) redraw();
+  }
+
+  /** The line round an area, on the height of each tile, and a light over it. */
+  function fence(origin: Vec, g: Level['grid'], a: Area, colour: string, fill: string) {
+    const s = cam.scale, at = (x: number, y: number, h: number) => { const p = project(x * TILE, y * TILE, h * STEP); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
+    const rim = new Path2D(), face = new Path2D();
+    for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) {
+      const h = tileAt(g, x, y)?.h ?? 0, corners = [at(x, y, h), at(x + 1, y, h), at(x + 1, y + 1, h), at(x, y + 1, h)];
+      corners.forEach((c, i) => (i ? face.lineTo(...c) : face.moveTo(...c)));
+      face.closePath();
+      [y === a.y, x === a.x + a.w - 1, y === a.y + a.h - 1, x === a.x].forEach((edge, i) => { if (edge) rim.moveTo(...corners[i]), rim.lineTo(...corners[(i + 1) % 4]); });
+    }
+    (ctx.fillStyle = fill), ctx.fill(face);
+    ctx.lineCap = 'round';
+    for (const [line, width] of [['#241520', 4], [colour, 2]] as const) (ctx.strokeStyle = line), (ctx.lineWidth = width * cam.dpr), ctx.stroke(rim);
+    ctx.lineCap = 'butt';
   }
 
   /** A tile's outline on its own height. `corner`: centred on its north corner, where paths are painted. */
@@ -131,7 +166,7 @@ function run(art: Art) {
     ctx.fillText(text, origin.x + p.x * cam.scale, origin.y + (p.y - up) * cam.scale);
   }
 
-  function overlay(origin: Vec) {
+  function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
     if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
     if (o.tool === 'ground' && !o.auto) {
@@ -149,6 +184,11 @@ function run(art: Art) {
     if (o.tool === 'secrets' || setter(picked) === 'secrets') secrets(origin);
     if (o.tool === 'sound' || isSound(picked?.kind)) sounds(origin);
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
+    if (o.tool === 'copy') {
+      const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
+      if (a) fence(origin, shown.grid, a, no ? '#ff8d78' : '#fff', no ? '#d2452f50' : o.copying.stamp ? '#ffffff14' : '#ffffff24');
+      if (a || !hover) return;
+    }
     if (!hover) return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
@@ -257,6 +297,7 @@ function run(art: Art) {
     | { kind: 'paint' | 'level' | 'place' | 'erase'; last: Vec; height: number }
     | { kind: 'pull'; cells: Cell[]; from: number[]; y: number; steps: number; moved: boolean; lower: boolean }
     | { kind: 'move'; thing: Thing; start: Vec; moved: boolean }
+    | { kind: 'area'; from: Cell }
     | { kind: 'done' };
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
 
@@ -293,6 +334,40 @@ function run(art: Art) {
     else remove(doc.level, v);
     doc.touch();
   }
+  function putStamp(s: Stamp) {
+    const a = spot();
+    drag = { kind: 'done' };
+    if (a) doc.edit((l) => stamp(l, s, a, o.copying.ground)?.forEach(settle));
+  }
+  /** Takes a copy in the hand, ready to be put down as often as wanted. */
+  function hold(s: Stamp | undefined) {
+    if (s) clip = s;
+    o.copying = { ground: o.copying.ground, stamp: s };
+    setTool('copy');
+    $('hint').textContent = s ? 'Click the level to put it down, as often as you like. Esc when you are done.' : TOOLS.find((t) => t.id === 'copy')!.hint;
+  }
+  let clip: Stamp | undefined; // what ⌘V puts down
+  /** A click in the Copy tool's options. True when the panel should stay as it is. */
+  function copyAct(what: string, v: string): boolean {
+    const c = o.copying, s = c.stamp, kept = s ? o.stamps.indexOf(s) : -1;
+    if (what !== 'forget') delete c.deleting;
+    if (what === 'take' && c.area) hold(take(doc.level, c.area));
+    if (what === 'stamp') hold(o.stamps[+v]);
+    if (what === 'done') hold(undefined);
+    if (what === 'ground') c.ground = !c.ground;
+    if (what === 'mirror' && s) hold(mirrored(s)); // a saved one stays as it was saved
+    if (what === 'keep' && (s || c.area)) {
+      let n = o.stamps.length + 1;
+      while (o.stamps.some((k) => k.name === `Area ${n}`)) n++;
+      const made = { ...(s ?? take(doc.level, c.area!)), name: `Area ${n}` };
+      o.stamps.push(made), hold(made), changed();
+      $<HTMLInputElement>('stampname').select(); // to be named right away
+      return true;
+    }
+    if (what === 'stampname' && s) return (s.name = v.trim().slice(0, NAME) || 'Area'), changed(), true;
+    if (what === 'forget' && kept >= 0) { if (c.deleting) o.stamps.splice(kept, 1), hold(undefined), changed(); else c.deleting = true; }
+    return false;
+  }
   /** One dab of the Ground or the Snow brush. */
   const dab = (h: Hover) => (o.tool === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : paint(doc.level, reach(h), o.ground, edges()));
   function press(e: PointerEvent, h: Hover) {
@@ -304,6 +379,11 @@ function run(art: Art) {
       if (settled) endAim();
       drag = { kind: 'done' };
       return refresh();
+    }
+    if (o.tool === 'copy') {
+      if (o.copying.stamp) return putStamp(o.copying.stamp);
+      (drag = { kind: 'area', from: { x: h.x, y: h.y } }), (o.copying.area = between(h, h));
+      return;
     }
     const on = under(at), mine = on && (setter(on) === o.tool || own(on));
     if (o.tool === 'move' || mine || (arms(o.tool) && !o.armed)) {
@@ -340,6 +420,8 @@ function run(art: Art) {
       const steps = Math.round((drag.y - y) * cam.dpr / cam.scale / STEP);
       drag.moved ||= steps !== 0;
       if (steps !== drag.steps) (drag.steps = steps), pull(steps);
+    } else if (drag.kind === 'area') {
+      if (hover) o.copying.area = between(drag.from, hover);
     } else if (drag.kind === 'move') {
       drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
       if (!drag.moved || !hover || blocked(doc.level, drag.thing.kind, hover.x, hover.y, drag.thing)) return;
@@ -365,9 +447,11 @@ function run(art: Art) {
   function release() {
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
+    // A click without a drag lets the area go.
+    if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
     drag = undefined;
     doc.commit();
-    if (o.tool === 'ground' || o.tool === 'snow') refresh();
+    if (o.tool === 'ground' || o.tool === 'snow' || o.tool === 'copy') refresh();
     redraw();
   }
   function cancel() { typed(); doc.cancel(); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.level; redraw(); }
@@ -459,9 +543,10 @@ function run(art: Art) {
     const c = $('chip'), no = placing() && !drag && !onOwn() && whyNot();
     const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const ask = o.aim && !drag && hover ? cant(hover) : '';
-    const text = mouse && hover ? no || ask || height : '';
+    const s = o.copying.stamp, a = o.tool === 'copy' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
+    const text = mouse && hover ? no || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') : '';
     c.hidden = !text;
-    c.className = no ? 'no' : '';
+    c.className = no || stuck ? 'no' : '';
     c.textContent = text || '';
     if (text && mouse) (c.style.left = `${Math.min(mouse.x + 18, innerWidth - c.offsetWidth - 8)}px`), (c.style.top = `${Math.max(8, mouse.y - 36)}px`);
   }
@@ -506,6 +591,7 @@ function run(art: Art) {
     if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
     if ((lamp || voice) && what === 'done') picked = undefined;
     if (o.tool === 'snow') snowAct(doc, o, what, v);
+    if (o.tool === 'copy') { if (!copyAct(what, v)) refresh(), chip(); return; }
     if (picked && setter(picked) && settingClick(picked, what, v)) return;
     if (what === 'goto') return goTo(+v);
     if (what === 'settled') doc.commit();
@@ -589,6 +675,7 @@ function run(art: Art) {
   function setTool(id: ToolId) {
     if (id !== o.tool) quiet();
     if (id !== o.tool) (o.armed = false), (o.aim = undefined);
+    if (id !== 'copy') o.copying = { ground: o.copying.ground };
     o.tool = id;
     if (id !== 'move' && !(picked && (setter(picked) === id || own(picked)))) picked = undefined;
     if (id === 'light' && !isPlaced(o.thing)) o.thing = 'lantern';
@@ -629,6 +716,19 @@ function run(art: Art) {
   $('dusk').onclick = () => { dusk = !dusk; $('dusk').setAttribute('aria-pressed', String(dusk)); redraw(); };
   $('grid').onclick = () => { grid = !grid; $('grid').setAttribute('aria-pressed', String(grid)); redraw(); };
 
+  /** The map stays the way it was left. */
+  const MAP_KEY = 'crazy-squad/editor-map';
+  let mapped = false;
+  const map = new Overview($('map').querySelector('canvas')!, art, cam, (to) => { (cam.x = to.x), (cam.y = to.y), cam.keepIn(doc.level.grid), redraw(); });
+  function showMap(on: boolean) {
+    mapped = on && !small();
+    $('map').hidden = !mapped;
+    document.body.classList.toggle('mapped', mapped);
+    $('mapbtn').setAttribute('aria-pressed', String(mapped));
+    redraw();
+  }
+  $('mapbtn').onclick = () => { showMap(!mapped); localStorage.setItem(MAP_KEY, mapped ? 'on' : 'off'); };
+
   // ---------- levels ----------
   const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const title = () => { $('lvl').querySelector('span')!.textContent = doc.level.name; document.title = `${doc.level.name} · Crazy Squad level editor`; };
@@ -652,7 +752,7 @@ function run(art: Art) {
     const next = new LevelDoc(levels[i], changed);
     next.version = doc.version + 1;
     Object.assign(doc, next);
-    (picked = undefined), (said = ''), (sizing = removing = false);
+    (picked = undefined), delete o.copying.area, (said = ''), (sizing = removing = false);
     title(), history(), resize(), home(), refresh(), changed();
   }
   function add(l: Level) { levels.push(l); show(levels.length - 1); }
@@ -768,6 +868,8 @@ function run(art: Art) {
     if (e.metaKey || e.ctrlKey) {
       if (e.code === 'KeyZ') e.preventDefault(), travel(e.shiftKey ? 'redo' : 'undo');
       if (e.code === 'KeyS') e.preventDefault(), saveNow();
+      if (e.code === 'KeyC' && o.tool === 'copy' && o.copying.area) e.preventDefault(), copyAct('take', '');
+      if (e.code === 'KeyV' && clip) e.preventDefault(), hold(clip);
       return;
     }
     const tool = TOOLS[+e.key - 1], move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
@@ -776,12 +878,14 @@ function run(art: Art) {
     else if (e.key === '[' || e.key === ']') (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
     else if (e.code === 'KeyA') act('auto', '');
     else if (e.code === 'KeyL') $('dusk').click();
+    else if (e.code === 'KeyM') $('mapbtn').click();
     else if (e.code === 'KeyP') play(true);
     else if (e.key === '0') fit();
     else if (e.key === '+' || e.key === '=') zoom(1);
     else if (e.key === '-') zoom(-1);
     else if (e.key === '#') $('grid').click();
     else if (e.key === '?') pop('keys', 'keysbtn');
+    else if (e.key === 'Escape' && o.tool === 'copy' && !drag) closePops(), hold(undefined);
     else if (e.key === 'Escape') closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (o.armed = false)), refresh();
     else if (e.key === 'Delete' || e.key === 'Backspace') removePicked();
     else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
@@ -802,6 +906,7 @@ function run(art: Art) {
   history();
   resize();
   setTool('ground');
+  showMap(localStorage.getItem(MAP_KEY) !== 'off');
   $('loading').remove();
   requestAnimationFrame(frame);
   // The Mac app: an update waits here until it suits, or until the app is opened again.
