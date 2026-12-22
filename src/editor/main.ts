@@ -41,7 +41,7 @@ import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
 import { DesktopStore } from './desktop';
-import { BrowserStore, sampleLevel, slug, type LevelStore } from './store';
+import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, INDOOR_TOOLS, nameIn, offered, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -818,6 +818,7 @@ function run(art: Art) {
   function menu() {
     const l = doc.whole, asks = (p: Level) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [`${nameOf(p.things, t)}: ${need}`] : []; });
     const wrong = [...problems(l), ...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
+    const unopened = GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)); // the others are in the list already
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
       <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight' }[k]}</button>`).join('')}</div>
       <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>
@@ -826,6 +827,7 @@ function run(art: Art) {
       ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
       ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[24, 'Small'], [32, 'Medium'], [48, 'Large']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
       <div class="row"><button class="wide" data-m="file">Open file</button><button class="wide" data-m="sample">Open sample</button></div>
+      ${unopened.length ? `<h3>From the game</h3>${unopened.map((f) => `<button class="lv" data-m="game" data-v="${f}">${f.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())}</button>`).join('')}` : ''}
       ${levels.length > 1 ? `<button class="wide danger" data-m="remove">${removing ? 'Really delete it? This can\'t be undone' : 'Delete this level'}</button>` : ''}
       <input id="file" type="file" accept=".json,application/json" hidden>`;
   }
@@ -865,6 +867,7 @@ function run(art: Art) {
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;
     if (m === 'new') add(newLevel(`Level ${levels.length + 1}`, +v!));
+    if (m === 'game') try { add(await gameLevel(v!)); } catch (err) { said = (err as Error).message; }
     if (m === 'sample') add(sampleLevel());
     if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();
     if (m === 'remove') { if (removing) { levels.splice(open, 1); show(Math.max(0, open - 1)); } else removing = true; }
@@ -1005,10 +1008,7 @@ function run(art: Art) {
   fresh.onclick = () => { saveNow(); if (!unsaved) void window.desktop!.update!(); };
   // editor.html?level=<name> opens a level the game has. Once it is among the levels here, that one opens, changes and all.
   const asked = new URLSearchParams(location.search).get('level'), mine = levels.findIndex((l) => slug(l.name) === asked);
-  if (mine >= 0) { if (mine !== open) show(mine); } else if (asked) {
-    void fetch(`${import.meta.env.BASE_URL}assets/levels/${encodeURIComponent(asked)}.json`).then((r) => r.json()).then((f) => add(readLevel(f)))
-      .catch((e) => console.error(`?level=${asked} could not be opened:`, e));
-  }
+  if (mine >= 0) { if (mine !== open) show(mine); } else if (asked) void gameLevel(asked).then(add, console.error);
   // Drawn at once: a covered window gets no animation frames, and the app would take that for an editor that never started.
   render(performance.now());
   void window.desktop?.started?.();
