@@ -1,3 +1,5 @@
+import { SQUAD } from '../characters';
+import { DOG_FEET } from '../ai/isoNavigation';
 import type Phaser from 'phaser';
 import { expect,test,vi } from 'vitest';
 import { isoTestLevel } from './isoTestLevel';
@@ -24,12 +26,16 @@ test('pursuit and sprint bend more than walking without reaching another level',
   expect(pressure(root,{...feet,z:STEP},15,1.45)).toBe(0);
 });
 
+function testScene(setFrame:ReturnType<typeof vi.fn>) {
+  const image={setScale(){return this},setOrigin(){return this},setDepth(){return this},setFrame};
+  return {textures:{exists:()=>true},add:{image:()=>image}} as unknown as Phaser.Scene;
+}
+
 test('a sweep wakes distant tufts and released grass sleeps without further frame changes',()=>{
   vi.stubGlobal('location',{search:''});
   try {
     const setFrame=vi.fn();
-    const image={setScale(){return this},setOrigin(){return this},setDepth(){return this},setFrame};
-    const scene={textures:{exists:()=>true},add:{image:()=>image}} as unknown as Phaser.Scene;
+    const scene=testScene(setFrame);
     const level=isoTestLevel();
     const grass=stairVerge(scene,level,{x:0,y:0},()=>0)!;
     const root=vergeRoots(level).find(r=>r.z===0)!;
@@ -44,5 +50,26 @@ test('a sweep wakes distant tufts and released grass sleeps without further fram
     setFrame.mockClear();
     grass.step(1/60);
     expect(setFrame).not.toHaveBeenCalled();
+  } finally { vi.unstubAllGlobals(); }
+});
+
+test.each([...SQUAD.map(c=>({name:c.name,width:c.body.w,strength:.84})),
+  {name:'pursuing dog',width:DOG_FEET.w,strength:1.25}])('$name bends both verges and leaves them at rest',({width,strength})=>{
+  vi.stubGlobal('location',{search:''});
+  try {
+    const level=isoTestLevel(),frames=vi.fn();
+    const grass=stairVerge(testScene(frames),level,{x:0,y:0},()=>0)!;
+    for(const z of [0,STEP]) {
+      const root=vergeRoots(level).find(r=>r.z===z)!;
+      frames.mockClear();
+      for(let dy=10;dy>=-10;dy--) {
+        grass.disturb({x:root.x,y:root.y+dy/2},width,strength);
+        grass.step(1/60);
+      }
+      expect(frames.mock.calls.some(([frame])=>!frame.endsWith(':0'))).toBe(true);
+      for(let i=0;i<150;i++) grass.step(1/60);
+      expect(grass.awakeCount).toBe(0);
+      expect(frames.mock.calls.at(-1)?.[0]).toMatch(/:0$/);
+    }
   } finally { vi.unstubAllGlobals(); }
 });
