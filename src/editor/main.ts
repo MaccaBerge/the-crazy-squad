@@ -20,10 +20,18 @@ import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take,
 import { NAME } from './areaPanel';
 import { Overview } from './overview';
 import { LevelDoc } from './document';
-import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, nearestStand, onCorners, ONLY_ONE, paint, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, isLoose, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { isFloor } from '../world/twilight';
 import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
+import { airAct } from './airPanel';
+import { guardsOf, letGo, natured, startNature } from './nature';
+import { floraAct, natureAct } from './naturePanel';
+import { flora, isFlora, isMaterial, isSolidFlora } from '../world/painterly/pack';
+import { placed as standing, nudge } from '../world/painterly/place';
+import { sameSoil, soilAt } from '../world/painterly/soil';
+import { MATERIALS } from '../world/painterly/pack';
+import { clockText } from '../world/lighting';
 import { drawLight } from './lightPreview';
 import { moodLight, readyMood } from '../world/lighting';
 import { paintSnow } from '../world/snow';
@@ -58,18 +66,31 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], changed);
-  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, plants: startPlants() };
+  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, plants: startPlants(), nature: startNature(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
-  const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto ? 'auto' : o.piece);
+  const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
-  const refresh = () => (arrive(), follows(), lightShown(), panel.show(o, doc.level, picked), redraw());
+  /** Each look has its own ground, plants and tools. What is in the hand changes with it. */
+  let looked = '';
+  function fitLook() {
+    const { look } = doc.whole, dusk = look === 'painterly';
+    if (look === looked) return;
+    looked = look;
+    if (dusk !== isMaterial(o.ground) && o.ground !== 'water') o.ground = dusk ? 'trail' : 'path';
+    if (o.ground === 'tall' && dusk) o.ground = 'trail';
+    if (!offered(o.thing, indoors(), look)) (o.thing = dusk ? 'twilight-spruce' : 'spruce'), (o.category = CATALOGUE[o.thing].category);
+    letGo(o.nature), (o.watching = false);
+    rail();
+    if (dusk && o.tool === 'snow') setTool('ground');
+  }
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), panel.show(o, doc.level, picked), redraw());
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
   const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
 
   // ---------- the inside of a building ----------
   let at = '', outside: { x: number; y: number; scale: number } | undefined; // the building the tools are in, and where the view was before
   const indoors = () => !!doc.level.room;
-  const tools = () => TOOLS.filter((t) => !indoors() || INDOOR_TOOLS.includes(t.id));
+  const tools = () => TOOLS.filter((t) => (!indoors() || INDOOR_TOOLS.includes(t.id)) && (doc.whole.look !== 'painterly' || t.id !== 'snow')); // Phase 5I has no snow
   /** Undo, a click and another level can all lead in or out of a building. The tools and the view follow here. */
   function arrive() {
     const { home: h } = doc, now = h ? `${h.x},${h.y}` : '';
@@ -114,7 +135,7 @@ function run(art: Art) {
     $<HTMLButtonElement>('undo').disabled = !doc.canUndo;
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   }
-  function travel(step: 'undo' | 'redo') { const { name } = doc.whole, was = picked; doc[step](); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.find((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)); levels[open] = doc.whole; history(); refresh(); }
+  function travel(step: 'undo' | 'redo') { if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; doc[step](); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.find((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)); levels[open] = doc.whole; history(); refresh(); }
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
@@ -140,6 +161,13 @@ function run(art: Art) {
   let ghost: { key: string; level?: Level; items: Item[] } | undefined;
   const spot = (): Area | undefined => { const s = o.copying.stamp; return o.tool === 'copy' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
   function ghostNow() {
+    if (nature()) {
+      const n = o.nature;
+      if (!n.cells.size) return void (ghost = undefined);
+      const key = [doc.version, JSON.stringify(n.look), n.id, [...n.cells].join(' ')].join();
+      if (ghost?.key !== key) { const level = natured(doc.level, n); ghost = { key, level, items: picture(level, art) }; }
+      return { level: ghost.level!, items: ghost.items };
+    }
     const s = o.copying.stamp, a = spot();
     if (!s || !a || drag) return;
     const key = [doc.version, a.x, a.y, o.copying.ground].join();
@@ -167,6 +195,10 @@ function run(art: Art) {
   try { screen = new PainterlyScreen(art); } catch (e) { console.warn(e); }
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
   /** The signs of placed light and air, which the game doesn't show. */
+  /** The Plants tool as the nature brush. */
+  const nature = () => o.tool === 'plants' && painterly();
+  let watched = 0; // when the day began that is being watched
+  const hourNow = (now: number) => (o.watching ? (doc.whole.light.time + (now - watched) / 1000) % 24 : undefined);
   const signs = () => o.tool === 'light' || o.tool === 'erase' || isAir(picked?.kind) || (o.tool === 'things' && isAir(o.thing));
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
@@ -174,8 +206,8 @@ function run(art: Art) {
     ctx.fillRect(0, 0, view.width, view.height);
     let shown = next?.items ?? list();
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l)))
-      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}), ...(isPlant(o.thing) ? { plant: hover.off } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
-    if (painterly() && screen && !screen.lost) screen.draw(ctx, l, shown, `${drawn}${next ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now) });
+      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}), ...(isPlant(o.thing) ? { plant: hover.off } : isFlora(o.thing) ? nudge(o.thing, hover.off) : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
+    if (painterly() && screen && !screen.lost) screen.draw(ctx, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now) });
     else drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (dusk || o.tool === 'light' || o.tool === 'weather' || (l.room && o.tool === 'ground')) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
@@ -201,7 +233,7 @@ function run(art: Art) {
 
   /** A tile's outline on its own height. `corner`: centred on its north corner, where paths are painted. */
   function outline(origin: Vec, c: Cell, line: string, fill = '', width = 1.5, corner = false) {
-    const t = tileAt(doc.level.grid, c.x, c.y);
+    const { grid: g } = doc.level, t = tileAt(g, corner ? Math.min(c.x, g.w - 1) : c.x, corner ? Math.min(c.y, g.h - 1) : c.y);
     if (!t) return;
     const p = project(c.x * TILE, c.y * TILE, t.h * STEP + (corner ? TILE / 2 : 0)), s = cam.scale, x = origin.x + p.x * s, y = origin.y + p.y * s;
     ctx.beginPath();
@@ -255,7 +287,8 @@ function run(art: Art) {
     if (o.tool === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (o.tool === 'secrets' || setter(picked) === 'secrets') secrets(origin);
     if (o.tool === 'sound' || isSound(picked?.kind)) sounds(origin);
-    if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
+    if (picked) outline(origin, picked, '#fff', '#ffffff30', 2), rings(origin, picked);
+    if (nature()) natural(origin);
     if (o.tool === 'copy') {
       const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
       if (a) fence(origin, shown.grid, a, no ? '#ff8d78' : '#fff', no ? '#d2452f50' : o.copying.stamp ? '#ffffff14' : '#ffffff24');
@@ -265,11 +298,32 @@ function run(art: Art) {
     if (!hover) return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
+    else if (nature()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (planter()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (onOwn()) outline(origin, aimed()!, '#fff', '', 2);
-    else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
+    else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); if (ok && isFlora(o.thing)) rings(origin, { kind: o.thing, x: hover.x, y: hover.y, ...nudge(o.thing, hover.off) }); }
     else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
+  }
+
+  /** What nobody walks through of a plant, a stone or a log. */
+  function rings(origin: Vec, t: Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip'>) {
+    if (!isSolidFlora(t.kind)) return;
+    const r = 5 * Math.SQRT2 * cam.scale, z = (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP;
+    for (const b of standing(flora(t.kind), t).blockers) {
+      const p = project(b.x, b.y, z);
+      ctx.beginPath(), ctx.ellipse(origin.x + p.x * cam.scale, origin.y + p.y * cam.scale, r, r / 2, 0, 0, 7);
+      for (const [colour, width] of [['#241520', 4], ['#ffd75e', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
+    }
+  }
+  /** The area being planted, or the ground that stays clear. */
+  function natural(origin: Vec) {
+    const n = o.nature, { grid: g } = doc.level, cells = (on: Iterable<number>) => [...on].map((c) => ({ x: c % g.w, y: Math.floor(c / g.w) }));
+    if (n.show === 'keep') {
+      const mine = new Set(g.tiles.flatMap((t, i) => (t.keep ? [i] : [])));
+      border(origin, cells([...guardsOf(doc.level)].filter((k) => !mine.has(k))), '#ffffff70', '#ffffff14', 1);
+      border(origin, cells(mine), '#ffd75e', '#ffd75e40', 2);
+    } else if (n.cells.size) border(origin, cells(n.cells), '#ffffffd0', '#ffffff0a', 1.5);
   }
 
   /** Ways to draw on the level: a tile's middle, a line between two, a numbered dot, an area. */
@@ -386,11 +440,11 @@ function run(art: Art) {
   const filling = () => o.fill && !indoors();
   /** The Plants tool, when it works on the level. */
   const planter = () => o.tool === 'plants' && o.plants.show === 'plant';
-  const reach = (h: Hover): Cell[] => o.tool === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.tool === 'ground' || o.tool === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
+  const reach = (h: Hover): Cell[] => nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.tool === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.tool === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.tool === 'ground' || o.tool === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
   /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
   const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level));
-  const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(list(), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
+  const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(signs() || !painterly() ? list() : list().filter((i) => !i.mark), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
   /** The thing under the pointer, for a question the Story or the Enemies tool asked. */
   const aimed = () => (mouse ? under(mouse) : undefined);
   const onOwn = () => !drag && own(aimed());
@@ -456,7 +510,17 @@ function run(art: Art) {
     return false;
   }
   /** One dab of the Ground or the Snow brush. */
-  const dab = (h: Hover) => o.tool === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.tool === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
+  let dries = false; // this stroke began on water, and turns it into land
+  function areaDab(h: Hover) {
+    const n = o.nature, less = n.how === 'less', { grid: g } = doc.level;
+    for (const c of reach(h)) {
+      const k = c.y * g.w + c.x, t = g.tiles[k];
+      if (n.show === 'keep') { if (less) delete t.keep; else t.keep = true; }
+      else if (less) n.cells.delete(k);
+      else if (!t.water && t.ground !== 'bridge') n.cells.add(k);
+    }
+  }
+  const dab = (h: Hover) => nature() ? areaDab(h) : o.tool === 'ground' && painterly() ? (isMaterial(o.ground) ? paintSoil(doc.level, reach(h), o.ground, dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []) : paintRiver(doc.level, reach(h), o.soak)) : o.tool === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.tool === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
   function press(e: PointerEvent, h: Hover) {
     const at = { x: e.clientX, y: e.clientY }, height = tileAt(doc.level.grid, h.x, h.y)!.h;
     if (o.aim && picked) {
@@ -476,14 +540,19 @@ function run(art: Art) {
     if (o.tool === 'move' || mine || (arms(o.tool) && !o.armed)) {
       if (mine) o.armed = false;
       picked = o.tool === 'move' || mine ? on : undefined;
-      drag = picked ? { kind: 'move', thing: picked, start: at, moved: false, grab: isPlant(picked.kind) ? held(picked, at) : undefined } : { kind: 'pan', last: at };
+      drag = picked ? { kind: 'move', thing: picked, start: at, moved: false, grab: isLoose(picked.kind) ? held(picked, at) : undefined } : { kind: 'pan', last: at };
       if (picked) doc.begin();
       return refresh();
     }
-    if (o.tool === 'weather' || (o.tool === 'plants' && !planter())) return void (drag = { kind: 'pan', last: at });
+    if (o.tool === 'weather' || (o.tool === 'plants' && !planter() && !nature())) return void (drag = { kind: 'pan', last: at });
     if ((o.tool === 'light' || o.tool === 'sound') && picked) (picked = undefined), refresh();
     doc.begin();
-    if (o.tool === 'plants') {
+    dries = !!tileAt(doc.level.grid, h.x, h.y)!.water;
+    if (nature()) {
+      if (o.nature.show === 'plant') o.nature.past.push([...o.nature.cells]);
+      dab(h);
+      drag = o.nature.how === 'fill' ? { kind: 'done' } : { kind: 'paint', last: at, height };
+    } else if (o.tool === 'plants') {
       planting = o.plants.how === 'clear' ? undefined : new Planting(doc.level);
       dab(h);
       drag = o.plants.how === 'fill' ? { kind: 'done' } : { kind: 'paint', last: at, height };
@@ -518,7 +587,7 @@ function run(art: Art) {
       // A plant is held where it was grabbed, so it can be moved a little. Anything else goes to the pointer's tile.
       const to = drag.grab ? pick({ x: at.x - drag.grab.x, y: at.y - drag.grab.y }) : hover;
       if (!drag.moved || !to || blocked(doc.level, drag.thing.kind, to.x, to.y, drag.thing)) return;
-      shift(doc.level, drag.thing, to.x, to.y), stand(drag.thing, to.off), doc.touch();
+      delete drag.thing.made, shift(doc.level, drag.thing, to.x, to.y), stand(drag.thing, to.off), doc.touch();
     } else if ('last' in drag && drag.kind !== 'pan') {
       // Fast strokes skip tiles between two events, so walk the line in between.
       const { last } = drag, n = Math.max(1, Math.ceil(Math.hypot(at.x - last.x, at.y - last.y) * cam.dpr / (5 * cam.scale)));
@@ -562,6 +631,7 @@ function run(art: Art) {
     }
     if (indoors()) return (o.floor = hasFloor(doc.level.grid, h.x, h.y)), setTool('ground');
     const corner = tileAt(doc.level.grid, h.corner.x, h.corner.y);
+    if (painterly()) return (o.ground = tile.water ? 'water' : MATERIALS[soilAt(doc.level.grid, h.corner.x, h.corner.y)]), setTool('ground');
     o.ground = tile.water ? 'water' : corner?.floor && doc.level.look === 'twilight' ? corner.floor : corner?.path ? 'path' : tile.tall ? 'tall' : 'grass';
     setTool('ground');
   }
@@ -680,14 +750,20 @@ function run(art: Art) {
     const voice = !o.live && picked && isSound(picked.kind) ? picked : undefined;
     if (what === 'listen') return hear(v);
     if (picked && !o.live && isPlant(picked.kind)) lookAct(doc, picked, what, v);
-    if (o.tool === 'plants' && !o.live) {
+    if (picked && !o.live && isFlora(picked.kind)) floraAct(doc, picked, what, v);
+    if (what === 'soak') o.soak = !o.soak;
+    if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), $('hint').textContent = hintOf(o.tool, indoors());
+    if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
+    if (nature() && !o.live) natureAct(doc, o.nature, what, v), ghostNow();
+    else if (o.tool === 'plants' && !o.live) {
       if (['mix', 'grow-done', 'grow-how', 'grow-show', 'wild-keep'].includes(what)) planting = undefined;
       follows();
       plantAct(doc, o.plants, what, v, () => planting?.again(o.plants.growth));
     }
     if (voice) voiceAct(doc, voice, what, v);
     else if (o.tool === 'sound' || o.live) soundAct(doc, what, v);
-    if (lamp) lampAct(doc, lamp, what, v);
+    if (lamp && isAir(lamp.kind)) { if (airAct(doc, lamp, what, v)) return void (clearTimeout(typing), (typing = setTimeout(typed, 700)), redraw()); }
+    else if (lamp) lampAct(doc, lamp, what, v);
     else if (o.tool === 'light' || o.live) lightAct(doc, what, v);
     if (o.tool === 'weather' || o.live) weatherAct(doc, what, v);
     if (held && picked && isDogKind(picked.kind)) doc.begin(), enemyAct(doc.level, picked, what, v); // the sight slider: one undo, once it is let go
@@ -708,14 +784,14 @@ function run(art: Art) {
     if (what === 'pull') o.pull = v === 'true';
     if (what === 'query') o.query = v;
     if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (isSecret(v) && o.tool !== 'secrets') setTool('secrets'); if (isSound(v) && o.tool !== 'sound') setTool('sound'); if (arms(o.tool)) (o.armed = true), (picked = undefined); }
-    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v && offered(k, indoors(), doc.level.look))!);
+    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v && offered(k, indoors(), doc.whole.look))!);
     if (what === 'floor') o.floor = v === 'true';
     if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
     if (what === 'roomlight') doc.edit((l) => { l.room!.light = v as RoomLight; });
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
       const t = picked;
-      if (what === 'flip') doc.edit(() => (t.flip ? delete t.flip : (t.flip = true)));
+      if (what === 'flip') doc.edit(() => (delete t.made, t.flip ? delete t.flip : (t.flip = true)));
       if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
       if (what === 'inside') return goIn(t);
       if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
@@ -764,14 +840,17 @@ function run(art: Art) {
   $('side').addEventListener('focusout', typed);
   function startAim(aim: NonNullable<Options['aim']>) { o.aim = aim; $('hint').textContent = askText(aim); }
   function endAim() { o.aim = undefined; $('hint').textContent = hintOf(o.tool, indoors()); }
+  /** Brings a thing into view. */
+  function look(t: Cell) {
+    const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP);
+    (cam.x = p.x + (small() ? 0 : 60 * cam.dpr / cam.scale)), (cam.y = p.y);
+    cam.keepIn(doc.level.grid);
+  }
   /** Picks a story thing or a group from the list and brings it into view. */
   function goTo(id: number) {
     const t = doc.level.things.find((k) => k.id === id);
     if (!t) return;
-    const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP);
-    (cam.x = p.x + (small() ? 0 : 60 * cam.dpr / cam.scale)), (cam.y = p.y);
-    cam.keepIn(doc.level.grid);
-    (picked = t), (o.armed = false), endAim(), setTool(setter(t) ?? 'story');
+    look(t), (picked = t), (o.armed = false), endAim(), setTool(setter(t) ?? 'story');
   }
   function removePicked() { const t = picked; if (!t || !canErase(t)) return; doc.edit((l) => remove(l, t)); picked = undefined; refresh(); }
 
@@ -786,15 +865,15 @@ function run(art: Art) {
     setTool(id);
   };
   function setTool(id: ToolId) {
-    if (id !== o.tool) quiet(), (planting = undefined);
+    if (id !== o.tool) quiet(), (planting = undefined), letGo(o.nature), (o.watching = false);
     if (id !== o.tool) (o.armed = false), (o.aim = undefined);
     if (id !== 'copy') o.copying = { ground: o.copying.ground };
     o.tool = id;
     if (id !== 'move' && !(picked && (setter(picked) === id || own(picked)))) picked = undefined;
-    const fits = offered(o.thing, indoors());
-    if (id === 'light' && !(fits && isPlaced(o.thing))) o.thing = 'lantern';
+    const { look } = doc.whole, fits = offered(o.thing, indoors(), look), dusk = look === 'painterly' && !indoors();
+    if (id === 'light' && !(fits && isPlaced(o.thing))) o.thing = dusk ? 'air-beam' : 'lantern';
     if (id === 'sound' && !isSound(o.thing)) o.thing = 'sound-river';
-    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing) || isSound(o.thing) || !fits)) o.thing = indoors() ? 'table' : 'spruce';
+    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing) || isSound(o.thing) || isAir(o.thing) || !fits)) o.thing = indoors() ? 'table' : dusk ? 'twilight-spruce' : 'spruce';
     if (id === 'things') o.category = CATALOGUE[o.thing].category;
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
     $('hint').textContent = hintOf(id, indoors());
@@ -850,9 +929,7 @@ function run(art: Art) {
     if (!at) return;
     closePops();
     if (at.home !== doc.home) { if (doc.home) goOut(); if (at.home) goIn(at.home); }
-    const p = project((at.x + 0.5) * TILE, (at.y + 0.5) * TILE, (tileAt(doc.level.grid, at.x, at.y)?.h ?? 0) * STEP);
-    (cam.x = p.x + (small() ? 0 : 60 * cam.dpr / cam.scale)), (cam.y = p.y);
-    cam.keepIn(doc.level.grid);
+    look(at);
     showWay(true);
   }
   $('way').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-show]'); if (b) showFinding(wayNow().findings[+b.dataset.show!]); };
@@ -1024,6 +1101,9 @@ function run(art: Art) {
     const nth = TOOLS[+e.key - 1], tool = nth && tools().includes(nth) ? nth : undefined, move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
     else if (tool) setTool(tool.id);
+    else if (nature() && (e.key === '[' || e.key === ']')) (o.nature.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.nature.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
+    else if (nature() && e.key === 'Enter' && o.nature.cells.size) act('nat-plant', '');
+    else if (move && picked && isFlora(picked.kind) && canErase(picked)) e.preventDefault(), act('flora-nudge', `${-move[0]},${-move[1]}`);
     else if (o.tool === 'plants' && (e.key === '[' || e.key === ']')) (o.plants.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.plants.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
     else if (e.key === '[' || e.key === ']') (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
     else if (e.code === 'KeyA') act('auto', '');
@@ -1037,6 +1117,7 @@ function run(art: Art) {
     else if (e.key === '#') $('grid').click();
     else if (e.key === '?') pop('keys', 'keysbtn');
     else if (e.key === 'Escape' && o.tool === 'copy' && !drag) closePops(), hold(undefined);
+    else if (e.key === 'Escape' && nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
     else if (e.key === 'Escape') closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), (o.armed = false)), refresh();
     else if (e.key === 'Delete' || e.key === 'Backspace') removePicked();
     else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
@@ -1049,7 +1130,8 @@ function run(art: Art) {
   // ---------- go ----------
   let last = -1;
   function frame(now: number) {
-    const tick = calm.matches ? 0 : Math.floor(now / 100);
+    const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
+    if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
     if (!playing && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     requestAnimationFrame(frame);
   }

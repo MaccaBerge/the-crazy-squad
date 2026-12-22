@@ -4,7 +4,7 @@ import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
 import type { Level, Thing } from '../world/levelFile';
-import { footOf, type Spot, type Stop, type Way, type Why } from '../world/way';
+import { feetOf, type Spot, type Stop, type Way, type Why } from '../world/way';
 import type { Camera } from './camera';
 
 /** What a stop is called on the level, and what the builder can do about it. */
@@ -53,10 +53,10 @@ export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home:
   // How much room a trunk takes on the ground: 5 px round its middle, as in the game (fitsFeet).
   ctx.lineWidth = 1.5 * dpr;
   for (const t of home ? l.things.filter((o) => o.kind === 'lantern' || o.kind === 'campfire' || o.kind === 'chest') : way.solid) {
-    const foot = footOf(t), [x, y] = at(foot.x / TILE, foot.y / TILE, tileAt(g, t.x, t.y)!.h), r = 5 * Math.SQRT2 * s;
-    ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7);
+    const r = 5 * Math.SQRT2 * s;
+    for (const foot of feetOf(t)) { const [x, y] = at(foot.x / TILE, foot.y / TILE, tileAt(g, t.x, t.y)!.h); ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7);
     (ctx.fillStyle = `${DARK}a0`), ctx.fill();
-    (ctx.strokeStyle = '#ffffff90'), ctx.stroke();
+    (ctx.strokeStyle = '#ffffff90'), ctx.stroke(); }
   }
 
   const mine = (p: Spot) => p.home === home, middle = (p: Spot) => { const t = tileAt(g, p.x, p.y)!; return at(p.x + 0.5, p.y + 0.5, t.h + (t.ramp ? 0.5 : 0)); };

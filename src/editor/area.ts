@@ -5,8 +5,10 @@ import { tileAt, type IsoGrid } from '../world/iso';
 import { footprint, isPlant, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { relink } from '../world/story';
+import { isAir } from '../world/painterly/air';
+import { isFlora } from '../world/painterly/pack';
 import type { Piece } from '../world/tileLook';
-import { blocked, ONLY_ONE, tidyStairs, type Cell } from './edit';
+import { blocked, makeRoom, ONLY_ONE, tidyStairs, type Cell } from './edit';
 
 /** Tiles from (x, y), `w` by `h` of them. */
 export interface Area { x: number; y: number; w: number; h: number }
@@ -27,9 +29,11 @@ export function take(l: Level, a: Area, name = 'Copy'): Stamp {
     const t = tileAt(l.grid, a.x + x, a.y + y);
     grid.tiles.push(x < a.w && y < a.h ? { ...t! } : { h: 0, ground: 'grass', ...(t?.path ? { path: true } : {}), ...(t?.floor ? { floor: t.floor } : {}) });
   }
+  // The ground lies on corners: of those there is one more again, which nothing uses.
+  if (l.grid.soil) grid.soil = Array.from({ length: (a.w + 2) * (a.h + 2) }, (_, i) => l.grid.soil![Math.min(l.grid.h, a.y + Math.floor(i / (a.w + 2))) * (l.grid.w + 1) + Math.min(l.grid.w, a.x + i % (a.w + 2))]);
   const from = thingsIn(l, a), ids = new Set(from.map((t) => t.id)), things = structuredClone(from);
   for (const t of things) {
-    (t.x -= a.x), (t.y -= a.y);
+    (t.x -= a.x), (t.y -= a.y), delete t.made;
     relink(t, (id) => (ids.has(id) ? id : undefined), (c) => (inside(a, c.x, c.y) ? { x: c.x - a.x, y: c.y - a.y } : undefined));
   }
   return { ...newLevel(name, 1), look: l.look, scatter: l.scatter, wild: structuredClone(l.wild), grid, things };
@@ -44,12 +48,17 @@ export function mirrored(s: Stamp): Stamp {
     if (t.piece) t.piece = mirroredPiece(t.piece);
     return t;
   }) };
+  if (s.grid.soil) grid.soil = Array.from({ length: (w + 1) * (h + 1) }, (_, i) => s.grid.soil![(i % (h + 1)) * (w + 1) + Math.floor(i / (h + 1))]);
   const things = structuredClone(s.things);
   for (const t of things) {
+    const { dx, dy } = t;
     Object.assign(t, swap(t));
+    delete t.dx, delete t.dy;
+    if (dx) t.dy = dx;
+    if (dy) t.dx = dy;
     if (t.plant?.x || t.plant?.y) t.plant = writePlant({ ...t.plant, x: t.plant.y, y: t.plant.x });
     relink(t, (id) => id, swap);
-    if (isPlant(t.kind) || t.kind === 'gate' || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; }
+    if (isPlant(t.kind) || isFlora(t.kind) || t.kind === 'gate' || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; }
   }
   return { ...s, grid, things };
 }
@@ -67,10 +76,12 @@ export function landing(l: Level, s: Stamp, at: Cell): Area {
 
 /** Why a stamp can't go here, or undefined if it can. `ground`: with its land and water, which replace what is there. */
 export function cantStamp(l: Level, s: Stamp, a: Area, ground: boolean): string | undefined {
+  if ((s.look === 'painterly') !== (l.look === 'painterly')) return 'This copy is from a level with other art';
   if (a.w > l.grid.w || a.h > l.grid.h) return 'It is bigger than this level';
   if (!ground) return s.things.some((t) => fits(l, t, a)) ? undefined : 'Nothing in it fits here';
   for (const t of l.things) {
     const n = tilesOf(t, a);
+    if (isAir(t.kind)) continue;
     if (t.kind !== 'start' && n && n < footprint(t).length) return `The ${t.kind} is in the way`;
     if (t.kind !== 'start' || !n) continue;
     const x = t.x - a.x, y = t.y - a.y, tile = tileAt(s.grid, x, y)!;
@@ -104,6 +115,7 @@ export function stamp(l: Level, s: Stamp, a: Area, ground: boolean): Thing[] | u
     (t.x += a.x), (t.y += a.y);
     if (old.id !== undefined) t.id = ids.get(old.id);
     l.things.push(t);
+    if (!ground) makeRoom(l, t);
     put.push(t);
   }
   const there = new Set(put.map((t) => t.id));
@@ -116,6 +128,7 @@ function lay(g: IsoGrid, s: IsoGrid, a: Area) {
   const from: number[] = [], to: number[] = [];
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) from.push(tileAt(s, x, y)!.h), to.push(tileAt(g, a.x + x, a.y + y)!.h);
   const up = Math.max(-Math.min(...from), Math.min(MAX_HEIGHT - Math.max(...from), level(to) - level(from)));
+  if (g.soil && s.soil) for (let y = 0; y <= a.h; y++) for (let x = 0; x <= a.w; x++) g.soil[(a.y + y) * (g.w + 1) + a.x + x] = s.soil[y * (s.w + 1) + x];
   const had = g.tiles.map((t) => !!t.path);
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) { const t = tileAt(s, x, y)!; g.tiles[(a.y + y) * g.w + a.x + x] = { ...t, h: t.h + up }; }
   // On its rim, paths from both sides stay, so they join. Not where there is water now.
@@ -132,14 +145,14 @@ function lay(g: IsoGrid, s: IsoGrid, a: Area) {
 
 /** The level as it would be with the stamp down, to show before the click. The level itself is left alone. */
 export function preview(l: Level, s: Stamp, a: Area, ground: boolean): Level | undefined {
-  const next = { ...l, grid: { ...l.grid, tiles: l.grid.tiles.map((t) => ({ ...t })) }, things: structuredClone(l.things) };
+  const next = { ...l, grid: { ...l.grid, tiles: l.grid.tiles.map((t) => ({ ...t })), ...(l.grid.soil ? { soil: [...l.grid.soil] } : {}) }, things: structuredClone(l.things) };
   return stamp(next, s, a, ground) && next;
 }
 
 /** A stamp without its extra row and column, to draw it. */
 export function asLevel(s: Stamp): Level {
   const { w, h } = sizeOf(s);
-  return { ...s, grid: { w, h, tiles: s.grid.tiles.filter((_, i) => i % s.grid.w < w && i < h * s.grid.w) } };
+  return { ...s, grid: { w, h, tiles: s.grid.tiles.filter((_, i) => i % s.grid.w < w && i < h * s.grid.w), ...(s.grid.soil ? { soil: s.grid.soil.filter((_, i) => i % (s.grid.w + 1) <= w && i < (h + 1) * (s.grid.w + 1)) } : {}) } };
 }
 
 // ---------- keeping them ----------

@@ -2,6 +2,11 @@
 
 import { isPlant, type Level, type Look, type Thing } from '../world/levelFile';
 import { isFloor } from '../world/twilight';
+import { isAir } from '../world/painterly/air';
+import { isFlora, isMaterial, MATERIALS, MISSING } from '../world/painterly/pack';
+import { airPanel } from './airPanel';
+import type { NatureOptions } from './nature';
+import { drawGround, floraPanel, MATERIAL_NAMES, naturePanel } from './naturePanel';
 import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
@@ -26,7 +31,7 @@ import { readPlant, type PlantColour } from '../world/plants';
 import { isTree } from '../world/valleyNature';
 import { snowPanel } from './snowPanel';
 import { weatherPanel } from './weatherPanel';
-import { CATALOGUE, CATEGORIES, INDOOR_CATEGORIES, search, type Category, type ToolId } from './tools';
+import { CATALOGUE, categoriesOf, INDOOR_CATEGORIES, search, type Category, type ToolId } from './tools';
 import { card, moved, seg, toggle } from './widgets';
 
 export interface Options {
@@ -46,6 +51,9 @@ export interface Options {
   hears?: Listening; // what is being listened to while building
   floor: boolean; // inside a building: lay floor, or take it up
   plants: PlantOptions;
+  nature: NatureOptions; // the Plants tool in a Painterly Twilight level
+  soak: boolean; // painterly: water makes the ground beside it wet
+  watching?: boolean; // painterly: a day passes in the view, as a preview
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
   copying: Copying;
   stamps: Stamp[]; // areas saved to use again
@@ -74,7 +82,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o, !!l.room, l.look), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)), copy: () => areaPanel(o.copying, l, o.stamps), plants: () => plantPanel(o, l) }[o.tool]();
+    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o, l.look), things: () => this.things(o, !!l.room, l.look), erase: () => this.erase(), light: () => (picked && isAir(picked.kind) ? airPanel(picked) : picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)), copy: () => areaPanel(o.copying, l, o.stamps), plants: () => (l.look === 'painterly' ? naturePanel(o.nature, l) : plantPanel(o, l)) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -92,6 +100,9 @@ export class Panel {
   private ground(o: Options, l: Level) {
     if (l.room) return `<section><h2>Floor</h2><div class="grid two">${card('floor', 'true', 'Floor', o.floor)}${card('floor', 'false', 'No floor', !o.floor)}</div><p>Walls stand by themselves along the far edges. The near side stays open, so you can see in.</p></section>${this.sizes(o)}
       <section><h3>Made of</h3><div class="grid two">${card('look', 'wood', 'Wood', l.room.look === 'wood')}${card('look', 'stone', 'Stone', l.room.look === 'stone')}</div></section><section><h3>Light</h3>${brightness(l.room)}<p>Lamps and fireplaces show best when it is dim or dark.</p></section>`;
+    if (l.look === 'painterly') return `<section><h2>Ground</h2><div class="grid two">${[...MATERIALS, 'water' as const].map((m) => card('ground', m, m === 'water' ? 'Water' : MATERIAL_NAMES[m], m === o.ground)).join('')}</div>
+      <p>${o.ground === 'water' ? 'Water joins up by itself and falls over cliffs.' : 'Grounds blend where they meet. Start a stroke on water to turn it into land.'}</p></section>${o.ground === 'water' ? `<section>${toggle('soak', 'Wet banks', o.soak)}</section>` : ''}
+      <section><h3>Paint with</h3>${seg('fill', o.fill, [[false, 'Brush'], [true, 'Fill area']])}</section>${o.fill ? '' : this.sizes(o)}`;
     const names = o.ground === 'water' ? SHORE : DIRT, byHand = l.grid.tiles.filter((t) => t.piece).length;
     return `<section><h2>Ground</h2><div class="grid two">${(l.look === 'twilight' ? TWILIGHT_NAMES : GROUND_NAMES).map(([g, name]) => card('ground', g, name, g === o.ground)).join('')}</div>${o.ground === 'tall' ? '<p>Sways in the wind, and bends for the squad, the dogs and blades. Paint grass over it to cut it.</p>' : ''}</section>${o.ground === 'tall' || isFloor(o.ground) ? '' : this.edges(o)}`
       + (o.auto || o.ground === 'grass' || o.ground === 'tall' || isFloor(o.ground) ? '' : `<section><h3>Piece</h3><div class="grid four">${names.map((n, i) => card('piece', i, '', i === o.piece, n)).join('')}</div></section>`)
@@ -99,15 +110,15 @@ export class Panel {
       + `<section><h3>Paint with</h3>${seg('fill', o.fill, [[false, 'Brush'], [true, 'Fill area']])}</section>${o.fill ? '' : this.sizes(o)}`;
   }
 
-  private land(o: Options) {
-    return `<section><h2>Land</h2>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out']])}<p>${o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.sizes(o)}${this.edges(o)}`;
+  private land(o: Options, look: Look) {
+    return `<section><h2>Land</h2>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out']])}<p>${o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.sizes(o)}${look === 'painterly' ? '' : this.edges(o)}`;
   }
 
   private things(o: Options, indoors: boolean, look: Look) {
     const found = search(o.query, o.category, indoors, look), value = o.query.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     return `<section><h2>Things</h2><input id="find" type="search" placeholder="Search" aria-label="Search things" value="${value}"></section><section>`
-      + (o.query.trim() ? '' : seg('category', o.category, (indoors ? INDOOR_CATEGORIES : CATEGORIES).map((c) => [c, c])))
-      + (found.length ? `<div class="grid">${found.map((k) => card('thing', k, look === 'twilight' && k === 'heather' ? 'Berry bush' : CATALOGUE[k].name, k === o.thing)).join('')}</div>` : '<p>Nothing with that name.</p>') + '</section>';
+      + (o.query.trim() ? '' : seg('category', o.category, (indoors ? INDOOR_CATEGORIES : categoriesOf(look)).map((c) => [c, c])))
+      + (found.length ? `<div class="grid">${found.map((k) => card('thing', k, look === 'twilight' && k === 'heather' ? 'Berry bush' : CATALOGUE[k].name, k === o.thing)).join('')}</div>` : '<p>Nothing with that name.</p>') + (look === 'painterly' && o.category === 'Build' && !o.query ? `<p>${MISSING.cabin}</p>` : '') + '</section>';
   }
 
   private erase = () => "<section><h2>Erase</h2><p>Removes plants, enemies, stairs, bridges and markers. The squad's start point can be moved but not erased.</p></section>";
@@ -116,11 +127,13 @@ export class Panel {
     if (picked && isStory(picked.kind)) return storyThing(l, picked);
     if (picked && isEnemy(picked.kind)) return enemyThing(l, picked);
     if (picked && isSecret(picked.kind)) return secretThing(l, picked);
+    if (picked && isAir(picked.kind)) return airPanel(picked);
+    if (picked && isFlora(picked.kind)) return floraPanel(picked);
     if (picked && isPlaced(picked.kind)) return lampPanel(picked);
     if (picked && isSound(picked.kind)) return soundThing(o, picked);
     if (!picked) {
       const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
-      return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to move, ${l.room ? 'turn' : 'flip'} or copy it.</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants')}</dt><dd>plants you placed</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`}`;
+      return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to move, ${l.room ? 'turn' : 'flip'} or copy it.</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>plants</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`}`;
     }
     const plant = CATALOGUE[picked.kind].category === 'Plants';
     const buttons = [plant ? '<button class="wide" data-act="flip">Flip</button>' : furnitureBack(picked.kind) ? '<button class="wide" data-act="turn">Turn</button>' : '', ONLY_ONE.includes(picked.kind) ? '' : '<button class="wide" data-act="copy">Copy</button>'].join('');
@@ -135,9 +148,10 @@ export class Panel {
       const s = v === 'hand' ? o.copying.stamp! : o.stamps[+v];
       miniature(c, asLevel(s), a, v === 'hand' ? 400 : 200, v === 'hand' ? 240 : 128);
       c.className = 'mini';
-    } else if (act === 'ground') {
+    } else if (act === 'ground' && look === 'painterly' && (isMaterial(v) || v === 'water')) drawGround(c, a, v);
+    else if (act === 'ground') {
       size(64, 48, 48);
-      put(v === 'water' ? a.banks(look, 511) : isFloor(v) ? a.floor(v) : a.valley(look, v === 'path' ? 15 : 0));
+      put(v === 'water' ? a.banks(look, 511) : isFloor(v as Ground) ? a.floor(v as never) : a.valley(look, v === 'path' ? 15 : 0));
       if (v === 'tall') for (const [i, x, y] of [[0, -6, -6], [1, 16, -4], [2, 2, 1], [3, 12, 4]]) put(a.tall(i, look), x, y);
       ctx().globalCompositeOperation = 'destination-over';
       put(a.ledge(0, look));

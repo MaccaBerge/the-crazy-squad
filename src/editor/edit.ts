@@ -5,6 +5,10 @@ import { CABIN, footprint, isPlant, MAX_HEIGHT, makeTile, type Level, type Thing
 import { writePlant } from '../world/plants';
 import { isTree, standsAt } from '../world/valleyNature';
 import { isSound } from '../world/levelSound';
+import { isAir } from '../world/painterly/air';
+import { flora, isDetail, isFlora, isMaterial, isSolidFlora, type Material } from '../world/painterly/pack';
+import { nudge, placed, touched } from '../world/painterly/place';
+import { layAt } from '../world/painterly/soil';
 import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
 import { dress, twin } from '../world/story';
@@ -12,9 +16,9 @@ import { isFloor, layFloor, type Floor } from '../world/twilight';
 import { pieceNow, tileTop, type Piece } from '../world/tileLook';
 
 export type Cell = { x: number; y: number };
-export type Ground = 'grass' | 'path' | 'water' | 'tall' | Floor;
+export type Ground = 'grass' | 'path' | 'water' | 'tall' | Floor | Material;
 /** Painted on tile corners when edges are automatic, so it runs on across tile edges. */
-export const onCorners = (g: Ground) => g === 'path' || isFloor(g);
+export const onCorners = (g: Ground) => g === 'path' || isFloor(g) || isMaterial(g);
 /** Automatic edges, or the piece to put down by hand (0–15, see `handPiece`). */
 export type Edges = 'auto' | number;
 export type Placeable = ThingKind | 'stairs' | 'bridge';
@@ -22,14 +26,15 @@ export type Placeable = ThingKind | 'stairs' | 'bridge';
 const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
 const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge'; };
 
-export const thingAt = (l: Level, x: number, y: number) => l.things.find((t) => footprint(t).some(([a, b]) => a === x && b === y));
+/** What stands on a tile. Light in the air stands on nothing, so it is never in the way. */
+export const thingAt = (l: Level, x: number, y: number) => l.things.find((t) => !isAir(t.kind) && footprint(t).some(([a, b]) => a === x && b === y));
 const underCabin = (l: Level, c: Cell) => thingAt(l, c.x, c.y)?.kind === 'cabin';
 
-/** The cells a square brush covers; the largest loses its corners so it feels round. */
-export function brush(g: IsoGrid, at: Cell, size: number): Cell[] {
+/** The cells a square brush covers; the largest loses its corners so it feels round. `corners`: tile corners, of which there is a row more. */
+export function brush(g: IsoGrid, at: Cell, size: number, corners = false): Cell[] {
   const r = (size - 1) / 2, out: Cell[] = [], round = (x: number, y: number) => r <= 2 || Math.hypot(x - at.x, y - at.y) <= r + 0.3;
   for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++)
-    if (tileAt(g, x, y) && round(x, y) && !(r > 1 && Math.abs(x - at.x) === r && Math.abs(y - at.y) === r)) out.push({ x, y });
+    if ((corners ? x >= 0 && y >= 0 && x <= g.w && y <= g.h : tileAt(g, x, y)) && round(x, y) && !(r > 1 && Math.abs(x - at.x) === r && Math.abs(y - at.y) === r)) out.push({ x, y });
   return out;
 }
 
@@ -68,7 +73,7 @@ export function handPiece(ground: Ground, pick: number): Piece {
 }
 
 /** What stays on a tile when the terrain under it changes: dirt on its corner, and snow. */
-const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}) });
+const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}) });
 
 /** Stairs that no longer lead up one step turn back into the ground they stood on. */
 export function tidyStairs(g: IsoGrid) {
@@ -110,6 +115,20 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
     else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path, delete n.floor; } // what lies on all its corners
   }
   tidyStairs(g);
+}
+
+/** Lays a material of the Painterly Twilight on tile corners. `dry`: tiles that turn from water into land. */
+export function paintSoil(l: Level, corners: Cell[], m: Material, dry: Cell[] = []) {
+  for (const c of corners) layAt(l.grid, c.x, c.y, m);
+  const wetTiles = dry.filter((c) => tileAt(l.grid, c.x, c.y)?.water);
+  if (!wetTiles.length) return;
+  paint(l, wetTiles, 'grass', 'auto');
+  for (const { x, y } of wetTiles) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) layAt(l.grid, x + dx, y + dy, m);
+}
+/** Lays water. `banks`: the ground beside it gets wet. */
+export function paintRiver(l: Level, cells: Cell[], banks: boolean) {
+  paint(l, cells, 'water', 'auto');
+  if (banks) for (const { x, y } of cells) if (tileAt(l.grid, x, y)?.water) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) layAt(l.grid, x + dx, y + dy, 'wet-ground');
 }
 
 /** Sets heights, one step at a time and never under the cabin, which needs level ground. */
@@ -163,12 +182,15 @@ export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?
   const g = l.grid, t = tileAt(g, x, y);
   if (!t) return 'Outside the level';
   if (l.room) return kind === 'stairs' || kind === 'bridge' ? 'Not inside a building' : blockedInside(l, { kind, x, y, flip: facing(l, kind, x, y, moving?.flip) }, moving);
-  const taken = (a: number, b: number) => { const on = thingAt(l, a, b); return on && on !== moving; };
+  if (isAir(kind)) return l.things.some((o) => o !== moving && o.kind === kind && o.x === x && o.y === y) ? 'There is one here already' : undefined;
+  // Grass and pebbles make room for whatever is bigger.
+  const taken = (a: number, b: number) => { const on = l.things.find((o) => o !== moving && !isAir(o.kind) && (isDetail(kind) || !isDetail(o.kind)) && footprint(o).some(([i, j]) => i === a && j === b)); return !!on; };
   if (isSound(kind)) return taken(x, y) ? 'Something is already here' : undefined; // it stands on nothing, so water and stairs are fine
   if (kind === 'bridge' || kind === 'crossing') return !t.water ? `${kind === 'bridge' ? 'Bridges' : 'Ice paths'} go on water` : taken(x, y) ? 'Something is already here' : undefined;
   if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken(x, y) ? undefined : 'Stairs go at the foot of a one-step cliff';
   for (const [a, b] of footprint({ kind, x, y })) {
     const n = tileAt(g, a, b);
+    if (isDetail(kind) && n && !n.ramp && !wet(g, a, b)) { if (taken(a, b)) return 'Something is already here'; continue; }
     if (!n || n.h !== t.h || n.ramp || wet(g, a, b)) return kind === 'cabin' ? `The cabin needs ${CABIN} × ${CABIN} level, dry tiles` : 'Needs dry, level ground';
     if (taken(a, b)) return 'Something is already here';
   }
@@ -179,6 +201,8 @@ export function blendIn(l: Level, x: number, y: number): Disguise {
   const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ thing: l.things.find((t) => t.x === x + dx && t.y === y + dy), tile: tileAt(l.grid, x + dx, y + dy) }));
   const path = beside.find((b) => b.thing?.kind === 'hidden')?.thing, tree = beside.find((b) => b.thing && isPlant(b.thing.kind) && isTree(b.thing.kind))?.thing;
   if (path) return disguise(path)!;
+  const grown = beside.find((b) => b.thing && isFlora(b.thing.kind) && flora(b.thing.kind).category === 'tree')?.thing;
+  if (grown) return grown.kind === 'twilight-silver-birch' ? 'birch' : 'spruce';
   if (tree) return tree.kind as Disguise;
   const h = tileAt(l.grid, x, y)!.h;
   return beside.some((b) => b.tile && !b.tile.water && b.tile.h > h || b.thing && isBlock(b.thing)) ? 'rock' : 'spruce';
@@ -186,6 +210,13 @@ export function blendIn(l: Level, x: number, y: number): Disguise {
 
 /** There is only ever one of these: placing it again moves it. */
 export const ONLY_ONE: readonly Placeable[] = ['start', 'mat'];
+
+/** Small plants and pebbles make room for what now stands on their tile. */
+export function makeRoom(l: Level, t: Thing) {
+  if (isAir(t.kind) || isSound(t.kind) || isDetail(t.kind)) return;
+  const on = new Set(footprint(t).map(([x, y]) => y * l.grid.w + x));
+  if (l.things.some((o) => o !== t && isDetail(o.kind) && on.has(o.y * l.grid.w + o.x))) l.things = l.things.filter((o) => o === t || !isDetail(o.kind) || !on.has(o.y * l.grid.w + o.x));
+}
 
 /** Puts something in the level. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */
 export function place(l: Level, kind: Placeable, x: number, y: number): Thing | true | undefined {
@@ -199,6 +230,7 @@ export function place(l: Level, kind: Placeable, x: number, y: number): Thing | 
   if (kind === 'hidden') thing.secret = { as: blendIn(l, x, y), ...(l.things.some((t) => t.kind === 'hidden' && t.secret?.plain && Math.abs(t.x - x) + Math.abs(t.y - y) === 1) ? { plain: true } : {}) };
   if (kind === 'gate' && l.things.some((t) => t.kind === 'gate' && t.flip && Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) thing.flip = true; // a wide gate faces one way
   l.things.push(thing);
+  makeRoom(l, thing);
   return thing;
 }
 
@@ -206,11 +238,20 @@ export const canErase = (t: Thing) => t.kind !== 'start' && t.kind !== 'mat';
 
 /** Where on its tile a plant stands, in world px from the middle. */
 export function stand(t: Thing, off: { x: number; y: number }) {
+  if (isFlora(t.kind) || isAir(t.kind)) {
+    const within = (n: number) => Math.max(-7, Math.min(7, Math.round(n))) || 0, { dx, dy } = isFlora(t.kind) ? nudge(t.kind, off) : { dx: within(off.x), dy: within(off.y) };
+    if (dx) t.dx = dx; else delete t.dx;
+    if (dy) t.dy = dy; else delete t.dy;
+    return void delete t.made; // changed by hand, so growing again leaves it alone
+  }
   if (!isPlant(t.kind)) return;
   const plant = writePlant({ ...t.plant, ...standsAt(t.kind, { x: off.x, y: off.y }) });
   if (plant) t.plant = plant;
   else delete t.plant;
 }
+
+/** What can stand off the middle of its tile. */
+export const isLoose = (k: ThingKind) => isPlant(k) || isFlora(k) || isAir(k);
 
 /** Moves a thing. Furniture may turn on the way. */
 export function shift(l: Level, t: Thing, x: number, y: number) {
@@ -252,10 +293,12 @@ export function copyNear(l: Level, thing: Thing): Thing | undefined {
 /** Where to drop the squad for "Play here": the walkable tile nearest to a cell. */
 export function nearestStand(l: Level, to: Cell): Cell {
   let best: Cell | undefined, near = Infinity;
+  const trunks = new Set(l.things.flatMap((t) => (isSolidFlora(t.kind) ? touched(placed(flora(t.kind), t).blockers).map((c) => c.y * l.grid.w + c.x) : [])));
   for (let y = 0; y < l.grid.h; y++) for (let x = 0; x < l.grid.w; x++) {
     const d = (x - to.x) ** 2 + (y - to.y) ** 2;
     if (d >= near || (l.room && !hasFloor(l.grid, x, y)) || wet(l.grid, x, y) || tileAt(l.grid, x, y)!.ramp) continue;
-    const on = l.things.find((t) => t.kind !== 'start' && layerOf(t.kind) === 'stands' && footprint(t).some(([a, b]) => a === x && b === y));
+    if (trunks.has(y * l.grid.w + x)) continue;
+    const on = l.things.find((t) => t.kind !== 'start' && !isAir(t.kind) && !isFlora(t.kind) && layerOf(t.kind) === 'stands' && footprint(t).some(([a, b]) => a === x && b === y));
     if (!on) (near = d), (best = { x, y });
   }
   return best ?? to;

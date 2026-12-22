@@ -2,6 +2,9 @@
 // lamp, when one is picked.
 
 import { DEFAULT_LAMP, DEFAULT_LIGHT, DIALS, isLight, LAMP_COLOURS, LAMP_HOURS, LAMP_RANGES, LIGHT_KINDS, MISTS, moodLight, RANGES, readLamp, readyMood, TIMES, writeLamp, type Dial, type LampColour, type LampHours, type LampLook, type LevelLight, type Mist, type ReadyMood } from '../world/lighting';
+import { isAir } from '../world/painterly/air';
+import { PRESETS, presetNow } from '../world/painterly/sky';
+import { airCards } from './airPanel';
 import type { Level, Thing } from '../world/levelFile';
 import type { Room } from '../world/rooms';
 import type { LevelDoc } from './document';
@@ -18,12 +21,30 @@ const MOOD_NAMES: Record<(typeof MOOD)[number], string> = { warmth: 'Warmth', br
 
 /** What the Light tool can place and pick. */
 export const PLACED = [...LIGHT_KINDS, 'sunbeam'] as const;
-export const isPlaced = (k: string) => (PLACED as readonly string[]).includes(k);
+export const isPlaced = (k: string) => (PLACED as readonly string[]).includes(k) || isAir(k);
 
 /** How light it is inside a building before any lamp. */
 export const brightness = (r: Room) => seg('roomlight', r.light, [['bright', 'Bright'], ['dim', 'Dim'], ['dark', 'Dark']], 'Light in the room');
 
-export function lightPanel(o: Options, { light, look, things, room }: Level): string {
+const SKY_NAMES = ['Dawn', 'Day', 'Twilight', 'Night'], PAINTERLY_MOOD: Partial<Record<Dial, string>> = { haze: 'Mist', beams: 'Light shafts' };
+/** The light of a Painterly Twilight level: four approved skies, and everything between them. */
+function painterlyLight(o: Options, { light, things }: Level): string {
+  const now = presetNow(light), placed = things.flatMap((t, i) => (isAir(t.kind) ? [{ t, i }] : [])), plain = MOOD.every((k) => light[k] === DEFAULT_LIGHT[k]);
+  return `<section><h2>Sky</h2>${seg('time', now?.hour, PRESETS.map((p, i) => [p.hour, SKY_NAMES[i]]), 'Sky')}
+      ${slider('hour', 'Hour', light.time < FIRST ? light.time + 24 : light.time, [FIRST, FIRST + 23.75], 'clock', 0.25, true)}
+      ${o.live ? '' : `<button class="wide" data-act="watchday" aria-pressed="${!!o.watching}">${o.watching ? 'Stop' : 'Watch a whole day'}</button>`}</section>
+    <section>${toggle('moves', 'Time passes in the game', light.moves)}${light.moves ? slider('day', 'A whole day', light.day, RANGES.day, 'minutes', 1) : '<p>It stays this hour all the way through.</p>'}</section>
+    ${o.live ? '' : `${airCards(o.thing)}<section><div class="grid">${LIGHT_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div></section>
+    ${placed.length ? `<section><h3>In this level</h3>${placed.map(({ t, i }) => `<button class="wide lv" data-act="air-goto" data-v="${i}">${(t.air?.name || CATALOGUE[t.kind].name).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}<i>${t.air?.on === false ? 'Hidden' : ''}</i></button>`).join('')}</section>` : ''}`}
+    <section><h3>Lamps are lit</h3>${seg('lamps', light.lamps, LAMP_HOURS.map((k) => [k, LAMP_NAMES[k]]), 'Lamps are lit')}</section>
+    <section><h2>Mood</h2>${MOOD.map((k) => slider(k, PAINTERLY_MOOD[k] ?? MOOD_NAMES[k], light[k], RANGES[k], RANGES[k][0] < 0 ? 'tone' : 'share')).join('')}<p>For the whole level. Everything you place follows it.</p>
+      ${plain ? '' : '<button class="wide" data-act="plain">Back to normal</button>'}</section>
+    <section><h3>Mist</h3>${seg('mist', light.mist, MISTS.map((m) => [m, MIST_NAMES[m]]), 'Mist')}</section>`;
+}
+
+export function lightPanel(o: Options, l: Level): string {
+  const { light, look, things, room } = l;
+  if (look === 'painterly' && !room) return painterlyLight(o, l);
   if (room) return `<section><h2>Light in the room</h2>${brightness(room)}<p>The hour and the weather outside don't reach in here.</p></section>
     <section><h3>Place a light</h3><div class="grid">${LIGHT_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div><p>Fireplaces give light too. Click a lamp in the room to change its colour and reach.</p></section>`;
   const now = TIMES.find((t) => t.hour % 24 === light.time)?.hour, plain = MOOD.every((k) => light[k] === DEFAULT_LIGHT[k]);
