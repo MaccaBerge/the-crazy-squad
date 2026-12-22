@@ -67,3 +67,9 @@ Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and ra
 The outdoor clock in `valleyWeather.ts` drives a 90-second clear, drizzle, shower and clearing loop in `rain.ts`. Rain starts after 12 seconds, reaches full intensity at 30 and stops at 53. Ground moisture persists and drains faster in daylight. Cabin visits pause the outdoor scene. The canopy height map filters impact sites and the water renderer clips rings to exposed pools.
 
 For fixed conditions append `&weather=clear`, `&weather=drizzle` or `&weather=heavy`. The older `&rain` preview now selects heavy rain. Use `&weather=clear` to repeat pre-weather benchmarks.
+
+## River reveal and review
+
+Add `&reveal=river` to `?map=iso` for the eight-second intro on a fresh start. LevelScene projects riverStops at terrain height and uses the checkpoint runner and skip controls. Checkpoint restores bypass the intro.
+
+Use `?map=iso&perf=review` for three stationary 60-second samples per location after ten seconds of warmup each. Keep the tab visible through all 15 passes. The final overlay lists bridge, falls, terrace, cabin and spawn in order. Movement, combat, cabin transitions and memory require separate checks.

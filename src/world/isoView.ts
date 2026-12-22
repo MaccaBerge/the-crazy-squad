@@ -1,3 +1,4 @@
+import { summerPalette } from './summerPalette';
 import { warmMask, windowSpill, facadeSpill } from './cabinLight';
 import { stairVerge } from './verge';
 import { probe } from '../valleyPerf';
@@ -93,6 +94,7 @@ export class IsoView {
       obj instanceof Phaser.GameObjects.Image && !excluded.has(obj) && !obj.texture.key.startsWith('contact-'));
     this.water=waterEffects(scene,this.grid,this.origin,this.glints,this.casters);
     this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,spill,this.water);
+    if (new URLSearchParams(location.search).get("palette") === "summer") summerPalette(scene, scenery);
     let tick = 0;
     if(!new URLSearchParams(location.search).has("stillWater")) scene.time.addEvent({delay: 100, loop: true, callback: () => {
       tick = (tick+1)%32;

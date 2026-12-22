@@ -1,3 +1,4 @@
+import { reviewPass } from './valleyReview';
 import type Phaser from 'phaser';
 
 // Optional local diagnostics. Times are wall-clock intervals and CPU submission
@@ -5,6 +6,7 @@ import type Phaser from 'phaser';
 export const probe = { enabled:false, mode:'full', shadow:0, upload:0, pages:0, weather:0 };
 
 export function profileValley(game: Phaser.Game, test: string) {
+  const review=test==='review'?reviewPass():undefined;
   const status=()=>{document.title='Valley profile · '+document.visibilityState;};
   status();
   window.addEventListener('error',event=>{document.title='Valley error · '+event.message;});
@@ -21,9 +23,9 @@ export function profileValley(game: Phaser.Game, test: string) {
   const modes = test==='compare' ? ['original','batched'] :
     test==='isolate' ? ['full','noUpload','noShadows','full'] : ['full'];
   probe.mode=modes[0];
-  const roundLimit=test==='compare' ? 6 : Infinity;
-  const seconds = test==='long' ? 60 : test==='isolate' ? 10 : 5;
-  const warmup = test==='long' ? 10000 : 2000;
+  const roundLimit=review ? 1 : test==='compare' ? 6 : Infinity;
+  const seconds = test==='long' || review ? 60 : test==='isolate' ? 10 : 5;
+  const warmup = test==='long' || review ? 10000 : 2000;
   let start=0, last=0, begin=0, render=0, round=0;
   let values:number[]=[];
   let previousEnd=0, previousWork=0, worst=0, work=0, gap=0;
@@ -89,6 +91,7 @@ export function profileValley(game: Phaser.Game, test: string) {
       (game.renderer.type===2?'WebGL':'Canvas')+' '+innerWidth+'x'+innerHeight+' @'+devicePixelRatio+' buffer '+game.canvas.width+'x'+game.canvas.height+' '+seconds+'s',
       'mode fps p50 p95 p99 max >33 update shadow upload pages weather render calls worstWork worstGap',...lines
     ].join('\n');
+    if(review) output.textContent=review(output.textContent.split('\n').slice(0,2).join('\n'),line);
     document.title=output.textContent.replaceAll('\n',' | ');
     round++;
     probe.mode=round===roundLimit ? 'full' : modes[round%modes.length];
