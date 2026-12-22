@@ -131,6 +131,7 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 ## Light and weather
 
 - **The hour gives the light, the mood changes it.** Warmth, brightness, haze, shadows, sunbeams and fireflies are laid over whatever the hour brings, so they hold as time passes. At their middle they change nothing.
+- **A ready mood sets all of it in one click:** the hour, the light, the mist and the fireflies. Twilight is the light of the Twilight Clearing and stays at 22:00. The green looks get a cooler light than the twilight look, whose art is cool already, and a ready mood follows when the look is changed. Normal is what a new level has. The weather, the look and the lamps placed in the level stay as they are, and one undo takes it back.
 - **Click a lamp with the Light tool to change it.** Colours are a set of seven, so they fit the art. Where two meet, they mix.
 - **Lamps close together share one glow** (`glowShares`), so a camp full of them stays readable instead of turning white.
 - **Thick mist covers, natural mist brightens.** Thick mist drifts over the level in banks at any hour.

@@ -33,6 +33,15 @@ export interface LevelLight {
 /** What a level has when its file doesn't say: the evening the isometric levels have always started in. */
 export const DEFAULT_LIGHT: Readonly<LevelLight> = { time: 19, moves: true, day: 4, mist: 'natural', lamps: 'dusk', warmth: 0, brightness: 0, haze: 100, shadows: 100, beams: 100, motes: 100 };
 
+/** Whole moods to start from: the hour, the mist and every dial at once. */
+export const READY_MOODS = ['normal', 'twilight'] as const;
+export type ReadyMood = (typeof READY_MOODS)[number];
+/** Twilight is the light of the Twilight Clearing. The twilight look (`painted`) has cool colours of its own; the green looks get theirs from the light. */
+export const moodLight = (m: ReadyMood, painted: boolean): LevelLight =>
+  m === 'normal' ? { ...DEFAULT_LIGHT } : { ...DEFAULT_LIGHT, time: 22, moves: false, haze: 60, motes: 170, ...(painted ? { warmth: 6, brightness: 38 } : { warmth: -100, brightness: 30 }) };
+/** The ready mood a level has right now, if nothing about it was changed. */
+export const readyMood = (l: LevelLight, painted: boolean) => READY_MOODS.find((m) => { const ready = moodLight(m, painted); return (Object.keys(ready) as (keyof LevelLight)[]).every((k) => l[k] === ready[k]); });
+
 /** The settings that are a plain number, and how far each goes. */
 export const RANGES = { day: [1, 30], warmth: [-100, 100], brightness: [-100, 100], haze: [0, 200], shadows: [0, 200], beams: [0, 200], motes: [0, 200] } as const;
 export type Dial = keyof typeof RANGES;
