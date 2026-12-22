@@ -22,13 +22,15 @@ import { addLight } from './lamps';
 import { DEFAULT_SKY } from './levelWeather';
 import { DEFAULT_LIGHT, type Lamp } from './lighting';
 import { valleyWeather } from './valleyWeather';
+import { addBlock, addChest, type Block } from './secretsView';
+import type { SecretSpot } from './secrets';
 import type { IsoLevel } from './isoTestLevel';
 
 const FADED = 0.4; // what a tall thing fades to while the active character is behind it
 const STANDING = 10; // depth of the sorted band; sort keys are added to it, scaled down
 const KEY_SCALE = 1e-6;
 /** A tall thing that fades when the active character walks behind it: one tree, or one column of cliff blocks. */
-interface Occluder { parts: Phaser.GameObjects.Image[]; key: number; bounds: Phaser.Geom.Rectangle; front?: Vec }
+interface Occluder { parts: Phaser.GameObjects.Image[]; key: number; bounds: Phaser.Geom.Rectangle; front?: Vec; under?: Set<number> } // under: a hidden path's tiles; it fades while the character is on them
 
 export class IsoView {
   readonly grass: ReturnType<typeof tallGrass>;
@@ -45,6 +47,8 @@ export class IsoView {
   private glints: WaterTile[] = [];
   readonly water: ReturnType<typeof waterEffects>;
   readonly snow: ReturnType<typeof isoSnow>;
+  private readonly blocks = new Map<number, Block>(); // cracked walls and false cliffs
+  private readonly chests = new Map<number, Phaser.GameObjects.Image>();
   readonly casters = new Map<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, number>();
   private receivers: ShadowReceiver[] = [];
   private readonly comparison = new URLSearchParams(location.search).get('perf') === 'compare'
@@ -73,13 +77,14 @@ export class IsoView {
     this.prepareNature();
     meadowTufts(scene,this.grid,this.origin);
     this.grass=tallGrass(scene,this.grid,this.origin,this.depthOf.bind(this));
-    const plants = level.plants ?? [];
+    const plants = level.plants ?? [], secrets = level.secrets ?? [];
     if (level.scatter) for (const plant of understory(this.grid)) {
-      if ([...level.trees, ...plants].some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
+      if ([...level.trees, ...plants, ...secrets].some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
       this.addNature(plant.kind,plant.tx,plant.ty,plant.flip);
     }
     for (const t of level.trees) this.addTree(t.name, t.tx, t.ty);
     for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip);
+    const veiled = this.addSecrets(secrets);
     const lamps = (level.lights ?? []).map((l): Lamp & ReturnType<typeof addLight> => {
       const x = (l.tx+.5)*TILE, y = (l.ty+.5)*TILE, z = surfaceZ(this.grid,x,y), at = this.at(x,y,z);
       const parts = addLight(scene,l.kind,at,this.depthOf(x,y,z),z,l.look?.colour);
@@ -100,6 +105,9 @@ export class IsoView {
     }
     const {windows,spill} = level.cabin ? this.addCabin(level.cabin) : {windows:[],spill:[]};
     const lighting = valleyLight(scene,this.grid,this.origin,this.trunks,level.cabin,this.snow?.covers,level.beams);
+    // A hidden path shades the ground like any tree, but nobody bumps into it.
+    for (const t of veiled) this.trunks.splice(this.trunks.indexOf(t),1);
+    for (const s of secrets) if (s.kind==='chest') this.trunks.push({x:(s.tx+.5)*TILE,y:(s.ty+.5)*TILE,z:surfaceZ(this.grid,(s.tx+.5)*TILE,(s.ty+.5)*TILE)});
     // Solid like a trunk, but too low to shade the sun: `valleyLight` above has read the trees already.
     for (const l of level.lights ?? []) this.trunks.push({x:(l.tx+.5)*TILE,y:(l.ty+.5)*TILE,z:surfaceZ(this.grid,(l.tx+.5)*TILE,(l.ty+.5)*TILE)});
     for (const f of level.falls) {
@@ -269,6 +277,38 @@ export class IsoView {
     return {windows,spill:[lawn,timber]};
   }
 
+  /** Hidden paths, cracked walls and chests. Returns the trunks of trees that only look solid. */
+  private addSecrets(spots: readonly SecretSpot[]) {
+    const stage = { scene: this.scene, grid: this.grid, at: this.at.bind(this), depthOf: this.depthOf.bind(this), floorDepth: this.floorDepth.bind(this), snow: this.snow, casters: this.casters };
+    const veiled: { x: number; y: number; z: number }[] = [];
+    for (const s of spots) {
+      const under = s.kind === 'hidden' ? new Set(spots.filter((o) => o.kind === 'hidden' && o.row === s.row).map((o) => o.ty * this.grid.w + o.tx)) : undefined;
+      if (s.kind === 'chest') this.chests.set(s.id, addChest(stage, s));
+      else if (s.rise) {
+        const block = addBlock(stage, s);
+        this.blocks.set(s.id, block);
+        this.receivers.push(...block.receivers);
+        this.addOccluder(block.parts, sortKey((s.tx + 0.5) * TILE, (s.ty + 0.5) * TILE, 0));
+      } else if (s.as === 'spruce' || s.as === 'birch') {
+        this.addNature(s.as, s.tx, s.ty, !!s.flip);
+        veiled.push(this.trunks[this.trunks.length - 1]);
+      }
+      if (under) this.occluders[this.occluders.length - 1].under = under;
+    }
+    return veiled;
+  }
+
+  crackWall(id: number, stage: number) { this.blocks.get(id)?.crack(stage); }
+  /** The wall is gone: nothing fades it back in, and no shadow falls on it. */
+  dropWall(id: number) {
+    const block = this.blocks.get(id);
+    if (!block) return;
+    this.occluders = this.occluders.filter((o) => o.parts !== block.parts);
+    for (const r of block.receivers) this.receivers.splice(this.receivers.indexOf(r), 1);
+    block.fall();
+  }
+  openChest(id: number) { this.chests.get(id)?.setFrame(1); }
+
   private addTree(name: TreeName, tx: number, ty: number) {
     const kind = treeArt(name);
     this.addNature(kind,tx,ty,false);
@@ -366,10 +406,10 @@ export class IsoView {
   /** Tall things in front of the active character fade so the squad never disappears behind a cliff or a tree. */
   private fadeOccluders(dt: number) {
     const s = this.sprite.getBounds(), me = sortKey(this.pos.x, this.pos.y, surfaceZ(this.grid, this.pos.x, this.pos.y));
-    const k = 1 - Math.exp(-8 * dt);
+    const k = 1 - Math.exp(-8 * dt), tile = Math.floor(this.pos.y / TILE) * this.grid.w + Math.floor(this.pos.x / TILE);
     for (const o of this.occluders) {
       const behind = o.front ? this.pos.x < o.front.x && this.pos.y < o.front.y : o.key > me;
-      const target = behind && Phaser.Geom.Intersects.RectangleToRectangle(o.bounds, s) && o.bounds.top < s.top + 4 ? FADED : 1;
+      const target = o.under?.has(tile) || behind && Phaser.Geom.Intersects.RectangleToRectangle(o.bounds, s) && o.bounds.top < s.top + 4 ? FADED : 1;
       const a = o.parts[0].alpha + (target - o.parts[0].alpha) * k;
       for (const p of o.parts) p.setAlpha(a);
     }

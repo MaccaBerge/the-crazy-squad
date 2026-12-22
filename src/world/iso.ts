@@ -56,6 +56,8 @@ export interface IsoTile {
   ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ...
   ramp?: Rise; // a ramp or stairs from h up to h + 1
   gate?: boolean; // closed gate blocks the whole tile
+  lane?: boolean; // a secret way through: walking a little beside it slides you in, as at stairs
+  veil?: boolean; // a hidden path (secrets.ts): walked through, not seen through
   path?: boolean; // dirt on its north corner, over any ground (tileLook.ts)
   piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into
@@ -164,7 +166,9 @@ export function alignCrossing(g: IsoGrid, p: Vec, dx: number, dy: number, body: 
     const offset = horizontal ? (y + 0.5) * TILE - cy : (x + 0.5) * TILE - cx;
     if (Math.abs(offset) > TILE / 2 + 2) continue;
     const next = tileAt(g, x + sx, y + sy);
-    if (!(next?.ramp || next?.ground === 'bridge') || !passable(g, x, y, x + sx, y + sy)) continue;
+    const bx = x - (horizontal ? 0 : Math.sign(offset)), by = y - (horizontal ? Math.sign(offset) : 0); // the way beside it that the body overhangs
+    const corner = !!next?.lane && !passable(g, bx, by, bx + sx, by + sy);
+    if (!(next?.ramp || next?.ground === 'bridge' || corner) || !passable(g, x, y, x + sx, y + sy)) continue;
     const clearance = (TILE - (horizontal ? body.h : body.w)) / 2;
     if (Math.abs(offset - sideways) < clearance) break;
     const speed = Math.hypot(dx, dy);

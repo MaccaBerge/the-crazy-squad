@@ -2,7 +2,7 @@
 
 import type { Placeable } from './edit';
 
-export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather' | 'enemies';
+export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather' | 'enemies' | 'secrets';
 
 export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] = [
   { id: 'move', name: 'Move', icon: '<path d="m6 3 12 9-6 1.2L9 19z"/>', hint: 'Drag a plant, an enemy or a marker to a new spot.' },
@@ -15,10 +15,11 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
   { id: 'story', name: 'Story', icon: '<path d="M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5"/>', hint: 'Click a story piece to change it, or pick a new one on the right.' },
   { id: 'weather', name: 'Weather', icon: '<path d="M7 15a4 4 0 0 1 .4-8 5.5 5.5 0 0 1 10.4 1.5A3.3 3.3 0 0 1 17.5 15zM8 18l-1 2.5M12.5 18l-1 2.5M17 18l-1 2.5"/>', hint: 'Choose the weather and the wind on the right.' },
   { id: 'enemies', name: 'Enemies', icon: '<path d="M12 12c-2.8 0-5 2.2-5 4.5 0 1.7 1.2 2.5 2.5 2.5 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.3 0 2.5-.8 2.5-2.5 0-2.3-2.2-4.5-5-4.5zM5 9.5v1.5M9.5 5v2M14.5 5v2M19 9.5v1.5"/>', hint: 'Click a dog or a group to change it, or pick a new one on the right.' },
+  { id: 'secrets', name: 'Secrets', icon: '<path d="M12 15a4 4 0 1 0-3.6-2.3L3.5 17.6V21H7v-2.5h2.5V16l1.1-1.1A4 4 0 0 0 12 15zM13.5 9.7v.1" transform="translate(2.5 -1)"/>', hint: 'Click a secret to change it, or pick a new one on the right.' },
 ];
 
 export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;
-export type Category = (typeof CATEGORIES)[number] | 'Story'; // Story things have a tool of their own
+export type Category = (typeof CATEGORIES)[number] | 'Story' | 'Secrets'; // those two have a tool of their own
 
 export const CATALOGUE: Record<Placeable, { name: string; category: Category }> = {
   spruce: { name: 'Spruce', category: 'Plants' },
@@ -44,6 +45,9 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
   freeze: { name: 'Valve', category: 'Story' },
   gate: { name: 'Gate', category: 'Story' },
   crossing: { name: 'Ice path', category: 'Story' },
+  hidden: { name: 'Hidden path', category: 'Secrets' },
+  wall: { name: 'Cracked wall', category: 'Secrets' },
+  chest: { name: 'Treat chest', category: 'Secrets' },
   start: { name: 'Squad start', category: 'Squad' },
   checkpoint: { name: 'Checkpoint', category: 'Squad' },
   exit: { name: 'Exit', category: 'Squad' },

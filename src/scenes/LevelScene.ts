@@ -65,6 +65,7 @@ import { CUTSCENES, riverStops } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
 import { type CutsceneStep, Runner } from '../story/runner';
 import { showTitle, SpeechBox } from '../story/words';
+import { edgeOf, middleOf, type SecretSpot, Secrets } from '../world/secrets';
 import { startStory, type Start, type StoryRun } from '../world/story';
 import { SpeedFx } from '../abilities/speedFx';
 import { registerFilters } from '../fx/filters';
@@ -139,6 +140,12 @@ function drawCrossing(g: Phaser.GameObjects.Graphics, p: Vec, frozen: boolean, n
   for (const [x1, y1, x2, y2] of [[-7, -1, -1, 1], [-1, 1, 2, 5], [-1, 1, 7, 0]]) g.lineStyle(1, 0x8fc6e0).lineBetween(p.x + x1, p.y + y1, p.x + x2, p.y + y2);
 }
 
+/** Just short of a solid thing, coming from `from`. */
+function beside(to: Vec, from: Vec): Vec {
+  const d = Math.hypot(from.x - to.x, from.y - to.y) || 1, k = Math.min(1, 7 / d);
+  return { x: to.x + (from.x - to.x) * k, y: to.y + (from.y - to.y) * k };
+}
+
 export class LevelScene extends Phaser.Scene {
   private iso?: IsoView;
   private isoName = '';
@@ -176,7 +183,7 @@ export class LevelScene extends Phaser.Scene {
   private wallSight?: SolidAt; // walls only: the player's sight tests trunks by their real shape, not whole tiles
   private spawned = 0;
   private hurt = 0;
-  private swing?: { def: Swing; step: number; t: number; hit: Set<DogAI>; pull: number; pulled: number; fired?: boolean }; // fired: its ice ball has left; pull: px aim help steps you in during the windup
+  private swing?: { def: Swing; step: number; t: number; hit: Set<DogAI | SecretSpot>; pull: number; pulled: number; fired?: boolean }; // fired: its ice ball has left; pull: px aim help steps you in during the windup
   private aimed?: DogAI; // the dog the combo is on, so its next steps stay on it
   private combo = { step: -1, since: 0 }; // the last combo step swung, and s since it ended
   private sparks: { x: number; y: number; at: number; big: boolean }[] = []; // hit sparks, drawn for SPARK ms
@@ -234,6 +241,9 @@ export class LevelScene extends Phaser.Scene {
   private riverIntro=false;
   private scenes: StoryRun['scenes'] = []; // cutscenes made in the level editor
   private arrivals?: Arrivals<DogAI>; // the groups of a level from the editor
+  private secrets?: Secrets; // the hidden paths, cracked walls and chests of a level from the editor
+  private toldChest?: number; // the shut chest that has just said how many treats are missing
+  private nextGleam = 0; // when the golden power sheds its next spark
   private queue: number[] = []; // scenes about to play, by id
   private speech?: SpeechBox;
   private title?: () => void; // takes the cutscene title off the screen
@@ -324,6 +334,9 @@ export class LevelScene extends Phaser.Scene {
     this.puzzleFx.clear();
     this.scenes = [];
     this.arrivals = undefined;
+    this.secrets = undefined;
+    this.toldChest = undefined;
+    this.nextGleam = 0;
     this.queue = [];
     this.speech = this.title = undefined; // they went with the HUD
     this.deflectT = 0;
@@ -497,6 +510,8 @@ export class LevelScene extends Phaser.Scene {
       if (this.scenes.some((c) => c.id === watch) && !this.played.has(watch)) this.queue.push(watch);
       else if (!cp) this.startScenes('begin');
     }
+    this.secrets = new Secrets(level.secrets ?? [], level.grid, cp?.secrets);
+    for (const id of this.secrets.done) this.iso.dropWall(id), this.iso.openChest(id);
     this.zones = run.zones;
     this.puzzles = run.puzzles;
     this.doors = run.doors;
@@ -901,13 +916,14 @@ export class LevelScene extends Phaser.Scene {
     }
     if (phase !== 'active' || sw.def.ball) return;
     const s = this.playerFeet, f = this.facing;
+    this.hitWalls(sw, s, f);
     for (const d of this.brains) {
       if (d.out || sw.hit.has(d) || !inArc(sw.def, s, f, d.feet, BODY_PAD) || !this.seen(d)) continue;
       sw.hit.add(d);
       // A full spin pushes each dog straight away from him; other swings push along the facing.
       const away = { x: d.feet.x - s.x, y: d.feet.y - s.y }, l = Math.hypot(away.x, away.y) || 1;
       const push = sw.def.arc >= 360 ? { x: away.x / l, y: away.y / l } : f;
-      if (!d.takeHit(sw.def.damage, { x: push.x * sw.def.knockback, y: push.y * sw.def.knockback })) continue;
+      if (!d.takeHit(sw.def.damage * this.might, { x: push.x * sw.def.knockback, y: push.y * sw.def.knockback })) continue;
       sfx(this, 'hit');
       this.freeze((sw.def.hitstop ?? (sw.def.heavy ? tuning.heavyHitstop : tuning.hitstop)) / this.swingRate()); // faster swings, shorter stops: the flurry blurs instead of stuttering
       const impact = this.iso?.projectFeet(d.feet) ?? d.feet;
@@ -928,7 +944,7 @@ export class LevelScene extends Phaser.Scene {
       const others = fighting.filter((o) => o !== drone).map((o) => o.pos);
       const i = drone.tick(dt, this.playerFeet, feet, j => iso ?
         clearRay(iso, drone.pos, surfaceZ(iso.grid, drone.pos.x, drone.pos.y) + DRONE.height, live[j].feet) : this.seen(live[j]), taken, others);
-      if (i < 0 || !live[i].takeHit(DRONE.damage, { x: 0, y: 0 })) continue;
+      if (i < 0 || !live[i].takeHit(DRONE.damage * this.might, { x: 0, y: 0 })) continue;
       const origin = iso?.projectFeet(drone.pos) ?? drone.pos, target = iso?.projectFeet(live[i].feet) ?? live[i].sprite;
       const from = { x: origin.x, y: origin.y - DRONE.height }, to = { x: target.x, y: target.y - 8 };
       this.zaps.push({ bolt: lightning(from, to, { depth: 3, jag: 0.25, fork: 0.2 }), at: this.time.now });
@@ -943,7 +959,7 @@ export class LevelScene extends Phaser.Scene {
    * to the dog it's on), and you step in to close a short gap during the windup, so you snap onto the dog instead of missing it.
    */
   private aim(def: Swing, step: number) {
-    const swing = { def, step, t: 0, hit: new Set<DogAI>(), pull: 0, pulled: 0 };
+    const swing = { def, step, t: 0, hit: new Set<DogAI | SecretSpot>(), pull: 0, pulled: 0 };
     if (!(tuning.aimHelp > 0)) return swing;
     if (def.ball && this.iso) return swing; // Aim at release using current world feet.
     if (def.ball) {
@@ -1361,6 +1377,8 @@ export class LevelScene extends Phaser.Scene {
         if (shot.ice) this.iceOnPuzzle(shot.pos);
         if (result === 'flying') return true;
         const at = this.shotPoint(shot);
+        const wall = (result === 'bounce' || result === 'wall') && shot.back ? this.secrets?.wallBeside(shot.pos) : undefined;
+        if (wall) this.strikeWall(wall, shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage);
         if (result === 'bounce') {
           this.chip(at, worldToScreenDir(shot.vel), 3, 0.8, 40, 110);
           return true;
@@ -1398,7 +1416,7 @@ export class LevelScene extends Phaser.Scene {
         if (shot.ice === 'big') return this.burst(shot), false;
         const k = (shot.ice ? 80 : shot.scrap ? MINIGUN.push : 60) / Math.hypot(shot.vel.x, shot.vel.y);
         if (shot.ice) this.freeze(20); // a small pop per hit, short enough that a stream doesn't stutter
-        if (d.takeHit(shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
+        if (d.takeHit((shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage) * this.might, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
         if (shot.scrap) return this.sparks.push({ x: impact.x, y: impact.y, at: this.time.now, big: false }), false;
         if (shot.ice) d.chill(ICE.chill, ICE.slow);
         if (shot.ice) this.chip(impact, this.iso ? worldToScreenDir(shot.vel) : shot.vel, 6, Math.PI / 3, 60, 150); // ice shards thrown on through the dog
@@ -1619,7 +1637,7 @@ export class LevelScene extends Phaser.Scene {
       if (this.reached.has(z.id)) continue;
       this.reached.add(z.id);
       sfx(this, 'checkpoint');
-      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id), beaten: [...(this.arrivals?.beaten ?? [])] };
+      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id), beaten: [...(this.arrivals?.beaten ?? [])], secrets: [...(this.secrets?.done ?? [])] };
       this.drawFlag(this.flags.get(z.id)!, true);
       const actor = this.iso?.sprite ?? s;
       const label = note(this, actor.x, actor.y - 36, 'Checkpoint', SLOWMO.gold).setDepth(DEPTH.ui);
@@ -1728,9 +1746,81 @@ export class LevelScene extends Phaser.Scene {
       this.tweens.add({ targets: p.img, y: p.img.y - 10, alpha: 0, scale: 1.5, duration: 250, onComplete: () => p.img.destroy() });
       const got = this.treats.filter((id) => this.taken.has(Number(id))).length;
       const actor = this.iso?.sprite ?? s;
-      const label = note(this, actor.x, actor.y - 36, p.kind === 'treat' ? `Treat ${got}/${this.treats.length}` : `+${HEAL}`, p.kind === 'treat' ? 0xf2a846 : 0x9bd36a).setDepth(DEPTH.ui);
+      const label = note(this, actor.x, actor.y - 36, p.kind === 'treat' ? (got === this.treats.length ? 'Every treat found!' : `Treat ${got}/${this.treats.length}`) : `+${HEAL}`, p.kind === 'treat' ? 0xf2a846 : 0x9bd36a).setDepth(DEPTH.ui);
       this.tweens.add({ targets: label, y: label.y - 12, alpha: 0, delay: 500, duration: 400, onComplete: () => label.destroy() });
+      if (p.kind === 'treat' && got === this.treats.length) this.startScenes('treats');
     }
+  }
+
+  /** How many times harder the squad hits: more with the golden power from a chest. */
+  private get might() { return this.secrets?.power ?? 1; }
+
+  /** A melee swing also cracks the walls in its arc, from the ground they stand on. */
+  private hitWalls(sw: NonNullable<LevelScene['swing']>, s: Vec, f: Vec) {
+    const iso = this.iso;
+    if (!iso) return;
+    for (const w of this.secrets?.walls ?? []) {
+      const p = middleOf(w), edge = edgeOf(w, s);
+      if (sw.hit.has(w) || !inArc(sw.def, s, f, p, TILE / 2) || !this.isoNav!.melee(s, edge)) continue;
+      if (Math.abs(surfaceZ(iso.grid, edge.x, edge.y) - surfaceZ(iso.grid, p.x, p.y)) > 4) continue;
+      sw.hit.add(w);
+      this.strikeWall(w, sw.def.damage);
+      this.freeze((sw.def.hitstop ?? tuning.hitstop) / this.swingRate());
+    }
+  }
+
+  /** A wall takes a hit: stone flies and the cracks grow, until it falls and the way is open. */
+  private strikeWall(w: SecretSpot, damage: number) {
+    const iso = this.iso!, secrets = this.secrets!, at = iso.projectFeet(middleOf(w)), hit = secrets.strike(w, damage * this.might);
+    const stone = (n: number, speed: number, life: number) => {
+      for (const [i, c] of [0x4b5a64, 0x8a9896, 0x5a7a2c].entries())
+        for (let k = 0; k < 3; k++) this.chip({ x: at.x + (k - 1) * 8, y: at.y - 6 - i * 6 }, { x: k - 1, y: -0.6 }, n, 1.4, speed, life, c);
+    };
+    if ('cracks' in hit) return iso.crackWall(w.id, hit.cracks), stone(1, 45, 220), sfx(this, 'crack');
+    iso.dropWall(w.id);
+    stone(5, 80, 480);
+    this.shake(160, 0.006);
+    sfx(this, 'crumble');
+    if (hit.found) this.foundSecret();
+  }
+
+  private foundSecret() {
+    const [found, all] = this.secrets!.count, actor = this.iso!.sprite;
+    sfx(this, 'secret');
+    this.note(actor.x, actor.y - 36, `Secret ${found}/${all}`, SLOWMO.gold);
+  }
+
+  /** Walking into a hidden path finds it. Walking up to a chest opens it, once every treat is found. */
+  private checkSecrets() {
+    const { iso, secrets } = this;
+    if (!iso || !secrets || this.done || this.runner || !this.active.active) return;
+    const s = this.playerFeet;
+    if (secrets.walk(s)) this.foundSecret();
+    if (secrets.power > 1 && this.time.now >= this.nextGleam) {
+      this.nextGleam = this.time.now + 120;
+      this.chip({ x: iso.sprite.x + (Math.random() - 0.5) * 14, y: iso.sprite.y - Math.random() * 16 }, { x: 0, y: -1 }, 1, 0, 18, 500, SLOWMO.gold);
+    }
+    // A small glint now and then on what hides a path, and on a chest that is ready to open.
+    const got = this.treats.filter((id) => this.taken.has(Number(id))).length, ready = !!this.treats.length && got === this.treats.length;
+    for (const p of secrets.spots) {
+      if (secrets.done.has(p.id) || !(p.hint || (p.kind === 'chest' && ready)) || Math.random() > (p.kind === 'chest' ? 0.12 : 0.012)) continue;
+      const at = iso.projectFeet(middleOf(p));
+      this.chip({ x: at.x + (Math.random() - 0.5) * 16, y: at.y - 4 - Math.random() * 18 }, { x: 0, y: -1 }, 1, 0, 6, 450, 0xfff1bd);
+    }
+    const chest = secrets.chestAt(s), c = chest && middleOf(chest);
+    if (!chest || !c || !this.isoNav!.melee(s, beside(c, s))) return void (this.toldChest = undefined);
+    const at = iso.projectFeet(c);
+    if (!ready) {
+      if (this.toldChest !== chest.id) this.note(at.x, at.y - 24, `Treats ${got}/${this.treats.length}`, 0xf2a846);
+      return void (this.toldChest = chest.id);
+    }
+    secrets.open(chest);
+    iso.openChest(chest.id);
+    if (chest.holds === 'health') for (const h of this.party.health) h.hp = h.max;
+    this.chip({ x: at.x, y: at.y - 12 }, { x: 0, y: -1 }, 18, 1.2, 70, 600, SLOWMO.gold);
+    this.shockwave(this.active, 0.25);
+    sfx(this, 'chest');
+    this.note(at.x, at.y - 24, chest.holds === 'power' ? 'Golden power!' : 'Everyone is healed!', SLOWMO.gold);
   }
 
   /** Reached the exit: progress saved (best time, next level unlocked), then the results over the paused level. */
@@ -1750,7 +1840,7 @@ export class LevelScene extends Phaser.Scene {
     }
     this.scene.pause();
     this.scene.pause('hud');
-    this.scene.launch('complete', { name: level?.name ?? (this.iso ? this.isoName : this.mapKey), level: level?.id, next: next?.id, time, best, saved, treats: this.treats.length ? [treats, this.treats.length] : undefined });
+    this.scene.launch('complete', { name: level?.name ?? (this.iso ? this.isoName : this.mapKey), level: level?.id, next: next?.id, time, best, saved, treats: this.treats.length ? [treats, this.treats.length] : undefined, secrets: this.secrets?.count[1] ? this.secrets.count : undefined });
   }
 
   private flash(s: CharSprite, color: number) {
@@ -1779,6 +1869,7 @@ export class LevelScene extends Phaser.Scene {
     if (!this.done && !this.runner) this.runTime += delta / 1000; // cutscenes don't count against best times
     this.checkZones();
     this.checkPickups();
+    this.checkSecrets();
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {
       this.frozenUntil = 0;

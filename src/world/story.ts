@@ -19,8 +19,8 @@ export const isStory = (k: string): k is StoryKind => (STORY_KINDS as readonly s
 export const isPuzzle = (k: string): k is 'hack' | 'repair' | 'freeze' => k === 'hack' || k === 'repair' || k === 'freeze';
 export const isDoor = (k: string): k is 'gate' | 'crossing' => k === 'gate' || k === 'crossing';
 
-/** When a scene starts: the squad walks here, the level begins, a puzzle is solved, a group (enemies.ts) or every enemy is beaten, or the exit is reached. */
-export const STARTS = ['walk', 'begin', 'solved', 'beaten', 'clear', 'end'] as const;
+/** When a scene starts: the squad walks here, the level begins, a puzzle is solved, a group (enemies.ts) or every enemy is beaten, every cat treat is found, or the exit is reached. */
+export const STARTS = ['walk', 'begin', 'solved', 'beaten', 'clear', 'treats', 'end'] as const;
 export type Start = (typeof STARTS)[number];
 
 export type Step =
@@ -215,12 +215,13 @@ export function openReached(things: Thing[], grid: IsoGrid, reach: (x: number, y
       more = true;
     }
   };
-  const dogs = things.filter((t) => isDogKind(t.kind)), did = (id?: number) => [...used].some((p) => p.id !== undefined && p.id === id);
+  const dogs = things.filter((t) => isDogKind(t.kind)), treats = things.filter((t) => t.kind === 'treat'), did = (id?: number) => [...used].some((p) => p.id !== undefined && p.id === id);
   const comes = ({ group: g, ...t }: Thing) => !!g?.from && headCount(g) > 0 && (g.start === 'after' ? did(g.after) : near(t, (g.size - 1) / 2));
   const starts = (s: Scene, t: Thing) => ({
     walk: () => near(t, (s.size - 1) / 2), begin: () => true, end: () => false,
     solved: () => did(s.puzzle), beaten: () => did(s.group),
     clear: () => dogs.length + things.filter((o) => o.group && used.has(o)).length > 0 && dogs.every((d) => reach(d.x, d.y)),
+    treats: () => treats.length > 0 && treats.every((d) => reach(d.x, d.y)),
   })[s.start]();
   for (const t of things) if (isPuzzle(t.kind) && !used.has(t) && near(t, t.kind === 'freeze' ? ICE_REACH : 0)) (used.add(t), t.opens?.forEach(swing));
   for (const t of things) if (t.group && !used.has(t) && comes(t)) (used.add(t), more = true); // something may come after it
@@ -243,6 +244,7 @@ export function unfinished(things: Thing[], t: Thing): string | undefined {
   if (start === 'solved' && puzzle === undefined) return 'Choose which puzzle starts it.';
   if (start === 'beaten' && group === undefined) return 'Choose which group has to be beaten.';
   if (start === 'clear' && !things.some((o) => isDogKind(o.kind) || o.kind === 'group')) return 'There are no enemies to beat, so it never starts.';
+  if (start === 'treats' && !things.some((o) => o.kind === 'treat')) return 'There are no cat treats to find, so it never starts.';
   if (steps.some((s) => s.do === 'open' && s.gate === undefined)) return 'Choose which gate opens.';
   if (steps.some((s) => (s.do === 'say' || s.do === 'title') && !s.text.trim())) return 'A line has no text yet.';
 }

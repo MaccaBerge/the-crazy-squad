@@ -1,7 +1,9 @@
 // What the tools do to a level. Pure functions on the data, so every rule is tested without a screen (edit.test.ts).
 
 import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
-import { CABIN, footprint, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
+import { CABIN, footprint, isPlant, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
+import { isTree } from '../world/valleyNature';
+import { disguise, isBlock, type Disguise } from '../world/secrets';
 import { dress, twin } from '../world/story';
 import { pieceNow, tileTop, type Piece } from '../world/tileLook';
 
@@ -136,6 +138,16 @@ export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?
   }
 }
 
+/** What a new hidden path should look like: the same as what stands beside it, or a cliff in a gap between cliffs. */
+export function blendIn(l: Level, x: number, y: number): Disguise {
+  const beside = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => ({ thing: l.things.find((t) => t.x === x + dx && t.y === y + dy), tile: tileAt(l.grid, x + dx, y + dy) }));
+  const path = beside.find((b) => b.thing?.kind === 'hidden')?.thing, tree = beside.find((b) => b.thing && isPlant(b.thing.kind) && isTree(b.thing.kind))?.thing;
+  if (path) return disguise(path)!;
+  if (tree) return tree.kind as Disguise;
+  const h = tileAt(l.grid, x, y)!.h;
+  return beside.some((b) => b.tile && !b.tile.water && b.tile.h > h || b.thing && isBlock(b.thing)) ? 'rock' : 'spruce';
+}
+
 /** There is only ever one of these: placing it again moves it. */
 export const ONLY_ONE: readonly ThingKind[] = ['start', 'cabin'];
 
@@ -148,6 +160,7 @@ export function place(l: Level, kind: Placeable, x: number, y: number): Thing | 
   if (kind === 'bridge') return (l.grid.tiles[i] = makeTile(t.h, '=')!), true;
   if (old) l.things.splice(l.things.indexOf(old), 1);
   const thing = dress(l.things, { kind, x, y });
+  if (kind === 'hidden') thing.secret = { as: blendIn(l, x, y), ...(l.things.some((t) => t.kind === 'hidden' && t.secret?.plain && Math.abs(t.x - x) + Math.abs(t.y - y) === 1) ? { plain: true } : {}) };
   if (kind === 'gate' && l.things.some((t) => t.kind === 'gate' && t.flip && Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) thing.flip = true; // a wide gate faces one way
   l.things.push(thing);
   return thing;

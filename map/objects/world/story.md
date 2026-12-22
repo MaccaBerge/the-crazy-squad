@@ -28,7 +28,7 @@ Story pieces are ordinary things on the map with three more fields, so moving, c
 
 ## Connected to
 
-- **joins:** [enemies](enemies.md) (a scene can start when a group is beaten, a group can come after a scene or a puzzle), [level-file](level-file.md), [level-editor](level-editor.md), [puzzles](../play/puzzles.md), [cutscenes](../look/cutscenes.md), [zones](zones.md) (Triggers), [characters](../play/characters.md) (who has which `verb`), [dog-kinds](../dogs/dog-kinds.md) (`DOG_NAMES`)
+- **joins:** [secrets](secrets.md) (a scene can start when every treat is found), [enemies](enemies.md) (a scene can start when a group is beaten, a group can come after a scene or a puzzle), [level-file](level-file.md), [level-editor](level-editor.md), [puzzles](../play/puzzles.md), [cutscenes](../look/cutscenes.md), [zones](zones.md) (Triggers), [characters](../play/characters.md) (who has which `verb`), [dog-kinds](../dogs/dog-kinds.md) (`DOG_NAMES`)
 
 ## If you change this
 

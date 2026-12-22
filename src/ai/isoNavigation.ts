@@ -37,9 +37,12 @@ export class IsoNavigation {
   sees(a: Vec, b: Vec) {
     const start = surfaceZ(this.grid, a.x, a.y) + 12, end = surfaceZ(this.grid, b.x, b.y) + 12;
     const n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y));
+    const at = (x: number, y: number) => Math.floor(y / TILE) * this.grid.w + Math.floor(x / TILE), from = at(a.x, a.y), to = at(b.x, b.y);
     for (let i = 1; i < n; i++) {
       const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = start + (end - start) * t;
       if (this.grid.tiles[Math.floor(y / TILE) * this.grid.w + Math.floor(x / TILE)]?.gate || surfaceZ(this.grid, x, y) >= z) return false;
+      const k = at(x, y);
+      if (this.grid.tiles[k]?.veil && k !== from && k !== to) return false; // a hidden path hides who is behind it, not who is in it
       if (this.trunks.some(r => z >= r.z && z < r.z + 32 && (x - r.x) ** 2 + (y - r.y) ** 2 < 25)) return false;
     }
     return true;

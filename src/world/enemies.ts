@@ -74,14 +74,14 @@ export interface GroupRun {
 
 const byId = (things: Thing[], id?: number) => (id === undefined ? undefined : things.find((t) => t.id === id));
 
-/** Whether this comes only once every enemy is beaten or the level ends, or never at all. */
+/** Whether this comes only once every enemy is beaten or the level ends, or perhaps never: nobody has to find every treat. */
 function comesLast(things: Thing[], t: Thing | undefined, seen = new Set<Thing>()): boolean {
   if (!t || seen.has(t)) return true;
   seen.add(t);
   if (t.group) return !t.group.from || !headCount(t.group) || (t.group.start === 'after' && comesLast(things, byId(things, t.group.after), seen));
   if (!t.scene) return false;
   const { start, steps, puzzle, group } = t.scene;
-  if (!steps.length || start === 'clear' || start === 'end') return true;
+  if (!steps.length || start === 'clear' || start === 'treats' || start === 'end') return true;
   return start === 'solved' ? puzzle === undefined : start === 'beaten' ? comesLast(things, byId(things, group), seen) : false;
 }
 

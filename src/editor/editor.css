@@ -66,8 +66,8 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:4px 0 0;font-
 #playbar button{height:44px;padding:0 16px;background:var(--ink);color:#1c1c1c;font-weight:600}
 body.playing :is(#top,#rail,#side,#zoom,#hint,.pop,#chip){display:none}
 @media(max-width:980px) and (min-width:721px){#hint{display:none}}
-@media(max-height:760px) and (min-width:721px){#rail button{min-height:52px}}
-@media(max-height:670px) and (min-width:721px){#rail button{min-height:44px;gap:1px}#rail svg{width:20px;height:20px}}
+@media(max-height:830px) and (min-width:721px){#rail button{min-height:48px}}
+@media(max-height:700px) and (min-width:721px){#rail button{min-height:44px;gap:1px}#rail svg{width:20px;height:20px}}
 @media(max-width:720px){
  #saved,#keysbtn,#from,#play em,#grid,#dusk,body.folded #side{display:none!important}#lvl{max-width:118px}
  #top{top:8px;left:8px;right:8px;gap:6px}#top button{padding:0 7px}#top #play{padding:0 14px 0 8px}

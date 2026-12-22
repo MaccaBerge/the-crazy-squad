@@ -39,8 +39,8 @@ export class LevelSelectScene extends Phaser.Scene {
         const onRoute = i < LEVELS.length, open = i === 0 || !onRoute || save?.unlocked.includes(l.id), best = save?.completed[l.id]?.bestTime;
         const treats = this.treats(l), total = treats.length, got = save?.completed[l.id]?.collectibles.filter((id) => treats.includes(id)).length ?? 0;
         const name = l.name.length > 24 ? `${l.name.slice(0, 22).trim()}..` : l.name; // the longest that fits a small window
-        const label = `${onRoute ? `${i + 1}. ` : ''}${name}${open ? (best !== undefined ? ` ${clock(best)}` : '') + (total ? `  Treats ${got}/${total}` : '') : ': locked'}`;
-        return { label, pick: () => (open ? fadeTo(this, 'level', { level: l.id }) : locked()) };
+        const label = `${onRoute ? `${i + 1}. ` : ''}${name}${open ? (best !== undefined ? ` ${clock(best)}` : '') + (total ? (got === total ? '  Every treat' : `  Treats ${got}/${total}`) : '') : ': locked'}`;
+        return { label, ...(open && total && got === total ? { color: 0xf2a846 } : {}), pick: () => (open ? fadeTo(this, 'level', { level: l.id }) : locked()) };
       }),
       { label: 'Back', pick: back },
     ], back, furthest, 10, Math.floor((h * 0.72 - h * 0.38) / 12));
