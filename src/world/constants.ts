@@ -21,7 +21,7 @@ export const ZONE_TYPES = ['Checkpoint', 'LevelExit', 'Trigger'] as const;
 export type ZoneType = (typeof ZONE_TYPES)[number];
 
 /** Tileset texture key = tileset name in Tiled = file name in public/assets/tilesets/. */
-export const TILESETS = ['placeholder', 'backyard', 'ground', 'valley'] as const;
+export const TILESETS = ['placeholder', 'backyard', 'ground', 'valley', 'logging-yard'] as const;
 
 export const DEPTH = {
   Ground: 0,
