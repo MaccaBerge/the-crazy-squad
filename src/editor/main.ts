@@ -12,7 +12,7 @@ import { TILE } from '../world/constants';
 import { project, STEP, surfaceZ, tileAt } from '../world/iso';
 import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
 import { drawRoomLight } from './roomArt';
-import { isPlant, LOOKS, newLevel, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
+import { isPlant, LOOKS, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, surveyWay, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
@@ -29,6 +29,8 @@ import { moodLight, readyMood } from '../world/lighting';
 import { paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
+import { PainterlyScreen } from './painterlyPicture';
+import { isAir } from '../world/painterly/air';
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
 import { answerEnemy, enemyAct, needs, sight, wrongSpot } from './enemyTool';
@@ -60,7 +62,7 @@ function run(art: Art) {
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
-  const refresh = () => (arrive(), follows(), panel.show(o, doc.level, picked), redraw());
+  const refresh = () => (arrive(), follows(), lightShown(), panel.show(o, doc.level, picked), redraw());
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
   const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
 
@@ -160,6 +162,12 @@ function run(art: Art) {
     return way;
   }
 
+  // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
+  let screen: PainterlyScreen | undefined, plain = false;
+  try { screen = new PainterlyScreen(art); } catch (e) { console.warn(e); }
+  const painterly = () => doc.whole.look === 'painterly' && !indoors();
+  /** The signs of placed light and air, which the game doesn't show. */
+  const signs = () => o.tool === 'light' || o.tool === 'erase' || isAir(picked?.kind) || (o.tool === 'things' && isAir(o.thing));
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     ctx.fillStyle = '#191a1b';
@@ -167,8 +175,9 @@ function run(art: Art) {
     let shown = next?.items ?? list();
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l)))
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}), ...(isPlant(o.thing) ? { plant: hover.off } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
-    drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
-    if (dusk || o.tool === 'light' || o.tool === 'weather' || (l.room && o.tool === 'ground')) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (painterly() && screen && !screen.lost) screen.draw(ctx, l, shown, `${drawn}${next ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now) });
+    else drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
+    if (painterly()) { /* its light is in the picture */ } else if (dusk || o.tool === 'light' || o.tool === 'weather' || (l.room && o.tool === 'ground')) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     overlay(origin, l);
     if (mapped && !l.room && map.show(doc.level, doc.version, list(), now)) redraw();
@@ -823,7 +832,8 @@ function run(art: Art) {
   $('in').onclick = () => zoom(1);
   $('out').onclick = () => zoom(-1);
   $('fit').onclick = fit;
-  $('dusk').onclick = () => { dusk = !dusk; $('dusk').setAttribute('aria-pressed', String(dusk)); redraw(); };
+  const lightShown = () => $('dusk').setAttribute('aria-pressed', String(painterly() ? !plain : dusk));
+  $('dusk').onclick = () => { if (painterly()) plain = !plain; else dusk = !dusk; lightShown(), redraw(); };
   $('grid').onclick = () => { grid = !grid; $('grid').setAttribute('aria-pressed', String(grid)); redraw(); };
 
   function showWay(on: boolean) {
@@ -869,7 +879,7 @@ function run(art: Art) {
     const found = wayNow(), wrong = [...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
     const unopened = GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)); // the others are in the list already
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
-      <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight' }[k]}</button>`).join('')}</div>
+      <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight', painterly: 'Painterly Twilight' }[k]}</button>`).join('')}</div>
       <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>
       ${found.findings.length || wrong.length ? `<ul class="notes">${findingsList(found)}${wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><hr>
@@ -917,7 +927,7 @@ function run(art: Art) {
     if (m === 'scatter') doc.edit((_, l) => { l.scatter = !l.scatter; }), refresh();
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;
-    if (m === 'new') add({ ...newLevel(`Level ${levels.length + 1}`, +v!), look: 'twilight', light: moodLight('twilight', true) });
+    if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!));
     if (m === 'game') try { add(await gameLevel(v!)); } catch (err) { said = (err as Error).message; }
     if (m === 'sample') add(sampleLevel());
     if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();

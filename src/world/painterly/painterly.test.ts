@@ -1,3 +1,4 @@
+// @ts-expect-error the tests run in Node, whose types the game does without
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { tileAt } from '../iso';

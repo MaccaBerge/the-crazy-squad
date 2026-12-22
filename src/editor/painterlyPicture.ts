@@ -1,0 +1,145 @@
+// The Painterly Twilight in the level editor: the same land, plants and light as in the game, drawn by the same shaders
+// (world/painterly/stage.ts) on a canvas of its own, at one px for each px of the level, and laid on the editor's enlarged.
+
+import type { Vec } from '../movement';
+import { TILE } from '../world/constants';
+import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
+import { isDog, type Level, type Thing } from '../world/levelFile';
+import { steadyCloud, steadyRain, windOf } from '../world/levelWeather';
+import { isLight, type Lamp } from '../world/lighting';
+import { fliesAt, isAir, readAir } from '../world/painterly/air';
+import { airSpot, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
+import { flora, isFlora, PASS, type FloraId } from '../world/painterly/pack';
+import { placed } from '../world/painterly/place';
+import { poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
+import { airAt, phaseOf } from '../world/painterly/sky';
+import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
+import { groundAt } from '../world/painterly/soil';
+import { Stage, type Moment, type Quad, type View } from '../world/painterly/stage';
+import { disguise, riseOf } from '../world/secrets';
+import { windFrame } from '../nature/wind';
+import type { Art, Cut, Picture } from './art';
+import type { Item } from './picture';
+
+/** Flat ground is under everything, small plants just over it. */
+const GROUND = -4e6, SMALL = -1e6;
+
+const slabItem = (s: Slab, art: Art): Item => {
+  const img = art.painterly[s.sheet], cut = (tick: number): Cut => ({ img, x: s.sx + (s.steps ? ((tick + s.phase!) % s.steps) * PASS.size : 0), y: s.sy, w: s.w, h: s.h });
+  return { cut: cut(0), x: s.x + (s.flip ? s.w : 0), y: s.y, ox: 0, oy: 0, scale: 1, depth: s.depth === FLAT ? GROUND : s.depth, flip: s.flip, land: true, ...(s.steps ? { frame: cut } : {}) };
+};
+
+/** One plant, stone or log. */
+export function floraItem(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' | 'y' | 'dx' | 'dy' | 'flip'>, thing?: Thing): Item {
+  const a = flora(kind), p = placed(a, t), z = surfaceZ(l.grid, p.x, p.y), at = project(p.x, p.y, z), h = tileAt(l.grid, t.x, t.y)?.h ?? 0;
+  const low = a.layer === 'ground', depth = !low ? sortKey(p.x, p.y, z) : h ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + 0.5 + (p.x + p.y) * 1e-6 : SMALL + p.x + p.y;
+  return { cut: { img: art.painterly.poses, ...poseCut(kind) }, x: Math.round(at.x), y: Math.round(at.y), ox: a.anchor[0] + POSE_PAD, oy: a.anchor[1], scale: 1, depth, flip: t.flip, thing, plant: a, z, casts: a.canopy };
+}
+
+/** A cracked wall or a false cliff, in the pictures of the cliffs. */
+function wall(l: Level, art: Art, t: Thing): Item[] {
+  const h = tileAt(l.grid, t.x, t.y)!.h, top = h + riseOf(l.grid, l.things, t), items: Item[] = [], cut = (img: Picture, x: number, y: number, w: number, tall: number): Cut => ({ img, x, y, w, h: tall });
+  for (let k = h; k < top; k++) {
+    const p = project(t.x * TILE, t.y * TILE, (k + 1) * STEP), depth = sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, k * STEP) + 0.04, base = { x: p.x, y: p.y, ox: 16, oy: 0, scale: 1, thing: t, z: h * STEP };
+    if (k === top - 1) { const g = groundAt(l.grid, t.x, t.y); items.push({ ...base, cut: cut(art.painterly[g.sheet], g.x, g.y, 32, 16), depth }); }
+    items.push({ ...base, cut: cut(art.painterly['twilight-pass'], PASS.face * 32, 0, 32, 32), depth: depth + 0.002 });
+    if (t.kind === 'wall') items.push({ ...base, ox: 32, cut: art.cracks, scale: 0.5, depth: depth + 0.003 });
+  }
+  return items;
+}
+
+/** What a thing is drawn with in this look, or undefined when it is the same in all of them. */
+export function painterlyThing(l: Level, art: Art, t: Thing): Item[] | undefined {
+  if (isFlora(t.kind)) return [floraItem(l, art, t.kind, t, t)];
+  const as = disguise(t);
+  if (as === 'rock' || t.kind === 'wall') return wall(l, art, t);
+  if (as) return [floraItem(l, art, as === 'birch' ? 'twilight-silver-birch' : 'twilight-spruce', t, t)];
+  const x = (t.x + 0.5) * TILE + (t.dx ?? 0), y = (t.y + 0.5) * TILE + (t.dy ?? 0), z = surfaceZ(l.grid, x, y), p = project(x, y, z);
+  if (isAir(t.kind)) { const cut = art.thing[t.kind]; return [{ cut, ...p, ox: cut.w / 2, oy: cut.h / 2, scale: 1, depth: 9e9, thing: t, z, mark: true }]; }
+}
+
+export const landItems = (l: Level, art: Art): Item[] => landOf(l.grid).map((s) => slabItem(s, art));
+
+/** What the picture is drawn with at one moment. */
+export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number }
+
+/** The editor's own Painterly canvas. */
+export class PainterlyScreen {
+  private readonly canvas = document.createElement('canvas');
+  private readonly stage: Stage;
+  private readonly textures = new WeakMap<Picture, WebGLTexture>();
+  private land?: string;
+  private readonly gl: WebGLRenderingContext;
+  lost = false;
+
+  constructor(private readonly art: Art) {
+    const gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
+    if (!gl) throw new Error('This browser has no WebGL.');
+    this.gl = gl;
+    this.stage = new Stage(gl, art.painterly);
+    this.canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
+  }
+
+  private texture(img: Picture) {
+    let t = this.textures.get(img);
+    if (!t) this.textures.set(img, (t = this.stage.texture(img)));
+    return t;
+  }
+
+  private quad(i: Item, cut: Cut, sy: number): Quad {
+    const { img, x, y, w, h } = cut;
+    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, alpha: i.alpha };
+  }
+
+  /** Draws the level on `ctx`. `key` names the land, so it is only sent to the graphics card when it changed. */
+  draw(ctx: CanvasRenderingContext2D, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing) {
+    const { stage, gl } = this, left = Math.floor(-origin.x / scale), top = Math.floor(-origin.y / scale);
+    const view: View = { x: left, y: top, w: Math.ceil(ctx.canvas.width / scale) + 1, h: Math.ceil(ctx.canvas.height / scale) + 1 };
+    if (this.canvas.width < view.w || this.canvas.height < view.h || this.canvas.width > view.w * 2) (this.canvas.width = view.w), (this.canvas.height = view.h);
+    if (this.land !== key) stage.setLand(landOf(l.grid)), (this.land = key);
+    const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
+    const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 100 > view.x && i.x - 100 < view.x + view.w && i.y + 60 > view.y && i.y - 120 < view.y + view.h);
+    const quads = seen.map((i) => this.quad(i, i.plant?.wind ? { img: i.cut.img, ...poseCut(i.plant.id, windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i)) } : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
+    const lamps = l.things.flatMap((o): Lamp[] => { if (!isLight(o.kind)) return []; const x = (o.x + 0.5) * TILE, y = (o.y + 0.5) * TILE, z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
+    const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
+    const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
+    const moment: Moment = { time: t, air, wet: s.lit && steadyRain(l.weather.rain) ? 1 : 0, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t) : [], rings: [] };
+    stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && (seen[n].plant?.layer !== 'ground') && seen[n].alpha === undefined));
+    stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
+    stage.begin(view, moment);
+    // The land and what stands on it, back to front.
+    let n = 0, from = 0, count = 0;
+    const flush = () => { if (count) stage.drawLand(from, count); count = 0; };
+    for (const run of stage.runs) {
+      const depth = run.depth === FLAT ? GROUND : run.depth;
+      let next = n;
+      while (next < seen.length && seen[next].depth < depth) next++;
+      if (next > n) flush(), stage.drawSprites(quads.slice(n, next)), (n = next);
+      if (run.depth !== FLAT && (run.right < view.x || run.left > view.x + view.w || run.bottom < view.y || run.top > view.y + view.h)) continue;
+      if (count && from + count !== run.from) flush();
+      if (!count) from = run.from;
+      count += run.count;
+    }
+    flush();
+    stage.drawSprites(quads.slice(n));
+    const flies = zones.flatMap((z) => fliesAt(z, t, air.flies));
+    if (flies.length) stage.drawSprites(flies.flatMap((f) => [this.fly(f, 5, 0xfcc549, f.f * 0.26), this.fly(f, 2, 0xfeee80, f.f)]));
+    gl.viewport(0, 0, view.w, view.h);
+    stage.finish({ ...view }, !s.lit);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(this.canvas, 0, this.canvas.height - view.h, view.w, view.h, origin.x + left * scale, origin.y + top * scale, view.w * scale, view.h * scale);
+  }
+
+  private dots = new Map<number, HTMLCanvasElement>();
+  private fly(at: Vec, size: number, colour: number, alpha: number): Quad {
+    let img = this.dots.get(colour);
+    if (!img) {
+      (img = document.createElement('canvas')), (img.width = img.height = 1);
+      const c = img.getContext('2d')!;
+      (c.fillStyle = `#${colour.toString(16).padStart(6, '0')}`), c.fillRect(0, 0, 1, 1), this.dots.set(colour, img);
+    }
+    return { tex: this.texture(img), u0: 0, v0: 0, u1: 1, v1: 1, w: size, h: size, ox: size > 2 ? 2 : 0, oy: size > 2 ? 2 : 0, x: at.x, y: at.y, z: 0, alpha };
+  }
+}
+
+export const isActor = (t: Thing) => isDog(t.kind) || t.kind === 'start';

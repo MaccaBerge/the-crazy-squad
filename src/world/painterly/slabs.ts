@@ -40,6 +40,16 @@ export const FLAT = -Infinity;
 /** ms a step of the water and the falls stays. */
 export const WATER_MS = 105;
 
+/**
+ * How many rows further back a tile's top may be drawn. Nothing lower stands behind it that it would have to hide, and
+ * so it doesn't cut off the foot of a bush that spreads over it from the tile behind.
+ */
+function rowsBack(g: IsoGrid, x: number, y: number): number {
+  const h = tileAt(g, x, y)!.h, high = (i: number, j: number) => { const t = tileAt(g, i, j); return !!t && t.h >= h && !t.ramp; };
+  if (!high(x - 1, y) || !high(x, y - 1) || !high(x - 1, y - 1)) return 0;
+  return high(x - 2, y) && high(x, y - 2) && high(x - 2, y - 1) && high(x - 1, y - 2) && high(x - 2, y - 2) ? 2 : 1;
+}
+
 const mid = (n: number) => (n + 0.5) * TILE;
 const S = PASS.size;
 
@@ -65,7 +75,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g)): Slab[
       pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
       continue;
     }
-    const depth = t.h ? raised(t.h - 1) : FLAT, flat = { ...level(high), depth };
+    const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth };
     if (t.water || t.ground === 'bridge') {
       const { row, phase } = waterAt(g, x, y);
       out.push({ sheet: 'water', sx: 0, sy: 16 * row, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 2, tile, steps: PASS.steps, phase, ...flat });

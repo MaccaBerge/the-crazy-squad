@@ -30,6 +30,7 @@ export const SCENE_FRAG = `
 precision highp float;
 uniform sampler2D uSheet0, uSheet1, uSheet2, uSheet3, uShade, uMirror, uLoose;
 uniform vec4 uView;
+uniform vec2 uMirrorPart;
 uniform float uTime;
 uniform vec4 uShadeAt; // x, y, width, height of the shadow map, in level px on the plane at height 0
 uniform vec2 uSun; // how far a shadow falls, in px of the screen for each px of height
@@ -77,7 +78,7 @@ void main() {
     if (kind > 1.5 && kind < 2.5) {
       float row = floor(at.y), wave = sin(row * 0.9 + uTime * 2.3) + sin(row * 0.37 - uTime * 1.6);
       vec2 m = (at + vec2(floor(wave * 1.2 + 0.5), 0.0) - uView.xy) / uView.zw;
-      vec4 r = texture2D(uMirror, vec2(m.x, 1.0 - m.y));
+      vec4 r = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
       if (r.a > 0.0 && abs(r.a * 255.0 - 1.0 - z) < 1.5 && mod(row + floor(uTime * 3.0), 5.0) > 0.5) o = mix(o, r.rgb * vec3(130.0, 165.0, 200.0), 0.5);
       for (int i = 0; i < ${RINGS}; i++) {
         vec4 g = uRing[i];
@@ -186,12 +187,12 @@ void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
 export const FINAL_FRAG = `
 precision highp float;
 uniform sampler2D uLoose, uSquad;
-uniform vec4 uView;
+uniform vec4 uView, uPart;
 uniform float uPlain;
 varying vec2 vUv;
 ${SQUAD64}
 void main() {
-  vec4 c = texture2D(uLoose, vUv);
+  vec4 c = texture2D(uLoose, vUv * uPart.xy + uPart.zw);
   vec2 at = floor(vec2(vUv.x, 1.0 - vUv.y) * uView.zw) + floor(uView.xy + 0.5);
   gl_FragColor = vec4(uPlain > 0.5 ? c.rgb : squad64(c.rgb, at), 1.0);
 }`;

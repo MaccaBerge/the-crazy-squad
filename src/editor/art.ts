@@ -17,6 +17,11 @@ import { CHEST, CRACKS, paintChest, paintCracks } from '../world/secretArt';
 import { SOUND_KINDS } from '../world/levelSound';
 import { TALL_COLOURS, type Floor } from '../world/twilight';
 import { loadTwilight, twilit } from './twilightArt';
+import { AIR_KINDS } from '../world/painterly/air';
+import { FLORA_IDS, sheetFile } from '../world/painterly/pack';
+import { paintPoses, poseCut, POSE_SHEET } from '../world/painterly/poses';
+import { paintWater, WATER } from '../world/painterly/river';
+import { paintAir } from './airPanel';
 import { paintSound } from './soundPanel';
 import { paintStory } from './storyArt';
 
@@ -76,6 +81,18 @@ const sunMark = () => canvas(30, 56, (ctx) => {
   }
 });
 
+/** The pictures of Phase 5I, with the plants in every bend and the water with a bank on every side. */
+async function loadPainterly() {
+  const [a, b, trees, props, details, pass] = await Promise.all((['terrain-0', 'terrain-1', 'trees', 'props', 'details', 'twilight-pass'] as const).map((n) => load(sheetFile(n))));
+  const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees, props, details }));
+  const water = canvas(WATER.w, WATER.h, (ctx) => {
+    const from = canvas(pass.width, pass.height, (c) => c.drawImage(pass, 0, 0)).getContext('2d')!.getImageData(0, 0, pass.width, pass.height);
+    ctx.putImageData(new ImageData(paintWater(from.data), WATER.w, WATER.h), 0, 0);
+  });
+  const contact: Cut = { img: canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }), x: 0, y: 0, w: 18, h: 6 };
+  return { 'terrain-0': a as Picture, 'terrain-1': b as Picture, 'twilight-pass': pass as Picture, water: water as Picture, poses, contact };
+}
+
 export async function loadArt() {
   const iso = (n: string) => load(`assets/iso/${n}.png`);
   const [meadow, summerMeadow, banks, summerBanks, ledge, crossing, cabin, rooms, squad, anims, plants, dogs] = await Promise.all([
@@ -85,7 +102,8 @@ export async function loadArt() {
     Promise.all(valleyArt.map(iso)),
     Promise.all(DOG_KINDS.map((k) => load(`assets/dogs/${k}.png`))),
   ]);
-  const terrain: Record<Look, { valley: Picture; banks: Picture }> = { valley: { valley: meadow, banks }, summer: { valley: summerMeadow, banks: summerBanks }, twilight: { valley: meadow, banks: twilit(banks, false) } };
+  const terrain: Record<Look, { valley: Picture; banks: Picture }> = { valley: { valley: meadow, banks }, summer: { valley: summerMeadow, banks: summerBanks }, twilight: { valley: meadow, banks: twilit(banks, false) }, painterly: { valley: meadow, banks } }; // the last one draws its own
+  const painterly = await loadPainterly();
   const dusk = await loadTwilight(load), colder = { ledge: twilit(ledge, false), crossing: twilit(crossing, true) };
   const whole = (img: Picture): Cut => ({ img, x: 0, y: 0, w: img.width, h: img.height });
   const sheet = (img: Picture, w: number, h: number) => (frame: number): Cut => {
@@ -149,6 +167,7 @@ export async function loadArt() {
     contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
     /** A light's body (0) or a frame of its flame (1 to 8). */
     light,
+    painterly,
     /** A piece of a room: floor, wall or furniture. */
     room,
     /** What stands for a thing. Dogs and the squad are one idle frame. */
@@ -162,6 +181,8 @@ export async function loadArt() {
       ['sunbeam', whole(sunMark())],
       ...SOUND_KINDS.map((k) => [k, whole(paintSound(k))]),
       ...STORY_KINDS.map((k) => [k, whole(paintStory(k))]),
+      ...FLORA_IDS.map((k) => [k, { img: painterly.poses, ...poseCut(k) }]),
+      ...AIR_KINDS.map((k) => [k, whole(paintAir(k))]),
       ['group', whole(paintGroup())],
       ['hidden', whole(ghost(rooted[valleyArt.indexOf('spruce')]))],
       ['wall', whole(wallCard(meadow, ledge, cracks))],
