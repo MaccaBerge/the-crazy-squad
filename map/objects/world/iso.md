@@ -23,16 +23,16 @@ so collision and AI stay square-grid maths and height is data.
 - `project`, `unproject`: world to screen and back
 - `screenToWorldDir`, `worldToScreenDir`: input and facing
 - `sortKey`: draw order for everything standing
-- `passable`, `surfaceZ`, `moveOnGrid`: walking on heights
+- `passable`, `surfaceZ`, `fitsFeet`, `moveFeet`, `alignCrossing`: walking on heights
 
 ## Connected to
 
-- **joins:** [map-constants](map-constants.md) (`TILE`), the isometric test level `src/world/isoTestLevel.ts`, `src/scenes/IsoScene.ts`, placeholder art `src/world/isoArt.ts`
+- **joins:** [map-constants](map-constants.md) (`TILE`), the isometric test level `src/world/isoTestLevel.ts`, `src/world/isoView.ts`, placeholder art `src/world/isoArt.ts`
 
 ## If you change this
 
-- **Hits:** `IsoScene` (the `?map=iso` level) and its tests in `src/world/iso.test.ts`.
-- **Does not hit:** the top-down game (`LevelScene`) yet; phase 2 moves it onto this.
+- **Hits:** `LevelScene.createIso` (the `?map=iso` level) and its tests in `src/world/iso.test.ts`.
+- **Does not hit:** Tiled terrain in `LevelScene.createTopDown`. Both paths share party state, movement speeds, animations and the HUD.
 
 ## Surfaces
 
@@ -43,3 +43,37 @@ so collision and AI stay square-grid maths and height is data.
 ## See
 
 - Source: [src/world/iso.ts](../../../src/world/iso.ts)
+
+## River appearance
+
+`src/world/river.ts` selects the 3×3 water mask and glint pattern. Repack with `node art/packRiver.mjs` after changing the PixelLab source or `art/riverDepth.mjs`. The depth colours and stones are baked into the 64×32 bank frames. Glints reuse one sprite per open water tile. Add `&stillWater` to freeze the waterfall and glint frames for inspection. The shallow shelf remains blocked and the bridge remains walkable.
+
+## Reflections and ripples
+
+`waterSurface.ts` groups connected water at each height. The bridge joins the channel while covering its surface. `waterEffects.ts` updates the visible water at up to 16 Hz using cached tree stamps and a shared sheet. Up to 24 rings can overlap. Ice contacts come from the projectile sweep and falling ice fragments. Fish and leaves are ambient events.
+
+Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and rain impacts. Use `river=crowd` for dogs. Add `&surface=static` for prepainted trees or `&surface=off` for the control. Rain previews impacts only. The weather sequence is planned separately.
+
+## Reactive grass
+
+`verge.ts` seeds tufts beside the first stairs. LevelScene passes active feet, dogs and active saber arcs in world coordinates. Same-level roots use the existing foot forces and spring, grouped by tile row for proximity checks. Settled sprites retain their frame. Compare `?map=iso&grassTest=verge&time=midday&perf=quick` with `grassTest=path` or disable the band with `&verge=off`.
+
+## Canopy sunlight
+
+`canopy.ts` samples terrain, tree and cabin heights along 33 sun directions at load. Each opening in `valleyLight.ts` pairs a shaft with a ground pool. `valleyWeather.ts` uses the shadow clock and wind to modulate the pair and nearby dust. Night fireflies stay independent. Review at `?map=iso&terrace=1&time=golden-hour`, then press Y for the fast clock.
+
+## Weather cycle
+
+The outdoor clock in `valleyWeather.ts` drives a 90-second clear, drizzle, shower and clearing loop in `rain.ts`. Rain starts after 12 seconds, reaches full intensity at 30 and stops at 53. Ground moisture persists and drains faster in daylight. Cabin visits pause the outdoor scene. The canopy height map filters impact sites and the water renderer clips rings to exposed pools.
+
+For fixed conditions append `&weather=clear`, `&weather=drizzle` or `&weather=heavy`. The older `&rain` preview now selects heavy rain. Use `&weather=clear` to repeat pre-weather benchmarks.
+
+## River reveal and review
+
+Add `&reveal=river` to `?map=iso` for the eight-second intro on a fresh start. LevelScene projects riverStops at terrain height and uses the checkpoint runner and skip controls. Checkpoint restores bypass the intro.
+
+Use `?map=iso&perf=review` for three stationary 60-second samples per location after ten seconds of warmup each. Keep the tab visible through all 15 passes. The final overlay lists bridge, falls, terrace, cabin and spawn in order. Movement, combat, cabin transitions and memory require separate checks.
+
+## Summer terrain
+
+Use `&palette=summer` for PixelLab summer grass, paths and riverbanks, or `&palette=study` for the previous colour study. Omit both for original terrain. Run `node art/packSummer.mjs` to project the two 32×32 source sets in art/pixellab/summer onto 64×32 diamonds. The 16 path masks follow grid corners. The 512 bank masks use cell centres. Mixed grass and water tiles receive meadow lighting to avoid colour seams.

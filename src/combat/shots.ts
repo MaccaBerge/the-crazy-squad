@@ -22,7 +22,7 @@ export const SHOT = {
  * chills the dog it hits ('ball') or bursts into a freeze ('big'); `scrap`: a round from Kristian's mini-gun.
  * `life` overrides SHOT.life, `damage` SHOT.backDamage.
  */
-export type Shot = { pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown; ice?: 'ball' | 'big'; scrap?: boolean; damage?: number; life?: number; bounces?: number };
+export type Shot = { flight?: { z: number; vz: number }; pos: Vec; vel: Vec; t: number; back: boolean; from?: unknown; ice?: 'ball' | 'big'; scrap?: boolean; damage?: number; life?: number; bounces?: number };
 
 /** Jonas' ice (characters blueprint §3, combat blueprint §3). */
 export const ICE = {

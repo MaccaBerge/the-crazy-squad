@@ -1,3 +1,11 @@
+import { isoRun, syncGate } from '../world/isoRun';
+import { advanceShot, chestZ, clearRay, elevate } from '../combat/isoShots';
+import { DOG_FEET, IsoNavigation } from '../ai/isoNavigation';
+import { cellFeet } from '../ai/path';
+import { IsoView } from '../world/isoView';
+import { atCabinDoor, cabinDoor } from '../world/cabin';
+import { isoTestLevel } from '../world/isoTestLevel';
+import { alignCrossing, fitsFeet, moveFeet, screenToWorldDir, surfaceZ, worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
 import { characterTexture, FRAME, makePlaceholderTextures } from '../art/placeholders';
@@ -12,6 +20,8 @@ import { LocalController } from '../input/localController';
 import { defaultMove, stepVelocity } from '../movement';
 import { Party, SWAP_ACTIONS, type SwapAction } from '../party/party';
 import { DEFAULT_WEATHER, isWeather, WEATHER } from '../nature/weather';
+import { Fog } from '../nature/fog';
+import { Waterfalls } from '../nature/waterfall';
 import { footForce } from '../nature/forces';
 import { bladesFromMap, Grass, scatter } from '../nature/grass';
 import { Hanging } from '../nature/hanging';
@@ -28,7 +38,7 @@ import { DogAI } from '../dogs/dogAI';
 import type { Vec } from '../movement';
 import { aimPull, BODY_PAD, inCone, pickTarget, toward } from '../combat/aim';
 import { comboStep, inArc, type Swing, swingPhase } from '../combat/swing';
-import { ringSlots, separation } from '../ai/separation';
+import { meleeTurn, ringSlots, separation } from '../ai/separation';
 import { HUNTING } from '../ai/dogBrain';
 import { crossesRect, lineOfSight } from '../ai/path';
 import { lightning, type Lightning, px, SLOWMO } from '../abilities/slowmo';
@@ -44,7 +54,7 @@ import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } f
 import { playMusic, sfx } from '../audio/sound';
 import { note, text } from '../ui/font';
 import { lastDevice } from '../input/gamepad';
-import { CUTSCENES } from '../story/cutscenes';
+import { CUTSCENES, riverStops } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
 import { type CutsceneStep, Runner } from '../story/runner';
 import { SpeedFx } from '../abilities/speedFx';
@@ -106,6 +116,11 @@ function offStage(s: CharSprite) {
 }
 
 export class LevelScene extends Phaser.Scene {
+  private iso?: IsoView;
+  private entrance?: Vec;
+  private biteGap = 0;
+  private isoNav?: IsoNavigation;
+  private readonly travelled = new Phaser.Math.Vector2();
   private party!: Party;
   private controller = new LocalController();
   private sprites: CharSprite[] = [];
@@ -126,6 +141,8 @@ export class LevelScene extends Phaser.Scene {
   private leaves!: FallingLeaves;
   private hanging!: Hanging;
   private look!: WeatherLook;
+  private fog!: Fog;
+  private waterfalls!: Waterfalls;
   private dogs!: Dogs;
   private brains: DogAI[] = [];
   private pack: Phaser.GameObjects.GameObject[] = []; // thinking dogs' sprites; colliders read this array live, so spawned dogs just join it
@@ -160,6 +177,8 @@ export class LevelScene extends Phaser.Scene {
   private shots: Shot[] = [];
   private bursts: { x: number; y: number; at: number }[] = []; // deep freeze bursts, drawn for BURST ms
   private chips: { x: number; y: number; vx: number; vy: number; at: number; life: number; c: number }[] = []; // ice chips and shards
+  private droneLayers: Phaser.GameObjects.Graphics[] = [];
+  private flightLayers: Phaser.GameObjects.Graphics[] = [];
   private shotFx!: Phaser.GameObjects.Graphics;
   private shooting = false; // dev: dogs that see you shoot (G)
   private reload = new Map<DogAI, number>(); // s until each dog's next shot
@@ -187,6 +206,7 @@ export class LevelScene extends Phaser.Scene {
   private runTime = 0; // s played this run, counted only while the level runs (not paused), carried over from a checkpoint
   private reached = new Set<number>(); // checkpoints reached this run: each counts once, so walking back can't undo a later one
   private done = false; // reached the exit
+  private riverIntro=false;
   private runner?: Runner; // the cutscene playing, if any (cutscene blueprint §3)
   private endCutscene?: () => void;
   private skipNote?: Phaser.GameObjects.BitmapText;
@@ -194,12 +214,17 @@ export class LevelScene extends Phaser.Scene {
   private cutsceneZone = 0; // the trigger the cutscene came from // shown after the first skip press; the second skips
   private played = new Set<number>(); // triggers already played: kept through restarts, so a death doesn't replay them
   private spots = new Map<number, Vec>(); // map object id → its centre, for cutscenes to look at
-  private pickups: { id: number; kind: PickupKind; img: Phaser.GameObjects.Image }[] = [];
+  private pickups: { id: number; kind: PickupKind; world?: Vec; img: Phaser.GameObjects.Image }[] = [];
   private taken = new Set<number>(); // pickups taken this run, kept by checkpoints
   private treats: string[] = []; // the map's cat treats, by object id
 
   constructor() {
     super('level');
+  }
+
+  private get playerFeet(): Vec {
+    const s = this.active;
+    return this.iso ? { x: s.body.center.x, y: s.body.bottom } : s;
   }
 
   private get active() {
@@ -223,6 +248,10 @@ export class LevelScene extends Phaser.Scene {
     return !!this.level;
   }
 
+  get isometric() {
+    return !!this.iso;
+  }
+
   get hasCheckpoint() {
     return !!this.checkpoint;
   }
@@ -239,6 +268,7 @@ export class LevelScene extends Phaser.Scene {
     this.party = new Party(SQUAD, tuning);
     this.party.activeIndex = Math.max(0, SQUAD.findIndex((c) => c.attack)); // start with someone who can fight back
     this.brains = [];
+    this.biteGap = 0;
     this.hurt = 0;
     this.swing = undefined;
     this.combo = { step: -1, since: 0 };
@@ -247,6 +277,8 @@ export class LevelScene extends Phaser.Scene {
     this.drones = [];
     this.zaps = [];
     this.shots = [];
+    this.flightLayers = [];
+    this.droneLayers = [];
     this.bursts = [];
     this.reload.clear();
     this.guardT = undefined;
@@ -266,12 +298,190 @@ export class LevelScene extends Phaser.Scene {
     this.slow = 1;
     this.slowLook = { k: 0, endedAt: -Infinity };
     this.worldT = 0;
+    this.grass = undefined;
+    this.sprinting = false;
+    this.dir = 'down';
+    this.facing = { x: 0, y: 1 };
+    this.sweat = [];
+    makePlaceholderTextures(this, SQUAD);
+    createAnims(this, SQUAD);
+    if (this.mapKey === 'iso') this.createIso();
+    else this.createTopDown();
+    this.facingDot = this.add.image(0, 0, 'dot');
+    this.attackView = this.add.sprite(0, 0, '__DEFAULT').setVisible(false);
+    this.staminaBar = this.add.graphics().setDepth(DEPTH.effects);
+    this.swingFx = this.add.graphics().setDepth(DEPTH.effects);
+    this.droneFx = this.add.graphics().setDepth(DEPTH.effects);
+    this.shotFx = this.add.graphics().setDepth(DEPTH.effects);
+    this.gunFx = this.add.graphics();
+    for (const t of [...this.puzzles, ...this.doors]) this.puzzleFx.set(t.id, this.add.graphics());
+    this.prompt = text(this, 0, 0, 'F').setDepth(DEPTH.ui).setVisible(false);
+
+    const artScale = this.iso ? 2 : 1;
+    this.cameras.main.setZoom(artScale);
+    this.rig = new CameraRig(this.cameras.main, tuning);
+    this.rig.follow(this.iso?.sprite ?? this.active);
+
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.controller.attach());
+    // Gameplay runs in fixed physics steps, not per rendered frame (players blueprint §3).
+    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, (dt: number) => this.step(dt));
+
+    if (!this.iso) {
+      // Dev: B toggles the hitbox overlay (collision blueprint §11).
+      this.input.keyboard!.on('keydown-B', () => {
+        const world = this.physics.world;
+        world.drawDebug = !world.drawDebug;
+        if (world.drawDebug && !world.debugGraphic) world.createDebugGraphic();
+        if (!world.drawDebug) world.debugGraphic?.clear();
+      });
+    }
+
+    // Dev: the mouse wheel or -/+ zooms the view out and in, 0 resets. For testing only: below 1× the pixels shimmer.
+    const cam = this.cameras.main;
+    this.speedFx = new SpeedFx(this);
+    // Slow-mo's look: the world darkens under the lightning and the screen edges glow orange. Off until it runs
+    // (filters cleared first: a restart reuses the camera).
+    this.shade = this.add.rectangle(0, 0, 1, 1, 0xffffff).setOrigin(0).setDepth(DEPTH.effects - 3).setBlendMode(Phaser.BlendModes.MULTIPLY).setVisible(false);
+    cam.filters.internal.clear();
+    this.vignette = cam.filters.internal.addVignette(0.5, 0.5, 0.9, 0, SLOWMO.orange, Phaser.BlendModes.ADD).setActive(false);
+    cam.filters.external.clear();
+    this.wave = this.shimmer = undefined;
+    this.waveFrom.at = -Infinity;
+    if (registerFilters(this.game)) {
+      this.shimmer = cam.filters.external.add(new Shimmer(cam)) as Shimmer;
+      this.wave = cam.filters.external.add(new Shockwave(cam)) as Shockwave;
+    }
+    const zoomTo = (z: number) => { if(!this.runner) cam.setZoom(Phaser.Math.Clamp(z, 0.25*artScale, 3*artScale)); };
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => zoomTo(cam.zoom * Math.exp(-dy * 0.002))); // smooth on trackpads too
+    this.input.keyboard!.on('keydown-MINUS', () => zoomTo(cam.zoom / 1.25));
+    this.input.keyboard!.on('keydown-PLUS', () => zoomTo(cam.zoom * 1.25));
+    this.input.keyboard!.on('keydown-ZERO', () => zoomTo(artScale));
+
+    if (!this.iso) {
+      // Dev: N drops a fighting dog near you, cycling through the breeds.
+      this.input.keyboard!.on('keydown-N', (e: KeyboardEvent) => !e.repeat && this.spawnDog()); // holding N spawns one, not a stream
+      // Dev: V shows the wind as arrows, one per tile (nature blueprint §8, step 1).
+      this.windView = this.add.graphics().setDepth(DEPTH.effects).setVisible(false);
+      this.input.keyboard!.on('keydown-V', () => this.windView.setVisible(!this.windView.visible));
+    }
+
+    this.shooting = false;
+    this.input.keyboard!.on('keydown-G', (e: KeyboardEvent) => { if (!e.repeat) this.shooting = !this.shooting; });
+    this.scene.launch('hud', { party: this.party });
+    playMusic(this, this.level?.music);
+
+    // Pause: Esc / P, and on its own when the window loses focus or the tab is hidden (game flow blueprint §7).
+    const away = () => this.openPause();
+    this.game.events.on(Phaser.Core.Events.BLUR, away).on(Phaser.Core.Events.HIDDEN, away);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, away).off(Phaser.Core.Events.HIDDEN, away));
+    this.events.on(Phaser.Scenes.Events.RESUME, () => this.controller.clearPresses()); // menu presses (J picks too) mustn't attack on return; held keys stay
+  }
+
+  private createSquad(spawn: Vec) {
+    // All four exist, but only the active one is enabled; the others are off stage (players blueprint §2).
+    this.sprites = SQUAD.map((def) => {
+      const s = this.physics.add.sprite(spawn.x, spawn.y, characterTexture(def)).setOrigin(0.5, 1) as CharSprite;
+      s.body.setSize(def.body.w, def.body.h, false).setOffset((FRAME - def.body.w) / 2, FRAME - def.body.h);
+      s.setCollideWorldBounds(true);
+      // Phaser only snaps unflipped sprites to whole pixels; mirrored (left-facing) ones landed between pixels and sampled wrong columns.
+      s.setVertexRoundMode('full');
+      offStage(s);
+      return s;
+    });
+  }
+
+  private createIso() {
+    const level = isoTestLevel();
+    this.entrance = cabinDoor(level.cabin);
+    const river = new URLSearchParams(location.search).get('river');
+    const grassTest=new URLSearchParams(location.search).get('grassTest');
+    if(grassTest==='path' || grassTest==='verge') {
+      const x=grassTest==='path'?8:7;
+      level.spawn=cellFeet({x,y:18},this.party.active.body.h);
+      level.dogs=[{kind:'k9-cop',tx:x,ty:15}];
+    }
+    if (river === 'reflection' || river === 'crowd') {
+      level.spawn=cellFeet({x:18,y:20},this.party.active.body.h);
+      if(river==='reflection') level.dogs=[];
+      else level.dogs.forEach((dog,i)=>Object.assign(dog,{tx:[17,19,20][i],ty:20}));
+    }
+    if (river === 'bridge' || river === 'falls') {
+      level.spawn = cellFeet(river === 'bridge' ? { x: 16, y: 20 } : { x: 11, y: 17 }, this.party.active.body.h);
+      level.dogs = [];
+    }
+    if (new URLSearchParams(location.search).get('terrace') === '1') {
+      level.spawn = cellFeet({ x: 8, y: 17 }, this.party.active.body.h);
+      level.dogs = [];
+    }
+    const cabin = new URLSearchParams(location.search).get('cabin');
+    if (cabin === 'rear') {
+      level.spawn=cellFeet({x:level.cabin.x+1,y:level.cabin.y-1},this.party.active.body.h);
+      level.dogs=[];
+    }
+    if (cabin === '1' || cabin === 'door') {
+      const y = level.cabin.y + (cabin === 'door' ? 1 : 4);
+      level.spawn = cellFeet({ x: level.cabin.x + 3, y }, this.party.active.body.h);
+      level.dogs = [];
+    }
+    this.travelled.set(0, 0);
+    this.iso = new IsoView(this, level);
+    this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
+    this.physics.world.setBounds(0, 0, level.grid.w * TILE, level.grid.h * TILE);
+    const cp = this.checkpoint, spawn = cp ?? level.spawn;
+    const run = isoRun(level.grid, cp?.solved);
+    this.zones = run.zones;
+    this.puzzles = run.puzzles;
+    this.doors = run.doors;
+    this.taken = new Set(cp?.taken);
+    this.reached = new Set(cp?.reached);
+    this.treats = run.pickups.filter(p => p.kind === 'treat').map(p => String(p.id));
+    this.pickups = [];
+    for (const p of run.pickups) {
+      if (this.taken.has(p.id)) continue;
+      const at = this.iso.projectFeet(p);
+      const img = this.add.image(at.x, at.y, pickupTexture(p.kind)).setOrigin(0.5, 1).setDepth(at.depth);
+      this.tweens.add({ targets: img, y: at.y - 2, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      this.pickups.push({ id: p.id, kind: p.kind, world: p, img });
+    }
+    this.spots.clear();
+    this.riverIntro=!cp && new URLSearchParams(location.search).get('reveal')==='river';
+    if(this.riverIntro) for(const stop of riverStops) {
+      const p=this.iso.projectFeet({x:stop.x*TILE,y:stop.y*TILE});
+      this.spots.set(stop.id,{x:p.x,y:p.y-12});
+    }
+    this.drawZones();
+    if (cp) {
+      this.party.activeIndex = cp.active;
+      reviveHp(cp.hp, this.party.health.map(h => h.max)).forEach((hp, i) => this.party.health[i].hp = hp);
+    }
+    this.createSquad(spawn);
+    onStage(this.active, spawn.x, spawn.y);
+    this.active.setVisible(false);
+    this.iso.setCharacter(characterTexture(this.party.active));
+    const nav = this.isoNav = new IsoNavigation(level.grid, this.iso.trunks);
+    for (const { kind, tx, ty } of level.dogs) {
+      const p = cellFeet({ x: tx, y: ty }, DOG_FEET.h);
+      this.brains.push(new DogAI(this, kind, BREEDS[kind], p.x, p.y, { view: this.iso, nav }));
+    }
+    this.pack = this.brains.map(d => d.sprite);
+    this.physics.add.collider(this.sprites, this.pack, undefined, () => !this.swing?.def.dash);
+    this.physics.add.collider(this.pack, this.pack);
+    this.iso.place(spawn, this.party.active.body, 0);
+    this.facing = screenToWorldDir({ x: 0, y: 1 });
+    this.done = false;
+    this.runner = this.skipNote = undefined;
+    this.runTime = cp?.time ?? 0;
+  }
+
+  private createTopDown() {
+    this.iso = undefined;
+    this.entrance = undefined;
+    this.isoNav = undefined;
     const { map, layers, colliders } = loadMap(this, this.mapKey);
     const weather = (map.properties as { name: string; value: unknown }[]).find((p) => p.name === 'weather')?.value;
     Object.assign(tuning, WEATHER[isWeather(weather) ? weather : DEFAULT_WEATHER]);
     this.solid = (tx, ty) => colliders.some((l) => l.getTileAt(tx, ty)?.collides);
-    makePlaceholderTextures(this, SQUAD);
-    createAnims(this, SQUAD);
+
 
     // Water doors (puzzles) are water too, frozen or not: no grass in them.
     const pools = (map.getObjectLayer('Entities')?.objects ?? []).filter((o) => o.type === 'Door' && props(o).look === 'water').map((o) => ({ x: o.x ?? 0, y: o.y ?? 0, w: o.width ?? 0, h: o.height ?? 0 }));
@@ -291,7 +501,9 @@ export class LevelScene extends Phaser.Scene {
     this.taken = new Set(this.checkpoint?.taken);
     this.treats = treatIds(this.cache.tilemap.get(this.mapKey).data);
     const found = new Set(this.level && loadSave()?.completed[this.level.id]?.collectibles); // treats found in an earlier run
+    this.waterfalls = new Waterfalls(this);
     spawnEntities(map, {
+      Waterfall: (o) => this.waterfalls.add(o.id, Math.round(o.x ?? 0), Math.round(o.y ?? 0), Math.round(o.width ?? 0), Math.round(o.height ?? 0)),
       PlayerSpawn: (o) => (spawn = { x: o.x ?? spawn.x, y: o.y ?? spawn.y }),
       CameraPoint: () => {}, // only looked at by cutscenes (this.spots)
       Pickup: (o, p) => {
@@ -314,16 +526,7 @@ export class LevelScene extends Phaser.Scene {
       },
     });
 
-    // All four exist, but only the active one is enabled; the others are off stage (players blueprint §2).
-    this.sprites = SQUAD.map((def) => {
-      const s = this.physics.add.sprite(spawn.x, spawn.y, characterTexture(def)).setOrigin(0.5, 1) as CharSprite;
-      s.body.setSize(def.body.w, def.body.h, false).setOffset((FRAME - def.body.w) / 2, FRAME - def.body.h);
-      s.setCollideWorldBounds(true);
-      // Phaser only snaps unflipped sprites to whole pixels; mirrored (left-facing) ones landed between pixels and sampled wrong columns.
-      s.setVertexRoundMode('full');
-      offStage(s);
-      return s;
-    });
+    this.createSquad(spawn);
     // Back at a checkpoint: there, with whoever was out then, and its health (the downed back up at half).
     this.zones = readZones(map.getObjectLayer('Zones')?.objects ?? []);
     this.spots = new Map(map.objects.flatMap((l) => l.objects.map((o) => [o.id, { x: (o.x ?? 0) + (o.width ?? 0) / 2, y: (o.y ?? 0) + (o.height ?? 0) / 2 }] as const)));
@@ -345,7 +548,8 @@ export class LevelScene extends Phaser.Scene {
     this.reached = new Set(cp?.reached);
     this.drawZones();
     onStage(this.active, spawn.x, spawn.y);
-    this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? []);
+    this.trees = new Trees(this, map.getObjectLayer('Trees')?.objects ?? [], tuning);
+    this.fog = new Fog(this);
     this.pack = this.brains.map((d) => d.sprite);
     for (const d of this.doors) {
       const body = this.physics.add.staticBody(d.x, d.y, d.w, d.h);
@@ -372,69 +576,6 @@ export class LevelScene extends Phaser.Scene {
     this.leaves = new FallingLeaves(this, this.trees.sources);
     this.hanging = new Hanging(this, map.getObjectLayer('Hanging')?.objects ?? []);
     this.look = new WeatherLook(this, tuning.light);
-    this.facingDot = this.add.image(0, 0, 'dot');
-    this.attackView = this.add.sprite(0, 0, '__DEFAULT').setVisible(false);
-    this.staminaBar = this.add.graphics().setDepth(DEPTH.effects);
-    this.swingFx = this.add.graphics().setDepth(DEPTH.effects);
-    this.droneFx = this.add.graphics().setDepth(DEPTH.effects);
-    this.shotFx = this.add.graphics().setDepth(DEPTH.effects);
-    this.gunFx = this.add.graphics();
-    for (const t of [...this.puzzles, ...this.doors]) this.puzzleFx.set(t.id, this.add.graphics());
-    this.prompt = text(this, 0, 0, 'F').setDepth(DEPTH.ui).setVisible(false);
-
-    this.rig = new CameraRig(this.cameras.main, tuning);
-    this.rig.follow(this.active);
-
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, this.controller.attach());
-    // Gameplay runs in fixed physics steps, not per rendered frame (players blueprint §3).
-    this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, (dt: number) => this.step(dt));
-
-    // Dev: B toggles the hitbox overlay (collision blueprint §11).
-    this.input.keyboard!.on('keydown-B', () => {
-      const world = this.physics.world;
-      world.drawDebug = !world.drawDebug;
-      if (world.drawDebug && !world.debugGraphic) world.createDebugGraphic();
-      if (!world.drawDebug) world.debugGraphic?.clear();
-    });
-
-    // Dev: the mouse wheel or -/+ zooms the view out and in, 0 resets. For testing only: below 1× the pixels shimmer.
-    const cam = this.cameras.main;
-    this.speedFx = new SpeedFx(this);
-    // Slow-mo's look: the world darkens under the lightning and the screen edges glow orange. Off until it runs
-    // (filters cleared first: a restart reuses the camera).
-    this.shade = this.add.rectangle(0, 0, 1, 1, 0xffffff).setOrigin(0).setDepth(DEPTH.effects - 3).setBlendMode(Phaser.BlendModes.MULTIPLY).setVisible(false);
-    cam.filters.internal.clear();
-    this.vignette = cam.filters.internal.addVignette(0.5, 0.5, 0.9, 0, SLOWMO.orange, Phaser.BlendModes.ADD).setActive(false);
-    cam.filters.external.clear();
-    this.wave = this.shimmer = undefined;
-    this.waveFrom.at = -Infinity;
-    if (registerFilters(this.game)) {
-      this.shimmer = cam.filters.external.add(new Shimmer(cam)) as Shimmer;
-      this.wave = cam.filters.external.add(new Shockwave(cam)) as Shockwave;
-    }
-    const zoomTo = (z: number) => cam.setZoom(Phaser.Math.Clamp(z, 0.25, 3));
-    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => zoomTo(cam.zoom * Math.exp(-dy * 0.002))); // smooth on trackpads too
-    this.input.keyboard!.on('keydown-MINUS', () => zoomTo(cam.zoom / 1.25));
-    this.input.keyboard!.on('keydown-PLUS', () => zoomTo(cam.zoom * 1.25));
-    this.input.keyboard!.on('keydown-ZERO', () => zoomTo(1));
-
-    // Dev: N drops a fighting dog near you, cycling through the breeds.
-    this.input.keyboard!.on('keydown-N', (e: KeyboardEvent) => !e.repeat && this.spawnDog()); // holding N spawns one, not a stream
-    // Dev: G makes dogs that see you shoot, to try guarding and deflecting against (placeholder for Long Shot).
-    this.input.keyboard!.on('keydown-G', () => (this.shooting = !this.shooting));
-
-    // Dev: V shows the wind as arrows, one per tile (nature blueprint §8, step 1).
-    this.windView = this.add.graphics().setDepth(DEPTH.effects).setVisible(false);
-    this.input.keyboard!.on('keydown-V', () => this.windView.setVisible(!this.windView.visible));
-
-    this.scene.launch('hud', { party: this.party });
-    playMusic(this, this.level?.music);
-
-    // Pause: Esc / P, and on its own when the window loses focus or the tab is hidden (game flow blueprint §7).
-    const away = () => this.openPause();
-    this.game.events.on(Phaser.Core.Events.BLUR, away).on(Phaser.Core.Events.HIDDEN, away);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, away).off(Phaser.Core.Events.HIDDEN, away));
-    this.events.on(Phaser.Scenes.Events.RESUME, () => this.controller.clearPresses()); // menu presses (J picks too) mustn't attack on return; held keys stay
   }
 
   private openPause() {
@@ -454,11 +595,34 @@ export class LevelScene extends Phaser.Scene {
     return { maxSpeed: (sprint ? tuning.sprintSpeed : tuning.walkSpeed) * def.stats.speed, accel: tuning.accel * def.stats.accel, decel: tuning.decel * def.stats.accel };
   }
 
+  // WORLD_STEP runs after Arcade integrates, before it copies body positions back
+  // to sprites. Read and correct the body for every tick, even on multi-tick frames.
+  private resolveTerrain(view: IsoView, dt: number, dog?: DogAI) {
+    const b = (dog?.sprite ?? this.active).body;
+    const body = dog ? DOG_FEET : this.party.active.body;
+    const from = { x: b.prev.x + b.halfWidth, y: b.prev.y + b.height };
+    const dx = b.x - b.prev.x, dy = b.y - b.prev.y;
+    const delta = dog || this.swing || this.hurt ? { x: dx, y: dy } : alignCrossing(view.grid, from, dx, dy, body);
+    const p = moveFeet(view.grid, from, delta.x, delta.y, body, view.trunks);
+    // The next input step can push into a wall again. Animate only the distance
+    // actually covered, including sliding along the wall or into a stair lane.
+    if (!dog) this.travelled.set((p.x - from.x) / dt, (p.y - from.y) / dt);
+    if (Math.abs(p.x - from.x) < 1e-6) b.velocity.x = 0;
+    if (Math.abs(p.y - from.y) < 1e-6) b.velocity.y = 0;
+    b.position.set(p.x - b.halfWidth, p.y - b.height);
+    b.updateCenter();
+  }
+
   private step(dt: number) {
+    if (!this.active.active) return;
+    if (this.iso) {
+      this.resolveTerrain(this.iso, dt);
+      for (const dog of this.brains) if (!dog.out) this.resolveTerrain(this.iso, dt, dog);
+    }
     // In a cutscene the squad stands still, can't be hurt and nothing counts down (cutscene blueprint §6).
     const intent = this.runner ? { move: { x: 0, y: 0 }, sprint: false, attackHeld: false, guard: false, pressed: new Set() } : this.controller.getIntent(performance.now());
     // Only drain while actually moving: holding Shift against a wall shouldn't tire you out.
-    const moving = !!(intent.move.x || intent.move.y) && this.active.body.velocity.length() > 5;
+    const moving = !!(intent.move.x || intent.move.y) && (this.iso ? this.travelled : this.active.body.velocity).length() > 5;
     this.sprinting = !this.runner && this.party.tick(dt, intent.sprint && moving && !this.swing); // attacking you only creep: no sprint drain
     const swap = SWAP_ACTIONS.find((a) => intent.pressed.has(a));
     if (swap) this.trySwap(swap);
@@ -467,8 +631,8 @@ export class LevelScene extends Phaser.Scene {
     if (intent.pressed.has('ability1') && (!ability || ability.start())) {
       this.controller.consume('ability1');
       if (ability?.def.id === 'slowmo') this.startSlowmo();
-      if (ability?.def.id === 'freeze') this.shots.push(iceBall(this.stick(), this.facing, true)), sfx(this, 'ice');
-      if (ability?.def.id === 'drone') this.drones.push(...Array.from({ length: DRONE.count }, (_, i) => new Drone(this.active, i / DRONE.count))), sfx(this, 'drone');
+      if (ability?.def.id === 'freeze') this.shots.push(this.iso ? this.isoIce(true) : iceBall(this.stick(), this.facing, true)), sfx(this, 'ice');
+      if (ability?.def.id === 'drone') this.drones.push(...Array.from({ length: DRONE.count }, (_, i) => new Drone(this.playerFeet, i / DRONE.count))), sfx(this, 'drone');
       if (ability?.def.id === 'minigun') (this.minigun = new Minigun()), (this.swing = undefined), sfx(this, 'minigun');
     }
     if (this.minigun && !(ability?.active && ability.def.id === 'minigun')) this.minigun = undefined; // ran out
@@ -476,26 +640,7 @@ export class LevelScene extends Phaser.Scene {
     this.slow = this.slowmo ? this.slow + (tuning.slowmo - this.slow) * Math.min(1, dt / SLOW_IN) : 1;
     for (const d of this.brains) d.timeScale = this.slow;
 
-    const s = this.active;
-    const pack = this.brains.filter((d) => !d.out), feet = pack.map((d) => d.sprite);
-    // Every dog that's after you gets its own spot round you. The closest ones that fit (packSpace apart) take the inner
-    // ring, within biting reach; the rest wait in an outer ring and step in as spots free up (dog AI blueprint §5).
-    const hunters = pack.filter((d) => HUNTING.has(d.state)).sort((a, b) => Phaser.Math.Distance.BetweenPoints(a.sprite, s) - Phaser.Math.Distance.BetweenPoints(b.sprite, s));
-    const fit = Math.max(1, Math.floor((Math.PI * 2 * tuning.packRing) / tuning.packSpace));
-    const slots = new Map<DogAI, Vec>();
-    for (const [ring, group] of [[tuning.packRing, hunters.slice(0, fit)], [tuning.packRing + tuning.packSpace, hunters.slice(fit)]] as const)
-      ringSlots(s, group.map((d) => d.sprite), ring).forEach((p, i) => slots.set(group[i], p));
-    // The nav grid also counts off-map tiles, trunks and standing dogs as blocked: a spot there would send a dog searching for nowhere.
-    const open = (p?: Vec) => (p && this.nav && !this.nav(toTile(p.x), toTile(p.y - 3)) ? p : undefined);
-    // Dogs that can see you warn every packmate within warnRange, so the whole gang comes, not only the ones with you in
-    // sight. A warned dog passes it on only once it sees you itself, so the news never spreads further than the eyes.
-    const trackers = pack.filter((d) => d.seesTarget).map((d) => d.sprite);
-    const told = (d: DogAI) => trackers.some((o) => o !== d.sprite && Phaser.Math.Distance.BetweenPoints(o, d.sprite) <= tuning.warnRange);
-    if (this.runner) for (const d of this.brains) d.sprite.body.setVelocity(0); // dogs hold still: no sight, no bites
-    else {
-      pack.forEach((d, i) => d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd: separation(feet, i, tuning.packSpace), slot: open(slots.get(d)), told: told(d) }));
-      for (const d of this.brains) if (d.out) d.step(dt, s, tuning, () => {}); // knocked out: only its timers run
-    }
+    this.stepDogs(dt, this.playerFeet);
     if (!this.active.active) return; // squad wiped, restarting
     // Guard (Marcus): while held and not swinging. It stays up through a shove, so a blocked bite doesn't open a fresh deflect window.
     // Blocks cost stamina; winded (the bar ran dry), the guard drops until it's back to recoverAt.
@@ -513,10 +658,60 @@ export class LevelScene extends Phaser.Scene {
       (this.swing = { def: spin, step: -1, t: 0, hit: new Set(), pull: 0, pulled: 0 }), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
     // Jonas keeps firing while the button is held, not only on key repeat.
     const autoFire = intent.attackHeld && !!this.party.active.attack?.[0]?.ball;
+    if (this.entrance && atCabinDoor(this.entrance, this.playerFeet) &&
+        intent.pressed.has('interact') && !this.swing && !this.minigun && !this.work) {
+      this.controller.consume('interact');
+      this.active.body.setVelocity(0, 0);
+      this.scene.pause();
+      this.scene.pause('hud');
+      this.scene.launch('cabin', { controller: this.controller, texture: characterTexture(this.party.active) });
+      return;
+    }
     this.interact(intent.pressed.has('interact'), intent.move, dt);
     this.attack((intent.pressed.has('attack') || autoFire) && this.guardT === undefined && !this.minigun && !this.work, dt);
     if (!this.runner) this.fireMinigun(dt), this.flyDrone(dt), this.flyShots(dt);
-    if (this.work) return void s.body.setVelocity(0, 0); // working a puzzle: he stands at it
+    if (this.work) return void this.active.body.setVelocity(0, 0); // working a puzzle: he stands at it
+    this.movePlayer(this.iso ? { ...intent, move: screenToWorldDir(intent.move) } : intent, dt);
+  }
+
+  private stepDogs(dt: number, s: Vec) {
+    const nav = this.isoNav;
+    const pack = this.brains.filter((d) => !d.out), feet = pack.map((d) => d.feet);
+    // Every dog that's after you gets its own spot round you. The closest ones that fit (packSpace apart) take the inner
+    // ring, within biting reach; the rest wait in an outer ring and step in as spots free up (dog AI blueprint §5).
+    const hunters = pack.filter((d) => HUNTING.has(d.state)).sort((a, b) => Phaser.Math.Distance.BetweenPoints(a.feet, s) - Phaser.Math.Distance.BetweenPoints(b.feet, s));
+    const fit = nav ? 2 : Math.max(1, Math.floor((Math.PI * 2 * tuning.packRing) / tuning.packSpace));
+    this.biteGap = Math.max(0, this.biteGap - dt);
+    const turn = nav && meleeTurn(pack, this.biteGap, d => Phaser.Math.Distance.BetweenPoints(d.feet, s), d => d.canStartBite(s));
+    const slots = new Map<DogAI, Vec>();
+    for (const [ring, group] of [[tuning.packRing, hunters.slice(0, fit)], [tuning.packRing + tuning.packSpace, hunters.slice(fit)]] as const)
+      ringSlots(s, group.map((d) => d.feet), ring).forEach((p, i) => slots.set(group[i], p));
+    // The nav grid also counts off-map tiles, trunks and standing dogs as blocked: a spot there would send a dog searching for nowhere.
+    const open = (p?: Vec) => {
+      if (!p) return;
+      if (this.isoNav) return this.isoNav.fits(p) && this.isoNav.melee(p, s) ? p : undefined;
+      return this.nav && !this.nav(toTile(p.x), toTile(p.y - 3)) ? p : undefined;
+    };
+    // Dogs that can see you warn every packmate within warnRange, so the whole gang comes, not only the ones with you in
+    // sight. A warned dog passes it on only once it sees you itself, so the news never spreads further than the eyes.
+    const trackers = pack.filter((d) => d.seesTarget);
+    const told = (d: DogAI) => trackers.some((o) => o !== d && Phaser.Math.Distance.BetweenPoints(o.feet, d.feet) <= tuning.warnRange);
+    if (this.runner) for (const d of this.brains) d.sprite.body.setVelocity(0); // dogs hold still: no sight, no bites
+    else {
+      pack.forEach((d, i) => {
+        // Neighbours on opposite sides of a cliff must not push each other.
+        const near = nav ? feet.filter((p, j) => i === j ||
+          (Math.hypot(p.x - feet[i].x, p.y - feet[i].y) < tuning.packSpace && nav.melee(feet[i], p))) : feet;
+        const crowd = separation(near, near.indexOf(feet[i]), tuning.packSpace);
+        d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd, slot: open(slots.get(d)), told: told(d), turn: !nav || d === turn });
+        if (d === turn && d.state === 'windup') this.biteGap = 0.25;
+      });
+      for (const d of this.brains) if (d.out) d.step(dt, s, tuning, () => {}); // knocked out: only its timers run
+    }
+  }
+
+  private movePlayer(intent: { move: Vec; attackHeld: boolean }, dt: number) {
+    const s = this.active;
     if (this.hurt > 0) {
       // Knocked back: the push fades out and your input waits, so the hit reads.
       this.hurt = Math.max(0, this.hurt - dt);
@@ -535,7 +730,7 @@ export class LevelScene extends Phaser.Scene {
     const fast = Math.hypot(v.x, v.y);
     if (this.swing && fast > p.maxSpeed) (v.x *= p.maxSpeed / fast), (v.y *= p.maxSpeed / fast);
     const b = s.body;
-    const nudge = cornerNudge({ x: b.x, y: b.y, w: b.width, h: b.height }, intent.move, b.blocked, this.solid);
+    const nudge = this.iso ? undefined : cornerNudge({ x: b.x, y: b.y, w: b.width, h: b.height }, intent.move, b.blocked, this.solid);
     if (nudge?.x) v.x = nudge.x * p.maxSpeed * NUDGE_SPEED;
     if (nudge?.y) v.y = nudge.y * p.maxSpeed * NUDGE_SPEED;
     b.setVelocity(v.x, v.y);
@@ -560,11 +755,11 @@ export class LevelScene extends Phaser.Scene {
       if (this.minigun) {
         const a = Math.atan2(this.facing.y, this.facing.x), d = Phaser.Math.Angle.Wrap(Math.atan2(to.y, to.x) - a), step = Phaser.Math.Clamp(d, -MINIGUN.turn * dt, MINIGUN.turn * dt);
         this.facing = { x: Math.cos(a + step), y: Math.sin(a + step) };
-        return void (this.dir = snapDir(this.dir, this.facing));
+        return void (this.dir = snapDir(this.dir, this.visualFacing));
       }
       this.facing = to;
     }
-    this.dir = snapDir(this.dir, intent.move);
+    this.dir = snapDir(this.dir, this.iso ? worldToScreenDir(intent.move) : intent.move);
   }
 
   /** The active character's basic attack (combat blueprint §3): start it on a press, hit dogs in the arc while it's active. */
@@ -574,7 +769,7 @@ export class LevelScene extends Phaser.Scene {
     if (pressed && !this.swing && this.hurt <= 0) {
       // A few ice balls out at a time: one more melts the oldest, so the button always answers.
       const balls = steps?.[0]?.ball ? this.shots.filter((x) => x.ice === 'ball') : [];
-      if (balls.length >= ICE.out) this.melt(this.shots.splice(this.shots.indexOf(balls[0]), 1)[0].pos);
+      if (balls.length >= ICE.out) this.melt(this.shotPoint(this.shots.splice(this.shots.indexOf(balls[0]), 1)[0]));
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
       const dash = this.sprinting && this.dashCd.ready && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
@@ -593,6 +788,13 @@ export class LevelScene extends Phaser.Scene {
     }
     if (sw.def.ball && phase !== 'windup' && !sw.fired) {
       sw.fired = true;
+      if (this.iso) {
+        const shot = this.isoIce(false);
+        this.shots.push(shot);
+        this.chip(this.shotPoint(shot), worldToScreenDir(this.facing), 4, 0.9, 50, 90);
+        sfx(this, 'ice');
+        return;
+      }
       const at = this.stick(), ball = iceBall(at, this.facing);
       if (this.blocked(at.x, at.y)) {
         // Pressed against a wall or trunk: the ball leaves from his own spot already bounced back, instead of dying in it.
@@ -602,17 +804,18 @@ export class LevelScene extends Phaser.Scene {
       this.chip(ball.pos, this.facing, 4, 0.9, 50, 90); // a puff of ice off the stick
     }
     if (phase !== 'active' || sw.def.ball) return;
-    const s = this.active, f = this.facing;
+    const s = this.playerFeet, f = this.facing;
     for (const d of this.brains) {
-      if (d.out || sw.hit.has(d) || !inArc(sw.def, s, f, d.sprite, BODY_PAD) || !this.seen(d)) continue;
+      if (d.out || sw.hit.has(d) || !inArc(sw.def, s, f, d.feet, BODY_PAD) || !this.seen(d)) continue;
       sw.hit.add(d);
       // A full spin pushes each dog straight away from him; other swings push along the facing.
-      const away = { x: d.sprite.x - s.x, y: d.sprite.y - s.y }, l = Math.hypot(away.x, away.y) || 1;
+      const away = { x: d.feet.x - s.x, y: d.feet.y - s.y }, l = Math.hypot(away.x, away.y) || 1;
       const push = sw.def.arc >= 360 ? { x: away.x / l, y: away.y / l } : f;
       if (!d.takeHit(sw.def.damage, { x: push.x * sw.def.knockback, y: push.y * sw.def.knockback })) continue;
       sfx(this, 'hit');
       this.freeze((sw.def.hitstop ?? (sw.def.heavy ? tuning.heavyHitstop : tuning.hitstop)) / this.swingRate()); // faster swings, shorter stops: the flurry blurs instead of stuttering
-      this.sparks.push({ x: d.sprite.x - f.x * 5, y: d.sprite.y - 10 - f.y * 3, at: this.time.now, big: !!sw.def.shake });
+      const impact = this.iso?.projectFeet(d.feet) ?? d.feet;
+      this.sparks.push({ x: impact.x - f.x * 5, y: impact.y - 10 - f.y * 3, at: this.time.now, big: !!sw.def.shake });
       if (sw.def.shake) this.shake(90, 0.006);
     }
   }
@@ -621,19 +824,22 @@ export class LevelScene extends Phaser.Scene {
   private flyDrone(dt: number) {
     const on = this.party.abilities.some((a) => a?.active && a.def.id === 'drone');
     const live = this.brains.filter((d) => !d.out), feet = live.map((d) => d.sprite);
+    const iso = this.iso;
     const fighting = this.drones.filter((d) => !d.away);
     for (const drone of this.drones) {
-      if (!on) drone.leave(this.active);
+      if (!on) drone.leave(this.playerFeet);
       const taken = fighting.filter((o) => o !== drone && o.target).map((o) => o.target!);
       const others = fighting.filter((o) => o !== drone).map((o) => o.pos);
-      const i = drone.tick(dt, this.active, feet, (j) => this.seen(live[j]), taken, others);
+      const i = drone.tick(dt, this.playerFeet, feet, j => iso ?
+        clearRay(iso, drone.pos, surfaceZ(iso.grid, drone.pos.x, drone.pos.y) + DRONE.height, live[j].feet) : this.seen(live[j]), taken, others);
       if (i < 0 || !live[i].takeHit(DRONE.damage, { x: 0, y: 0 })) continue;
-      const from = { x: drone.pos.x, y: drone.pos.y - DRONE.height }, to = { x: live[i].sprite.x, y: live[i].sprite.y - 8 };
+      const origin = iso?.projectFeet(drone.pos) ?? drone.pos, target = iso?.projectFeet(live[i].feet) ?? live[i].sprite;
+      const from = { x: origin.x, y: origin.y - DRONE.height }, to = { x: target.x, y: target.y - 8 };
       this.zaps.push({ bolt: lightning(from, to, { depth: 3, jag: 0.25, fork: 0.2 }), at: this.time.now });
       sfx(this, 'zap');
     }
     const view = Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(this.cameras.main.worldView), 24, 24 + DRONE.height);
-    this.drones = this.drones.filter((d) => !d.away || view.contains(d.pos.x, d.pos.y)); // gone once off screen
+    this.drones = this.drones.filter(d => { const p = iso?.projectFeet(d.pos) ?? d.pos; return !d.away || view.contains(p.x, p.y); }); // gone once off screen
   }
 
   /**
@@ -643,6 +849,7 @@ export class LevelScene extends Phaser.Scene {
   private aim(def: Swing, step: number) {
     const swing = { def, step, t: 0, hit: new Set<DogAI>(), pull: 0, pulled: 0 };
     if (!(tuning.aimHelp > 0)) return swing;
+    if (def.ball && this.iso) return swing; // Aim at release using current world feet.
     if (def.ball) {
       // A shot turns him toward the best dog roughly in front within the ball's range, and never steps him in.
       const s = this.active, live = this.brains.filter((d) => !d.out && this.seen(d));
@@ -650,21 +857,21 @@ export class LevelScene extends Phaser.Scene {
       if (target) {
         // Lead it: aim where the dog will be when the ball gets there, so a dog crossing in front still gets hit.
         const v = (target.sprite.body as Phaser.Physics.Arcade.Body).velocity, t = Phaser.Math.Distance.BetweenPoints(s, target.sprite) / ICE.speed;
-        (this.facing = toward(s, { x: target.sprite.x + v.x * t, y: target.sprite.y + v.y * t }, this.facing)), (this.dir = snapDir(this.dir, this.facing));
+        (this.facing = toward(s, { x: target.sprite.x + v.x * t, y: target.sprite.y + v.y * t }, this.facing)), (this.dir = snapDir(this.dir, this.visualFacing));
       }
       return swing;
     }
     // Only dogs you could step in and reach (pull keeps 2 px to land inside), that you can see (not through walls).
-    const s = this.active, reach = def.radius + BODY_PAD, help = { cone: tuning.aimCone, range: reach + Math.min(tuning.aimRange, tuning.aimPull - 2) };
-    const far = (d: DogAI) => Phaser.Math.Distance.BetweenPoints(s, d.sprite);
+    const s = this.playerFeet, reach = def.radius + BODY_PAD, help = { cone: tuning.aimCone, range: reach + Math.min(tuning.aimRange, tuning.aimPull - 2) };
+    const far = (d: DogAI) => Phaser.Math.Distance.BetweenPoints(s, d.feet);
     const live = this.brains.filter((d) => !d.out && this.seen(d));
     // Mid-combo it keeps to its dog, but only while that dog is still in front: never spins you round onto one behind.
-    const kept = step > 0 && this.aimed && live.includes(this.aimed) && inCone(s, this.facing, this.aimed.sprite, help) ? this.aimed : undefined;
-    const target = kept ?? live[pickTarget(s, this.facing, live.map((d) => d.sprite), help)];
+    const kept = step > 0 && this.aimed && live.includes(this.aimed) && inCone(s, this.facing, this.aimed.feet, help) ? this.aimed : undefined;
+    const target = kept ?? live[pickTarget(s, this.facing, live.map((d) => d.feet), help)];
     this.aimed = target;
     if (!target) return swing;
-    this.facing = toward(s, target.sprite, this.facing);
-    this.dir = snapDir(this.dir, this.facing); // the body turns with the attack
+    this.facing = toward(s, target.feet, this.facing);
+    this.dir = snapDir(this.dir, this.visualFacing); // the body turns with the attack
     return { ...swing, pull: aimPull(far(target) - reach + 2, tuning.aimPull) }; // +2: land just inside
   }
 
@@ -675,6 +882,7 @@ export class LevelScene extends Phaser.Scene {
 
   /** Whether nothing solid is between the active character and this dog: attacks and aim help don't go through walls. */
   private seen(d: DogAI) {
+    if (this.isoNav) return this.isoNav.melee(this.playerFeet, d.feet);
     const a = this.active, b = d.sprite;
     return !this.wallSight || (lineOfSight(this.wallSight, a, b) && !this.trees.sightBlocks.some((r) => crossesRect(a, b, r)));
   }
@@ -704,7 +912,8 @@ export class LevelScene extends Phaser.Scene {
 
   /** A shader ring from a character's chest; `size` 1 is the full slow-mo start, smaller for lesser moments. */
   private shockwave(s: CharSprite, size: number) {
-    this.waveFrom = { x: s.x, y: s.y - 13, at: this.time.now, size };
+    const actor = this.iso?.sprite ?? s;
+    this.waveFrom = { x: actor.x, y: actor.y - 13, at: this.time.now, size };
   }
 
   /** Time snaps back (ran out, or swapped out): the camera snaps out with a shake. */
@@ -734,7 +943,7 @@ export class LevelScene extends Phaser.Scene {
    */
   private interact(pressed: boolean, move: Vec, dt: number) {
     if (pressed) this.controller.consume('interact');
-    const s = this.active, w = this.work;
+    const s = this.playerFeet, w = this.work;
     if (w && (move.x || move.y || this.swing || this.minigun)) this.work = undefined; // walked off: start again next time
     else if (w && w.tick(dt)) (this.work = undefined), this.solvePuzzle(w.puzzle);
     if (!pressed || this.work || this.swing || this.runner) return;
@@ -743,16 +952,19 @@ export class LevelScene extends Phaser.Scene {
     const what = tryWork(p, this.party.active.verb);
     if (what === 'work') return void ((this.work = new Work(p)), sfx(this, 'work'));
     const who = this.party.members.find((m) => m.verb === p.verb);
-    this.note(p.x, p.y - 30, who ? `${who.name}'s job` : 'Nobody can yet', VERB_COLOR[p.verb]);
+    const at = this.iso?.projectFeet(p) ?? p;
+    this.note(at.x, at.y - 30, who ? `${who.name}'s job` : 'Nobody can yet', VERB_COLOR[p.verb]);
   }
 
   /** A puzzle is done: its door opens (a gate slides away, water freezes over), and dogs can path through. */
   private solvePuzzle(p: Puzzle) {
     const door = solve(p, this.doors);
     sfx(this, 'solved');
-    this.note(p.x, p.y - 30, { hack: 'Hacked', repair: 'Repaired', freeze: 'Frozen', speed: 'Done' }[p.verb], VERB_COLOR[p.verb]);
+    const at = this.iso?.projectFeet(p) ?? p;
+    this.note(at.x, at.y - 30, { hack: 'Hacked', repair: 'Repaired', freeze: 'Frozen', speed: 'Done' }[p.verb], VERB_COLOR[p.verb]);
     this.shockwave(this.active, 0.25);
     if (!door) return;
+    if (this.iso) return syncGate(this.iso.grid, door);
     this.doorBodies.get(door.id)!.enable = false;
     this.buildNav();
     const g = this.puzzleFx.get(door.id)!;
@@ -770,14 +982,44 @@ export class LevelScene extends Phaser.Scene {
     this.tweens.add({ targets: n, y: n.y - 12, alpha: 0, delay: 600, duration: 400, onComplete: () => n.destroy() });
   }
 
-  /** Where Kristian holds the mini-gun, and where it fires from: out in front of his hands (shorter up and down, seen end on). */
+  /** Only assist shots with a clear trajectory to the target's chest. */
+  private rangedTarget(range: number) {
+    const iso = this.iso;
+    if (!iso || !tuning.aimHelp) return;
+    const p = this.playerFeet;
+    const live = this.brains.filter(d => !d.out && Phaser.Math.Distance.BetweenPoints(p, d.feet) <= range && clearRay(iso, p, chestZ(iso, p), d.feet));
+    return live[pickTarget(p, this.facing, live.map(d => d.feet), { cone: tuning.aimCone, range })];
+  }
+
+  private isoIce(big: boolean) {
+    const p = this.playerFeet, target = this.rangedTarget(big ? ICE.bigRange : ICE.aim);
+    let aim: Vec | undefined;
+    if (target) {
+      const v = target.sprite.body.velocity, q = target.feet;
+      const t = Math.hypot(q.x - p.x, q.y - p.y) / (big ? ICE.bigSpeed : ICE.speed);
+      const lead = { x: q.x + v.x * t, y: q.y + v.y * t };
+      aim = this.isoNav!.clear(q, lead) && clearRay(this.iso!, p, chestZ(this.iso!, p), lead) ? lead : q;
+      this.facing = toward(p, aim, this.facing);
+      this.dir = snapDir(this.dir, worldToScreenDir(this.facing));
+    }
+    return elevate(this.iso!, iceBall(p, this.facing, big), aim);
+  }
+
+  private shotPoint(shot: Shot): Vec {
+    return this.iso ? this.iso.projectFeet(shot.pos, shot.flight!.z) : shot.pos;
+  }
+
+  private get visualFacing() {
+    return this.iso ? worldToScreenDir(this.facing) : this.facing;
+  }
+
   private gunHand() {
-    const s = this.active, f = this.facing;
+    const s = this.iso?.sprite ?? this.active, f = this.visualFacing;
     return { x: s.x + f.x * 3, y: s.y - 8 + f.y * 2 };
   }
 
   private muzzle() {
-    const h = this.gunHand(), f = this.facing;
+    const h = this.gunHand(), f = this.visualFacing;
     return { x: h.x + f.x * 9, y: h.y + f.y * 5 };
   }
 
@@ -787,21 +1029,27 @@ export class LevelScene extends Phaser.Scene {
     if (!gun) return;
     const n = gun.tick(dt);
     if (!n) return;
-    const s = this.active, live = this.brains.filter((d) => !d.out && this.seen(d));
-    const target = tuning.aimHelp > 0 ? live[pickTarget(s, this.facing, live.map((d) => d.sprite), { cone: tuning.aimCone, range: MINIGUN.aim })] : undefined;
-    const dir = target ? toward(this.muzzle(), { x: target.sprite.x, y: target.sprite.y - 8 }, this.facing) : this.facing;
-    for (let i = 0; i < n; i++) this.shots.push(scrapShot(this.muzzle(), dir, Math.random()));
+    if (this.iso) {
+      const p = this.playerFeet, target = this.rangedTarget(MINIGUN.aim)?.feet;
+      const dir = target ? toward(p, target, this.facing) : this.facing;
+      for (let i = 0; i < n; i++) this.shots.push(elevate(this.iso, scrapShot(p, dir, Math.random()), target));
+    } else {
+      const s = this.active, live = this.brains.filter((d) => !d.out && this.seen(d));
+      const target = tuning.aimHelp > 0 ? live[pickTarget(s, this.facing, live.map((d) => d.sprite), { cone: tuning.aimCone, range: MINIGUN.aim })] : undefined;
+      const dir = target ? toward(this.muzzle(), { x: target.sprite.x, y: target.sprite.y - 8 }, this.facing) : this.facing;
+      for (let i = 0; i < n; i++) this.shots.push(scrapShot(this.muzzle(), dir, Math.random()));
+    }
     this.chip(this.muzzle(), { x: -this.facing.y, y: this.facing.x }, 1, 0.3, 50, 260, 0xc8a060); // a spent casing
     if (Math.floor(gun.t * MINIGUN.rate) % 3 === 0) sfx(this, 'minigun');
   }
 
   /** The mini-gun in his hands while it runs: a steel barrel block, spinning bands, and a muzzle flash once it fires. */
-  private drawMinigun(s: CharSprite) {
+  private drawMinigun(s: Phaser.GameObjects.Sprite) {
     const gun = this.minigun;
     this.gunFx.clear();
     if (!gun) return;
     // Its own layer, just behind him when he aims up (his body hides the gun) and in front otherwise.
-    const g = this.gunFx.setDepth(s.depth + (this.facing.y < -0.5 ? -0.1 : 0.1)), f = this.facing, hand = this.gunHand(), m = this.muzzle();
+    const f = this.visualFacing, g = this.gunFx.setDepth(s.depth + (f.y < 0 ? -1 : 1) * (this.iso ? 1e-7 : 0.1)), hand = this.gunHand(), m = this.muzzle();
     g.lineStyle(4, 0x241520).lineBetween(hand.x, hand.y, m.x, m.y);
     g.lineStyle(2, MINIGUN.steel).lineBetween(hand.x, hand.y, m.x, m.y);
     const spin = Math.floor(gun.t * (gun.spinning ? 20 + 60 * (gun.t / MINIGUN.spinUp) : 80)) % 3; // the bands race faster as it spins up
@@ -821,10 +1069,18 @@ export class LevelScene extends Phaser.Scene {
    * Gates are dark posts with glowing bars; water ripples, then freezes over pale. The interact key shows over a puzzle
    * the active member can work, with a bar while it's worked.
    */
-  private drawPuzzles(s: CharSprite) {
+  private drawPuzzles(s: Vec) {
     const now = this.time.now, blink = Math.floor(now / 400) % 2 === 0, done = 0x9bd36a;
     for (const d of this.doors) {
       const g = this.puzzleFx.get(d.id)!.clear().setDepth(DEPTH.actors + d.y + d.h);
+      if (this.iso) {
+        if (d.open) continue;
+        const p = this.iso.projectFeet({ x: d.x + d.w / 2, y: d.y + d.h / 2 });
+        g.setDepth(p.depth + 1e-6);
+        for (const k of [-8, 8]) g.fillStyle(0x241520).fillRect(p.x + k - 2, p.y - k / 2 - 19, 4, 20);
+        for (const h of [6, 13]) g.lineStyle(2, VERB_COLOR.hack, blink ? 1 : 0.7).lineBetween(p.x - 8, p.y + 4 - h, p.x + 8, p.y - 4 - h);
+        continue;
+      }
       if (d.look === 'gate') {
         if (d.open && g.alpha === 0) continue;
         g.fillStyle(0x1d1a24).fillRect(d.x, d.y, d.w, d.h);
@@ -845,7 +1101,8 @@ export class LevelScene extends Phaser.Scene {
     }
     let shown = false;
     for (const p of this.puzzles) {
-      const g = this.puzzleFx.get(p.id)!.clear().setDepth(DEPTH.actors + p.y), c = VERB_COLOR[p.verb], x = Math.round(p.x), y = Math.round(p.y);
+      const at = this.iso?.projectFeet(p);
+      const g = this.puzzleFx.get(p.id)!.clear().setDepth(at?.depth ?? DEPTH.actors + p.y), c = VERB_COLOR[p.verb], x = at?.x ?? Math.round(p.x), y = at?.y ?? Math.round(p.y);
       const light = p.done ? done : blink ? c : 0x3a3340;
       g.fillStyle(0x000000, 0.25).fillEllipse(x, y, 14, 4);
       if (p.verb === 'hack') {
@@ -868,10 +1125,16 @@ export class LevelScene extends Phaser.Scene {
       if (this.work?.puzzle === p) {
         const w = 14, k = this.work.fraction;
         g.fillStyle(0x241520).fillRect(x - w / 2 - 1, y - 22, w + 2, 4).fillStyle(c).fillRect(x - w / 2, y - 21, Math.round(w * k), 2);
-      } else if (near && !shown && this.party.active.verb === p.verb) {
+      } else if (near && !shown && (this.iso || this.party.active.verb === p.verb)) {
         shown = true;
-        this.prompt.setText(lastDevice.pad ? 'B' : 'F').setTint(c).setPosition(x, y - 24 + (blink ? 0 : -1)).setVisible(true);
+        this.prompt.setText(this.party.active.verb !== p.verb ? 'Marcus' : lastDevice.pad ? 'B' : 'F').setTint(c).setPosition(x, y - 24 + (blink ? 0 : -1)).setVisible(true);
       }
+    }
+    if (this.iso && this.entrance && atCabinDoor(this.entrance, s) && !this.runner) {
+      const door = this.iso.projectFeet(this.entrance);
+      this.prompt.setText(lastDevice.pad ? 'B ENTER' : 'F ENTER').setTint(0xffdf8b)
+        .setPosition(door.x, door.y - 38).setVisible(true);
+      shown = true;
     }
     if (!shown || this.work) this.prompt.setVisible(false);
   }
@@ -892,7 +1155,8 @@ export class LevelScene extends Phaser.Scene {
 
   private trySwap(action: SwapAction) {
     const from = this.active;
-    const result = this.party.trySwap(this.party.targetFor(action), (def) => this.fits(def, from.x, from.y));
+    const feet = this.iso ? { x: from.body.center.x, y: from.body.bottom } : from;
+    const result = this.party.trySwap(this.party.targetFor(action), (def) => this.fits(def, feet.x, feet.y));
     // A press that lands on the cooldown stays buffered, so pressing just before it ends still swaps.
     if (result !== 'cooldown') this.controller.consume(action);
     if (result === 'no-room' || result === 'downed') this.flash(from, 0xff4040);
@@ -928,15 +1192,25 @@ export class LevelScene extends Phaser.Scene {
     if (this.slowmo) this.endSlowmo(); // slow-mo is Christian's alone
     for (const a of this.party.abilities) a?.end(); // and the drone Marcus'
     this.combo = { step: -1, since: 0 };
+    const feet = this.iso ? { x: from.body.center.x, y: from.body.bottom } : from;
     offStage(from);
-    onStage(to, from.x, from.y);
+    onStage(to, feet.x, feet.y);
+    if (this.iso) {
+      // enableBody resets to the texture corner. Apply the smaller foot offset
+      // immediately so this frame's projection and any catch-up steps use it.
+      to.body.updateFromGameObject();
+      to.body.prevFrame.copy(to.body.position);
+      to.setVisible(false);
+      this.iso.setCharacter(characterTexture(this.party.active));
+    }
     to.body.setVelocity(vx, vy);
-    this.rig.follow(to);
+    if (!this.iso) this.rig.follow(to);
     this.flash(to, 0xffffff);
   }
 
   /** Whether `def`'s feet hitbox has room with its feet at (x, y). */
   private fits(def: CharacterDef, x: number, y: number) {
+    if (this.iso) return fitsFeet(this.iso.grid, { x, y }, def.body, this.iso.trunks);
     const r = { x: x - def.body.w / 2, y: y - def.body.h, w: def.body.w, h: def.body.h };
     const w = this.physics.world.bounds;
     return r.x >= w.x && r.x + r.w <= w.right && r.y >= w.y && r.y + r.h <= w.bottom && rectFree(r, this.solid);
@@ -944,46 +1218,76 @@ export class LevelScene extends Phaser.Scene {
 
   /** Dev shooting dogs (G), and every shot's flight: into Marcus' guard, into him, or back into the dogs. */
   private flyShots(dt: number) {
-    const s = this.active, chest = { x: s.x, y: s.y - 10 };
+    const s = this.playerFeet, chest = this.iso ? s : { x: s.x, y: s.y - 10 };
     if (this.shooting)
       for (const d of this.brains) {
-        if (d.out || !d.seesTarget) continue;
+        if (d.out || d.frozen || !d.seesTarget) continue;
+        if (this.iso) {
+          const p = this.iso.projectFeet(d.feet);
+          if (!this.cameras.main.worldView.contains(p.x, p.y)) continue;
+        }
         const t = (this.reload.get(d) ?? SHOT.every * Math.random()) - dt * this.slow; // the first shot comes at a random moment, so a pack doesn't fire as one
         this.reload.set(d, t > 0 ? t : SHOT.every);
-        if (t <= 0 && Phaser.Math.Distance.BetweenPoints(d.sprite, s) > SHOT.minRange) this.shots.push(fire({ x: d.sprite.x, y: d.sprite.y - 8 }, chest, d)), sfx(this, 'shot');
+        if (t <= 0 && Phaser.Math.Distance.BetweenPoints(d.feet, s) > SHOT.minRange) {
+          if (this.iso) this.shots.push(elevate(this.iso, fire(d.feet, chest, d), chest));
+          else this.shots.push(fire({ x: d.sprite.x, y: d.sprite.y - 8 }, chest, d));
+          sfx(this, 'shot');
+        }
       }
     const near = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y) <= SHOT.radius;
     this.shots = this.shots.filter((shot) => {
       shot.t += dt * this.slow;
-      if (shot.ice === 'ball') {
-        // Ice balls bounce off walls and trunks, losing a little speed each time, and shatter on one bounce too many.
-        if (bounceMove(shot, dt * this.slow, (x, y) => this.blocked(x, y))) {
-          if (++shot.bounces! > ICE.bounces) return this.chip(shot.pos, shot.vel, 6, Math.PI, 45, 160), false; // shatters
-          (shot.vel.x *= ICE.keep), (shot.vel.y *= ICE.keep);
-          this.chip(shot.pos, shot.vel, 3, 0.8, 40, 110);
+      let dog: DogAI | undefined;
+      if (this.iso) {
+        const live = shot.back ? this.brains.filter(d => !d.out) : [];
+        const result = shot.t > (shot.life ?? SHOT.life) ? 'wall' :
+          advanceShot(this.iso, shot, dt * this.slow, shot.back ? live.map(d => d.feet) : [chest], this.iso.water?.ice);
+        if (result === 'flying') return true;
+        const at = this.shotPoint(shot);
+        if (result === 'bounce') {
+          this.chip(at, worldToScreenDir(shot.vel), 3, 0.8, 40, 110);
+          return true;
         }
-      } else (shot.pos.x += shot.vel.x * dt * this.slow), (shot.pos.y += shot.vel.y * dt * this.slow);
-      if (shot.ice) this.iceOnPuzzle(shot.pos);
-      if (shot.t > (shot.life ?? SHOT.life) || this.blocked(shot.pos.x, shot.pos.y)) {
-        if (shot.ice === 'big') this.burst(shot.pos); // the big ball bursts wherever it ends
-        if (shot.scrap && shot.t <= shot.life!) this.chip(shot.pos, { x: -shot.vel.x, y: -shot.vel.y }, 2, 0.6, 40, 90, MINIGUN.core); // a ricochet off the wall
-        if (shot.ice === 'ball') this.melt(shot.pos);
-        return false; // fizzles, or hits a wall
+        if (result === 'wall') {
+          if (shot.ice === 'big') this.burst(shot);
+          else if (shot.ice) this.melt(at);
+          else if (shot.scrap) this.chip(at, worldToScreenDir(shot.vel), 2, 0.6, 40, 90, MINIGUN.core);
+          return false;
+        }
+        dog = live[result];
+      } else {
+        if (shot.ice === 'ball') {
+          // Ice balls bounce off walls and trunks, losing a little speed each time, and shatter on one bounce too many.
+          if (bounceMove(shot, dt * this.slow, (x, y) => this.blocked(x, y))) {
+            if (++shot.bounces! > ICE.bounces) return this.chip(shot.pos, shot.vel, 6, Math.PI, 45, 160), false; // shatters
+            (shot.vel.x *= ICE.keep), (shot.vel.y *= ICE.keep);
+            this.chip(shot.pos, shot.vel, 3, 0.8, 40, 110);
+          }
+        } else (shot.pos.x += shot.vel.x * dt * this.slow), (shot.pos.y += shot.vel.y * dt * this.slow);
+        if (shot.ice) this.iceOnPuzzle(shot.pos);
+        if (shot.t > (shot.life ?? SHOT.life) || this.blocked(shot.pos.x, shot.pos.y)) {
+          if (shot.ice === 'big') this.burst(shot); // the big ball bursts wherever it ends
+          if (shot.scrap && shot.t <= shot.life!) this.chip(shot.pos, { x: -shot.vel.x, y: -shot.vel.y }, 2, 0.6, 40, 90, MINIGUN.core); // a ricochet off the wall
+          if (shot.ice === 'ball') this.melt(shot.pos);
+          return false; // fizzles, or hits a wall
+        }
+        if (shot.back) dog = this.brains.find(d => !d.out && near(shot.pos, { x: d.sprite.x, y: d.sprite.y - 8 }));
+        else if (!near(shot.pos, chest)) return true;
       }
+      const impact = this.shotPoint(shot);
       if (shot.back) {
-        const d = this.brains.find((d) => !d.out && near(shot.pos, { x: d.sprite.x, y: d.sprite.y - 8 }));
+        const d = dog;
         if (!d) return true;
-        if (shot.ice === 'big') return this.burst(shot.pos), false;
+        if (shot.ice === 'big') return this.burst(shot), false;
         const k = (shot.ice ? 80 : shot.scrap ? MINIGUN.push : 60) / Math.hypot(shot.vel.x, shot.vel.y);
         if (shot.ice) this.freeze(20); // a small pop per hit, short enough that a stream doesn't stutter
         if (d.takeHit(shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
-        if (shot.scrap) return this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: false }), false;
+        if (shot.scrap) return this.sparks.push({ x: impact.x, y: impact.y, at: this.time.now, big: false }), false;
         if (shot.ice) d.chill(ICE.chill, ICE.slow);
-        if (shot.ice) this.chip(shot.pos, shot.vel, 6, Math.PI / 3, 60, 150); // ice shards thrown on through the dog
-        else this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: true });
+        if (shot.ice) this.chip(impact, this.iso ? worldToScreenDir(shot.vel) : shot.vel, 6, Math.PI / 3, 60, 150); // ice shards thrown on through the dog
+        else this.sparks.push({ x: impact.x, y: impact.y, at: this.time.now, big: true });
         return false;
       }
-      if (!near(shot.pos, chest)) return true;
       // Mid spin, every shot that reaches him is knocked away, from any side.
       const sw = this.swing, spinning = !!sw && sw.def.arc >= 360 && swingPhase(sw.def, sw.t) === 'active';
       const what = spinning ? 'deflect' : meet(shot, this.facing, this.guard.meetT);
@@ -992,12 +1296,15 @@ export class LevelScene extends Phaser.Scene {
         this.hit({ x: shot.vel.x / l, y: shot.vel.y / l }, SHOT.damage);
         return false;
       }
-      this.sparks.push({ x: shot.pos.x, y: shot.pos.y, at: this.time.now, big: what === 'deflect' });
+      this.sparks.push({ x: impact.x, y: impact.y, at: this.time.now, big: what === 'deflect' });
       if (what === 'block') return void sfx(this, 'block'), this.party.stamina[this.party.activeIndex].spend(SHOT.blockShot), false;
       // Deflect: back at the dog that fired it, or the nearest one if it's gone, with a beat of freeze so it feels earned.
       const from = shot.from instanceof DogAI && !shot.from.out ? shot.from : this.brains.filter((d) => !d.out)
         .sort((a, b) => Phaser.Math.Distance.BetweenPoints(a.sprite, shot.pos) - Phaser.Math.Distance.BetweenPoints(b.sprite, shot.pos))[0];
-      sendBack(shot, from && { x: from.sprite.x, y: from.sprite.y - 8 });
+      if (this.iso) {
+        sendBack(shot, from?.feet);
+        elevate(this.iso, shot, from?.feet);
+      } else sendBack(shot, from && { x: from.sprite.x, y: from.sprite.y - 8 });
       if (!spinning) this.deflectT = DEFLECT_ANIM;
       this.freeze(60);
       sfx(this, 'deflect');
@@ -1031,13 +1338,23 @@ export class LevelScene extends Phaser.Scene {
 
   /** Where Jonas' ball leaves his stick: a little ahead of him, at knee height. */
   private stick() {
-    const s = this.active, f = this.facing;
+    const s = this.iso?.sprite ?? this.active, f = this.visualFacing;
     return { x: s.x + f.x * 7, y: s.y - 6 + f.y * 4 };
   }
 
   /** Jonas' deep freeze bursts: every dog round `at` freezes solid. */
-  private burst(at: Vec) {
-    for (const d of this.brains) if (!d.out && Math.hypot(d.sprite.x - at.x, d.sprite.y - 8 - at.y) <= ICE.burst + BODY_PAD) d.freeze(ICE.freeze);
+  private burst(shot: Shot) {
+    const at = this.shotPoint(shot);
+    if (this.iso) {
+      // The burst sheds one visible shard. Only its landing disturbs the pool.
+      if(shot.flight && shot.flight.z>surfaceZ(this.iso.grid,shot.pos.x,shot.pos.y)+1)
+        this.iso.water?.ice(shot.pos,shot.flight.z);
+      for (const d of this.brains) {
+        const p = d.feet, z = shot.flight!.z;
+        if (!d.out && Math.hypot(p.x - shot.pos.x, p.y - shot.pos.y, chestZ(this.iso, p) - z) <= ICE.burst + BODY_PAD &&
+          clearRay(this.iso, shot.pos, z, p)) d.freeze(ICE.freeze);
+      }
+    } else for (const d of this.brains) if (!d.out && Math.hypot(d.sprite.x - at.x, d.sprite.y - 8 - at.y) <= ICE.burst + BODY_PAD) d.freeze(ICE.freeze);
     for (const p of this.puzzles) if (!p.done && p.verb === 'freeze' && Math.hypot(p.x - at.x, p.y - 8 - at.y) <= ICE.burst + PUZZLE_REACH) this.solvePuzzle(p);
     this.bursts.push({ x: at.x, y: at.y, at: this.time.now });
     this.shake(120, 0.005);
@@ -1045,7 +1362,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private drawShots() {
-    const g = this.shotFx.clear(), s = this.active;
+    const g = this.shotFx.clear(), s = this.iso?.sprite ?? this.active;
     // The spin slash is charged: a pulsing blue ring round his feet says letting go will spin.
     if (this.charge >= BLADE.spinHold && !this.swing)
       for (const [w, a] of [[3, 0.25], [1, 0.8]] as const) g.lineStyle(w, 0x6fa8ff, a * (0.7 + 0.3 * Math.sin(this.time.now / 60))).strokeEllipse(s.x, s.y - 1, 26, 10);
@@ -1056,7 +1373,17 @@ export class LevelScene extends Phaser.Scene {
       g.fillStyle(ICE.glow, 0.25 * (1 - p)).fillEllipse(b.x, b.y + 6, r * 2, r);
       g.lineStyle(2, ICE.core, 1 - p).strokeEllipse(b.x, b.y + 6, r * 2, r);
     }
-    for (const { pos, vel, back, ice, scrap } of this.shots) {
+    // Each airborne object sorts independently against cliff faces and tree canopies.
+    for (const layer of this.flightLayers) layer.clear();
+    let index = 0;
+    for (const shot of this.shots) {
+      const { back, ice, scrap } = shot;
+      const projected = this.iso?.projectFeet(shot.pos, shot.flight!.z);
+      const pos = projected ?? shot.pos;
+      const vel = this.iso ? worldToScreenDir(shot.vel) : shot.vel;
+      if (shot.flight) vel.y -= shot.flight.vz;
+      const g = projected ? (this.flightLayers[index] ??= this.add.graphics()).setDepth(projected.depth) : this.shotFx;
+      index++;
       if (scrap) {
         // A short hot tracer with a red glow: Kristian's, not Marcus' blue.
         const l = Math.hypot(vel.x, vel.y) || 1, tail = { x: pos.x - (vel.x / l) * 5, y: pos.y - (vel.y / l) * 5 };
@@ -1067,7 +1394,8 @@ export class LevelScene extends Phaser.Scene {
         // A round ice ball: a shadow on the ground under it, a short fading trail, a dark rim so it reads on sand and grass,
         // solid ice and a white glint.
         const r = ice === 'big' ? 4 : 2, l = Math.hypot(vel.x, vel.y) || 1;
-        g.fillStyle(0x1a1c24, 0.35).fillEllipse(pos.x, pos.y + 8, r * 2 + 1, Math.max(1, r / 2) + 1);
+        const shadow = this.iso?.projectFeet(shot.pos) ?? { x: pos.x, y: pos.y + 8 };
+        g.fillStyle(0x1a1c24, 0.35).fillEllipse(shadow.x, shadow.y, r * 2 + 1, Math.max(1, r / 2) + 1);
         for (let i = 1; i <= 3; i++) {
           const d = (r + 1) * i + 1, w = i === 1 ? 2 : 1;
           g.fillStyle(i === 3 ? 0x3b78c4 : ICE.glow, 0.8 - i * 0.2).fillRect(Math.round(pos.x - (vel.x / l) * d - w / 2), Math.round(pos.y - (vel.y / l) * d - w / 2), w, w);
@@ -1089,7 +1417,7 @@ export class LevelScene extends Phaser.Scene {
     if (this.guardT !== undefined && meet({ pos: this.active, vel: push, t: 0, back: false }, this.facing, Infinity) === 'block') {
       this.knock = { x: push.x * 0.4, y: push.y * 0.4 };
       this.hurt = HURT * 0.5;
-      this.sparks.push({ x: this.active.x + this.facing.x * 6, y: this.active.y - 10 + this.facing.y * 4, at: this.time.now, big: false });
+      this.sparks.push({ x: (this.iso?.sprite ?? this.active).x + this.visualFacing.x * 6, y: (this.iso?.sprite ?? this.active).y - 10 + this.visualFacing.y * 4, at: this.time.now, big: false });
       this.party.stamina[this.party.activeIndex].spend(SHOT.blockBite);
       return void sfx(this, 'block');
     }
@@ -1117,6 +1445,21 @@ export class LevelScene extends Phaser.Scene {
   private drawZones() {
     this.flags.clear();
     for (const z of this.zones) {
+      if (this.iso) {
+        const p = this.iso.projectFeet({ x: z.x + z.w / 2, y: z.y + z.h / 2 });
+        this.spots.set(z.id, p);
+        if (z.kind === 'Checkpoint') {
+          const flag = this.add.graphics().setPosition(p.x + 8, p.y).setDepth(p.depth);
+          this.flags.set(z.id, flag);
+          this.drawFlag(flag, this.reached.has(z.id));
+        } else if (z.kind === 'LevelExit') {
+          const g = this.add.graphics().setDepth(p.depth - 1e-7);
+          const points = [[0,-8],[16,0],[0,8],[-16,0]].map(([x,y]) => new Phaser.Math.Vector2(p.x+x,p.y+y));
+          g.lineStyle(3, 0x241520).strokePoints(points, true).lineStyle(1, SLOWMO.gold).strokePoints(points, true);
+          text(this, p.x, p.y - 14, 'Exit', { color: SLOWMO.gold }).setDepth(p.depth);
+        }
+        continue;
+      }
       const foot = z.y + z.h, g = this.add.graphics().setDepth(DEPTH.actors + foot);
       if (z.kind === 'Checkpoint') {
         this.flags.set(z.id, g.setPosition(z.x + z.w - 2, foot)); // at the side, so whoever stands in it doesn't hide it
@@ -1155,7 +1498,8 @@ export class LevelScene extends Phaser.Scene {
       sfx(this, 'checkpoint');
       this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id) };
       this.drawFlag(this.flags.get(z.id)!, true);
-      const label = note(this, s.x, s.y - 36, 'Checkpoint', SLOWMO.gold).setDepth(DEPTH.ui);
+      const actor = this.iso?.sprite ?? s;
+      const label = note(this, actor.x, actor.y - 36, 'Checkpoint', SLOWMO.gold).setDepth(DEPTH.ui);
       this.tweens.add({ targets: label, y: label.y - 12, alpha: 0, delay: 600, duration: 500, onComplete: () => label.destroy() });
     }
   }
@@ -1171,7 +1515,8 @@ export class LevelScene extends Phaser.Scene {
     this.controller.clearPresses(); // a press still buffered from fighting mustn't count as the first skip press
     this.cutsceneAt = this.time.now;
     // shortcut: a reference to a dog looks where it stood on the map, not where it is now; track live actors with step 4's actor steps.
-    const spot = (st: CutsceneStep) => (st.do === 'pan' ? this.spots.get(z.props[st.to] as number) : st.do === 'back' ? { x: this.active.x, y: this.active.y - 10 } : undefined);
+    const actor = this.iso?.sprite ?? this.active;
+    const spot = (st: CutsceneStep) => (st.do === 'pan' ? this.spots.get(z.props[st.to] as number) : st.do === 'back' ? { x: actor.x, y: actor.y - 10 } : undefined);
     cam.stopFollow();
     this.endCutscene = letterbox(this.scene.get('hud'));
     this.runner = new Runner(steps, {
@@ -1183,7 +1528,7 @@ export class LevelScene extends Phaser.Scene {
         const p = spot(st);
         cam.panEffect.reset();
         if (p) cam.centerOn(p.x, p.y);
-        if (st.do === 'back') this.rig.follow(this.active);
+        if (st.do === 'back') this.rig.follow(actor);
       },
     });
     this.cutsceneZone = z.id;
@@ -1216,7 +1561,8 @@ export class LevelScene extends Phaser.Scene {
     const s = this.active, health = this.party.health[this.party.activeIndex];
     if (this.done || this.runner || !s?.active) return;
     for (const p of this.pickups) {
-      if (Phaser.Math.Distance.Between(s.x, s.y, p.img.x, p.img.y) > REACH) continue;
+      const pos = p.world ?? p.img;
+      if (Phaser.Math.Distance.BetweenPoints(s, pos) > REACH || (this.isoNav && !this.isoNav.melee(s, pos))) continue;
       if (p.kind === 'heal' && health.hp >= health.max) continue;
       if (p.kind === 'heal') health.hp = Math.min(health.max, health.hp + HEAL);
       this.taken.add(p.id);
@@ -1225,7 +1571,8 @@ export class LevelScene extends Phaser.Scene {
       this.tweens.killTweensOf(p.img);
       this.tweens.add({ targets: p.img, y: p.img.y - 10, alpha: 0, scale: 1.5, duration: 250, onComplete: () => p.img.destroy() });
       const got = this.treats.filter((id) => this.taken.has(Number(id))).length;
-      const label = note(this, s.x, s.y - 36, p.kind === 'treat' ? `Treat ${got}/${this.treats.length}` : `+${HEAL}`, p.kind === 'treat' ? 0xf2a846 : 0x9bd36a).setDepth(DEPTH.ui);
+      const actor = this.iso?.sprite ?? s;
+      const label = note(this, actor.x, actor.y - 36, p.kind === 'treat' ? `Treat ${got}/${this.treats.length}` : `+${HEAL}`, p.kind === 'treat' ? 0xf2a846 : 0x9bd36a).setDepth(DEPTH.ui);
       this.tweens.add({ targets: label, y: label.y - 12, alpha: 0, delay: 500, duration: 400, onComplete: () => label.destroy() });
     }
   }
@@ -1247,15 +1594,22 @@ export class LevelScene extends Phaser.Scene {
     }
     this.scene.pause();
     this.scene.pause('hud');
-    this.scene.launch('complete', { name: level?.name ?? this.mapKey, level: level?.id, next: next?.id, time, best, saved, treats: this.treats.length ? [treats, this.treats.length] : undefined });
+    this.scene.launch('complete', { name: level?.name ?? (this.iso ? 'Terrace Trail' : this.mapKey), level: level?.id, next: next?.id, time, best, saved, treats: this.treats.length ? [treats, this.treats.length] : undefined });
   }
 
   private flash(s: CharSprite, color: number) {
-    s.setTint(color).setTintMode(Phaser.TintModes.FILL);
-    this.time.delayedCall(80, () => s.clearTint());
+    const target = this.iso?.sprite ?? s;
+    target.setTint(color).setTintMode(Phaser.TintModes.FILL);
+    this.time.delayedCall(80, () => target.clearTint());
   }
 
   update(_time: number, delta: number) {
+    if (this.iso && this.riverIntro && this.scene.isActive('hud')) {
+      this.riverIntro=false;
+      const props:Zone['props']={cutscene:'river'};
+      for(const {id} of riverStops) props[String(id)]=id;
+      this.playCutscene({id:100,kind:'Trigger',x:0,y:0,w:0,h:0,props});
+    }
     if (this.runner) this.tickCutscene(this.runner, delta);
     else if (this.controller.getIntent(performance.now()).pressed.has('pause')) {
       this.controller.consume('pause');
@@ -1274,20 +1628,24 @@ export class LevelScene extends Phaser.Scene {
     const s = this.active;
     this.worldT += (delta / 1000) * this.slow;
     const worldDt = Math.min(delta / 1000, 0.05) * this.slow;
+    this.iso?.weather(worldDt,tuning);
+    const velocity = this.iso ? this.travelled : s.body.velocity;
+    if (this.iso) this.iso.place({ x: s.body.center.x, y: s.body.bottom }, this.party.active.body, worldDt);
+    const actor = this.iso?.sprite ?? s;
     // y-sort by feet. In slow-mo he's lifted over the darkening, so he stays in full colour;
     // the dogs are lifted the same way (DogAI.update) and sorted with him, so a dog in front of him draws in front.
     // shortcut: that also draws them over tree tops and roofs while it lasts; sort them under Above if it shows.
-    s.setDepth(this.slowmo ? DEPTH.effects - 2.5 + s.y * 1e-5 : DEPTH.actors + s.y);
+    if (!this.iso) actor.setDepth(this.slowmo ? DEPTH.effects - 2.5 + actor.y * 1e-5 : DEPTH.actors + actor.y);
     // Invincibility frames show as flicker.
-    s.setAlpha(this.party.health[this.party.activeIndex].invulnerable && Math.floor(this.time.now / 60) % 2 ? 0.3 : 1);
+    actor.setAlpha(this.party.health[this.party.activeIndex].invulnerable && Math.floor(this.time.now / 60) % 2 ? 0.3 : 1);
     const { sprite } = this.party.active;
     // Placeholders show facing with a dot; real art shows it with the animation.
-    this.facingDot.setVisible(!sprite).setPosition(s.x + this.facing.x * 5, s.y - 14 + this.facing.y * 5).setDepth(s.depth + 0.5);
+    this.facingDot.setVisible(!sprite).setPosition(actor.x + this.facing.x * 5, actor.y - 14 + this.facing.y * 5).setDepth(actor.depth + 0.5);
     if (sprite) {
-      const speed = s.body.velocity.length();
+      const speed = velocity.length();
       const { row, flip } = sheetDir(this.dir);
       const run = `${sprite}/run-${row}`;
-      const running = this.sprinting && this.anims.exists(run);
+      const running = speed > 5 && this.sprinting && this.anims.exists(run);
       const key = running ? run : `${sprite}/${speed > 5 ? 'walk' : 'idle'}-${row}`;
       const sw = this.swing, hit = sw?.def.anim && this.anims.get(`${sprite}/${sw.def.anim}-${row}`);
       // A pose from the bigger attack sheet: the swing's animation, else a deflect, else the guard. k: how far into it (0–1).
@@ -1296,7 +1654,7 @@ export class LevelScene extends Phaser.Scene {
         : this.guardT !== undefined ? { anim: 'guard', k: this.guardT / GUARD_UP } : undefined;
       const att = this.party.active.attackSprite, big = pose && att && this.anims.get(`${att.key}/${pose.anim}-${row}`);
       this.bakedSwing = !!(sw && big);
-      s.setVisible(!big);
+      actor.setVisible(!big);
       this.attackView.setVisible(!!big);
       if (pose && big && att) {
         // The bigger sheet over his spot, its feet on his. Past the end it holds the last frame (the raised guard).
@@ -1307,33 +1665,52 @@ export class LevelScene extends Phaser.Scene {
         const i = r === undefined || !sw || !d ? Math.floor(pose.k * n)
           : sw.t < d.windup ? Math.floor((sw.t / d.windup) * r) : r + Math.floor(((sw.t - d.windup) / (d.active + d.recovery)) * (n - r));
         this.attackView.setTexture(att.key, big.frames[Math.min(n - 1, i)].textureFrame);
-        this.attackView.setOrigin(0.5, (att.size - feet(att.key) + feet(sprite)) / att.size);
-        this.attackView.setPosition(s.x, s.y).setFlipX(flip).setDepth(s.depth).setAlpha(s.alpha);
+        this.attackView.setOrigin(0.5, (att.size - feet(att.key) + (this.iso ? 0 : feet(sprite))) / att.size);
+        this.attackView.setPosition(actor.x, actor.y).setFlipX(flip).setDepth(actor.depth).setAlpha(actor.alpha);
       } else if (sw && hit) {
         // The attack animation runs once over the swing, frame picked by how far into it we are.
         const total = sw.def.windup + sw.def.active + sw.def.recovery, n = hit.frames.length;
-        s.anims.stop();
-        s.setFlipX(flip).setFrame(hit.frames[Math.min(n - 1, Math.floor((sw.t / total) * n))].textureFrame);
-      } else s.setFlipX(flip).play(key, true);
+        actor.anims.stop();
+        actor.setFlipX(flip).setFrame(hit.frames[Math.min(n - 1, Math.floor((sw.t / total) * n))].textureFrame);
+      } else actor.setFlipX(flip).play(key, true);
       // Playback follows speed, so feet don't slide while speeding up or slowing down. Full rate at sprint speed for the
       // run and at walk speed for the walk (a character without a run plays its walk faster while sprinting).
       const full = this.moveParams(this.party.active, running).maxSpeed;
-      s.anims.timeScale = speed > 5 ? Phaser.Math.Clamp((speed / full) * tuning.animSpeed, 0.3, 2) : 1;
+      actor.anims.timeScale = speed > 5 ? Phaser.Math.Clamp((speed / full) * tuning.animSpeed, 0.3, 2) : 1;
     }
-    this.rig.update(s.body.velocity, this.moveParams(this.party.active, this.sprinting).maxSpeed, delta / 1000);
-    this.drawStamina(s, delta / 1000);
-    this.drawSwing(s);
+    this.rig.update(this.iso ? worldToScreenDir(velocity) : velocity, this.moveParams(this.party.active, this.sprinting).maxSpeed, delta / 1000);
+    this.drawStamina(actor, delta / 1000);
+    this.drawSwing(actor);
     this.drawDrone();
     this.drawShots();
-    this.drawMinigun(s);
-    this.drawPuzzles(s);
-    this.drawSlowmo(s);
-    this.drawShaders(s);
+    this.drawMinigun(actor);
+    this.drawPuzzles(this.playerFeet);
+    this.drawSlowmo(actor);
+    this.drawShaders(actor);
+    if (this.iso) {
+      const grass=this.iso.verge;
+      if(grass && s.active) {
+        const sw=this.swing;
+        const sweep=sw?.def.saber && swingPhase(sw.def,sw.t)==='active' ? sw.def : undefined;
+        const fast=this.sprinting && velocity.lengthSq()>25;
+        grass.disturb(this.playerFeet,this.party.active.body.w+(fast?5:0),fast?1.45:.84,sweep,this.facing);
+      }
+      for (const dog of this.brains) {
+        dog.update(this.time.now, this.iso.debug);
+        if(grass && !dog.out) grass.disturb(dog.feet,10,dog.state==='chase'?1.25:.7);
+      }
+      grass?.step(worldDt);
+      if (!s.active) actor.setVisible(false);
+      return;
+    }
+
     if (this.windView.visible) this.drawWind();
     this.trees.update(this.worldT, (delta / 1000) * this.slow, tuning, s);
     this.leaves.update(this.worldT, worldDt, tuning);
     this.hanging.update(this.worldT, worldDt, tuning);
     this.look.update(Math.min(delta / 1000, 0.05), tuning.light);
+    this.fog.update(this.worldT, tuning, s);
+    this.waterfalls.update(this.worldT);
     this.dogs.face(this.active.x, this.active.y - 8);
     for (const d of this.brains) d.update(this.time.now, this.physics.world.drawDebug);
     if (this.grass) {
@@ -1346,19 +1723,25 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
+  private get visualVelocity() {
+    return this.iso ? worldToScreenDir(this.travelled) : this.active.body.velocity;
+  }
+
   /**
    * Slow-mo on screen: the world darkens to a warm dusk under the lightning so it blazes, the screen edges glow orange, and
    * SpeedFx puts the lightning, trail and afterimages on Christian. All of it follows how far the world has slowed.
    * The bolts at the screen edges are the HUD's.
    */
-  private drawSlowmo(s: CharSprite) {
+  private drawSlowmo(s: Phaser.GameObjects.Sprite) {
     // The world's speed snaps back at once, but the look fades out over FADE_OUT ms so the colour doesn't pop.
     const look = this.slowLook, k = this.slowmo && tuning.slowmo < 1
       ? (look.k = Phaser.Math.Clamp((1 - this.slow) / (1 - tuning.slowmo), 0, 1))
       : look.k * Math.max(0, 1 - (this.time.now - look.endedAt) / FADE_OUT);
-    this.shade.setVisible(k > 0);
+    // Iso keeps the fighters in terrain depth order during slow-mo. Use a
+    // lighter wash so both teams stay readable under it.
+    this.shade.setAlpha(this.iso ? 0.52 : 1).setVisible(k > 0);
     this.vignette.setActive(k > 0);
-    this.speedFx.update(this.time.now, s, k, { bolts: tuning.speedLightning > 0, gap: tuning.ghostGap, alpha: tuning.ghostAlpha });
+    this.speedFx.update(this.time.now, s, this.visualVelocity, k, { bolts: tuning.speedLightning > 0, gap: tuning.ghostGap, alpha: tuning.ghostAlpha });
     if (!k) return;
     const view = this.cameras.main.worldView, c = Phaser.Display.Color.Interpolate.ColorWithColor(Phaser.Display.Color.ValueToColor(0xffffff), Phaser.Display.Color.ValueToColor(SLOWMO.shade), 1, k);
     this.shade.setPosition(view.x - 8, view.y - 8).setSize(view.width + 16, view.height + 16).setFillStyle(Phaser.Display.Color.GetColor(c.r, c.g, c.b));
@@ -1367,7 +1750,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** Our shader filters (shader blueprint §7): the shockwave ring and the heat haze behind Christian. Positions are screen px. */
-  private drawShaders(s: CharSprite) {
+  private drawShaders(s: Phaser.GameObjects.Sprite) {
     if (!this.wave || !this.shimmer) return;
     const cam = this.cameras.main, view = cam.worldView, now = this.time.now;
     const screen = (x: number, y: number) => [(x - view.x) * cam.zoom, (y - view.y) * cam.zoom];
@@ -1378,7 +1761,7 @@ export class LevelScene extends Phaser.Scene {
       [this.wave.x, this.wave.y] = screen(w.x, w.y);
       Object.assign(this.wave, { radius: radius * cam.zoom, strength, thickness: 10 * cam.zoom });
     }
-    const v = s.body.velocity, speed = v.length();
+    const v = this.visualVelocity, speed = Math.hypot(v.x, v.y);
     this.shimmer.setActive(tuning.fxShimmer > 0 && this.slowmo && speed > 10);
     if (this.shimmer.active) {
       [this.shimmer.x, this.shimmer.y] = screen(s.x - (v.x / speed) * 14, s.y - 12 - (v.y / speed) * 14); // just behind him
@@ -1389,12 +1772,13 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** Placeholder for the wrench: a pale arc sweeping across the front during the active part, fading in recovery. */
-  private drawSwing(s: CharSprite) {
+  private drawSwing(s: Vec) {
     const g = this.swingFx.clear(), sw = this.swing;
     this.drawSparks(g);
     if (!sw || sw.def.ball) return; // a shot has no arc to draw
     const d = sw.def, into = sw.t - d.windup;
-    const a = Math.atan2(this.facing.y, this.facing.x), f = this.facing;
+    const f = this.visualFacing;
+    const a = Math.atan2(f.y, f.x);
     const sweep = Math.max(0, Math.min(1, into / d.active)), fade = into <= d.active ? 1 : 1 - (into - d.active) / d.recovery;
     if (d.saber && this.bakedSwing) return;
     if (d.saber) return this.drawSaber(g, s, a, sw.step % 2 ? -1 : 1, d, sweep, fade, into > 0);
@@ -1418,12 +1802,19 @@ export class LevelScene extends Phaser.Scene {
       g.lineStyle(3, DRONE.glow, 0.5 * k).strokePoints(px(z.bolt.main)).lineStyle(1, DRONE.core, k).strokePoints(px(z.bolt.main));
       for (const f of z.bolt.forks) g.lineStyle(1, DRONE.glow, 0.8 * k).strokePoints(px(f));
     }
-    for (const d of this.drones) this.drawOneDrone(g, d, now);
+    for (const layer of this.droneLayers) layer.clear();
+    this.drones.forEach((d, i) => {
+      if (!this.iso) return this.drawOneDrone(g, d, now);
+      const z = surfaceZ(this.iso.grid, d.pos.x, d.pos.y) + DRONE.height;
+      const layer = this.droneLayers[i] ??= this.add.graphics();
+      this.drawOneDrone(layer.setDepth(this.iso.projectFeet(d.pos, z).depth), d, now);
+    });
   }
 
   private drawOneDrone(g: Phaser.GameObjects.Graphics, d: Drone, now: number) {
-    const x = Math.round(d.pos.x), y = Math.round(d.pos.y - DRONE.height + Math.sin(d.t * 6) * 1.5), spin = Math.floor(now / 50) % 2;
-    g.fillStyle(0x000000, 0.25).fillEllipse(x, Math.round(d.pos.y), 8, 3);
+    const p = this.iso?.projectFeet(d.pos) ?? d.pos;
+    const x = Math.round(p.x), y = Math.round(p.y - DRONE.height + Math.sin(d.t * 6) * 1.5), spin = Math.floor(now / 50) % 2;
+    g.fillStyle(0x000000, 0.25).fillEllipse(x, Math.round(p.y), 8, 3);
     g.fillStyle(0x10141c).fillRect(x - 4, y - 1, 9, 4).fillStyle(DRONE.body).fillRect(x - 3, y - 1, 7, 3);
     g.fillStyle(0x10141c).fillRect(x - 5, y - 2, 1, 2).fillRect(x + 5, y - 2, 1, 2); // rotor arms
     g.fillStyle(0xc8d4e0, 0.8).fillRect(x - 7 + spin, y - 3, 4, 1).fillRect(x + 4 - spin, y - 3, 4, 1); // rotors blur
@@ -1434,7 +1825,7 @@ export class LevelScene extends Phaser.Scene {
    * Marcus' blade: held ready at the start of the arc in the windup, then it sweeps across (`dir` -1 the other way),
    * leaving a fading trail of ghost blades, and fades out in recovery. A dark hilt in his hand, a white core, a blue glow.
    */
-  private drawSaber(g: Phaser.GameObjects.Graphics, s: CharSprite, a: number, dir: number, d: Swing, k: number, fade: number, swung: boolean) {
+  private drawSaber(g: Phaser.GameObjects.Graphics, s: Vec, a: number, dir: number, d: Swing, k: number, fade: number, swung: boolean) {
     const half = ((d.arc / 2) * Math.PI) / 180, hand = { x: s.x + Math.cos(a) * 3, y: s.y - 9 + Math.sin(a) * 2 }, len = d.radius - 5;
     const at = (t: number) => a + dir * (-half + 2 * half * t);
     const blade = (ang: number, alpha: number, core = true) => {
@@ -1460,7 +1851,7 @@ export class LevelScene extends Phaser.Scene {
     // Jonas' stick snapping through: a short pale arc at his stick for two frames as the ball leaves.
     const sw = this.swing;
     if (sw?.def.ball && sw.t >= sw.def.windup && sw.t < sw.def.windup + 0.04) {
-      const at = this.stick(), a0 = Math.atan2(this.facing.y, this.facing.x);
+      const at = this.stick(), a0 = Math.atan2(this.visualFacing.y, this.visualFacing.x);
       for (let i = -3; i <= 3; i++) {
         const a = a0 + i * 0.35;
         g.fillStyle(Math.abs(i) < 2 ? ICE.core : ICE.glow, 0.9).fillRect(Math.round(at.x - this.facing.x * 3 + Math.cos(a) * 5), Math.round(at.y - this.facing.y * 2 + Math.sin(a) * 4), 1, 1);
@@ -1491,7 +1882,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** A thin bar under the active character's feet, hidden while full. Red while winded, flashing while exhausted. */
-  private drawStamina(s: CharSprite, dt: number) {
+  private drawStamina(s: Vec, dt: number) {
     const st = this.party.stamina[this.party.activeIndex];
     const g = this.staminaBar.clear();
     this.drawSweat(g, s, st.exhausted, dt);
@@ -1503,7 +1894,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** Sweat drops popping off the head while exhausted: 1×2 px, light water blues from the palette. */
-  private drawSweat(g: Phaser.GameObjects.Graphics, s: CharSprite, exhausted: boolean, dt: number) {
+  private drawSweat(g: Phaser.GameObjects.Graphics, s: Vec, exhausted: boolean, dt: number) {
     if (exhausted && this.time.now >= this.nextSweat) {
       const side = Math.random() < 0.5 ? -1 : 1;
       this.sweat.push({ x: s.x + side * 5, y: s.y - 26, vx: side * (10 + Math.random() * 10), vy: -30, age: 0 });

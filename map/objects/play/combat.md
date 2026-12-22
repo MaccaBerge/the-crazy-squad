@@ -48,3 +48,9 @@ A swing is data with windup, active and recovery parts; the arc only hits during
 
 - Source: [src/combat/swing.ts](../../../src/combat/swing.ts)
 - Design: [docs/combat-blueprint.md](../../../docs/combat-blueprint.md)
+
+## Isometric combat
+
+The isometric level shares the combat step and ability timers. `src/combat/isoShots.ts` handles absolute shot
+height, swept contact, ricochets and sight from the emitter. `LevelScene` resolves impacts and projects effects
+with `IsoView`. See `src/combat/isoShots.test.ts` and the [playtest controls](../../../docs/isometric-blueprint.md).

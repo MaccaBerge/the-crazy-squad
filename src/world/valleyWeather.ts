@@ -1,0 +1,197 @@
+import { rainfall, shower, wetGround } from './rain';
+import { transmission } from './canopy';
+import type { valleyLight } from './valleyLight';
+import { probe } from '../valleyPerf';
+import { terrainShadows, type ShadowReceiver } from './terrainShadows';
+import * as Phaser from 'phaser';
+import { windFrame } from '../nature/wind';
+import { mixLight, type WindParams } from '../nature/weather';
+import { ValleyClock, shadowAt, skyAt } from './valleyClock';
+
+type Image = Phaser.GameObjects.Image;
+type Caster = Image | Phaser.GameObjects.Sprite;
+type Sky = ReturnType<typeof skyAt>;
+const wrap = (n:number) => n-Math.floor(n);
+
+function glowTexture(scene:Phaser.Scene) {
+  if (scene.textures.exists('valley-glow')) return;
+  const tex=scene.textures.createCanvas('valley-glow',64,64)!;
+  const ctx=tex.getContext();
+  const g=ctx.createRadialGradient(32,32,0,32,32,32);
+  g.addColorStop(0,'#ffffff');
+  g.addColorStop(.4,'#ffffff88');
+  g.addColorStop(1,'#ffffff00');
+  ctx.fillStyle=g;
+  ctx.fillRect(0,0,64,64);
+  tex.refresh();
+}
+
+// Capture the scenery before actors are spawned. Combat flashes, HUD and pickups
+// keep their own colours while the terrain changes throughout the day.
+export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:ReturnType<typeof valleyLight>, casters:Map<Caster,number>, receivers:ShadowReceiver[],
+  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number,rain:number,wind:number,heights:Float32Array)=>void}) {
+  const clock=new ValleyClock();
+  const params=new URLSearchParams(location.search);
+  const mode=params.has('rain')?'heavy':params.get('weather');
+  const drawRain=shower(lighting.sites);
+  let rain=rainfall(0,mode),wetness=0,drift=0,cloudCover=rain;
+  const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
+  if (preset>=0) clock.select(preset);
+  const {gaps}=lighting;
+  let cloudX=0,cloudY=0;
+  const ground=lighting.layers.filter(img=>img.texture.key==='valley-light');
+  // Summer banks contain meadow pixels too. Keep their light identical to
+  // adjacent grass and use the baked turquoise for the water itself.
+  const summer=params.get('palette')==='summer';
+  const objects=scenery.map(img=>({
+    img, base:img.tintTopLeft,
+    absorb:img.texture.key==='crossing' && Number(img.frame.name)<4 ? 1 :
+      img.texture.key==='valley' && Number(img.frame.name)>0 ? .82 : 0,
+    wet:(!summer && img.texture.key==='banks') || (img.texture.key==='crossing' && Number(img.frame.name)>=4),
+  }));
+  const foliage=scenery.filter(img=>['rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts'].includes(img.texture.key));
+  const bounds=scene.cameras.main.getBounds();
+  const veil=scene.add.rectangle(bounds.centerX,bounds.centerY,bounds.width,bounds.height,0xffffff).setDepth(21);
+  glowTexture(scene);
+  const glow=()=>scene.add.image(0,0,'valley-glow').setDepth(22).setBlendMode('ADD');
+  const lamps=windows.map(w=>({
+    ...w, light:glow().setPosition(w.x,w.y).setDepth(w.depth).setTint(0xffa337)
+      .setDisplaySize(w.loft?18:32,w.loft?24:39),
+  }));
+  const spray=falls.flatMap(fall=>Array.from({length:12},(_,i)=>({fall,i,puff:glow()})));
+  const fog=Array.from({length:15},(_,i)=>({i,puff:glow(),x:wrap(i*.618),y:wrap(i*.387)}));
+  const dust=scene.add.graphics().setDepth(23);
+  const motes=Array.from({length:60},(_,i)=>({
+    x:wrap(i*.618034),y:wrap(i*.41421356),halo:i%3===0?glow().setTint(0xffdf63):undefined,
+  }));
+  let elapsed=0, nextLight=0, enabled=true, lastCloud=-1, lastWet=-1;
+  let lastX:number|undefined, lastY:number|undefined;
+  let sky=skyAt(clock.phase);
+  const shadows=terrainShadows(scene,receivers);
+  let waterDt=0;
+  const projectShadows=()=>{
+    const start=probe.enabled ? performance.now() : 0;
+    shadows(casters,shadowAt(clock.phase),enabled && probe.mode!=='noShadows');
+    if(probe.enabled) probe.shadow=performance.now()-start;
+    water?.update(waterDt,rain,drift,lighting.heights);
+    waterDt=0;
+  };
+  // Actor movement and animation are resolved after weather in LevelScene.update.
+  scene.events.on(Phaser.Scenes.Events.POST_UPDATE,projectShadows);
+  scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>scene.events.off(Phaser.Scenes.Events.POST_UPDATE,projectShadows));
+  function illuminate(s:Sky) {
+    veil.setFillStyle(s.haze,s.veil).setVisible(enabled);
+    scene.cameras.main.setBackgroundColor(enabled?mixLight(0x24452f,0x091a36,s.night):0x24452f);
+    const skyTint=mixLight(s.tint,0x778fb0,cloudCover*(.48-.39*s.night));
+    const damp=mixLight(skyTint,0x293944,wetness*.38);
+    const path=mixLight(skyTint,damp,.82);
+    for(const {img,base,wet,absorb} of objects) {
+      const tint=!enabled ? 0xffffff : wet?s.water:absorb===1?damp:absorb?path:skyTint;
+      if(base===0xffffff) { img.setTint(tint); continue; }
+      const multiply=(shift:number)=>Math.round(((base>>shift)&255)*((tint>>shift)&255)/255)<<shift;
+      img.setTint(multiply(16)|multiply(8)|multiply(0));
+    }
+    const lightTint=mixLight(0xffffff,0x6ba5ff,s.night);
+    for(const layer of ground) layer.setVisible(enabled).setAlpha(s.shade).setTint(lightTint);
+  }
+  const keys=scene.input.keyboard!;
+  keys.on('keydown',(e:KeyboardEvent)=>{
+    if(e.repeat) return;
+    if (/^Digit[5-8]$/.test(e.code)) clock.select(Number(e.code.slice(-1))-5);
+    else if(e.code==='KeyC') clock.running=!clock.running;
+    else if(e.code==='KeyY') {
+      clock.fast=!clock.fast;
+      clock.running=true;
+    }
+    else if(e.code==='KeyH') enabled=!enabled;
+    else return;
+    nextLight=0;
+  });
+  illuminate(sky);
+  return (dt:number,wind:WindParams) => {
+    const start=probe.enabled ? performance.now() : 0;
+    waterDt+=dt;
+    elapsed+=dt;
+    clock.advance(dt);
+    rain=enabled ? rainfall(elapsed,mode) : 0;
+    cloudCover=enabled ? Math.max(rain,rainfall(elapsed+4,mode),rainfall(Math.max(0,elapsed-4),mode)) : 0;
+    wetness=wetGround(wetness,rain,1-sky.night,dt);
+    if(elapsed>=nextLight && (clock.running || nextLight===0 || lastCloud!==cloudCover || lastWet!==wetness)) {
+      lastCloud=cloudCover;
+      lastWet=wetness;
+      sky=skyAt(clock.phase);
+      illuminate(sky);
+      nextLight=elapsed+(clock.fast ? .04 : .15);
+    }
+    const t=elapsed, cam=scene.cameras.main, view=cam.worldView;
+    const scrollX=view.x-(lastX??view.x), scrollY=view.y-(lastY??view.y);
+    lastX=view.x;
+    lastY=view.y;
+    const windAt=windFrame(t,wind);
+    const breeze=windAt(view.centerX,view.centerY);
+    drift=breeze.x;
+    for(const img of foliage) {
+      if(Math.abs(img.x-view.centerX)>view.width/2+70 || Math.abs(img.y-view.centerY)>view.height/2+110) continue;
+      const gust=windAt(img.x,img.y);
+      const tall=img.height>100;
+      img.rotation=(gust.x+.04*Math.sin(t*3+img.x))*(tall ? .12 : .44);
+    }
+    const sun=shadowAt(clock.phase);
+    const rayAngle=-Math.atan(1.52*Math.sin(sun.angle)/Math.sin(.9));
+    const sin=Math.sin(rayAngle),cos=Math.cos(rayAngle);
+    cloudX+=dt*(4+breeze.x*32);
+    cloudY+=dt*breeze.y*24;
+    for(const gap of gaps) {
+      const {beam,pool,samples}=gap;
+      const cloud=.7+.3*Math.sin((beam.x-cloudX)/42+(beam.y-cloudY)/65);
+      const intensity=enabled ? sky.beam*transmission(samples,sun)*cloud*(1-cloudCover*.94) : 0;
+      gap.light=intensity;
+      beam.setRotation(rayAngle).setAlpha(intensity);
+      pool.setAlpha(intensity*.82);
+    }
+    const warmth=enabled ? sky.night*.94+sky.beam*.14 : 0;
+    for(const {wall,light} of lamps) light.setAlpha(wall.alpha*warmth);
+    for(const pool of spill) pool.setAlpha(windows[0].wall.alpha*warmth*.65);
+    const vapor=mixLight(0xd2f6ff,0x8abcef,sky.night);
+    for(const {fall,i,puff} of spray) {
+      const age=wrap(t/(1.2+(i%4)*.23)+i*.619);
+      const along=wrap(i*.713);
+      puff.setDisplaySize(9+age*34,4+age*20).setTint(vapor)
+        .setPosition(fall.x-16+16*along+age*(breeze.x*18-9),fall.y+24+8*along-age*19)
+        .setAlpha(Math.sin(age*Math.PI)*(.106+sky.fog*.036));
+    }
+    for(const patch of fog) {
+      const {i,puff}=patch;
+      patch.x=wrap(patch.x+((3+breeze.x*15)*dt-scrollX)/(view.width+180));
+      patch.y=wrap(patch.y+(breeze.y*dt*8-scrollY)/(view.height+50));
+      const age=wrap(t/24+i*.391);
+      puff.setDisplaySize(175,20+i%4*7).setTint(vapor)
+        .setPosition(view.x+patch.x*(view.width+180)-90,view.y+patch.y*(view.height+50)-25+5*Math.sin(t*.3+i))
+        .setAlpha(enabled?sky.fog*.19*Math.sin(age*Math.PI):0);
+    }
+    dust.clear();
+    drawRain(dust,view,rain,drift,dt,scrollX,scrollY);
+    motes.forEach((m,i)=>{
+      m.x=wrap(m.x+(dt*(breeze.x*55+Math.sin(i+t)*2)-scrollX)/(view.width+20));
+      m.y=wrap(m.y+(dt*(breeze.y*26+3+Math.cos(i+t)*2)-scrollY)/(view.height+20));
+      const x=view.x-10+m.x*(view.width+20), y=view.y-10+m.y*(view.height+20);
+      const pulse=.5+.5*Math.sin(i*33+t*(1+i%4*.33));
+      const night=enabled ? sky.night : 0;
+      const fire=m.halo ? night : 0;
+      m.halo?.setPosition(x,y).setDisplaySize(12,12).setAlpha(fire*pulse*.6);
+      let shaft=0;
+      for(const {beam,light} of gaps) {
+        const dy=beam.y-y;
+        if(!light || dy<0 || dy>160) continue;
+        const along=(beam.x-x)*sin+dy*cos;
+        if(along>160) continue;
+        const dx=Math.abs((x-beam.x)*cos-dy*sin);
+        shaft=Math.max(shaft,light*Math.max(0,1-dx/25));
+      }
+      const alpha=pulse*(fire+(.24+.76*shaft)*(1-night)*(1-cloudCover*.9));
+      dust.fillStyle(fire>.3?0xfffc89:i%5?0xffe6a1:0xe6ba52,alpha)
+        .fillRect(Math.round(x),Math.round(y),i%5===0?2:1,1);
+    });
+    if(probe.enabled) probe.weather=performance.now()-start;
+  };
+}

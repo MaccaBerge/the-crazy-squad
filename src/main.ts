@@ -1,4 +1,7 @@
+import { profileValley } from './valleyPerf';
+import { DensityScene } from "./scenes/DensityScene";
 import * as Phaser from 'phaser';
+import { CabinScene } from './scenes/CabinScene';
 import { HudScene } from './scenes/HudScene';
 import { LevelScene, tuning } from './scenes/LevelScene';
 import { CompleteScene } from './scenes/CompleteScene';
@@ -9,7 +12,6 @@ import { PreloadScene } from './scenes/PreloadScene';
 import { SettingsScene } from './scenes/SettingsScene';
 import { LevelSelectScene } from './scenes/LevelSelectScene';
 import { TitleScene } from './scenes/TitleScene';
-import { IsoScene } from './scenes/IsoScene';
 import { WEATHER } from './nature/weather';
 import { tuningPanel, tuningSection } from './tuning';
 import { ICE, SHOT } from './combat/shots';
@@ -18,7 +20,8 @@ import { MINIGUN } from './abilities/minigun';
 import { DRONE } from './abilities/drone';
 import { fitView, viewSize } from './view';
 
-const [width, height, zoom] = viewSize();
+const density = ["density", "terrain"].includes(new URLSearchParams(location.search).get("map") ?? "");
+const [width, height, zoom] = density ? [768, 512, 1] : viewSize();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -27,11 +30,15 @@ const game = new Phaser.Game({
   pixelArt: true,
   roundPixels: true,
   backgroundColor: '#2d5a27',
-  scale: { mode: Phaser.Scale.NONE, zoom, autoCenter: Phaser.Scale.CENTER_BOTH },
+  scale: { mode: density ? Phaser.Scale.FIT : Phaser.Scale.NONE, zoom, autoCenter: Phaser.Scale.CENTER_BOTH },
   physics: { default: 'arcade' },
-  scene: [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene, IsoScene], // the first one starts
+  scene: density ? [DensityScene] : [PreloadScene, TitleScene, LevelSelectScene, LevelScene, HudScene, CabinScene, PauseScene, DownScene, SettingsScene, CreditsScene, CompleteScene], // the first one starts
 });
-addEventListener('resize', () => fitView(game));
+const perf = new URLSearchParams(location.search).get('perf');
+if (perf && new URLSearchParams(location.search).get('map') === 'iso') {
+  profileValley(game,perf);
+}
+if (!density) addEventListener('resize', () => fitView(game));
 
 const { panel, sync } = tuningPanel(tuning, {
   walkSpeed: [20, 300, 5],

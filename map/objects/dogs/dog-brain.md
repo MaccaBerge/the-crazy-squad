@@ -18,6 +18,8 @@ idle → alert ("!") → chase → windup → attack → recover; losing sight l
 
 ## Shape
 
+- `canBite` prevents windup across blocked ground. A committed lunge plays out, but `biteHits` requires fresh clearance to deal damage.
+
 - `DOG_STATES`, `HUNTING`: `src/ai/dogBrain.ts:4`, `src/ai/dogBrain.ts:8`
 - `BrainDef` (distances in px, times in s): `src/ai/dogBrain.ts:11`
 - `Sense`: `src/ai/dogBrain.ts:30`

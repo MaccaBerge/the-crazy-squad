@@ -32,11 +32,14 @@ function hash(a: number, b: number, c: number) {
 export const prevailing = (t: number, p: WindParams) =>
   (p.windDir + p.windVeer * (0.6 * Math.sin(t * 0.07 + 1) + 0.4 * Math.sin(t * 0.19 + 4))) * DEG;
 
-/** How much gust is passing a spot, 0–1, and which way the strongest puff there is heading. */
-function puffs(x: number, y: number, t: number, p: WindParams) {
+type Puff = { cx:number; cy:number; cos:number; sin:number; strength:number };
+
+// The neighbourhood of a cell is identical for all its plants in this frame.
+// Prepare the moving centres once. Keep the original evaluation order so
+// individual blades and tree crowns still get the exact wind at their roots.
+function neighbourhood(ci:number, cj:number, t:number, p:WindParams) {
+  const active:Puff[]=[];
   const period = p.gustEvery * 1.6; // each cell's clock; neighbouring cells' puffs overlap to about one gust per gustEvery
-  let sum = 0, gx = 0, gy = 0;
-  const ci = Math.floor(x / CELL), cj = Math.floor(y / CELL);
   for (let i = ci - REACH; i <= ci + REACH; i++)
     for (let j = cj - REACH; j <= cj + REACH; j++)
       for (let n = Math.floor((t - PUFF_LIFE) / period) - 1; n <= Math.floor(t / period); n++) {
@@ -48,22 +51,46 @@ function puffs(x: number, y: number, t: number, p: WindParams) {
         const speed = GUST_SPEED * (0.8 + 0.4 * hash(n, i, j));
         const cx = (i + hash(i, n, j)) * CELL + cos * speed * age;
         const cy = (j + hash(n, j, i)) * CELL + sin * speed * age;
-        const along = ((x - cx) * cos + (y - cy) * sin) / PUFF_ALONG;
-        const across = (-(x - cx) * sin + (y - cy) * cos) / PUFF_ACROSS;
-        if (along * along + across * across > 9) continue;
-        const b = Math.sin((Math.PI * age) / PUFF_LIFE) ** 2 * Math.exp(-along * along - across * across);
-        sum += b;
-        gx += b * cos;
-        gy += b * sin;
+        active.push({cx,cy,cos,sin,strength:Math.sin((Math.PI * age) / PUFF_LIFE) ** 2});
       }
+  return active;
+}
+
+function puffs(x:number, y:number, active:Puff[]) {
+  let sum = 0, gx = 0, gy = 0;
+  for (const {cx,cy,cos,sin,strength} of active) {
+    const along = ((x - cx) * cos + (y - cy) * sin) / PUFF_ALONG;
+    const across = (-(x - cx) * sin + (y - cy) * cos) / PUFF_ACROSS;
+    if (along * along + across * across > 9) continue;
+    const b = strength * Math.exp(-along * along - across * across);
+    sum += b;
+    gx += b * cos;
+    gy += b * sin;
+  }
   return { amount: Math.min(1, sum), x: gx, y: gy };
 }
 
 /** How much of a gust is passing a spot right now, 0–1 (the orange arrows in the V view). */
-export const gust = (x: number, y: number, t: number, p: WindParams) => puffs(x, y, t, p).amount;
+export const gust = (x: number, y: number, t: number, p: WindParams) => puffs(x, y, neighbourhood(Math.floor(x/CELL),Math.floor(y/CELL),t,p)).amount;
 
 /** The wind at a world position (px) and time (s). */
 export function windAt(x: number, y: number, t: number, p: WindParams): WindVec {
+  return sample(x,y,t,p,neighbourhood(Math.floor(x/CELL),Math.floor(y/CELL),t,p));
+}
+
+export function windFrame(t:number, p:WindParams) {
+  const rows = new Map<number,Map<number,Puff[]>>();
+  return (x:number,y:number) => {
+    const i=Math.floor(x/CELL), j=Math.floor(y/CELL);
+    let row=rows.get(j);
+    if(!row) rows.set(j,row=new Map());
+    let active=row.get(i);
+    if(!active) row.set(i,active=neighbourhood(i,j,t,p));
+    return sample(x,y,t,p,active);
+  };
+}
+
+function sample(x:number, y:number, t:number, p:WindParams, active:Puff[]): WindVec {
   const d = p.windDir * DEG; // the sway waves and eddies roll along the weather's own direction, so far-off spots don't sweep
   const along = x * Math.cos(d) + y * Math.sin(d);
   const across = -x * Math.sin(d) + y * Math.cos(d);
@@ -76,7 +103,7 @@ export function windAt(x: number, y: number, t: number, p: WindParams): WindVec 
   const eddy = 0.6 * p.windVeer * DEG * (0.6 * Math.sin(drifted * 0.007 + across * 0.004) + 0.4 * Math.sin(-drifted * 0.003 + across * 0.009 + 2.1));
   const dir = prevailing(t, p) + eddy;
 
-  const g = puffs(x, y, t, p);
+  const g = puffs(x, y, active);
   const len = Math.hypot(g.x, g.y);
   const scale = len > 0 ? (p.windGust * g.amount) / len : 0; // gusts push the way their puffs head
   let wx = strength * Math.cos(dir) + g.x * scale;

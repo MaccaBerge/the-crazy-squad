@@ -43,3 +43,13 @@ export function ringSlots(center: Vec, dogs: readonly Vec[], radius: number): Ve
   });
   return slots;
 }
+
+/** Already committed dogs keep their place. Give the next opening to one
+ * nearby, visible chaser with a clear bite line. Waiting breaks distance ties. */
+export function meleeTurn<T extends { state: string; wait: number }>(
+  pack: readonly T[], gap: number, distance: (dog: T) => number, eligible: (dog: T) => boolean,
+): T | undefined {
+  if (gap > 0 || pack.filter(d => d.state === 'windup' || d.state === 'attack').length >= 2) return;
+  return pack.filter(d => d.state === 'chase' && eligible(d))
+    .sort((a, b) => distance(a) - distance(b) + 8 * (b.wait - a.wait))[0];
+}

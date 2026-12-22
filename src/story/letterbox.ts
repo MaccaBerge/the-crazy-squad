@@ -10,13 +10,18 @@ const BAR = 16, MS = 200; // cutscene blueprint §6
 export function letterbox(hud: Phaser.Scene) {
   const { width: w, height: h } = hud.scale;
   const hudParts = [...hud.children.list] as (Phaser.GameObjects.GameObject & { y: number })[];
+  const origins = hudParts.map(part => part.y);
   const top = hud.add.rectangle(0, -BAR, w, BAR, 0x1d1a24).setOrigin(0);
   const bottom = hud.add.rectangle(0, h, w, BAR, 0x1d1a24).setOrigin(0);
   const help = document.getElementById('help'); // the dev key list sits over the top bar
   const slide = (on: boolean, onComplete?: () => void) => {
     hud.tweens.add({ targets: top, y: on ? 0 : -BAR, duration: MS });
     hud.tweens.add({ targets: bottom, y: on ? h - BAR : h, duration: MS });
-    hud.tweens.add({ targets: hudParts, y: on ? `+=${h / 2}` : `-=${h / 2}`, duration: MS, onComplete });
+    // Restore absolute positions even if a resize or a skip interrupted the slide.
+    hudParts.forEach((part, i) => {
+      hud.tweens.killTweensOf(part);
+      hud.tweens.add({ targets: part, y: origins[i] + (on ? h / 2 : 0), duration: MS, onComplete: i === 0 ? onComplete : undefined });
+    });
     help?.style.setProperty('visibility', on ? 'hidden' : '');
   };
   slide(true);

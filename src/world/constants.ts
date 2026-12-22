@@ -13,7 +13,7 @@ export const COLLISION_LAYERS: readonly TileLayerName[] = ['Ground', 'Walls'];
 export const MAP_LAYERS = [...TILE_LAYERS, 'Roofs', 'Entities', 'Zones', 'Grass', 'Trees', 'Hanging'] as const;
 
 /** Tiled classes allowed on the Entities layer. Each needs a factory where the level spawns entities. */
-export const ENTITY_TYPES = ['PlayerSpawn', 'Dog', 'CameraPoint', 'Pickup', 'Puzzle', 'Door'] as const; // CameraPoint: a spot for cutscenes to look at; Puzzle, Door: src/world/puzzles.ts
+export const ENTITY_TYPES = ['PlayerSpawn', 'Dog', 'CameraPoint', 'Pickup', 'Puzzle', 'Door', 'Waterfall'] as const; // Waterfall: a rectangle over a cliff face, src/nature/waterfall.ts; CameraPoint: a spot for cutscenes to look at; Puzzle, Door: src/world/puzzles.ts
 export type EntityType = (typeof ENTITY_TYPES)[number];
 
 /** Tiled classes allowed on the Zones layer (world blueprint §9). Each is handled in LevelScene. */
@@ -21,7 +21,7 @@ export const ZONE_TYPES = ['Checkpoint', 'LevelExit', 'Trigger'] as const;
 export type ZoneType = (typeof ZONE_TYPES)[number];
 
 /** Tileset texture key = tileset name in Tiled = file name in public/assets/tilesets/. */
-export const TILESETS = ['placeholder', 'backyard', 'ground', 'logging-yard'] as const;
+export const TILESETS = ['placeholder', 'backyard', 'ground', 'valley', 'logging-yard'] as const;
 
 export const DEPTH = {
   Ground: 0,
