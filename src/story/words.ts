@@ -74,7 +74,7 @@ export class SpeechBox {
 export function showTitle(hud: Phaser.Scene, str: string, ms: number) {
   const { width, height } = hud.scale, k = uiScale(), line = plain(str);
   const scale = Math.max(1, Math.min(3 * k, Math.floor((width - 20 * k) / (line.length * CHAR))));
-  const t = text(hud, width / 2, height * 0.36, line, { scale, color: 0xf0bc66 }).setDropShadow(scale, scale, 0x1d1a24, 1).setAlpha(0);
+  const t = text(hud, width / 2, height * 0.24, line, { scale, color: 0xf0bc66 }).setAlpha(0);
   hud.tweens.add({ targets: t, alpha: 1, duration: 300, hold: ms - 600, yoyo: true });
   return () => { hud.tweens.killTweensOf(t); t.destroy(); };
 }

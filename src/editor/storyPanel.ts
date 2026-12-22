@@ -26,8 +26,7 @@ const WHEN: Record<Start, [string, string]> = {
   clear: ['Every enemy is beaten', 'It can stand anywhere in the level.'],
   end: ['The squad reaches the exit', 'The level is complete when it ends.'],
 };
-export const DOES: Record<Step['do'], string> = { say: 'Someone speaks', look: 'Camera looks', title: 'Big title', open: 'A gate opens', shake: 'The ground shakes', wait: 'Wait' };
-const DOES_SHORT: [Step['do'], string][] = [['say', 'Speech'], ['look', 'Camera'], ['title', 'Title'], ['open', 'Gate'], ['shake', 'Shake'], ['wait', 'Wait']];
+const DOES: Record<Step['do'], string> = { say: 'Speech', look: 'Camera', title: 'Title', open: 'Gate opens', shake: 'Shake', wait: 'Wait' };
 const button = (act: string, v: string | number, label: string, more = '') => `<button class="wide" data-act="${act}" data-v="${v}"${more}>${label}</button>`;
 const small = (act: string, i: number, icon: string, label: string, off = false) => `<button class="tiny" data-act="${act}" data-v="${i}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${icon}</svg></button>`;
 
@@ -80,6 +79,6 @@ export function storyThing({ things }: Level, t: Thing, aim?: Aim): string {
     + (start === 'walk' ? seg('near', size, SIZES.map((n, i) => [n, ['Close', 'Near', 'Wide'][i]]), 'How close') : '')
     + (start === 'solved' ? `${puzzle === undefined ? '' : `<p>${say(puzzle)}</p>`}${button('aim', 'puzzle', puzzle === undefined ? 'Choose the puzzle' : 'Change')}` : `<p>${WHEN[start][1]}</p>`)
     + `</section><section><h3>What happens</h3>${steps.length ? `<ol class="steps">${steps.map(row).join('')}</ol>` : ''}`
-    + (steps.length < STEPS ? `<h3>Add</h3><div class="grid">${DOES_SHORT.map(([k, name]) => button('add', k, name)).join('')}</div>` : '')
+    + (steps.length < STEPS ? `<h3>Add</h3><div class="grid">${Object.entries(DOES).map(([k, name]) => button('add', k, k === 'open' ? 'Gate' : name)).join('')}</div>` : '')
     + `</section><section>${button('watch', '', 'Watch this scene', steps.length ? '' : ' disabled')}</section>${foot}`;
 }
