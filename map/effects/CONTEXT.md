@@ -31,6 +31,7 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | the level editor, or a new thing to place in it | [level-editor](../objects/world/level-editor.md), [level-file](../objects/world/level-file.md) |
 | patrols, a dog's sight, or groups in an isometric level | [enemies](../objects/world/enemies.md), [dog-ai](../objects/dogs/dog-ai.md), [story](../objects/world/story.md), [level-file](../objects/world/level-file.md) |
 | hidden paths, cracked walls, treat chests, or the reward for every treat | [secrets](../objects/world/secrets.md), [story](../objects/world/story.md), [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md) |
+| plants in an isometric level: sizes, colours, the planting brush, wild plants | [plants](../objects/world/plants.md), [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md) |
 | snow, or art that snow lies on | [snow](../objects/world/snow.md), [level-file](../objects/world/level-file.md) |
 | scenes, puzzles or gates in an isometric level | [story](../objects/world/story.md), [cutscenes](../objects/look/cutscenes.md), [puzzles](../objects/play/puzzles.md), [level-file](../objects/world/level-file.md) |
 | checkpoints | [zones](../objects/world/zones.md), [restart-from-checkpoint](../processes/restart-from-checkpoint.md) |

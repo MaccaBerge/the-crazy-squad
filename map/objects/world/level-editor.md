@@ -14,7 +14,7 @@ entity: src/editor/main.ts
 
 ## Why this shape
 
-The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. Each newer tool has its own panel file (`lightPanel.ts`, `snowPanel.ts`, `storyPanel.ts`, `weatherPanel.ts`, `soundPanel.ts`). The Mac app (`desktop/`) only adds another `LevelStore`, `src/editor/desktop.ts`.
+The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. Each newer tool has its own panel file (`lightPanel.ts`, `snowPanel.ts`, `storyPanel.ts`, `weatherPanel.ts`, `soundPanel.ts`, `plantPanel.ts`). The Mac app (`desktop/`) only adds another `LevelStore`, `src/editor/desktop.ts`.
 
 ## Connected to
 

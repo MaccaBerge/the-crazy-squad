@@ -110,17 +110,26 @@ function atlas(scene:Phaser.Scene,height:number) {
   };
 }
 
+const WOOD=30; // trees in reach of the view before tiles take turns
+type Source=Parameters<typeof stampShadow>[2] & {x:number;y:number;z:number;lo:number;hi:number;maxHeight:number};
 export function terrainShadows(scene:Phaser.Scene,receivers:ShadowReceiver[]) {
   const frames=new WeakMap<Phaser.Textures.Frame,ReturnType<typeof frameAlpha>>();
   const ground=atlas(scene,size/2), cliffs=atlas(scene,size);
   const mask=new Uint8Array(size*size);
+  // In a wood, what the trees cast on each tile is kept for a few frames and the tiles take turns, so the cost stays level.
+  // Whoever walks there is still drawn every frame.
+  const kept=new WeakMap<ShadowReceiver,{mask:Uint8Array;hit:boolean}>();
+  let turn=0;
   return (casters:Map<Caster,number>,sun:ReturnType<typeof shadowAt>,enabled:boolean)=>{
-    const view=scene.cameras.main.worldView;
-    const sources=[];
+    const view=scene.cameras.main.worldView, length=sun.length;
+    const trees:Source[]=[], actors:Source[]=[];
     if(enabled && sun.strength>.001) for(const [actor,z] of casters) {
       if(!actor.visible || !actor.alpha || !actor.scaleX || !actor.scaleY) continue;
       const tree=actor.type==='Image';
       const angle=sun.angle+(tree?actor.rotation:0);
+      // A shadow falls no further than this, so a forest out of view costs nothing.
+      const reach=actor.frame.realHeight*Math.abs(actor.scaleY)*(length+1)+actor.frame.realWidth*Math.abs(actor.scaleX)+4*TILE;
+      if(actor.x<view.left-reach || actor.x>view.right+reach || actor.y<view.top-reach || actor.y>view.bottom+reach) continue;
       const frame=actor.frame;
       if(!frames.has(frame)) frames.set(frame,frameAlpha(frame));
       const sx=actor.scaleX*(tree ? .85 : 1)*(actor.flipX?-1:1);
@@ -128,13 +137,15 @@ export function terrainShadows(scene:Phaser.Scene,receivers:ShadowReceiver[]) {
       const w=frame.realWidth,h=frame.realHeight;
       const ox=actor.originX*w, oy=actor.originY*h;
       const a=(left-ox)*sx,b=(right-ox)*sx;
-      sources.push({x:actor.x,y:actor.y+z,z,sx,sy:actor.scaleY,alpha,opacity:actor.alpha,
+      (tree?trees:actors).push({x:actor.x,y:actor.y+z,z,sx,sy:actor.scaleY,alpha,opacity:actor.alpha,
         ox,oy,w,h,lo:Math.min(a,b)-TILE,hi:Math.max(a,b)+TILE,
         maxHeight:(oy-top)*actor.scaleY,sin:Math.sin(angle),cos:Math.cos(angle)});
     }
     const margin=TILE/sun.length;
-    if(sources.length) for(const {img,z,samples,flat} of receivers) {
-      if(img.x+TILE<view.left || img.x-TILE>view.right || img.y+TILE+STEP<view.top || img.y>view.bottom) continue;
+    const every=Math.min(10,Math.ceil(trees.length/WOOD));
+    turn++;
+    /** Stamps these casters' shadows on one tile. */
+    const cast=({img,z,samples,flat}:ShadowReceiver,sources:Source[],mask:Uint8Array)=>{
       let hit=false;
       for(const source of sources) {
         const dx=img.x-source.x, dy=2*(img.y+z-source.y), dz=z-source.z;
@@ -146,6 +157,27 @@ export function terrainShadows(scene:Phaser.Scene,receivers:ShadowReceiver[]) {
           centre.height>source.maxHeight+(flat?0:STEP)+margin || centre.height< -margin) continue;
         if (stampShadow(mask,samples,source,dx,dy,dz,sun.length)) hit=true;
       }
+      return hit;
+    };
+    if(trees.length+actors.length) for(let i=0;i<receivers.length;i++) {
+      const receiver=receivers[i], {img,flat}=receiver;
+      if(img.x+TILE<view.left || img.x-TILE>view.right || img.y+TILE+STEP<view.top || img.y>view.bottom) {
+        kept.delete(receiver); // it may come back at another hour
+        continue;
+      }
+      let hit=false;
+      if(every<2) hit=cast(receiver,trees,mask);
+      else {
+        let k=kept.get(receiver);
+        if(!k || (turn+i)%every===0) {
+          if(k) k.mask.fill(0);
+          else kept.set(receiver,k={mask:new Uint8Array(size*(flat?size/2:size)),hit:false});
+          k.hit=cast(receiver,trees,k.mask);
+        }
+        if(k.hit) mask.set(k.mask);
+        hit=k.hit;
+      }
+      if(cast(receiver,actors,mask)) hit=true;
       if(hit) (flat?ground:cliffs).put(img,mask,sun.strength);
     }
     const beforeUpload=probe.enabled ? performance.now() : 0;

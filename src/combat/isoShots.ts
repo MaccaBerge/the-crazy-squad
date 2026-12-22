@@ -1,5 +1,5 @@
 import type { Vec } from '../movement';
-import { surfaceZ, type IsoGrid, type Trunk } from '../world/iso';
+import { surfaceZ, trunksNear, type IsoGrid, type Trunk } from '../world/iso';
 import { exposedWater } from '../world/waterSurface';
 import { TILE } from '../world/constants';
 import { ICE, SHOT, type Shot } from './shots';
@@ -20,7 +20,7 @@ export function elevate(terrain: Terrain, shot: Shot, target?: Vec) {
 function blocked({ grid, trunks }: Terrain, x: number, y: number, z: number) {
   if (x < 0 || y < 0 || x >= grid.w * TILE || y >= grid.h * TILE || surfaceZ(grid, x, y) >= z) return true;
   if (grid.tiles[Math.floor(y / TILE) * grid.w + Math.floor(x / TILE)]?.gate) return true;
-  return trunks.some(t => z >= t.z && z < t.z + 32 && (x - t.x) ** 2 + (y - t.y) ** 2 <= 25);
+  return trunksNear(trunks, { x, y }).some(t => z >= t.z && z < t.z + 32 && (x - t.x) ** 2 + (y - t.y) ** 2 <= 25);
 }
 
 /** Test the segment from the actual emitter, including elevated drones and ice bursts. */

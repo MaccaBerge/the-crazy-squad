@@ -117,6 +117,25 @@ export function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: nu
 type Feet = { w: number; h: number };
 export type Trunk = Vec & { z: number };
 
+const byTile = new WeakMap<readonly Trunk[], { count: number; tiles: Map<number, Trunk[]> }>();
+const NONE: readonly Trunk[] = [];
+const tileKey = (tx: number, ty: number) => tx * 4096 + ty;
+/** The trunks on the tiles round a point, so a forest of a thousand trees costs a step no more than a garden. */
+export function trunksNear(trunks: readonly Trunk[], p: Vec): readonly Trunk[] {
+  if (!trunks.length) return NONE;
+  let index = byTile.get(trunks);
+  if (index?.count !== trunks.length) {
+    const tiles = new Map<number, Trunk[]>();
+    const tx = (t: Trunk) => Math.floor(t.x / TILE), ty = (t: Trunk) => Math.floor(t.y / TILE);
+    for (const t of trunks) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
+      const k = tileKey(tx(t) + x, ty(t) + y), on = tiles.get(k);
+      if (on) on.push(t); else tiles.set(k, [t]);
+    }
+    byTile.set(trunks, (index = { count: trunks.length, tiles }));
+  }
+  return index.tiles.get(tileKey(Math.floor(p.x / TILE), Math.floor(p.y / TILE))) ?? NONE;
+}
+
 /** Arcade positions the foot rectangle above the bottom-centre anchor. Keep the anchor
  * itself on the same surface, even when the sole is exactly on a southern cliff edge. */
 export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[] = [], from = p): boolean {
@@ -128,7 +147,7 @@ export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[
     for (let x = Math.floor(left / TILE); x <= Math.floor((right - 0.001) / TILE); x++)
       if (!reachable(g, cx, cy, x, y)) return false;
   const z = surfaceZ(g, p.x, p.y);
-  return !trunks.some(t => Math.abs(t.z - z) <= 1 &&
+  return !trunksNear(trunks, p).some(t => Math.abs(t.z - z) <= 1 &&
     Math.hypot(Math.max(left - t.x, 0, t.x - right), Math.max(top - t.y, 0, t.y - p.y)) < 5);
 }
 

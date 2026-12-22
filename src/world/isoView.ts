@@ -19,6 +19,8 @@ import { valleyLight } from './valleyLight';
 import { shadowReceiver, type ShadowReceiver } from './terrainShadows';
 import { FLAMES } from './lightArt';
 import { addLight } from './lamps';
+import { onlyInView } from './inView';
+import { readPlant, recolour, type PlantColour, type PlantLook } from './plants';
 import { DEFAULT_SKY } from './levelWeather';
 import { DEFAULT_LIGHT, type Lamp } from './lighting';
 import { valleyWeather } from './valleyWeather';
@@ -47,6 +49,7 @@ export class IsoView {
   private glints: WaterTile[] = [];
   readonly water: ReturnType<typeof waterEffects>;
   readonly snow: ReturnType<typeof isoSnow>;
+  private readonly cull: () => void;
   private readonly blocks = new Map<number, Block>(); // cracked walls and false cliffs
   private readonly chests = new Map<number, Phaser.GameObjects.Image>();
   readonly casters = new Map<Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, number>();
@@ -75,15 +78,19 @@ export class IsoView {
     this.snow = isoSnow(scene, this.grid);
     this.drawTiles(level.falls);
     this.prepareNature();
-    meadowTufts(scene,this.grid,this.origin);
+    const still = scene.children.list.length;
+    meadowTufts(scene,this.grid,this.origin,level.wild);
+    const tufts = scene.children.list.slice(still);
     this.grass=tallGrass(scene,this.grid,this.origin,this.depthOf.bind(this));
+    const planted = scene.children.list.length;
     const plants = level.plants ?? [], secrets = level.secrets ?? [];
-    if (level.scatter) for (const plant of understory(this.grid)) {
+    if (level.scatter) for (const plant of understory(this.grid,level.wild)) {
       if ([...level.trees, ...plants, ...secrets].some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
       this.addNature(plant.kind,plant.tx,plant.ty,plant.flip);
     }
     for (const t of level.trees) this.addTree(t.name, t.tx, t.ty);
-    for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip);
+    for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip, p.look);
+    const nature = [...tufts,...scene.children.list.slice(planted)].filter((o): o is Phaser.GameObjects.Image => o instanceof Phaser.GameObjects.Image);
     const veiled = this.addSecrets(secrets);
     const lamps = (level.lights ?? []).map((l): Lamp & ReturnType<typeof addLight> => {
       const x = (l.tx+.5)*TILE, y = (l.ty+.5)*TILE, z = surfaceZ(this.grid,x,y), at = this.at(x,y,z);
@@ -124,6 +131,7 @@ export class IsoView {
     const {palette} = art;
     if (palette === 'summer' || palette === 'study') summerPalette(scene, scenery, palette === 'study');
     this.snow?.dressAll();
+    this.cull = onlyInView(scene,nature);
     let tick = 0;
     if(!new URLSearchParams(location.search).has("stillWater")) scene.time.addEvent({delay: 100, loop: true, callback: () => {
       tick = (tick+1)%32;
@@ -314,10 +322,11 @@ export class IsoView {
     this.addNature(kind,tx,ty,false);
   }
 
-  private addNature(kind: ValleyArt, tx: number, ty: number, flip: boolean) {
+  private addNature(kind: ValleyArt, tx: number, ty: number, flip: boolean, look?: Partial<PlantLook>) {
+    const {size:grown,colour} = readPlant(look), k = grown/100;
     const x = (tx+.5)*TILE, y = (ty+.5)*TILE, z = surfaceZ(this.grid,x,y);
     const p = this.at(x,y,z), depth = this.depthOf(x,y,z);
-    const tree = isTree(kind), fit = plantFit(kind,tx,ty);
+    const tree = isTree(kind), fit = plantFit(kind,tx,ty,grown);
     const size = tree ? 36 : kind === 'granite' ? 21 : 15;
     // A separate geometry draw for every ellipse interrupts sprite batching.
     // Bake each size at art density, keeping the original layer and opacity.
@@ -332,15 +341,15 @@ export class IsoView {
       ctx.fill();
       tex.refresh();
     }
-    const patch=this.scene.add.image(p.x,p.y,contact).setScale(.5).setAlpha(.35).setDepth(depth-KEY_SCALE*.08);
+    const patch=this.scene.add.image(p.x,p.y,contact).setScale(.5*k).setAlpha(.35).setDepth(depth-KEY_SCALE*.08);
     if (this.comparison) {
-      this.comparison.set(patch,this.scene.add.ellipse(p.x,p.y,size,size*.34,0x102315,.35).setDepth(patch.depth));
+      this.comparison.set(patch,this.scene.add.ellipse(p.x,p.y,size*k,size*.34*k,0x102315,.35).setDepth(patch.depth));
     }
-    const key = (ROOTED.includes(kind) ? 'rooted:' : 'nature:') + kind;
+    const key = this.leaves(kind,colour);
     const img = this.scene.add.image(p.x,p.y,key).setDepth(depth)
       .setScale(fit.scale).setFlipX(flip).setOrigin(.5,fit.originY).setState(z);
     this.snow?.wear(img,kind,tx,ty);
-    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.grid,kind,tx,ty)) {
+    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.grid,kind,tx,ty,k)) {
       const foot = this.scene.add.image(Math.round(p.x+dx),Math.round(p.y+dy),flowers?'rooted:heather':'nature:fern')
         .setOrigin(.5,.83).setScale(scale).setFlipX(dx<0)
         .setTint(flowers?0xffedcb:dy<0?0x8fb298:0xfaffad)
@@ -351,6 +360,22 @@ export class IsoView {
     this.casters.set(img,z);
     this.trunks.push({x,y,z});
     this.addOccluder([img], sortKey(x, y, z));
+  }
+
+  /** The texture of a plant in a colour. It keeps the plain one's name in front, which others look at. */
+  private leaves(kind: ValleyArt, colour: PlantColour) {
+    const plain = (ROOTED.includes(kind) ? 'rooted:' : 'nature:') + kind;
+    if (colour === 'natural') return plain;
+    const key = plain+'~'+colour, {textures} = this.scene;
+    if (textures.exists(key)) return key;
+    const source = textures.get(plain).getSourceImage() as HTMLImageElement;
+    const tex = textures.createCanvas(key,source.width,source.height)!, ctx = tex.getContext();
+    ctx.drawImage(source,0,0);
+    const data = ctx.getImageData(0,0,source.width,source.height);
+    recolour(kind,data.data,colour);
+    ctx.putImageData(data,0,0);
+    tex.refresh();
+    return key;
   }
 
   private addOccluder(parts: Phaser.GameObjects.Image[], key: number, front?: Vec) {
@@ -401,6 +426,7 @@ export class IsoView {
     this.sprite.setPosition(x, y).setDepth(depth);
     this.shadow.setPosition(x, y).setDepth(depth - KEY_SCALE * 0.1);
     this.fadeOccluders(dt);
+    this.cull();
   }
 
   /** Tall things in front of the active character fade so the squad never disappears behind a cliff or a tree. */
@@ -410,7 +436,9 @@ export class IsoView {
     for (const o of this.occluders) {
       const behind = o.front ? this.pos.x < o.front.x && this.pos.y < o.front.y : o.key > me;
       const target = o.under?.has(tile) || behind && Phaser.Geom.Intersects.RectangleToRectangle(o.bounds, s) && o.bounds.top < s.top + 4 ? FADED : 1;
-      const a = o.parts[0].alpha + (target - o.parts[0].alpha) * k;
+      const now = o.parts[0].alpha;
+      if (now === target) continue;
+      const a = Math.abs(target - now) < 0.004 ? target : now + (target - now) * k;
       for (const p of o.parts) p.setAlpha(a);
     }
   }

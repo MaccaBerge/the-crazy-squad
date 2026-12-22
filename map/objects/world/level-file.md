@@ -28,6 +28,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `id`, `opens`, `scene` on things ([story](story.md)): `problems` walks through gates the squad can open
 - `dog`, `group` on things ([enemies](enemies.md)): patrols, sight and groups that arrive
 - `secret` on things ([secrets](secrets.md)): what a hidden path looks like, and what a chest holds
+- `plant` on things, and `wild` ([plants](plants.md)): sizes, colours, and how much grows by itself
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
 - `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 
