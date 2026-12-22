@@ -413,6 +413,10 @@ export class LevelScene extends Phaser.Scene {
       level.dogs = [];
     }
     const cabin = new URLSearchParams(location.search).get('cabin');
+    if (cabin === 'rear') {
+      level.spawn=cellFeet({x:level.cabin.x+1,y:level.cabin.y-1},this.party.active.body.h);
+      level.dogs=[];
+    }
     if (cabin === '1' || cabin === 'door') {
       const y = level.cabin.y + (cabin === 'door' ? 1 : 4);
       level.spawn = cellFeet({ x: level.cabin.x + 3, y }, this.party.active.body.h);

@@ -28,7 +28,7 @@ function glowTexture(scene:Phaser.Scene) {
 // Capture the scenery before actors are spawned. Combat flashes, HUD and pickups
 // keep their own colours while the terrain changes throughout the day.
 export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:ReturnType<typeof valleyLight>, casters:Map<Caster,number>, receivers:ShadowReceiver[],
-  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], water?:{update:(dt:number)=>void}) {
+  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number)=>void}) {
   const clock=new ValleyClock();
   const params=new URLSearchParams(location.search);
   const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
@@ -131,8 +131,9 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
       beam.setRotation(rayAngle).setAlpha(intensity);
       pool.setAlpha(intensity*.82);
     }
-    for(const {wall,light} of lamps)
-      light.setAlpha(enabled ? wall.alpha*(sky.night*.94+sky.beam*.14) : 0);
+    const warmth=enabled ? sky.night*.94+sky.beam*.14 : 0;
+    for(const {wall,light} of lamps) light.setAlpha(wall.alpha*warmth);
+    for(const pool of spill) pool.setAlpha(windows[0].wall.alpha*warmth*.65);
     const vapor=mixLight(0xd2f6ff,0x8abcef,sky.night);
     for(const {fall,i,puff} of spray) {
       const age=wrap(t/(1.2+(i%4)*.23)+i*.619);
