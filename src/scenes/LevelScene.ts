@@ -23,6 +23,8 @@ import { LocalController } from '../input/localController';
 import { defaultMove, stepVelocity } from '../movement';
 import { Party, SWAP_ACTIONS, type SwapAction } from '../party/party';
 import { DEFAULT_WEATHER, isWeather, WEATHER } from '../nature/weather';
+import { DEFAULT_SKY, readWeather, windOf } from '../world/levelWeather';
+import { readLight } from '../world/lighting';
 import { Fog } from '../nature/fog';
 import { Waterfalls } from '../nature/waterfall';
 import { footForce } from '../nature/forces';
@@ -401,9 +403,10 @@ export class LevelScene extends Phaser.Scene {
     playMusic(this, this.level?.music);
 
     // Pause: Esc / P, and on its own when the window loses focus or the tab is hidden (game flow blueprint §7).
-    const away = () => this.openPause();
-    this.game.events.on(Phaser.Core.Events.BLUR, away).on(Phaser.Core.Events.HIDDEN, away);
-    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, away).off(Phaser.Core.Events.HIDDEN, away));
+    // In the level editor's frame a click on the panel beside the game takes the focus, and the game should run on.
+    const away = () => this.openPause(), blur = () => { if (window.parent === window || !window.parent.document.hasFocus()) away(); };
+    this.game.events.on(Phaser.Core.Events.BLUR, blur).on(Phaser.Core.Events.HIDDEN, away);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off(Phaser.Core.Events.BLUR, blur).off(Phaser.Core.Events.HIDDEN, away));
     this.events.on(Phaser.Scenes.Events.RESUME, () => this.controller.clearPresses()); // menu presses (J picks too) mustn't attack on return; held keys stay
   }
 
@@ -455,6 +458,19 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
+  /** The level editor plays its draft in a frame and can change the light and the weather while it runs (editor/main.ts). */
+  private listenToEditor() {
+    if (window.parent === window) return;
+    const hear = (e: MessageEvent) => {
+      if (e.source !== window.parent || e.origin !== location.origin || !e.data?.light) return;
+      const weather = readWeather(e.data.weather);
+      Object.assign(tuning, windOf(weather));
+      this.iso?.weather.tune(readLight(e.data.light), weather);
+    };
+    window.addEventListener('message', hear);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('message', hear));
+  }
+
   private createIso() {
     const chosen = chosenLevel(this.level?.file), level: IsoLevel = chosen ?? isoTestLevel();
     useLook(level.look);
@@ -462,7 +478,9 @@ export class LevelScene extends Phaser.Scene {
     this.entrance = level.cabin && cabinDoor(level.cabin);
     if (!chosen) this.reviewSpots(level);
     this.travelled.set(0, 0);
+    Object.assign(tuning, windOf(level.weather ?? DEFAULT_SKY));
     this.iso = new IsoView(this, level);
+    if (chosen) this.listenToEditor();
     this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
     this.physics.world.setBounds(0, 0, level.grid.w * TILE, level.grid.h * TILE);
     const cp = this.checkpoint, spawn = cp ?? level.spawn;

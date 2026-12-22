@@ -8,13 +8,12 @@ import { gateRow, idOf, isDoor, isStory, unfinished } from '../world/story';
 import { DRAFT_KEY } from '../world/draft';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
-import { clockText, isLight } from '../world/lighting';
-import { LOOKS, newLevel, placeId, problems, readLevel, writeLevel, type Level, type Look, type Thing } from '../world/levelFile';
+import { LOOKS, newLevel, placeId, problems, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
 import { LevelDoc } from './document';
 import { blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
-import { lightAct } from './lightPanel';
+import { isPlaced, lampAct, lightAct } from './lightPanel';
 import { drawLight } from './lightPreview';
 import { paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
@@ -22,6 +21,8 @@ import { drawItems, picture, thingItems, thingUnder, type Item } from './picture
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
 import { snowAct } from './snowPanel';
+import { weatherAct } from './weatherPanel';
+import { drawWeather } from './weatherPreview';
 import { DesktopStore } from './desktop';
 import { BrowserStore, sampleLevel, type LevelStore } from './store';
 import { CATALOGUE, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
@@ -85,10 +86,11 @@ function run(art: Art) {
     ctx.fillStyle = '#191a1b';
     ctx.fillRect(0, 0, view.width, view.height);
     let shown = list();
-    if (placing() && hover && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
+    if (placing() && hover && !onLight() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
-    if (dusk || o.tool === 'light') drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (dusk || o.tool === 'light' || o.tool === 'weather') drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     overlay(origin);
   }
 
@@ -131,6 +133,7 @@ function run(art: Art) {
     if (!hover) return;
     if (o.aim) return outline(origin, hover, wrongAim(o.aim, aimed()) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
+    else if (onLight()) outline(origin, aimed()!, '#fff', '', 2);
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
     else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
@@ -191,6 +194,8 @@ function run(art: Art) {
   const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(list(), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
   /** The thing under the pointer, for a question the Story tool asked. */
   const aimed = () => (mouse ? under(mouse) : undefined);
+  /** The Light tool changes a light that is there, and places one anywhere else. */
+  const onLight = () => o.tool === 'light' && !drag && isPlaced(aimed()?.kind ?? '');
   function victim(): Thing | 'built' | undefined {
     if (!mouse || !hover) return;
     const t = under(mouse), tile = tileAt(doc.level.grid, hover.x, hover.y);
@@ -227,14 +232,16 @@ function run(art: Art) {
       drag = { kind: 'done' };
       return refresh();
     }
-    const on = under(at), storyOn = o.tool === 'story' && on && isStory(on.kind);
-    if (o.tool === 'move' || (o.tool === 'story' && (storyOn || !o.armed))) {
-      if (storyOn) o.armed = false;
-      picked = o.tool === 'move' || storyOn ? on : undefined;
+    const on = under(at), mine = on && ((o.tool === 'story' && isStory(on.kind)) || (o.tool === 'light' && isPlaced(on.kind)));
+    if (o.tool === 'move' || mine || (o.tool === 'story' && !o.armed)) {
+      if (mine && o.tool === 'story') o.armed = false;
+      picked = o.tool === 'move' || mine ? on : undefined;
       drag = picked ? { kind: 'move', thing: picked, start: at, moved: false } : { kind: 'pan', last: at };
       if (picked) doc.begin();
       return refresh();
     }
+    if (o.tool === 'weather') return void (drag = { kind: 'pan', last: at });
+    if (o.tool === 'light' && picked) (picked = undefined), refresh();
     doc.begin();
     if (o.tool === 'ground' || o.tool === 'snow') {
       dab(h);
@@ -374,7 +381,7 @@ function run(art: Art) {
 
   /** The note beside the pointer: a height, or why something can't go here. */
   function chip() {
-    const c = $('chip'), no = placing() && !drag && whyNot();
+    const c = $('chip'), no = placing() && !drag && !onLight() && whyNot();
     const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const ask = o.aim && !drag && hover ? wrongAim(o.aim, aimed()) : '';
     const text = mouse && hover ? no || ask || height : '';
@@ -409,18 +416,19 @@ function run(art: Art) {
   addEventListener('pointercancel', () => { carry = undefined; });
 
   // ---------- options ----------
-  function act(what: string, v: string) {
-    if (o.tool === 'light') lightAct(doc, what, v);
+  function act(what: string, v: string, held = false) {
+    const lamp = picked && isPlaced(picked.kind) ? picked : undefined;
+    if (lamp) lampAct(doc, lamp, what, v);
+    else if (o.tool === 'light' || o.live) lightAct(doc, what, v);
+    if (o.tool === 'weather' || o.live) weatherAct(doc, what, v);
+    if (o.live) tellGame();
+    if (held) return redraw();
+    if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
+    if (lamp && what === 'done') picked = undefined;
     if (o.tool === 'snow') snowAct(doc, o, what, v);
     if (picked && isStory(picked.kind) && storyClick(picked, what, v)) return;
     if (what === 'goto') return goTo(+v);
-    if (what === 'time' && document.activeElement?.id === 'hour') { // redrawing the panel would take the slider out of the hand
-      const hour = document.activeElement as HTMLInputElement;
-      hour.nextElementSibling!.textContent = clockText(+v);
-      hour.setAttribute('aria-valuetext', clockText(+v));
-      return redraw();
-    }
-    if (what === 'time' || what === 'settled') doc.commit();
+    if (what === 'settled') doc.commit();
     if (what === 'ground') (o.ground = v as Options['ground']), (o.piece = v === 'path' ? 15 : 0);
     if (what === 'piece') o.piece = +v;
     if (what === 'auto') o.auto = !o.auto;
@@ -492,8 +500,8 @@ function run(art: Art) {
   function setTool(id: ToolId) {
     if (id !== o.tool) (o.armed &&= id === 'story'), (o.aim = undefined);
     o.tool = id;
-    if (id !== 'move' && !(id === 'story' && picked && isStory(picked.kind))) picked = undefined;
-    if (id === 'light' && !isLight(o.thing)) o.thing = 'lantern';
+    if (id !== 'move' && !(picked && ((id === 'story' && isStory(picked.kind)) || (id === 'light' && isPlaced(picked.kind))))) picked = undefined;
+    if (id === 'light' && !isPlaced(o.thing)) o.thing = 'lantern';
     if (id === 'things' && isStory(o.thing)) o.thing = 'spruce';
     if (id === 'things') o.category = CATALOGUE[o.thing].category;
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
@@ -616,6 +624,7 @@ function run(art: Art) {
       const middle = here === true ? cam.pick(doc.level.grid, { x: innerWidth / 2, y: innerHeight / 2 }) : here, start = file.things.find((t) => t.kind === 'start');
       if (middle && start) Object.assign(start, nearestStand(doc.level, middle));
     }
+    draft = file;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(file));
     const frame = (playing = document.createElement('iframe'));
     frame.id = 'game';
@@ -630,9 +639,28 @@ function run(art: Art) {
     $('playbar').hidden = false;
     document.body.classList.add('playing');
   }
+  let draft: LevelFile | undefined;
+  /** While the game runs, the light and the weather can be changed as you watch. The draft gets them too, for a restart. */
+  function tune(on: boolean) {
+    o.live = on;
+    document.body.classList.toggle('tuning', on);
+    $('tune').setAttribute('aria-pressed', String(on));
+    refresh();
+    playing?.contentWindow?.focus();
+  }
+  function tellGame() {
+    if (!playing || !draft) return;
+    const { light, weather } = doc.level;
+    Object.assign(draft, writeLevel(doc.level), { things: draft.things }); // the squad may have started somewhere else
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+    playing.contentWindow?.postMessage({ light, weather }, location.origin);
+  }
+  $('tune').onclick = () => tune(!o.live);
   function stop() {
+    doc.commit();
     playing?.remove();
     playing = undefined;
+    tune(false);
     $('playbar').hidden = true;
     document.body.classList.remove('playing');
     view.focus();

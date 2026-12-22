@@ -104,9 +104,10 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   const x = mid(t.x), y = mid(t.y), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z + 0.5);
   const base = { cut, ...p, ox: cut.w / 2, oy: cut.h, scale: 1, depth, thing: t };
   if (isLight(t.kind)) {
-    const kind = t.kind, foot = LIGHT_ART[kind], frame = (tick: number) => art.light(kind, 1 + (tick + t.x * 3 + t.y) % FLAMES), whole = { ...base, ox: foot.x, oy: foot.y, scale: 0.5 };
+    const kind = t.kind, colour = t.lamp?.colour, foot = LIGHT_ART[kind], frame = (tick: number) => art.light(kind, 1 + (tick + t.x * 3 + t.y) % FLAMES, colour), whole = { ...base, ox: foot.x, oy: foot.y, scale: 0.5 };
     return [{ ...whole, cut: art.light(kind, 0) }, { ...whole, cut: frame(0), frame, depth: depth + 0.01 }];
   }
+  if (t.kind === 'sunbeam') return [{ ...base, oy: 44, scale: 0.5 }];
   if (t.kind === 'gate') return [{ ...base, ox: GATE_FOOT.x, oy: GATE_FOOT.y, flip: t.flip }];
   if (t.kind === 'crossing') return [{ ...base, oy: cut.h / 2, depth: l.grid.tiles[t.y * l.grid.w + t.x].h ? sortKey(x, y, z - STEP) + 0.05 : DECK }];
   if (t.kind === 'exit') return [{ ...base, oy: cut.h / 2, depth: depth - 0.1 }];

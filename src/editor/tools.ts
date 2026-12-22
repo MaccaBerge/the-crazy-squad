@@ -2,7 +2,7 @@
 
 import type { Placeable } from './edit';
 
-export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story';
+export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather';
 
 export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] = [
   { id: 'move', name: 'Move', icon: '<path d="m6 3 12 9-6 1.2L9 19z"/>', hint: 'Drag a plant, an enemy or a marker to a new spot.' },
@@ -10,9 +10,10 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
   { id: 'land', name: 'Land', icon: '<path d="M3 17l5-3 4 2.5L21 11v5l-9 5-9-4zM12 10V3M9 6l3-3 3 3"/>', hint: 'Hold and drag up or down. A click raises one step, ⇧ click lowers.' },
   { id: 'things', name: 'Things', icon: '<path d="M12 21v-6M12 3c4 0 6.5 2.7 6.5 6S16 15 12 15s-6.5-2.7-6.5-6S8 3 12 3z"/>', hint: 'Click the level to place, or drag something in from the right.' },
   { id: 'erase', name: 'Erase', icon: '<path d="m9 19-5-5L14 4l6 6-9 9zM8.5 9.5l6 6M9 19h11"/>', hint: 'Click or drag over plants, enemies, stairs and bridges. The ground stays.' },
-  { id: 'light', name: 'Light', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>', hint: 'Set the hour on the right. Click the level to place a lantern or a campfire.' },
+  { id: 'light', name: 'Light', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>', hint: 'Click the level to place a light. Click one that is there to change it.' },
   { id: 'snow', name: 'Snow', icon: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>', hint: 'Drag to paint snow. Hold ⌥ and click to use the depth under the pointer.' },
   { id: 'story', name: 'Story', icon: '<path d="M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5"/>', hint: 'Click a story piece to change it, or pick a new one on the right.' },
+  { id: 'weather', name: 'Weather', icon: '<path d="M7 15a4 4 0 0 1 .4-8 5.5 5.5 0 0 1 10.4 1.5A3.3 3.3 0 0 1 17.5 15zM8 18l-1 2.5M12.5 18l-1 2.5M17 18l-1 2.5"/>', hint: 'Choose the weather and the wind on the right.' },
 ];
 
 export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;
@@ -34,6 +35,7 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
   cabin: { name: 'Cabin', category: 'Build' },
   lantern: { name: 'Lantern', category: 'Build' },
   campfire: { name: 'Campfire', category: 'Build' },
+  sunbeam: { name: 'Sunbeam', category: 'Build' },
   scene: { name: 'Scene', category: 'Story' },
   hack: { name: 'Terminal', category: 'Story' },
   repair: { name: 'Machine', category: 'Story' },

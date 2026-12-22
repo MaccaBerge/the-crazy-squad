@@ -5,7 +5,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Eight tools: Move, Ground, Land, Things, Erase, Light, Snow, Story. The options for the chosen tool are on the right.
+- Nine tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather. The options for the chosen tool are on the right.
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
 - It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
@@ -19,7 +19,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 |---|---|
 | `src/world/levelFile.ts` | the level format: read, check, write, and turn into what the game plays |
 | `src/world/tileLook.ts` | which picture a tile gets, bridges' direction, where waterfalls are |
-| `src/world/lighting.ts` | a level's hour and mist, and how far a lantern or a campfire reaches |
+| `src/world/lighting.ts` | a level's hour, mood and mist, and each lamp's colour, reach and brightness |
+| `src/world/levelWeather.ts` | a level's rain and wind |
 | `src/world/lightArt.ts` | paints the lantern and the campfire |
 | `src/world/chosenLevel.ts` | loads the level the URL asks for |
 | `src/editor/edit.ts` | what the tools do to a level. No screen, so every rule has a test |
@@ -28,7 +29,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/camera.ts` | panning, whole-pixel zoom, the tile under the pointer |
 | `src/editor/picture.ts`, `art.ts` | draws the level on a canvas with the game's own art |
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place, and the options panel |
-| `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options, and the light on the canvas |
+| `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options and a picked lamp's, and the light on the canvas |
+| `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tool's options, and rain and snow on the canvas |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
 | `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
@@ -37,7 +39,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/storyPanel.ts`, `storyTool.ts`, `storyArt.ts` | the Story tool's options, what they do to a level, and its pictures |
 | `src/editor/main.ts` | the window: pointer, touch, keyboard, menus, Play |
 
-The editor draws with canvas 2D rather than Phaser: it needs no physics or weather, and starts at once. The hour and the lamps are shown with the game's own numbers while the Light tool is picked, or with the Light button (L). Otherwise you build in plain daylight. Shadows, sunbeams, reflections, mist and rain are seen in Play.
+The editor draws with canvas 2D rather than Phaser: it needs no physics or weather, and starts at once. The hour, the lamps and the sunbeams you placed are shown with the game's own numbers while the Light or the Weather tool is picked, or with the Light button (L). Otherwise you build in plain daylight. Shadows, reflections, mist and fireflies are seen in Play.
 
 ## The Mac app
 
@@ -64,19 +66,30 @@ GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the 
 
 | Key | Holds |
 |---|---|
-| `format` | `1`, or `2` when the level uses anything format 1 never had. An older editor then refuses the level instead of losing part of it |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather |
 | `name`, `look` | the title, and the art set: `valley` or `summer` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
-| `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`). Left out when it is 19:00, moving, natural |
+| `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
+| `weather` | what is not as usual of `rain` (`natural`, `clear`, `cloudy`, `drizzle`, `heavy`), `wind` (`still`, `breeze`, `windy`, `storm`) and `blows` (`right`, `left`) |
 | `heights` | a digit per tile, 0 to 7 |
 | `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way |
 | `path` | `#` where dirt lies on the tile's north corner |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
-| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, and the story pieces below |
+| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, and the story pieces below |
+| `lamp` | on a lantern or a campfire: what is not as usual of `colour`, `reach`, `bright` (per cent) and `steady` |
 | `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
 A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever water meets lower water to the south or east.
+
+## Light and weather
+
+- **The hour gives the light, the mood changes it.** Warmth, brightness, haze, shadows, sunbeams and fireflies are laid over whatever the hour brings, so they hold as time passes. At their middle they change nothing.
+- **Click a lamp with the Light tool to change it.** Colours are a set of seven, so they fit the art. Where two meet, they mix.
+- **Darkening a level brings its lamps up**, whatever the hour.
+- **Sunbeams you place take over** from the few that fall by themselves, and always find a gap in the leaves. They lean and fade with the sun.
+- **Weather either comes and goes or lasts.** Lasting rain starts with wet ground.
+- **Light and weather can be changed while the game runs.** The button beside "Back to building" opens the same options over the game. The game gets each change in a message and the level keeps it. Lamps and sunbeams are placed while building.
 
 ## Story
 

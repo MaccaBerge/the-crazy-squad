@@ -28,7 +28,7 @@ test('the test level keeps its terrain, enemies and start on the way through the
 });
 
 test('files that are not levels are refused in plain words', () => {
-  for (const no of [null, 3, {}, { format: 3 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
+  for (const no of [null, 3, {}, { format: 4 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
   const bad = (change: (f: ReturnType<typeof writeLevel>) => void) => { const f = copy(newLevel('x', 8)); change(f); return () => readLevel(f); };
   expect(bad((f) => f.heights.pop())).toThrow('wrong size');
   expect(bad((f) => { f.path = []; })).toThrow('wrong size');
@@ -41,7 +41,8 @@ test('files that are not levels are refused in plain words', () => {
 test('light is kept, left out when it is the usual, and never stops a level from opening', () => {
   const l = newLevel('x', 8);
   expect(copy(l)).not.toHaveProperty('light');
-  l.light = { time: 23.5, moves: false, mist: 'thick' };
+  l.light = { ...DEFAULT_LIGHT, time: 23.5, moves: false, mist: 'thick' };
+  expect(copy(l).light).toEqual({ time: 23.5, moves: false, mist: 'thick' });
   expect(readLevel(copy(l)).light).toEqual(l.light);
   expect(readLevel({ ...copy(l), light: { time: 'late', mist: 7 } }).light).toEqual(DEFAULT_LIGHT);
 });
@@ -94,4 +95,22 @@ test('a treat keeps its id when the level around it changes', () => {
   const id = toIsoLevel(l).run!.pickups[0].id;
   l.things.unshift({ kind: 'exit', x: 1, y: 1 }, { kind: 'treat', x: 9, y: 9 });
   expect(toIsoLevel(l).run!.pickups.map((p) => p.id)).toContain(id);
+});
+
+test('lamp settings, sunbeams, mood and weather come back, and make a level format 3', () => {
+  const l = newLevel('x', 8);
+  l.things.push({ kind: 'lantern', x: 1, y: 1, lamp: { colour: 'blue', reach: 150 } });
+  expect(copy(l).format).toBe(3);
+  l.things.push({ kind: 'sunbeam', x: 2, y: 2 });
+  l.light.warmth = 40;
+  l.weather = { rain: 'heavy', wind: 'storm', blows: 'left' };
+  expect(readLevel(copy(l))).toEqual(l);
+  const played = toIsoLevel(readLevel(copy(l)));
+  expect(played.lights).toEqual([{ kind: 'lantern', tx: 1, ty: 1, look: { colour: 'blue', reach: 150 } }]);
+  expect([played.beams, played.weather, played.light?.warmth]).toEqual([[{ tx: 2, ty: 2 }], l.weather, 40]);
+  for (const change of [(k: Level) => (k.light.day = 9), (k: Level) => (k.weather.wind = 'still'), (k: Level) => k.things.push({ kind: 'sunbeam', x: 3, y: 3 })]) {
+    const one = newLevel('y', 8);
+    change(one);
+    expect(copy(one).format).toBe(3);
+  }
 });

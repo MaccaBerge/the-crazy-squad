@@ -62,15 +62,17 @@ Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and ra
 
 A level's `light` (`lighting.ts`) sets the clock in `valleyWeather.ts`; `&time=dawn`, `midday`, `golden-hour` or `night` overrides it. `lamps.ts` works out once, at load, how much lamplight reaches each corner of each scenery picture. `illuminate` then tints it between the sky's colour and warm light, and the flicker repaints only what lamps in view reach. Scenery pictures carry the height of their ground in `state`: set it on any new scenery made in `isoView.ts`, or lamps treat it as lying on the lowest level. Actors keep their own colours, as at night. Lanterns and campfires block walking like trunks.
 
+`moodSky` (`lighting.ts`) lays the level's warmth, brightness, haze and shadows over the hour. `weather.tune` changes light and weather while a level runs.
+
 ## Canopy sunlight
 
-`canopy.ts` samples terrain, tree and cabin heights along 33 sun directions at load. Each opening in `valleyLight.ts` pairs a shaft with a ground pool. `valleyWeather.ts` uses the shadow clock and wind to modulate the pair and nearby dust. Night fireflies stay independent. Review at `?map=iso&terrace=1&time=golden-hour`, then press Y for the fast clock.
+`canopy.ts` samples terrain, tree and cabin heights along 33 sun directions at load. Sunbeams placed in the editor replace the built-in openings and are never shaded. Each opening in `valleyLight.ts` pairs a shaft with a ground pool. `valleyWeather.ts` uses the shadow clock and wind to modulate the pair and nearby dust. Night fireflies stay independent. Review at `?map=iso&terrace=1&time=golden-hour`, then press Y for the fast clock.
 
 ## Weather cycle
 
 The outdoor clock in `valleyWeather.ts` drives a 90-second clear, drizzle, shower and clearing loop in `rain.ts`. Rain starts after 12 seconds, reaches full intensity at 30 and stops at 53. Ground moisture persists and drains faster in daylight. Cabin visits pause the outdoor scene. The canopy height map filters impact sites and the water renderer clips rings to exposed pools.
 
-For fixed conditions append `&weather=clear`, `&weather=drizzle` or `&weather=heavy`. The older `&rain` preview now selects heavy rain. Use `&weather=clear` to repeat pre-weather benchmarks.
+A level's `weather` (`levelWeather.ts`) fixes the rain and sets the wind. To override its rain append `&weather=clear`, `&weather=drizzle` or `&weather=heavy`. The older `&rain` preview now selects heavy rain. Use `&weather=clear` to repeat pre-weather benchmarks.
 
 ## River reveal and review
 

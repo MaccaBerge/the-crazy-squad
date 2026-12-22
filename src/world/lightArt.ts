@@ -1,7 +1,8 @@
 // The lantern and the campfire, painted in code at the isometric art's density (two art px per world px).
 // Each has a body, lit like everything else, and flame frames that keep their own colour.
 
-import type { LightKind } from './lighting';
+import { mixLight } from '../nature/weather';
+import { LAMP_COLOURS, type LampColour, type LightKind } from './lighting';
 
 export const FLAMES = 8;
 /** One frame's size, and where the foot stands in it, in art px. */
@@ -74,8 +75,20 @@ function campfireFlame(ctx: Ctx, f: number) {
   for (const i of [0, 1, 2]) { const up = ((f / FLAMES + i / 3) % 1); ctx.fillStyle = up > 0.6 ? '#f07a26' : '#ffd77a'; ctx.fillRect(Math.round(x + [-6, 3, 8][i] + Math.sin(up * 5 + i) * 2), Math.round(y - 14 - up * 20), 1, 1); }
 }
 
+/** Turns the flame frames from amber to another colour, keeping how light and dark each pixel is. */
+function recolour(ctx: Ctx, from: number, to: number, h: number, colour: LampColour) {
+  const data = ctx.getImageData(from, 0, to - from, h), p = data.data, { air } = LAMP_COLOURS[colour];
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const light = (0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2]) / 255;
+    const c = light < 0.6 ? mixLight(0x140c1c, air, light / 0.6) : mixLight(air, 0xffffff, ((light - 0.6) / 0.4) ** 2 * 0.9);
+    (p[i] = c >> 16), (p[i + 1] = (c >> 8) & 255), (p[i + 2] = c & 255);
+  }
+  ctx.putImageData(data, from, 0);
+}
+
 /** The whole sheet: the body, then the flame frames, side by side. */
-export function paintLight(kind: LightKind): HTMLCanvasElement {
+export function paintLight(kind: LightKind, colour: LampColour = 'amber'): HTMLCanvasElement {
   const { w, h } = LIGHT_ART[kind], canvas = document.createElement('canvas');
   canvas.width = w * (FLAMES + 1);
   canvas.height = h;
@@ -85,5 +98,6 @@ export function paintLight(kind: LightKind): HTMLCanvasElement {
     ctx.setTransform(1, 0, 0, 1, w * (f + 1), 0);
     (kind === 'lantern' ? lanternFlame : campfireFlame)(ctx, f);
   }
+  if (colour !== 'amber') recolour(ctx, w, canvas.width, h, colour);
   return canvas;
 }

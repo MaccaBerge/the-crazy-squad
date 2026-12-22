@@ -99,3 +99,12 @@ select{height:42px;padding:0 8px}
 .steps .wide{background:#47484a}.steps .wide:hover{background:#525355}.steps .tiny:hover{background:#47484a}
 .wide i{font-style:normal;font-weight:400;color:#ffe2ad;font-size:13px}
 .grid .wide{padding:0 4px;font-size:14px}
+
+.slide.named{display:grid;grid-template-columns:84px 1fr 44px}.slide.named span{font-size:14px}
+.seg.wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.dots{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.dots button{height:32px;display:grid;place-items:center}
+.dots button::after{content:"";width:20px;height:20px;border-radius:50%;background:var(--dot)}
+.dots button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
+#playbar #tune{background:none;color:var(--ink);font-weight:500}#playbar #tune:hover,#playbar #tune[aria-pressed=true]{background:var(--raise)}
+body.playing.tuning #side{display:flex;z-index:1;max-height:calc(100% - 88px)}

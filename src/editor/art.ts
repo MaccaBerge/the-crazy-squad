@@ -4,7 +4,7 @@ import type { AnimsFile } from '../art/sprites';
 import { DOG_KINDS } from '../dogs/kinds';
 import { TILE } from '../world/constants';
 import { LIGHT_ART, paintLight } from '../world/lightArt';
-import { LIGHT_KINDS, type LightKind } from '../world/lighting';
+import { LIGHT_KINDS, type LampColour, type LightKind } from '../world/lighting';
 import type { Look, ThingKind } from '../world/levelFile';
 import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
@@ -49,6 +49,20 @@ const flag = () => canvas(14, 26, (ctx) => {
   pennant(2, 3, 9, 6);
 });
 
+/** Where a sunbeam falls: a small sun on the ground with a ray coming down to it. */
+const sunMark = () => canvas(30, 56, (ctx) => {
+  const g = ctx.createLinearGradient(0, 0, 0, 44);
+  g.addColorStop(0, '#ffd97a00');
+  g.addColorStop(1, '#ffd97a90');
+  ctx.fillStyle = g;
+  ctx.fillRect(9, 0, 12, 44);
+  for (const [colour, r] of [['#241520', 7], ['#ffc83d', 5.5], ['#fff1bd', 3]] as const) (ctx.fillStyle = colour), ctx.beginPath(), ctx.arc(15, 44, r, 0, 7), ctx.fill();
+  for (let i = 0; i < 8; i++) for (const [colour, w] of [['#241520', 4], ['#ffc83d', 2]] as const) {
+    const a = i * Math.PI / 4;
+    (ctx.strokeStyle = colour), (ctx.lineWidth = w), ctx.beginPath(), ctx.moveTo(15 + Math.cos(a) * 8, 44 + Math.sin(a) * 8), ctx.lineTo(15 + Math.cos(a) * 11, 44 + Math.sin(a) * 11), ctx.stroke();
+  }
+});
+
 export async function loadArt() {
   const iso = (n: string) => load(`assets/iso/${n}.png`);
   const [meadow, summerMeadow, banks, summerBanks, ledge, crossing, cabin, squad, anims, plants, dogs] = await Promise.all([
@@ -75,9 +89,14 @@ export async function loadArt() {
     ctx.ellipse(size, Math.ceil(size * 0.34), size, size * 0.34, 0, 0, 7);
     ctx.fill();
   });
-  const lights = Object.fromEntries(LIGHT_KINDS.map((k) => [k, sheet(paintLight(k), LIGHT_ART[k].w, LIGHT_ART[k].h)])) as Record<LightKind, ReturnType<typeof sheet>>;
+  const lights = new Map<string, ReturnType<typeof sheet>>();
+  const light = (k: LightKind, frame: number, colour: LampColour = 'amber') => {
+    const key = `${k}:${colour}`;
+    if (!lights.has(key)) lights.set(key, sheet(paintLight(k, colour), LIGHT_ART[k].w, LIGHT_ART[k].h));
+    return lights.get(key)!(frame);
+  };
   /** A light that is burning, as one picture. */
-  const burning = (k: LightKind) => canvas(LIGHT_ART[k].w, LIGHT_ART[k].h, (ctx) => { for (const f of [0, 1]) { const c = lights[k](f); ctx.drawImage(c.img, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h); } });
+  const burning = (k: LightKind) => canvas(LIGHT_ART[k].w, LIGHT_ART[k].h, (ctx) => { for (const f of [0, 1]) { const c = light(k, f); ctx.drawImage(c.img, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h); } });
   const standing = squad.width / 32, idle = anims.anims['idle-down'].frames[0];
 
   return {
@@ -88,7 +107,7 @@ export async function loadArt() {
     tufts: sheet(canvas(512, 32, paintTufts), 64, 32),
     contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
     /** A light's body (0) or a frame of its flame (1 to 8). */
-    light: (k: LightKind, frame: number) => lights[k](frame),
+    light,
     /** What stands for a thing. Dogs and the squad are one idle frame. */
     thing: Object.fromEntries([
       ['cabin', whole(cabin)],
@@ -97,6 +116,7 @@ export async function loadArt() {
       ['start', { img: squad, x: idle % standing * 32, y: Math.floor(idle / standing) * 32, w: 32, h: 32 }],
       ...valleyArt.map((k, i) => [k, whole(rooted[i])]),
       ...LIGHT_KINDS.map((k) => [k, whole(burning(k))]),
+      ['sunbeam', whole(sunMark())],
       ...STORY_KINDS.map((k) => [k, whole(paintStory(k))]),
       ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
       ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right

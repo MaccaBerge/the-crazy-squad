@@ -2,19 +2,20 @@ import { sheet } from './look';
 import { rainfall, shower, wetGround } from './rain';
 import { snowfall } from './snowfall';
 import { transmission } from './canopy';
-import type { valleyLight } from './valleyLight';
+import { rayLean, type valleyLight } from './valleyLight';
 import { probe } from '../valleyPerf';
 import { terrainShadows, type ShadowReceiver } from './terrainShadows';
 import * as Phaser from 'phaser';
 import { windFrame } from '../nature/wind';
 import { mixLight, type WindParams } from '../nature/weather';
 import { lampLight, tintLit, type Lit } from './lamps';
-import { DEFAULT_LIGHT, lampPower, mistAt, phaseAt, type Lamp, type LevelLight } from './lighting';
-import { ValleyClock, shadowAt, skyAt } from './valleyClock';
+import { steadyCloud, type LevelWeather } from './levelWeather';
+import { lampPower, mistAt, moodSky, multiply, phaseAt, underCloud, windowPower, type Lamp, type LevelLight } from './lighting';
+import { ValleyClock, daySeconds, shadowAt } from './valleyClock';
 
 type Image = Phaser.GameObjects.Image;
 type Caster = Image | Phaser.GameObjects.Sprite;
-type Sky = ReturnType<typeof skyAt>;
+type Sky = ReturnType<typeof moodSky>;
 const wrap = (n:number) => n-Math.floor(n);
 
 function glowTexture(scene:Phaser.Scene) {
@@ -33,15 +34,17 @@ function glowTexture(scene:Phaser.Scene) {
 // Capture the scenery before actors are spawned. Combat flashes, HUD and pickups
 // keep their own colours while the terrain changes throughout the day.
 export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:ReturnType<typeof valleyLight>, casters:Map<Caster,number>, receivers:ShadowReceiver[],
-  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number,rain:number,wind:number,heights:Float32Array)=>void},
-  light:LevelLight=DEFAULT_LIGHT, lamps:Lamp[]=[], snowy=false) {
+  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water:{update:(dt:number,rain:number,wind:number,heights:Float32Array)=>void}|undefined,
+  light:LevelLight, lamps:Lamp[], snowy:boolean, weather:LevelWeather) {
   const clock=new ValleyClock();
   clock.phase=phaseAt(light.time);
   clock.running=light.moves;
   const params=new URLSearchParams(location.search);
-  const mode=params.has('rain')?'heavy':params.get('weather');
+  const preview=params.has('rain')?'heavy':params.get('weather');
+  let mode:string|null=preview ?? weather.rain;
+  let overcast=preview ? 0 : steadyCloud(weather.rain);
   const drawRain=snowy ? snowfall() : shower(lighting.sites);
-  let rain=rainfall(0,mode),wetness=0,drift=0,cloudCover=rain;
+  let rain=rainfall(0,mode),wetness=rain && !snowy ? 1 : 0,drift=0,cloudCover=Math.max(rain,overcast);
   const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
   if (preset>=0) clock.select(preset);
   const {gaps}=lighting;
@@ -67,17 +70,22 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   const spray=falls.flatMap(fall=>Array.from({length:12},(_,i)=>({fall,i,puff:glow()})));
   const fog=Array.from({length:15},(_,i)=>({i,puff:glow(),x:wrap(i*.618),y:wrap(i*.387)}));
   const dust=scene.add.graphics().setDepth(23);
-  const motes=Array.from({length:60},(_,i)=>({
+  const motes=Array.from({length:120},(_,i)=>({
     x:wrap(i*.618034),y:wrap(i*.41421356),halo:i%3===0?glow().setTint(0xffdf63):undefined,
   }));
   let elapsed=0, nextLight=0, enabled=true, lastCloud=-1, lastWet=-1, nextFlicker=0;
   let lastX:number|undefined, lastY:number|undefined;
-  let sky=skyAt(clock.phase);
+  let sky=moodSky(light,clock.phase);
+  /** The light through the leaves and the cast shadows follow the same sun. */
+  const castShadow=()=>{
+    const sun=shadowAt(clock.phase);
+    return {...sun,strength:Math.min(.85,sun.strength*light.shadows/100)};
+  };
   const shadows=terrainShadows(scene,receivers);
   let waterDt=0;
   const projectShadows=()=>{
     const start=probe.enabled ? performance.now() : 0;
-    shadows(casters,shadowAt(clock.phase),enabled && probe.mode!=='noShadows');
+    shadows(casters,castShadow(),enabled && probe.mode!=='noShadows');
     if(probe.enabled) probe.shadow=performance.now()-start;
     water?.update(waterDt,snowy?0:rain,drift,lighting.heights);
     waterDt=0;
@@ -87,20 +95,15 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>scene.events.off(Phaser.Scenes.Events.POST_UPDATE,projectShadows));
   // Scenery in lamplight: the sky's colour on it, kept so the flames can flicker while the hour stands still.
   const skyOn=new Map<Image,{tint:number;base:number}>();
-  const multiply=(base:number,tint:number)=>{
-    if(base===0xffffff) return tint;
-    const channel=(shift:number)=>Math.round(((base>>shift)&255)*((tint>>shift)&255)/255)<<shift;
-    return channel(16)|channel(8)|channel(0);
-  };
   const paint=(l:Lit,strength:number)=>{
     const {tint,base}=skyOn.get(l.img)!;
     tintLit(l,tint,strength,c=>multiply(base,c));
   };
-  const relight=(all=true)=>lamplight.update(elapsed,enabled?lampPower(sky):0,paint,all);
+  const relight=(all=true)=>lamplight.update(elapsed,enabled?lampPower(sky,light):0,paint,all);
   function illuminate(s:Sky) {
     veil.setFillStyle(s.haze,s.veil).setVisible(enabled);
     scene.cameras.main.setBackgroundColor(enabled?mixLight(0x24452f,0x091a36,s.night):0x24452f);
-    const skyTint=mixLight(s.tint,0x778fb0,cloudCover*(.48-.39*s.night));
+    const skyTint=underCloud(s.tint,cloudCover,s.night);
     const damp=mixLight(skyTint,0x293944,wetness*.38);
     const path=mixLight(skyTint,damp,.82);
     for(const {img,base,wet,absorb} of objects) {
@@ -126,18 +129,18 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     nextLight=0;
   });
   illuminate(sky);
-  return (dt:number,wind:WindParams) => {
+  function step(dt:number,wind:WindParams) {
     const start=probe.enabled ? performance.now() : 0;
     waterDt+=dt;
     elapsed+=dt;
-    clock.advance(dt);
+    clock.advance(dt*daySeconds/(60*light.day));
     rain=enabled ? rainfall(elapsed,mode) : 0;
-    cloudCover=enabled ? Math.max(rain,rainfall(elapsed+4,mode),rainfall(Math.max(0,elapsed-4),mode)) : 0;
+    cloudCover=enabled ? Math.max(overcast,rain,rainfall(elapsed+4,mode),rainfall(Math.max(0,elapsed-4),mode)) : 0;
     wetness=wetGround(wetness,snowy?0:rain,1-sky.night,dt);
     if(elapsed>=nextLight && (clock.running || nextLight===0 || lastCloud!==cloudCover || lastWet!==wetness)) {
       lastCloud=cloudCover;
       lastWet=wetness;
-      sky=skyAt(clock.phase);
+      sky=moodSky(light,clock.phase);
       illuminate(sky);
       nextLight=elapsed+(clock.fast ? .04 : .15);
     }
@@ -159,19 +162,19 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
       img.rotation=(gust.x+.04*Math.sin(t*3+img.x))*(tall ? .12 : .44);
     }
     const sun=shadowAt(clock.phase);
-    const rayAngle=-Math.atan(1.52*Math.sin(sun.angle)/Math.sin(.9));
+    const rayAngle=rayLean(sun.angle);
     const sin=Math.sin(rayAngle),cos=Math.cos(rayAngle);
     cloudX+=dt*(4+breeze.x*32);
     cloudY+=dt*breeze.y*24;
     for(const gap of gaps) {
       const {beam,pool,samples}=gap;
       const cloud=.7+.3*Math.sin((beam.x-cloudX)/42+(beam.y-cloudY)/65);
-      const intensity=enabled ? sky.beam*transmission(samples,sun)*cloud*(1-cloudCover*.94) : 0;
+      const intensity=enabled ? Math.min(1,light.beams/100*sky.beam*transmission(samples,sun)*cloud*(1-cloudCover*.94)) : 0;
       gap.light=intensity;
       beam.setRotation(rayAngle).setAlpha(intensity);
       pool.setAlpha(intensity*.82);
     }
-    const warmth=enabled ? sky.night*.94+sky.beam*.14 : 0;
+    const warmth=enabled ? windowPower(sky,light) : 0;
     for(const {wall,light} of panes) light.setAlpha(wall.alpha*warmth);
     for(const pool of spill) pool.setAlpha(windows[0].wall.alpha*warmth*.65);
     const vapor=mixLight(0xd2f6ff,0x8abcef,sky.night);
@@ -193,14 +196,16 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     }
     dust.clear();
     drawRain(dust,view,rain,drift,dt,scrollX,scrollY);
+    const alive=motes.length/2*light.motes/100;
     motes.forEach((m,i)=>{
+      if(i>=alive) return void m.halo?.setVisible(false);
       m.x=wrap(m.x+(dt*(breeze.x*55+Math.sin(i+t)*2)-scrollX)/(view.width+20));
       m.y=wrap(m.y+(dt*(breeze.y*26+3+Math.cos(i+t)*2)-scrollY)/(view.height+20));
       const x=view.x-10+m.x*(view.width+20), y=view.y-10+m.y*(view.height+20);
       const pulse=.5+.5*Math.sin(i*33+t*(1+i%4*.33));
       const night=enabled ? sky.night : 0;
       const fire=m.halo ? night : 0;
-      m.halo?.setPosition(x,y).setDisplaySize(12,12).setAlpha(fire*pulse*.6);
+      m.halo?.setVisible(true).setPosition(x,y).setDisplaySize(12,12).setAlpha(fire*pulse*.6);
       let shaft=0;
       for(const {beam,light} of gaps) {
         const dy=beam.y-y;
@@ -215,5 +220,15 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
         .fillRect(Math.round(x),Math.round(y),i%5===0?2:1,1);
     });
     if(probe.enabled) probe.weather=performance.now()-start;
-  };
+  }
+  /** Changes the light and the weather while the level runs. The hour jumps only when the starting hour was changed. */
+  function tune(next:LevelLight,sky:LevelWeather) {
+    if(next.time!==light.time) clock.phase=phaseAt(next.time);
+    clock.running=next.moves;
+    Object.assign(light,next);
+    mode=sky.rain;
+    overcast=steadyCloud(sky.rain);
+    nextLight=0;
+  }
+  return Object.assign(step,{tune,light:light as Readonly<LevelLight>});
 }
