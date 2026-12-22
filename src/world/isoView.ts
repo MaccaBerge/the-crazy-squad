@@ -148,7 +148,7 @@ export class IsoView {
         }
         if (look.sheet === 'plain')
           return this.scene.add.image(x,y,'top:' + t.ground).setOrigin(.5,0).setDepth(depth);
-        return this.scene.add.image(x,y,'valley',look.frame).setScale(.5).setOrigin(.5,0)
+        return this.scene.add.image(x,y,'iso-ground',look.frame).setScale(.5).setOrigin(.5,0)
           .setFlip(look.flipX, look.flipY).setDepth(depth);
       };
       if (t.h === 0 && !t.ramp) {

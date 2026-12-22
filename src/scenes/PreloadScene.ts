@@ -32,7 +32,7 @@ export class PreloadScene extends Phaser.Scene {
       preloadLevel(this, () => {
         const summer = look.palette === 'summer';
         this.load.spritesheet('banks', summer ? 'assets/iso/summer-banks.png' : 'assets/iso/banks.png', { frameWidth: 64, frameHeight: 32 });
-        this.load.spritesheet('valley', summer ? 'assets/iso/summer-meadow.png' : 'assets/iso/pixellab.png', { frameWidth: 64, frameHeight: 32 });
+        this.load.spritesheet('iso-ground', summer ? 'assets/iso/summer-meadow.png' : 'assets/iso/pixellab.png', { frameWidth: 64, frameHeight: 32 });
       });
       this.load.spritesheet('crossing', 'assets/iso/crossing.png', { frameWidth: 64, frameHeight: 64 });
       this.load.spritesheet('ledge', 'assets/iso/ledge.png', { frameWidth: 64, frameHeight: 64 });

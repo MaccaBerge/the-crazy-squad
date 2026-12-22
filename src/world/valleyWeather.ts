@@ -47,7 +47,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   const objects=scenery.map(img=>({
     img, base:img.tintTopLeft,
     absorb:img.texture.key==='crossing' && Number(img.frame.name)<4 ? 1 :
-      img.texture.key==='valley' && Number(img.frame.name)>0 ? .82 : 0,
+      img.texture.key==='iso-ground' && Number(img.frame.name)>0 ? .82 : 0,
     wet:(!summer && img.texture.key==='banks') || (img.texture.key==='crossing' && Number(img.frame.name)>=4),
   }));
   const foliage=scenery.filter(img=>['rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts'].includes(img.texture.key));
