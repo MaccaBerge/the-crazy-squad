@@ -99,7 +99,7 @@ export function isoTestLevel() {
   ];
   // Lamplight for the evening: the way over the bridge and up to the cabin, and a fire by the start.
   const lights: IsoLevel['lights'] = [
-    { kind: 'campfire', tx: 11, ty: 22 },
+    { kind: 'campfire', tx: 15, ty: 25 },
     { kind: 'lantern', tx: 16, ty: 19 },
     { kind: 'lantern', tx: 27, ty: 17 },
     { kind: 'lantern', tx: 9, ty: 16 },

@@ -7,6 +7,8 @@ import { terrainShadows, type ShadowReceiver } from './terrainShadows';
 import * as Phaser from 'phaser';
 import { windFrame } from '../nature/wind';
 import { mixLight, type WindParams } from '../nature/weather';
+import { lampLight, tintLit, type Lit } from './lamps';
+import { DEFAULT_LIGHT, lampPower, mistAt, phaseAt, type Lamp, type LevelLight } from './lighting';
 import { ValleyClock, shadowAt, skyAt } from './valleyClock';
 
 type Image = Phaser.GameObjects.Image;
@@ -30,8 +32,11 @@ function glowTexture(scene:Phaser.Scene) {
 // Capture the scenery before actors are spawned. Combat flashes, HUD and pickups
 // keep their own colours while the terrain changes throughout the day.
 export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[], lighting:ReturnType<typeof valleyLight>, casters:Map<Caster,number>, receivers:ShadowReceiver[],
-  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number,rain:number,wind:number,heights:Float32Array)=>void}) {
+  windows:{x:number;y:number;depth:number;wall:Image;loft:boolean}[], spill:Image[], water?:{update:(dt:number,rain:number,wind:number,heights:Float32Array)=>void},
+  light:LevelLight=DEFAULT_LIGHT, lamps:Lamp[]=[]) {
   const clock=new ValleyClock();
+  clock.phase=phaseAt(light.time);
+  clock.running=light.moves;
   const params=new URLSearchParams(location.search);
   const mode=params.has('rain')?'heavy':params.get('weather');
   const drawRain=shower(lighting.sites);
@@ -53,17 +58,18 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   const veil=scene.add.rectangle(bounds.centerX,bounds.centerY,bounds.width,bounds.height,0xffffff).setDepth(21);
   glowTexture(scene);
   const glow=()=>scene.add.image(0,0,'valley-glow').setDepth(22).setBlendMode('ADD');
-  const lamps=windows.map(w=>({
+  const panes=windows.map(w=>({
     ...w, light:glow().setPosition(w.x,w.y).setDepth(w.depth).setTint(0xffa337)
       .setDisplaySize(w.loft?18:32,w.loft?24:39),
   }));
+  const lamplight=lampLight(scene,lamps,scenery);
   const spray=falls.flatMap(fall=>Array.from({length:12},(_,i)=>({fall,i,puff:glow()})));
   const fog=Array.from({length:15},(_,i)=>({i,puff:glow(),x:wrap(i*.618),y:wrap(i*.387)}));
   const dust=scene.add.graphics().setDepth(23);
   const motes=Array.from({length:60},(_,i)=>({
     x:wrap(i*.618034),y:wrap(i*.41421356),halo:i%3===0?glow().setTint(0xffdf63):undefined,
   }));
-  let elapsed=0, nextLight=0, enabled=true, lastCloud=-1, lastWet=-1;
+  let elapsed=0, nextLight=0, enabled=true, lastCloud=-1, lastWet=-1, nextFlicker=0;
   let lastX:number|undefined, lastY:number|undefined;
   let sky=skyAt(clock.phase);
   const shadows=terrainShadows(scene,receivers);
@@ -78,6 +84,18 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   // Actor movement and animation are resolved after weather in LevelScene.update.
   scene.events.on(Phaser.Scenes.Events.POST_UPDATE,projectShadows);
   scene.events.once(Phaser.Scenes.Events.SHUTDOWN,()=>scene.events.off(Phaser.Scenes.Events.POST_UPDATE,projectShadows));
+  // Scenery in lamplight: the sky's colour on it, kept so the flames can flicker while the hour stands still.
+  const skyOn=new Map<Image,{tint:number;base:number}>();
+  const multiply=(base:number,tint:number)=>{
+    if(base===0xffffff) return tint;
+    const channel=(shift:number)=>Math.round(((base>>shift)&255)*((tint>>shift)&255)/255)<<shift;
+    return channel(16)|channel(8)|channel(0);
+  };
+  const paint=(l:Lit,strength:number)=>{
+    const {tint,base}=skyOn.get(l.img)!;
+    tintLit(l,tint,strength,c=>multiply(base,c));
+  };
+  const relight=(all=true)=>lamplight.update(elapsed,enabled?lampPower(sky):0,paint,all);
   function illuminate(s:Sky) {
     veil.setFillStyle(s.haze,s.veil).setVisible(enabled);
     scene.cameras.main.setBackgroundColor(enabled?mixLight(0x24452f,0x091a36,s.night):0x24452f);
@@ -86,10 +104,10 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     const path=mixLight(skyTint,damp,.82);
     for(const {img,base,wet,absorb} of objects) {
       const tint=!enabled ? 0xffffff : wet?s.water:absorb===1?damp:absorb?path:skyTint;
-      if(base===0xffffff) { img.setTint(tint); continue; }
-      const multiply=(shift:number)=>Math.round(((base>>shift)&255)*((tint>>shift)&255)/255)<<shift;
-      img.setTint(multiply(16)|multiply(8)|multiply(0));
+      if(lamplight.lit.has(img)) { skyOn.set(img,{tint,base}); continue; } // tinted by relight
+      img.setTint(multiply(base,tint));
     }
+    relight();
     const lightTint=mixLight(0xffffff,0x6ba5ff,s.night);
     for(const layer of ground) layer.setVisible(enabled).setAlpha(s.shade).setTint(lightTint);
   }
@@ -122,6 +140,10 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
       illuminate(sky);
       nextLight=elapsed+(clock.fast ? .04 : .15);
     }
+    if(elapsed>=nextFlicker) {
+      nextFlicker=elapsed+.08;
+      relight(false);
+    }
     const t=elapsed, cam=scene.cameras.main, view=cam.worldView;
     const scrollX=view.x-(lastX??view.x), scrollY=view.y-(lastY??view.y);
     lastX=view.x;
@@ -149,7 +171,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
       pool.setAlpha(intensity*.82);
     }
     const warmth=enabled ? sky.night*.94+sky.beam*.14 : 0;
-    for(const {wall,light} of lamps) light.setAlpha(wall.alpha*warmth);
+    for(const {wall,light} of panes) light.setAlpha(wall.alpha*warmth);
     for(const pool of spill) pool.setAlpha(windows[0].wall.alpha*warmth*.65);
     const vapor=mixLight(0xd2f6ff,0x8abcef,sky.night);
     for(const {fall,i,puff} of spray) {
@@ -166,7 +188,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
       const age=wrap(t/24+i*.391);
       puff.setDisplaySize(175,20+i%4*7).setTint(vapor)
         .setPosition(view.x+patch.x*(view.width+180)-90,view.y+patch.y*(view.height+50)-25+5*Math.sin(t*.3+i))
-        .setAlpha(enabled?sky.fog*.19*Math.sin(age*Math.PI):0);
+        .setAlpha(enabled?mistAt(light.mist,sky.fog)*.19*Math.sin(age*Math.PI):0);
     }
     dust.clear();
     drawRain(dust,view,rain,drift,dt,scrollX,scrollY);
