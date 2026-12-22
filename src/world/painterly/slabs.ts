@@ -1,0 +1,94 @@
+// The land of a Painterly Twilight level as a list of flat pictures: ground, water, cliffs, stairs, falls and bridges, and
+// where each goes. The game (painterlyView.ts) and the level editor (editor/painterlyPicture.ts) draw this same list with the
+// same shader (stage.ts). Each picture also knows how high the ground it shows is, so shadows bend over cliffs. No Phaser.
+
+import { TILE } from '../constants';
+import { project, sortKey, STEP, tileAt, type IsoGrid } from '../iso';
+import { bridgeRunsNorth, findFalls, type Fall } from '../tileLook';
+import { PASS } from './pack';
+import { groundAt } from './soil';
+import { waterAt } from './river';
+
+export type LandSheet = 'terrain-0' | 'terrain-1' | 'twilight-pass' | 'water';
+/** 0 a picture that stands and keeps its own colours, 1 ground, 2 water, 3 a waterfall: 1 to 3 take the light. */
+export type Kind = 0 | 1 | 2 | 3;
+
+export interface Slab {
+  sheet: LandSheet;
+  sx: number;
+  sy: number;
+  w: number;
+  h: number;
+  x: number; // projected px of its top left corner
+  y: number;
+  flip?: boolean;
+  kind: Kind;
+  /** The height of the ground at a px of the picture: `z + zx * px + zy * py`, kept between `lo` and `hi`. */
+  z: number;
+  zx: number;
+  zy: number;
+  lo: number;
+  hi: number;
+  steps?: number; // it moves: so many pictures, side by side in the sheet
+  phase?: number;
+  depth: number; // sortKey, or FLAT
+  tile: number; // which tile it belongs to
+}
+
+/** Ground at height 0 lies under everything, in the order of the list. */
+export const FLAT = -Infinity;
+/** ms a step of the water and the falls stays. */
+export const WATER_MS = 105;
+
+const mid = (n: number) => (n + 0.5) * TILE;
+const S = PASS.size;
+
+export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g)): Slab[] {
+  const out: Slab[] = [], spill = new Map<number, Fall[]>();
+  for (const f of falls) { const k = f.y * g.w + f.x, on = spill.get(k); if (on) on.push(f); else spill.set(k, [f]); }
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+    const t = tileAt(g, x, y)!, tile = y * g.w + x, high = t.h * STEP, cx = mid(x), cy = mid(y), p = project(x * TILE, y * TILE, high);
+    const level = (z: number) => ({ z, zx: 0, zy: 0, lo: z, hi: z });
+    const pass = (frame: number, at: { x: number; y: number }, rest: Pick<Slab, 'z' | 'zx' | 'zy' | 'lo' | 'hi' | 'depth'> & Partial<Slab>) =>
+      out.push({ sheet: 'twilight-pass', sx: frame * S, sy: 0, w: S, h: S, x: at.x - TILE, y: at.y, kind: 1, tile, ...rest });
+    // The faces below it, from the bottom up. A cliff's picture has its south side on the left and its east side on the right.
+    const raised = (k: number) => sortKey(cx, cy, k * STEP);
+    const faces = (k: number) => {
+      const at = project(x * TILE, y * TILE, (k + 1) * STEP), top = (k + 1) * STEP;
+      const south = tileAt(g, x, y + 1), east = tileAt(g, x + 1, y);
+      if ((south?.h ?? 0) <= k) pass(PASS.face, at, { w: S / 2, z: top + 7.75, zx: 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
+      if ((east?.h ?? 0) <= k) pass(PASS.face, { x: at.x + S / 2, y: at.y }, { sx: PASS.face * S + S / 2, w: S / 2, z: top + 15.25, zx: -0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
+    };
+    for (let k = 0; k < t.h - (t.ramp ? 0 : 1); k++) faces(k);
+    if (t.ramp) {
+      const north = t.ramp === 'N';
+      pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
+      continue;
+    }
+    const depth = t.h ? raised(t.h - 1) : FLAT, flat = { ...level(high), depth };
+    if (t.water || t.ground === 'bridge') {
+      const { row, phase } = waterAt(g, x, y);
+      out.push({ sheet: 'water', sx: 0, sy: 16 * row, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 2, tile, steps: PASS.steps, phase, ...flat });
+    } else {
+      const c = groundAt(g, x, y);
+      out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 1, tile, ...flat });
+    }
+    if (t.h) faces(t.h - 1);
+    for (const f of spill.get(tile) ?? []) {
+      const k = f.k ?? 0, top = (k + 1) * STEP;
+      pass(PASS.fall, project(x * TILE, y * TILE, top), { flip: !!f.east, kind: 3, steps: PASS.falls, phase: 0, z: top + (f.east ? 23.25 : 7.75), zx: f.east ? -0.5 : 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
+    }
+    if (t.ground === 'bridge') {
+      const north = bridgeRunsNorth(g, x, y), at = { x: p.x, y: p.y - STEP };
+      pass(PASS.deck, at, { ...flat, flip: north });
+      if (tileAt(g, north ? x - 1 : x, north ? y : y - 1)?.ground !== 'bridge') pass(PASS.farRail, at, { ...flat, flip: north });
+      // The rail in front stands before whoever crosses, so it is sorted with them and keeps its own colours.
+      if (tileAt(g, north ? x + 1 : x, north ? y : y + 1)?.ground !== 'bridge')
+        pass(PASS.nearRail, at, { ...level(high), flip: north, kind: 0, depth: north ? sortKey((x + 1) * TILE, cy, high + 0.1) : sortKey(cx, (y + 1) * TILE, high + 0.1) });
+    }
+  }
+  return out;
+}
+
+/** Where a slab's picture is at a step of the water. */
+export const stepOf = (s: Slab, tick: number) => s.sx + (s.steps ? ((tick + s.phase!) % s.steps) * S : 0);

@@ -10,6 +10,8 @@ import type { TreeName } from '../nature/treeTypes';
 import type { LevelSound, Source } from './levelSound';
 import type { LevelWeather } from './levelWeather';
 import type { LampLook, LevelLight, LightKind } from './lighting';
+import type { AirKind, AirLook } from './painterly/air';
+import type { Sprout } from './painterly/groves';
 import type { PickupKind } from './pickups';
 import type { RoomSpot } from './rooms';
 import type { PlantLook, Wild } from './plants';
@@ -21,7 +23,7 @@ import type { Zone } from './zones';
 
 export interface IsoLevel {
   name: string;
-  look?: 'valley' | 'summer' | 'twilight'; // the art set
+  look?: 'valley' | 'summer' | 'twilight' | 'painterly'; // the art set
   cabins?: Vec[]; // north corners in tiles, three tiles per wall
   grid: IsoGrid; // everything there is to walk on
   yard?: IsoGrid; // the part of it that is out of doors, sharing its tiles; unset: all of it
@@ -38,6 +40,8 @@ export interface IsoLevel {
   lights?: { kind: LightKind; tx: number; ty: number; look?: Partial<LampLook> }[];
   beams?: { tx: number; ty: number }[]; // where sunbeams fall; none: the usual few (valleyLight.ts)
   secrets?: SecretSpot[];
+  flora?: Sprout[]; // Painterly Twilight: plants, stones and dead wood
+  air?: { kind: AirKind; tx: number; ty: number; dx: number; dy: number; look: AirLook }[]; // and light and air in one place
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
   wild?: Wild; // how much of that, and of the tufts in the grass; unset: plants.ts's DEFAULT_WILD
   falls: Fall[]; // cliff faces that carry a waterfall

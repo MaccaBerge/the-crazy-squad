@@ -1,0 +1,197 @@
+// The shaders of the Painterly Twilight look, as Phases 5J, 5H and 5F describe it. The light falls on the ground only: plants,
+// people and dogs keep their own colours on top of it. The very last step finds the nearest of the Squad 64 colours for every
+// pixel, with a dither that is fixed to the world.
+
+export const ZONES = 24, LAMPS = 16, RINGS = 12;
+
+export const SCENE_VERT = `
+attribute vec2 aPos;
+attribute vec4 aTex; // u, v, texture, kind
+attribute vec3 aHigh; // height, lowest, highest
+attribute vec3 aMove; // steps, phase, width of a step in u
+attribute float aAlpha;
+uniform vec4 uView; // x, y, width, height in level px
+uniform float uTick;
+varying vec2 vUv;
+varying vec2 vAt;
+varying vec3 vHigh;
+varying vec3 vIs; // texture, kind, alpha
+void main() {
+  float step = aMove.x > 0.0 ? mod(uTick + aMove.y, aMove.x) : 0.0;
+  vUv = vec2(aTex.x + step * aMove.z, aTex.y);
+  vAt = aPos;
+  vHigh = aHigh;
+  vIs = vec3(aTex.zw, aAlpha);
+  vec2 p = (aPos - uView.xy) / uView.zw;
+  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+}`;
+
+export const SCENE_FRAG = `
+precision highp float;
+uniform sampler2D uSheet0, uSheet1, uSheet2, uSheet3, uShade, uMirror, uLoose;
+uniform vec4 uView;
+uniform float uTime;
+uniform vec4 uShadeAt; // x, y, width, height of the shadow map, in level px on the plane at height 0
+uniform vec2 uSun; // how far a shadow falls, in px of the screen for each px of height
+uniform vec3 uGain, uLift, uTint;
+uniform vec4 uAir; // shadow, rays, mist, how wet the ground is
+uniform float uSlope;
+uniform vec4 uZone[${ZONES}]; // x, y, radius, power
+uniform vec2 uZoneIs[${ZONES}]; // kind, seed
+uniform vec4 uLamp[${LAMPS}]; // x, y, reach, power
+uniform vec4 uLampIs[${LAMPS}]; // r, g, b, height
+uniform vec4 uRing[${RINGS}]; // x, y, radius, strength
+varying vec2 vUv;
+varying vec2 vAt;
+varying vec3 vHigh;
+varying vec3 vIs;
+
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec4 sheet() {
+  float s = vIs.x;
+  if (s < 0.5) return texture2D(uSheet0, vUv);
+  if (s < 1.5) return texture2D(uSheet1, vUv);
+  if (s < 2.5) return texture2D(uSheet2, vUv);
+  if (s < 3.5) return texture2D(uSheet3, vUv);
+  return texture2D(uLoose, vUv);
+}
+/** 1 where something between the sun and this spot stands higher than it. */
+float shadeAt(vec2 at, float z) {
+  vec2 q = (at + vec2(0.0, z) + uSun * z - uShadeAt.xy) / uShadeAt.zw;
+  if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 0.0;
+  return step(z + 1.5, texture2D(uShade, vec2(q.x, 1.0 - q.y)).r * 255.0);
+}
+void main() {
+  vec4 c = sheet();
+  if (c.a < 0.004) discard;
+  float kind = vIs.y;
+  if (kind > 0.5) {
+    vec2 at = floor(vAt) + 0.5;
+    float z = clamp(vHigh.x, vHigh.y, vHigh.z);
+    vec3 o = c.rgb * 255.0;
+    if (kind > 1.5 && kind < 2.5) {
+      float row = floor(at.y), wave = sin(row * 0.9 + uTime * 2.3) + sin(row * 0.37 - uTime * 1.6);
+      vec2 m = (at + vec2(floor(wave * 1.2 + 0.5), 0.0) - uView.xy) / uView.zw;
+      vec4 r = texture2D(uMirror, vec2(m.x, 1.0 - m.y));
+      if (r.a > 0.0 && abs(r.a * 255.0 - 1.0 - z) < 1.5 && mod(row + floor(uTime * 3.0), 5.0) > 0.5) o = mix(o, r.rgb * vec3(130.0, 165.0, 200.0), 0.5);
+      for (int i = 0; i < ${RINGS}; i++) {
+        vec4 g = uRing[i];
+        if (g.w <= 0.0) continue;
+        vec2 d = (at - g.xy) * vec2(1.0, 2.0);
+        if (abs(length(d) - g.z) < 1.1 && mod(floor(atan(d.y, d.x) * 5.0), 4.0) > 0.5) o = mix(o, vec3(111.0, 232.0, 243.0), g.w);
+      }
+    }
+    float shade = shadeAt(at, z), ray = 0.0, mist = 0.0, leaves = 0.0, moon = 0.0, deep = 0.0;
+    for (int i = 0; i < ${ZONES}; i++) {
+      vec4 a = uZone[i];
+      if (a.w <= 0.0) continue;
+      float is = uZoneIs[i].x, seed = uZoneIs[i].y;
+      vec2 d = at - a.xy;
+      if (abs(d.x) > a.z * 3.0 || abs(d.y) > a.z * 2.2) continue;
+      if (is < 0.5) { // a light shaft: a wide beam and a thin one beside it, along the light
+        float s = a.z / 50.0, u = d.x - d.y * uSlope - 3.0 * sin(0.6 * uTime + seed);
+        float broad = max(0.0, 1.0 - abs(u) / (19.0 * s)), thin = max(0.0, 1.0 - abs(u + 29.0 * s) / (8.0 * s));
+        ray += a.w * max(0.0, 1.0 - abs(d.y) / (2.0 * a.z)) * (broad * broad + 0.5 * thin * thin);
+      } else if (is < 1.5) { // moonlight, or a patch of sun: a pool on the ground
+        float far = length(d * vec2(1.0, 2.0)) / a.z;
+        moon += a.w * smoothstep(1.0, 0.25, far) * (0.8 + 0.2 * noise(at * vec2(0.09, 0.18) + seed));
+      } else if (is < 2.5) { // the shade of leaves overhead, swaying
+        float far = length(d * vec2(1.0, 2.0)) / a.z;
+        vec2 q = (at + vec2(2.0 * sin(uTime * 0.7 + at.y * 0.03), sin(uTime * 0.5))) * vec2(0.075, 0.15) + seed;
+        leaves = max(leaves, a.w * smoothstep(1.0, 0.7, far) * smoothstep(0.42, 0.56, 0.62 * noise(q) + 0.38 * noise(q * 2.3)));
+      } else if (is < 3.5) { // mist close to the ground
+        float u = d.x / a.z;
+        if (abs(u) < 1.0) {
+          float middle = -d.x * 0.38 + 4.0 * sin(d.x * 0.08 + uTime * 0.5 + seed) + 2.0 * cos(uTime * 0.7 + u * 5.0), v = d.y - middle;
+          mist += a.w * (1.0 - u * u) * (1.0 - u * u) * (0.7 + 0.3 * sin(9.0 * u + uTime * 0.45 + seed)) * exp(-v * v / 55.0);
+        }
+      } else { // air so deep that the ground pales
+        deep = max(deep, a.w * smoothstep(1.0, 0.1, length(d * vec2(1.0, 1.6)) / a.z));
+      }
+    }
+    bool warm = o.r > o.b + 12.0;
+    vec3 gain = uGain;
+    if (warm) gain.rg = vec2(0.91 + 0.09 * uGain.r, 0.8 + 0.2 * uGain.g);
+    float light = ray * uAir.y;
+    float dim = 1.0 - min(0.92, max(shade * uAir.x, leaves * 0.62));
+    vec3 lit = o * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
+    lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
+    for (int i = 0; i < ${LAMPS}; i++) {
+      vec4 a = uLamp[i];
+      if (a.w <= 0.0) continue;
+      vec4 b = uLampIs[i];
+      float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (at.y + z - a.y), 1.5 * (z - b.w))) / a.z;
+      if (near > 0.0) lit += a.w * near * near * (3.0 - 2.0 * near) * b.rgb * (o * 0.95 + 14.0);
+    }
+    lit += mist * uAir.z * vec3(41.0, 48.0, 58.0);
+    lit = mix(lit, uLift * 2.0 + uTint * 0.42 + vec3(20.0, 26.0, 44.0), min(0.7, deep * 0.6 * uAir.z));
+    c.rgb = clamp(lit / 255.0, 0.0, 1.0);
+  }
+  float a = c.a * vIs.z;
+  gl_FragColor = vec4(c.rgb * a, a);
+}`;
+
+/** Draws who casts a shadow on the plane at height 0, as the sun sees them. Red is how high the light was stopped. */
+export const CAST_VERT = `
+attribute vec2 aPos;
+attribute vec4 aTex; // u, v, height, 0
+uniform vec4 uView;
+varying vec2 vUv;
+varying float vHigh;
+void main() {
+  vUv = aTex.xy;
+  vHigh = aTex.z;
+  vec2 p = (aPos - uView.xy) / uView.zw;
+  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+}`;
+export const SHADE_FRAG = `
+precision highp float;
+uniform sampler2D uLoose;
+varying vec2 vUv;
+varying float vHigh;
+void main() {
+  if (texture2D(uLoose, vUv).a < 0.45) discard;
+  gl_FragColor = vec4(vHigh / 255.0, 0.0, 0.0, 1.0);
+}`;
+/** Everything upside down below its own feet, for the water. Alpha is the height it stands on, and one. */
+export const MIRROR_FRAG = `
+precision highp float;
+uniform sampler2D uLoose;
+varying vec2 vUv;
+varying float vHigh;
+void main() {
+  vec4 c = texture2D(uLoose, vUv);
+  if (c.a < 0.45) discard;
+  gl_FragColor = vec4(c.rgb / c.a, (vHigh + 1.0) / 255.0);
+}`;
+
+/** vec3 squad64(vec3 colour, vec2 at): the nearest Squad 64 colour. `at`: whole level px. */
+export const SQUAD64 = `
+float bayer2(vec2 p) { return p.x < 0.5 ? (p.y < 0.5 ? 0.0 : 3.0) : (p.y < 0.5 ? 2.0 : 1.0); }
+vec3 squad64(vec3 c, vec2 at) {
+  vec2 p = mod(at, 4.0);
+  float order = 4.0 * bayer2(mod(p, 2.0)) + bayer2(floor(p / 2.0));
+  vec3 bin = clamp(floor((c * 255.0 + (order - 7.5) * 0.74) / 8.0), 0.0, 31.0);
+  return texture2D(uSquad, vec2((bin.b * 32.0 + bin.r + 0.5) / 1024.0, (bin.g + 0.5) / 32.0)).rgb;
+}`;
+export const FINAL_VERT = `
+attribute vec2 aPos;
+varying vec2 vUv;
+void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }`;
+export const FINAL_FRAG = `
+precision highp float;
+uniform sampler2D uLoose, uSquad;
+uniform vec4 uView;
+uniform float uPlain;
+varying vec2 vUv;
+${SQUAD64}
+void main() {
+  vec4 c = texture2D(uLoose, vUv);
+  vec2 at = floor(vec2(vUv.x, 1.0 - vUv.y) * uView.zw) + floor(uView.xy + 0.5);
+  gl_FragColor = vec4(uPlain > 0.5 ? c.rgb : squad64(c.rgb, at), 1.0);
+}`;

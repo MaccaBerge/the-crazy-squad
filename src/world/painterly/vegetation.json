@@ -1,0 +1,994 @@
+{
+  "version": 1,
+  "sheets": {
+    "trees": 96,
+    "props": 48,
+    "details": 16
+  },
+  "radius": 5,
+  "scale": 1,
+  "assets": [
+    {
+      "id": "twilight-spruce",
+      "category": "tree",
+      "sheet": "trees",
+      "frame": 0,
+      "size": 96,
+      "sx": 0,
+      "sy": 0,
+      "anchor": [
+        48,
+        90
+      ],
+      "bounds": [
+        18,
+        2,
+        78,
+        92
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          0,
+          0
+        ]
+      ],
+      "height": 32,
+      "fade": true,
+      "canopy": true,
+      "wind": true
+    },
+    {
+      "id": "twilight-windswept-pine",
+      "category": "tree",
+      "sheet": "trees",
+      "frame": 1,
+      "size": 96,
+      "sx": 96,
+      "sy": 0,
+      "anchor": [
+        26,
+        87
+      ],
+      "bounds": [
+        11,
+        7,
+        90,
+        92
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          0,
+          0
+        ]
+      ],
+      "height": 32,
+      "fade": true,
+      "canopy": true,
+      "wind": true
+    },
+    {
+      "id": "twilight-silver-birch",
+      "category": "tree",
+      "sheet": "trees",
+      "frame": 2,
+      "size": 96,
+      "sx": 192,
+      "sy": 0,
+      "anchor": [
+        45,
+        89
+      ],
+      "bounds": [
+        19,
+        5,
+        76,
+        93
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          0,
+          0
+        ]
+      ],
+      "height": 32,
+      "fade": true,
+      "canopy": true,
+      "wind": true
+    },
+    {
+      "id": "twilight-old-oak",
+      "category": "tree",
+      "sheet": "trees",
+      "frame": 3,
+      "size": 96,
+      "sx": 288,
+      "sy": 0,
+      "anchor": [
+        47,
+        87
+      ],
+      "bounds": [
+        3,
+        5,
+        93,
+        93
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          -4,
+          4
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          -4
+        ]
+      ],
+      "height": 32,
+      "fade": true,
+      "canopy": true,
+      "wind": true
+    },
+    {
+      "id": "twilight-round-shrub",
+      "category": "understory",
+      "sheet": "props",
+      "frame": 0,
+      "size": 48,
+      "sx": 0,
+      "sy": 0,
+      "anchor": [
+        24,
+        39
+      ],
+      "bounds": [
+        6,
+        10,
+        42,
+        44
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-blueberry",
+      "category": "understory",
+      "sheet": "props",
+      "frame": 1,
+      "size": 48,
+      "sx": 48,
+      "sy": 0,
+      "anchor": [
+        24,
+        39
+      ],
+      "bounds": [
+        2,
+        15,
+        47,
+        43
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-young-spruce",
+      "category": "sapling",
+      "sheet": "props",
+      "frame": 2,
+      "size": 48,
+      "sx": 96,
+      "sy": 0,
+      "anchor": [
+        24,
+        42
+      ],
+      "bounds": [
+        12,
+        7,
+        36,
+        44
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-young-birch",
+      "category": "sapling",
+      "sheet": "props",
+      "frame": 3,
+      "size": 48,
+      "sx": 144,
+      "sy": 0,
+      "anchor": [
+        24,
+        44
+      ],
+      "bounds": [
+        11,
+        2,
+        37,
+        48
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-moss-boulder",
+      "category": "stone",
+      "sheet": "props",
+      "frame": 4,
+      "size": 48,
+      "sx": 192,
+      "sy": 0,
+      "anchor": [
+        23,
+        36
+      ],
+      "bounds": [
+        4,
+        5,
+        44,
+        43
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          -4,
+          4
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          -4
+        ]
+      ],
+      "height": 18,
+      "fade": true,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-slate-outcrop",
+      "category": "stone",
+      "sheet": "props",
+      "frame": 5,
+      "size": 48,
+      "sx": 240,
+      "sy": 0,
+      "anchor": [
+        23,
+        36
+      ],
+      "bounds": [
+        3,
+        5,
+        45,
+        43
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          -4,
+          4
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          4,
+          -4
+        ]
+      ],
+      "height": 18,
+      "fade": true,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-stump",
+      "category": "deadwood",
+      "sheet": "props",
+      "frame": 6,
+      "size": 48,
+      "sx": 288,
+      "sy": 0,
+      "anchor": [
+        24,
+        36
+      ],
+      "bounds": [
+        4,
+        9,
+        44,
+        43
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          0,
+          0
+        ]
+      ],
+      "height": 10,
+      "fade": true,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-fallen-log",
+      "category": "deadwood",
+      "sheet": "props",
+      "frame": 7,
+      "size": 48,
+      "sx": 336,
+      "sy": 0,
+      "anchor": [
+        24,
+        30
+      ],
+      "bounds": [
+        2,
+        10,
+        45,
+        41
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          0,
+          -8
+        ],
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          8
+        ]
+      ],
+      "height": 10,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-bare-snag",
+      "category": "deadwood",
+      "sheet": "props",
+      "frame": 8,
+      "size": 48,
+      "sx": 0,
+      "sy": 48,
+      "anchor": [
+        23,
+        42
+      ],
+      "bounds": [
+        9,
+        2,
+        42,
+        47
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          0,
+          0
+        ]
+      ],
+      "height": 32,
+      "fade": true,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-exposed-roots",
+      "category": "deadwood",
+      "sheet": "props",
+      "frame": 9,
+      "size": 48,
+      "sx": 48,
+      "sy": 48,
+      "anchor": [
+        23,
+        36
+      ],
+      "bounds": [
+        2,
+        8,
+        46,
+        43
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-fern",
+      "category": "understory",
+      "sheet": "props",
+      "frame": 10,
+      "size": 48,
+      "sx": 96,
+      "sy": 48,
+      "anchor": [
+        24,
+        42
+      ],
+      "bounds": [
+        3,
+        5,
+        45,
+        46
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-berry-bush",
+      "category": "understory",
+      "sheet": "props",
+      "frame": 11,
+      "size": 48,
+      "sx": 144,
+      "sy": 48,
+      "anchor": [
+        24,
+        40
+      ],
+      "bounds": [
+        2,
+        5,
+        46,
+        45
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-juniper",
+      "category": "understory",
+      "sheet": "props",
+      "frame": 12,
+      "size": 48,
+      "sx": 192,
+      "sy": 48,
+      "anchor": [
+        24,
+        39
+      ],
+      "bounds": [
+        2,
+        6,
+        47,
+        44
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-broken-trunk",
+      "category": "deadwood",
+      "sheet": "props",
+      "frame": 13,
+      "size": 48,
+      "sx": 240,
+      "sy": 48,
+      "anchor": [
+        24,
+        42
+      ],
+      "bounds": [
+        3,
+        3,
+        45,
+        47
+      ],
+      "layer": "standing",
+      "collision": [
+        [
+          0,
+          0
+        ]
+      ],
+      "height": 32,
+      "fade": true,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-leaning-pine",
+      "category": "sapling",
+      "sheet": "props",
+      "frame": 14,
+      "size": 48,
+      "sx": 288,
+      "sy": 48,
+      "anchor": [
+        17,
+        43
+      ],
+      "bounds": [
+        8,
+        2,
+        40,
+        47
+      ],
+      "layer": "standing",
+      "collision": [],
+      "height": 0,
+      "fade": true,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-loose-stones",
+      "category": "stone",
+      "sheet": "props",
+      "frame": 15,
+      "size": 48,
+      "sx": 336,
+      "sy": 48,
+      "anchor": [
+        25,
+        34
+      ],
+      "bounds": [
+        3,
+        8,
+        45,
+        41
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-grass-tuft",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 0,
+      "size": 16,
+      "sx": 0,
+      "sy": 0,
+      "anchor": [
+        8,
+        12
+      ],
+      "bounds": [
+        3,
+        3,
+        13,
+        13
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-grass-clump",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 1,
+      "size": 16,
+      "sx": 16,
+      "sy": 0,
+      "anchor": [
+        8,
+        13
+      ],
+      "bounds": [
+        2,
+        4,
+        15,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-reeds",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 2,
+      "size": 16,
+      "sx": 32,
+      "sy": 0,
+      "anchor": [
+        8,
+        14
+      ],
+      "bounds": [
+        2,
+        1,
+        14,
+        15
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-arching-fern",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 3,
+      "size": 16,
+      "sx": 48,
+      "sy": 0,
+      "anchor": [
+        8,
+        14
+      ],
+      "bounds": [
+        0,
+        1,
+        16,
+        15
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-curled-fern",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 4,
+      "size": 16,
+      "sx": 64,
+      "sy": 0,
+      "anchor": [
+        8,
+        13
+      ],
+      "bounds": [
+        3,
+        2,
+        13,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-maple-leaves",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 5,
+      "size": 16,
+      "sx": 80,
+      "sy": 0,
+      "anchor": [
+        11,
+        13
+      ],
+      "bounds": [
+        1,
+        2,
+        15,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-oak-leaf",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 6,
+      "size": 16,
+      "sx": 96,
+      "sy": 0,
+      "anchor": [
+        8,
+        13
+      ],
+      "bounds": [
+        3,
+        2,
+        13,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-pebbles",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 7,
+      "size": 16,
+      "sx": 112,
+      "sy": 0,
+      "anchor": [
+        10,
+        12
+      ],
+      "bounds": [
+        3,
+        4,
+        13,
+        13
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-flat-slate",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 8,
+      "size": 16,
+      "sx": 0,
+      "sy": 16,
+      "anchor": [
+        8,
+        13
+      ],
+      "bounds": [
+        1,
+        3,
+        15,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-moss-stone",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 9,
+      "size": 16,
+      "sx": 16,
+      "sy": 16,
+      "anchor": [
+        8,
+        13
+      ],
+      "bounds": [
+        2,
+        3,
+        14,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-twig",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 10,
+      "size": 16,
+      "sx": 32,
+      "sy": 16,
+      "anchor": [
+        3,
+        14
+      ],
+      "bounds": [
+        1,
+        1,
+        15,
+        15
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-toadstools",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 11,
+      "size": 16,
+      "sx": 48,
+      "sy": 16,
+      "anchor": [
+        9,
+        13
+      ],
+      "bounds": [
+        2,
+        3,
+        14,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-wildflowers",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 12,
+      "size": 16,
+      "sx": 64,
+      "sy": 16,
+      "anchor": [
+        8,
+        14
+      ],
+      "bounds": [
+        2,
+        1,
+        14,
+        15
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-herb",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 13,
+      "size": 16,
+      "sx": 80,
+      "sy": 16,
+      "anchor": [
+        8,
+        13
+      ],
+      "bounds": [
+        1,
+        1,
+        15,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": true
+    },
+    {
+      "id": "twilight-pinecone",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 14,
+      "size": 16,
+      "sx": 96,
+      "sy": 16,
+      "anchor": [
+        7,
+        13
+      ],
+      "bounds": [
+        3,
+        3,
+        13,
+        14
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    },
+    {
+      "id": "twilight-branch",
+      "category": "detail",
+      "sheet": "details",
+      "frame": 15,
+      "size": 16,
+      "sx": 112,
+      "sy": 16,
+      "anchor": [
+        4,
+        14
+      ],
+      "bounds": [
+        1,
+        1,
+        15,
+        15
+      ],
+      "layer": "ground",
+      "collision": [],
+      "height": 0,
+      "fade": false,
+      "canopy": false,
+      "wind": false
+    }
+  ]
+}
