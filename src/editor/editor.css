@@ -20,6 +20,8 @@ p{margin:0;color:var(--soft)}
 #top button{height:44px;min-width:44px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 #lvl{font-weight:600}#lvl span{overflow:hidden;text-overflow:ellipsis}#lvl svg{width:16px;height:16px}
 #saved{color:var(--soft);padding:0 12px 0 4px;font-size:14px;white-space:nowrap}
+#top #back{background:var(--raise);font-weight:600;padding:0 14px 0 8px}#top #back:hover{background:var(--line)}#top #back svg{width:18px;height:18px}
+body.indoors :is(#map,#mapbtn){display:none}
 #top #update{background:var(--raise);font-weight:600;padding:0 14px}#top #update:hover{background:var(--line)}
 #top #play{background:var(--go);color:var(--goink);font-weight:600;font-size:16px;padding:0 20px 0 14px}
 #top #play:hover{background:#97d671}#play svg{fill:currentColor;stroke:none}
@@ -41,6 +43,7 @@ p{margin:0;color:var(--soft)}
 .seg{display:flex;background:var(--back);border-radius:9px;padding:3px}
 .seg button{flex:1;height:38px;font-size:14px;color:var(--soft)}
 .seg button[aria-pressed=true]{background:var(--raise);color:var(--ink);font-weight:500}
+.seg:has([data-v=Furniture]) button{flex:auto;font-size:13px}
 .switch{display:flex;align-items:center;justify-content:space-between;text-align:left;min-height:44px;font-weight:600;width:100%}
 .switch:hover{background:none}
 .switch b{width:46px;height:27px;border-radius:14px;background:#4c4d4f;position:relative;flex:none;transition:background .15s}

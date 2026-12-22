@@ -4,7 +4,9 @@ import type { Level, Look, Thing } from '../world/levelFile';
 import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
-import { isPlaced, lampPanel, lightPanel } from './lightPanel';
+import { brightness, isPlaced, lampPanel, lightPanel } from './lightPanel';
+import { roomFloor } from './roomArt';
+import { furnitureBack, isFurniture } from '../world/rooms';
 import { asLevel, type Stamp } from './area';
 import { areaPanel, type Copying } from './areaPanel';
 import { miniature } from './miniature';
@@ -23,7 +25,7 @@ import { readPlant, type PlantColour } from '../world/plants';
 import { isTree, type ValleyArt } from '../world/valleyNature';
 import { snowPanel } from './snowPanel';
 import { weatherPanel } from './weatherPanel';
-import { CATALOGUE, CATEGORIES, search, type Category, type ToolId } from './tools';
+import { CATALOGUE, CATEGORIES, INDOOR_CATEGORIES, search, type Category, type ToolId } from './tools';
 import { card, moved, seg, toggle } from './widgets';
 
 export interface Options {
@@ -41,6 +43,7 @@ export interface Options {
   aim?: Aim; // Story and Enemies: a click on the level answers this
   live?: boolean; // the game is running and the panel shows its light, weather and sound
   hears?: Listening; // what is being listened to while building
+  floor: boolean; // inside a building: lay floor, or take it up
   plants: PlantOptions;
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
   copying: Copying;
@@ -69,7 +72,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)), copy: () => areaPanel(o.copying, l, o.stamps), plants: () => plantPanel(o, l) }[o.tool]();
+    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) + soundPanel(o, l) : { move: () => this.move(o, l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o, !!l.room), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)), secrets: () => (picked && isSecret(picked.kind) ? secretThing(l, picked) : secretPalette(l, o.armed ? o.thing : undefined)), sound: () => (picked && isSound(picked.kind) ? soundThing(o, picked) : soundPanel(o, l)), copy: () => areaPanel(o.copying, l, o.stamps), plants: () => plantPanel(o, l) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -85,6 +88,8 @@ export class Panel {
   private sizes = (o: Options) => `<section><h3>Brush size</h3>${seg('size', o.size, [[1, 'Small'], [3, 'Medium'], [5, 'Large']])}</section>`;
 
   private ground(o: Options, l: Level) {
+    if (l.room) return `<section><h2>Floor</h2><div class="grid two">${card('floor', 'true', 'Floor', o.floor)}${card('floor', 'false', 'No floor', !o.floor)}</div><p>Walls stand by themselves along the far edges. The near side stays open, so you can see in.</p></section>${this.sizes(o)}
+      <section><h3>Made of</h3><div class="grid two">${card('look', 'wood', 'Wood', l.room.look === 'wood')}${card('look', 'stone', 'Stone', l.room.look === 'stone')}</div></section><section><h3>Light</h3>${brightness(l.room)}<p>Lamps and fireplaces show best when it is dim or dark.</p></section>`;
     const names = o.ground === 'water' ? SHORE : DIRT, byHand = l.grid.tiles.filter((t) => t.piece).length;
     return `<section><h2>Ground</h2><div class="grid two">${GROUND_NAMES.map(([g, name]) => card('ground', g, name, g === o.ground)).join('')}</div>${o.ground === 'tall' ? '<p>Sways in the wind, and bends for the squad, the dogs and blades. Paint grass over it to cut it.</p>' : ''}</section>${o.ground === 'tall' ? '' : this.edges(o)}`
       + (o.auto || o.ground === 'grass' || o.ground === 'tall' ? '' : `<section><h3>Piece</h3><div class="grid four">${names.map((n, i) => card('piece', i, '', i === o.piece, n)).join('')}</div></section>`)
@@ -96,10 +101,10 @@ export class Panel {
     return `<section><h2>Land</h2>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out']])}<p>${o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.sizes(o)}${this.edges(o)}`;
   }
 
-  private things(o: Options) {
-    const found = search(o.query, o.category), value = o.query.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+  private things(o: Options, indoors: boolean) {
+    const found = search(o.query, o.category, indoors), value = o.query.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
     return `<section><h2>Things</h2><input id="find" type="search" placeholder="Search" aria-label="Search things" value="${value}"></section><section>`
-      + (o.query.trim() ? '' : seg('category', o.category, CATEGORIES.map((c) => [c, c])))
+      + (o.query.trim() ? '' : seg('category', o.category, (indoors ? INDOOR_CATEGORIES : CATEGORIES).map((c) => [c, c])))
       + (found.length ? `<div class="grid">${found.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div>` : '<p>Nothing with that name.</p>') + '</section>';
   }
 
@@ -113,11 +118,11 @@ export class Panel {
     if (picked && isSound(picked.kind)) return soundThing(o, picked);
     if (!picked) {
       const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
-      return `<section><h2>Nothing picked</h2><p>Click something in the level to move, flip or copy it.</p></section><section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants')}</dt><dd>plants you placed</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`;
+      return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to move, ${l.room ? 'turn' : 'flip'} or copy it.</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants')}</dt><dd>plants you placed</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`}`;
     }
     const plant = CATALOGUE[picked.kind].category === 'Plants';
-    const buttons = [plant ? '<button class="wide" data-act="flip">Flip</button>' : '', ONLY_ONE.includes(picked.kind) ? '' : '<button class="wide" data-act="copy">Copy</button>'].join('');
-    return `<section><h2>${CATALOGUE[picked.kind].name}</h2><div class="pic"><canvas data-art="thing:${picked.kind}${plant ? `:${readPlant(picked.plant).colour}` : ''}"></canvas></div>${plant ? `</section>${plantLook(picked)}<section>` : ''}${buttons ? `<div class="row">${buttons}</div>` : ''}${canErase(picked) ? '<button class="wide" data-act="remove">Remove</button>' : '<p>The squad starts here when the level begins.</p>'}</section>`;
+    const buttons = [plant ? '<button class="wide" data-act="flip">Flip</button>' : furnitureBack(picked.kind) ? '<button class="wide" data-act="turn">Turn</button>' : '', ONLY_ONE.includes(picked.kind) ? '' : '<button class="wide" data-act="copy">Copy</button>'].join('');
+    return `<section><h2>${CATALOGUE[picked.kind].name}</h2><div class="pic"><canvas data-art="thing:${picked.kind}${plant ? `:${readPlant(picked.plant).colour}` : ''}"></canvas></div>${plant ? `</section>${plantLook(picked)}<section>` : ''}${picked.kind === 'cabin' ? `<button class="wide go" data-act="inside">${picked.inside ? 'Edit the inside' : 'Make the inside your own'}</button><p>${picked.inside ? 'The squad goes in through the door.' : 'Until you do, the squad finds the usual cabin room behind the door.'}</p>` : ''}${buttons ? `<div class="row">${buttons}</div>` : ''}${canErase(picked) ? '<button class="wide" data-act="remove">Remove</button>' : `<p>${picked.kind === 'mat' ? 'The squad comes in and goes out here.' : 'The squad starts here when the level begins.'}</p>`}</section>`;
   }
 
   private draw(c: HTMLCanvasElement, o: Options, look: Look) {
@@ -134,6 +139,10 @@ export class Panel {
       if (v === 'tall') for (const [i, x, y] of [[0, -6, -6], [1, 16, -4], [2, 2, 1], [3, 12, 4]]) put(a.tall(i), x, y);
       ctx().globalCompositeOperation = 'destination-over';
       put(a.ledge(0));
+    } else if (act === 'floor' || act === 'look') {
+      const cut = roomFloor(a, act === 'look' ? v : 'wood', v !== 'false');
+      size(cut.width, cut.height, 48);
+      ctx().drawImage(cut, 0, 0);
     } else if (act === 'snow') {
       size(64, 48, 48);
       put(a.valley(look, 0));
@@ -159,10 +168,10 @@ export class Panel {
     else if (v === 'bridge') (size(64, 64, 56), put(a.crossing(2)), put(a.crossing(0)), put(a.crossing(3)));
     else {
       const cut = colour ? a.plant(v as ValleyArt, colour as PlantColour) : a.thing[v as Thing["kind"]];
-      size(cut.w, cut.h, shownHeight(cut));
+      size(cut.w, cut.h, shownHeight(cut, isFurniture(v)));
       put(cut);
     }
   }
 }
 /** Small art is shown bigger, by a whole number. */
-const shownHeight = (cut: Cut) => (cut.h <= 14 ? cut.h * 3 : cut.h <= 32 ? cut.h * 2 : Math.min(60, cut.h));
+const shownHeight = (cut: Cut, furniture = false) => (furniture ? Math.min(64, cut.h) : cut.h <= 14 ? cut.h * 3 : cut.h <= 32 ? cut.h * 2 : Math.min(60, cut.h));

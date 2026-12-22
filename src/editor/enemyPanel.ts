@@ -15,7 +15,7 @@ export function enemyPalette(l: Level, armed?: string): string {
   const groups = l.things.filter((t) => t.group), dogs = l.things.filter((t) => isDogKind(t.kind)).length;
   return `<section><h2>Enemies</h2><div class="grid">${PLACE.map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div>
       <p>${armed === 'group' ? 'Dogs that aren\'t there at first. They come when the squad walks onto this spot, or after something else.' : armed ? 'Click the level to put it down. Click one that is there to change it.' : 'Pick one, then click the level to put it down. Click one that is there to change what it sees and where it walks.'}</p></section>`
-    + (groups.length ? `<section><h3>Groups in this level</h3>${groups.map((t) => button('goto', t.id ?? 0, `${esc(nameOf(l.things, t))}, ${headCount(t.group!)} dogs${needs(l, t) ? ' <i>not finished</i>' : ''}`, ' style="text-align:left"')).join('')}</section>` : '')
+    + (groups.length ? `<section><h3>Groups in this ${l.room ? 'room' : 'level'}</h3>${groups.map((t) => button('goto', t.id ?? 0, `${esc(nameOf(l.things, t))}, ${headCount(t.group!)} dogs${needs(l, t) ? ' <i>not finished</i>' : ''}`, ' style="text-align:left"')).join('')}</section>` : '')
     + (dogs ? `<section><p>${dogs === 1 ? '1 dog is' : `${dogs} dogs are`} there from the start.</p></section>` : '');
 }
 

@@ -39,7 +39,7 @@ test('the first checkpoint triggers the exit reveal and each pickup has a stable
 });
 
 test('the cabin blocks movement, sight and fire but leaves a route to the bridge', () => {
-  const { grid, cabin } = isoTestLevel();
+  const { grid, cabins: [cabin] } = isoTestLevel();
   const nav = new IsoNavigation(grid, []);
   const at = (x:number,y:number) => ({x:(x+.5)*TILE,y:(y+.5)*TILE});
   const door = at(cabin.x+3,cabin.y+1), rear = at(cabin.x-1,cabin.y+1);

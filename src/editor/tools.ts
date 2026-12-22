@@ -1,5 +1,7 @@
 // The tools and everything that can be placed, in the words the editor uses.
 
+import { isIndoors } from '../world/levelFile';
+import { FURNITURE_KINDS } from '../world/rooms';
 import type { Placeable } from './edit';
 
 export type ToolId = 'move' | 'ground' | 'land' | 'things' | 'erase' | 'light' | 'snow' | 'story' | 'weather' | 'enemies' | 'secrets' | 'sound' | 'copy' | 'plants';
@@ -21,8 +23,15 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
   { id: 'plants', name: 'Plants', icon: '<path d="M12 21v-9M12 13C12 8.5 9 6 4 6c0 4.5 3 7 8 7zM12 10.5C12 6 15 3.5 20 3.5c0 4.5-3 7-8 7z"/>', hint: 'Drag to plant. Then change the settings, and the plants follow.' },
 ];
 
-export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const;
-export type Category = (typeof CATEGORIES)[number] | 'Story' | 'Secrets' | 'Sound'; // those three have a tool of their own
+/** The tools that make sense inside a building, where Ground lays the floor. */
+export const INDOOR_TOOLS: readonly ToolId[] = ['move', 'ground', 'things', 'erase', 'light', 'story', 'enemies', 'secrets', 'sound'];
+
+/** What a tool says it does. Inside a building there is a floor to click, not a level. */
+export const hintOf = (id: ToolId, indoors: boolean) => id === 'ground' && indoors ? 'Drag to lay floor. The walls follow by themselves.' : id === 'erase' && indoors ? 'Click or drag over what should go. The floor stays.' : id === 'things' && indoors ? 'Click the floor to place, or drag something in from the right.' : TOOLS.find((t) => t.id === id)!.hint;
+export const nameIn = (id: ToolId, indoors: boolean) => (id === 'ground' && indoors ? 'Floor' : TOOLS.find((t) => t.id === id)!.name);
+
+export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const, INDOOR_CATEGORIES = ['Furniture', 'Enemies', 'Build', 'Squad'] as const;
+export type Category = (typeof CATEGORIES)[number] | 'Furniture' | 'Story' | 'Secrets' | 'Sound'; // those three have a tool of their own
 
 export const CATALOGUE: Record<Placeable, { name: string; category: Category }> = {
   spruce: { name: 'Spruce', category: 'Plants' },
@@ -62,10 +71,25 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
   exit: { name: 'Exit', category: 'Squad' },
   treat: { name: 'Cat treat', category: 'Squad' },
   heal: { name: 'Dog treat', category: 'Squad' },
+  bed: { name: 'Bed', category: 'Furniture' },
+  bookcase: { name: 'Bookcase', category: 'Furniture' },
+  shelf: { name: 'Low shelf', category: 'Furniture' },
+  fireplace: { name: 'Fireplace', category: 'Furniture' },
+  table: { name: 'Table', category: 'Furniture' },
+  stool: { name: 'Stool', category: 'Furniture' },
+  crate: { name: 'Crate', category: 'Furniture' },
+  barrel: { name: 'Barrel', category: 'Furniture' },
+  plant: { name: 'Pot plant', category: 'Furniture' },
+  rug: { name: 'Rug', category: 'Furniture' },
+  window: { name: 'Window', category: 'Furniture' },
+  mat: { name: 'Doormat', category: 'Furniture' },
 };
 export const PLACEABLE = Object.keys(CATALOGUE) as Placeable[];
 
-export function search(query: string, category: Category): Placeable[] {
+/** What there is to place: out in the level, or inside a building. */
+export const offered = (k: Placeable, indoors: boolean) => (indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
+
+export function search(query: string, category: Category, indoors = false): Placeable[] {
   const q = query.trim().toLowerCase();
-  return PLACEABLE.filter((k) => (q ? `${CATALOGUE[k].name} ${CATALOGUE[k].category}`.toLowerCase().includes(q) : CATALOGUE[k].category === category));
+  return PLACEABLE.filter((k) => offered(k, indoors) && (q ? `${CATALOGUE[k].name} ${CATALOGUE[k].category}`.toLowerCase().includes(q) : CATALOGUE[k].category === category));
 }

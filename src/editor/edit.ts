@@ -4,6 +4,7 @@ import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, isPlant, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { isTree } from '../world/valleyNature';
 import { isSound } from '../world/levelSound';
+import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
 import { dress, twin } from '../world/story';
 import { pieceNow, tileTop, type Piece } from '../world/tileLook';
@@ -125,10 +126,38 @@ export function stairsAt(g: IsoGrid, x: number, y: number): 'N' | 'W' | undefine
   return west ? 'W' : undefined;
 }
 
+/** Lays floor inside a building, or takes it up with what stands on it. The doormat keeps its tile. */
+export function paintFloor(l: Level, cells: Cell[], on: boolean) {
+  for (const { x, y } of cells) {
+    if (!tileAt(l.grid, x, y) || hasFloor(l.grid, x, y) === on || (!on && l.things.some((t) => t.kind === 'mat' && t.x === x && t.y === y))) continue;
+    if (!on) l.things = l.things.filter((t) => !footprint(t).some(([a, b]) => a === x && b === y));
+    l.grid.tiles[y * l.grid.w + x] = on ? FLOOR() : NOTHING();
+  }
+  // Furniture that hung on a wall falls when there is floor on the other side of it now.
+  l.things = l.things.filter((t) => !hangs(t.kind) || hangsOn(l, t.x, t.y, !!t.flip));
+  tidyRoom(l);
+}
+const hangsOn = (l: Level, x: number, y: number, north: boolean) => !hasFloor(l.grid, x - (north ? 0 : 1), y - (north ? 1 : 0));
+
+/** Why something can't go here inside a building. The same words for whoever builds. */
+function blockedInside(l: Level, thing: Thing, moving?: Thing): string | undefined {
+  const cells = footprint(thing), clash = (o: Thing) => o !== moving && (layerOf(o.kind) === layerOf(thing.kind) || (o.kind === 'mat' && isSolid(thing.kind)) || (thing.kind === 'mat' && isSolid(o.kind)));
+  if (!cells.every(([x, y]) => hasFloor(l.grid, x, y))) return cells.length > 1 ? 'Needs two tiles of floor' : 'Needs floor';
+  if (hangs(thing.kind) && !hangsOn(l, thing.x, thing.y, !!thing.flip)) return 'Goes on a wall';
+  if (l.things.some((o) => clash(o) && footprint(o).some(([a, b]) => cells.some(([x, y]) => a === x && b === y)))) return 'Something is already here';
+}
+/** Which way a thing faces here: furniture turns its back to the wall beside it. In a corner or out on the floor it stays as it was. */
+export function facing(l: Level, kind: Placeable, x: number, y: number, was = false): boolean {
+  if (!l.room || !furnitureBack(kind)) return was;
+  const way = turned(l.grid, kind, x, y) ?? was, fits = (flip: boolean) => !blockedInside({ ...l, things: [] }, { kind: kind as ThingKind, x, y, flip });
+  return fits(way) || !fits(!way) ? way : !way;
+}
+
 /** Why something can't stand here, or undefined if it can. `moving`: the thing being moved, which is not in its own way. */
 export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?: Thing): string | undefined {
   const g = l.grid, t = tileAt(g, x, y);
   if (!t) return 'Outside the level';
+  if (l.room) return kind === 'stairs' || kind === 'bridge' ? 'Not inside a building' : blockedInside(l, { kind, x, y, flip: facing(l, kind, x, y, moving?.flip) }, moving);
   const taken = (a: number, b: number) => { const on = thingAt(l, a, b); return on && on !== moving; };
   if (isSound(kind)) return taken(x, y) ? 'Something is already here' : undefined; // it stands on nothing, so water and stairs are fine
   if (kind === 'bridge' || kind === 'crossing') return !t.water ? `${kind === 'bridge' ? 'Bridges' : 'Ice paths'} go on water` : taken(x, y) ? 'Something is already here' : undefined;
@@ -151,24 +180,37 @@ export function blendIn(l: Level, x: number, y: number): Disguise {
 }
 
 /** There is only ever one of these: placing it again moves it. */
-export const ONLY_ONE: readonly ThingKind[] = ['start', 'cabin'];
+export const ONLY_ONE: readonly Placeable[] = ['start', 'mat'];
 
 /** Puts something in the level. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */
 export function place(l: Level, kind: Placeable, x: number, y: number): Thing | true | undefined {
-  const old = ONLY_ONE.includes(kind as ThingKind) ? l.things.find((t) => t.kind === kind) : undefined;
+  const old = ONLY_ONE.includes(kind) ? l.things.find((t) => t.kind === kind) : undefined;
   if (blocked(l, kind, x, y, old)) return;
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
   if (kind === 'stairs') return (l.grid.tiles[i] = { ...makeTile(t.h, stairsAt(l.grid, x, y)!)!, ...lying(t) }), true;
   if (kind === 'bridge') return (l.grid.tiles[i] = makeTile(t.h, '=')!), true;
   if (old) l.things.splice(l.things.indexOf(old), 1);
-  const thing = dress(l.things, { kind, x, y });
+  const thing = dress(l.things, { kind, x, y, ...(facing(l, kind, x, y, old?.flip) ? { flip: true } : {}) });
   if (kind === 'hidden') thing.secret = { as: blendIn(l, x, y), ...(l.things.some((t) => t.kind === 'hidden' && t.secret?.plain && Math.abs(t.x - x) + Math.abs(t.y - y) === 1) ? { plain: true } : {}) };
   if (kind === 'gate' && l.things.some((t) => t.kind === 'gate' && t.flip && Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) thing.flip = true; // a wide gate faces one way
   l.things.push(thing);
   return thing;
 }
 
-export const canErase = (t: Thing) => t.kind !== 'start';
+export const canErase = (t: Thing) => t.kind !== 'start' && t.kind !== 'mat';
+
+/** Moves a thing. Furniture may turn on the way. */
+export function shift(l: Level, t: Thing, x: number, y: number) {
+  const flip = facing(l, t.kind, x, y, t.flip);
+  (t.x = x), (t.y = y);
+  if (l.room && furnitureBack(t.kind)) { if (flip) t.flip = true; else delete t.flip; }
+}
+/** Turns furniture to the other side, if it fits there. */
+export function turn(l: Level, t: Thing): boolean {
+  if (blockedInside(l, { ...t, flip: !t.flip }, t)) return false;
+  if (t.flip) delete t.flip; else t.flip = true;
+  return true;
+}
 
 export function remove(l: Level, thing: Thing) {
   if (canErase(thing)) l.things.splice(l.things.indexOf(thing), 1);
@@ -188,6 +230,7 @@ export function copyNear(l: Level, thing: Thing): Thing | undefined {
   for (let r = 1; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || blocked(l, thing.kind, thing.x + dx, thing.y + dy)) continue;
     const copy = twin(l.things, thing, thing.x + dx, thing.y + dy);
+    shift(l, copy, copy.x, copy.y);
     l.things.push(copy);
     return copy;
   }
@@ -198,9 +241,9 @@ export function nearestStand(l: Level, to: Cell): Cell {
   let best: Cell | undefined, near = Infinity;
   for (let y = 0; y < l.grid.h; y++) for (let x = 0; x < l.grid.w; x++) {
     const d = (x - to.x) ** 2 + (y - to.y) ** 2;
-    if (d >= near || wet(l.grid, x, y) || tileAt(l.grid, x, y)!.ramp) continue;
-    const on = thingAt(l, x, y);
-    if (!on || on.kind === 'start') (near = d), (best = { x, y });
+    if (d >= near || (l.room && !hasFloor(l.grid, x, y)) || wet(l.grid, x, y) || tileAt(l.grid, x, y)!.ramp) continue;
+    const on = l.things.find((t) => t.kind !== 'start' && layerOf(t.kind) === 'stands' && footprint(t).some(([a, b]) => a === x && b === y));
+    if (!on) (near = d), (best = { x, y });
   }
   return best ?? to;
 }

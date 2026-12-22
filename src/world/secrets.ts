@@ -6,6 +6,7 @@ import type { Vec } from '../movement';
 import { TILE } from './constants';
 import { tileAt, type IsoGrid } from './iso';
 import type { Thing } from './levelFile';
+import type { Seek } from './story';
 
 export const SECRET_KINDS = ['hidden', 'wall', 'chest'] as const;
 export type SecretKind = (typeof SECRET_KINDS)[number];
@@ -167,5 +168,5 @@ export function edgeOf(s: SecretSpot, from: Vec): Vec {
 // ---------- the builder's help ----------
 
 /** What a secret still needs before it does something, or undefined. */
-export const secretNeeds = (things: Thing[], t: Thing) =>
-  (t.kind === 'chest' && !things.some((o) => o.kind === 'treat') ? 'There are no cat treats to find, so it never opens.' : undefined);
+export const secretNeeds = (things: Thing[], t: Thing, anywhere: Seek = (is) => things.some(is)) =>
+  (t.kind === 'chest' && !anywhere((o) => o.kind === 'treat') ? 'There are no cat treats to find, so it never opens.' : undefined);

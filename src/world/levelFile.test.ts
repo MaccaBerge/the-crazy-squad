@@ -22,7 +22,7 @@ test('the test level keeps its terrain, enemies and start on the way through the
   const made = isoTestLevel(), played = toIsoLevel(readLevel(copy(sample())));
   expect(played.grid.tiles.map((t) => [t.h, !!t.water, t.ramp])).toEqual(made.grid.tiles.map((t) => [t.h, !!t.water, t.ramp]));
   expect(played.dogs).toEqual(made.dogs);
-  expect(played.cabin).toEqual(made.cabin);
+  expect(played.cabins).toEqual(made.cabins);
   expect([played.spawn.x, played.spawn.y].map((n) => Math.floor(n / TILE))).toEqual([made.spawn.x, made.spawn.y].map((n) => Math.floor(n / TILE)));
   expect(problems(sample())).toEqual([]);
 });

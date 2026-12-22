@@ -250,8 +250,11 @@ export function openReached(things: Thing[], grid: IsoGrid, reach: (x: number, y
 
 export const JOBS: Record<'hack' | 'repair' | 'freeze', string> = Object.fromEntries((['hack', 'repair', 'freeze'] as PuzzleVerb[]).map((v) => [v, SQUAD.find((c) => c.verb === v)!.name])) as Record<'hack' | 'repair' | 'freeze', string>;
 
+/** Whether such a thing is anywhere: in this place, or in another one of the same level (rooms.ts, `seek`). */
+export type Seek = (is: (t: Thing) => boolean) => boolean;
+
 /** What a story thing still needs before it does something, or undefined. */
-export function unfinished(things: Thing[], t: Thing): string | undefined {
+export function unfinished(things: Thing[], t: Thing, anywhere: Seek = (is) => things.some(is)): string | undefined {
   if (isPuzzle(t.kind)) return t.opens?.length || things.some((o) => (o.scene?.start === 'solved' && o.scene.puzzle === t.id && o.scene.steps.length) || (o.group?.start === 'after' && o.group.after === t.id)) ? undefined : 'It does nothing yet. Choose what it opens.';
   if (isDoor(t.kind)) {
     const row = gateRow(things, t.id).map((g) => g.id), opened = things.some((o) => o.opens?.some((id) => row.includes(id)) || o.scene?.steps.some((s) => s.do === 'open' && row.includes(s.gate)));
@@ -262,8 +265,8 @@ export function unfinished(things: Thing[], t: Thing): string | undefined {
   if (!steps.length) return 'Nothing happens in it yet.';
   if (start === 'solved' && puzzle === undefined) return 'Choose which puzzle starts it.';
   if (start === 'beaten' && group === undefined) return 'Choose which group has to be beaten.';
-  if (start === 'clear' && !things.some((o) => isDogKind(o.kind) || o.kind === 'group')) return 'There are no enemies to beat, so it never starts.';
-  if (start === 'treats' && !things.some((o) => o.kind === 'treat')) return 'There are no cat treats to find, so it never starts.';
+  if (start === 'clear' && !anywhere((o) => isDogKind(o.kind) || o.kind === 'group')) return 'There are no enemies to beat, so it never starts.';
+  if (start === 'treats' && !anywhere((o) => o.kind === 'treat')) return 'There are no cat treats to find, so it never starts.';
   if (steps.some((s) => s.do === 'open' && s.gate === undefined)) return 'Choose which gate opens.';
   if (steps.some((s) => (s.do === 'say' || s.do === 'title') && !s.text.trim())) return 'A line has no text yet.';
 }

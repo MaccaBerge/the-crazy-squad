@@ -92,11 +92,12 @@ test('the start stays, and nothing is put over it or over half a cabin', () => {
   expect(cantStamp(newLevel('small', 8), take(l, { x: 0, y: 0, w: 9, h: 2 }), { x: 0, y: 0, w: 9, h: 2 }, true)).toBe('It is bigger than this level');
 });
 
-test('a cabin is copied whole, to a level without one', () => {
+test('a cabin is copied whole, with an inside of its own', () => {
   add('cabin', 2, 2);
   expect(thingsIn(l, { x: 2, y: 2, w: 2, h: 4 })).toEqual([]);
   const s = take(l, camp), other = newLevel('y', 24);
-  expect(stamp(l, s, { x: 15, y: 15, w: 5, h: 4 }, true)).toEqual([]);
+  const two = stamp(l, s, { x: 15, y: 15, w: 5, h: 4 }, true)!;
+  expect(two).toHaveLength(1);
   expect(stamp(other, s, { x: 15, y: 15, w: 5, h: 4 }, true)).toMatchObject([{ kind: 'cabin', x: 15, y: 15 }]);
 });
 

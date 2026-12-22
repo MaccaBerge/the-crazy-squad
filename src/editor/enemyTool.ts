@@ -5,7 +5,8 @@ import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
 import { headCount, MOST, MOST_IN_ALL, STOPS, USUAL_SIGHT, waitsForItself, type Group } from '../world/enemies';
 import { passable, tileAt, type IsoGrid } from '../world/iso';
 import { isLight } from '../world/lighting';
-import { isPlant, walls, type Level, type Thing } from '../world/levelFile';
+import { footprint, isPlant, walls, type Level, type Thing } from '../world/levelFile';
+import { hasFloor, isSolid, seek } from '../world/rooms';
 import { secretNeeds } from '../world/secrets';
 import { canLead, idOf, unfinished } from '../world/story';
 import { isTree } from '../world/valleyNature';
@@ -59,7 +60,9 @@ export function enemyAct(l: Level, t: Thing, what: string, v: string): Aim | und
 export function wrongSpot(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing): string | undefined {
   if (aim.what === 'after') return on === t ? 'It can\'t come after itself' : canLead(on, t) ? undefined : 'Not a puzzle, a scene or a group';
   const tile = tileAt(l.grid, at.x, at.y), there = thingAt(l, at.x, at.y);
+  if (l.room && !hasFloor(l.grid, at.x, at.y)) return 'They can\'t stand here';
   if (!tile || tile.water && there?.kind !== 'crossing' || there?.kind === 'cabin') return 'They can\'t stand here';
+  if (l.things.some((o) => isSolid(o.kind) && footprint(o).some(([x, y]) => x === at.x && y === at.y))) return 'Something is in the way';
   if (there && (isLight(there.kind) || there.kind === 'wall' || there.kind === 'chest' || (isPlant(there.kind) && isTree(there.kind)))) return 'Something is in the way';
   if (aim.what !== 'walk') return;
   if (t.dog?.walk?.some(([x, y]) => x === at.x && y === at.y)) return; // takes it away
@@ -81,10 +84,10 @@ export function answerEnemy(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing):
 }
 
 /** What a thing still needs before it does something, or undefined. */
-export function needs(l: Level, t: Thing): string | undefined {
+export function needs(l: Level, t: Thing, anywhere = seek(l)): string | undefined {
   if (t.dog?.walk) return walks(ground(l, true), t, stops(t)) ? undefined : 'It can\'t walk to all of its stops.';
   const g = t.group;
-  if (!g) return unfinished(l.things, t) ?? secretNeeds(l.things, t);
+  if (!g) return unfinished(l.things, t, anywhere) ?? secretNeeds(l.things, t, anywhere);
   if (!headCount(g)) return 'Nobody is in it yet.';
   if (g.start === 'after' && g.after === undefined) return 'Choose what it comes after.';
   if (waitsForItself(l.things, t)) return 'It waits for something that waits for it, so it never comes.';

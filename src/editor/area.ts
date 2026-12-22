@@ -75,7 +75,7 @@ export function cantStamp(l: Level, s: Stamp, a: Area, ground: boolean): string 
     if (tile.water || tile.ramp || tile.ground === 'bridge' || s.things.some((o) => footprint(o).some(([i, j]) => i === x && j === y))) return 'The squad starts here';
   }
 }
-/** There is one cabin in a level, and it isn't moved by a copy. */
+/** What there is only one of isn't moved by a copy. */
 const isSpare = (l: Level, t: Thing) => ONLY_ONE.includes(t.kind) && l.things.some((o) => o.kind === t.kind);
 const fits = (l: Level, t: Thing, a: Area) => !isSpare(l, t) && !blocked(l, t.kind, a.x + t.x, a.y + t.y);
 

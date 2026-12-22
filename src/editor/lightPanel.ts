@@ -3,6 +3,7 @@
 
 import { DEFAULT_LAMP, DEFAULT_LIGHT, DIALS, isLight, LAMP_COLOURS, LAMP_HOURS, LAMP_RANGES, LIGHT_KINDS, MISTS, RANGES, readLamp, TIMES, writeLamp, type Dial, type LampColour, type LampHours, type LampLook, type LevelLight, type Mist } from '../world/lighting';
 import type { Level, Thing } from '../world/levelFile';
+import type { Room } from '../world/rooms';
 import type { LevelDoc } from './document';
 import type { Options } from './panel';
 import { CATALOGUE } from './tools';
@@ -19,7 +20,12 @@ const MOOD_NAMES: Record<(typeof MOOD)[number], string> = { warmth: 'Warmth', br
 export const PLACED = [...LIGHT_KINDS, 'sunbeam'] as const;
 export const isPlaced = (k: string) => (PLACED as readonly string[]).includes(k);
 
-export function lightPanel(o: Options, { light, things }: Level): string {
+/** How light it is inside a building before any lamp. */
+export const brightness = (r: Room) => seg('roomlight', r.light, [['bright', 'Bright'], ['dim', 'Dim'], ['dark', 'Dark']], 'Light in the room');
+
+export function lightPanel(o: Options, { light, things, room }: Level): string {
+  if (room) return `<section><h2>Light in the room</h2>${brightness(room)}<p>The hour and the weather outside don't reach in here.</p></section>
+    <section><h3>Place a light</h3><div class="grid">${LIGHT_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div><p>Fireplaces give light too. Click a lamp in the room to change its colour and reach.</p></section>`;
   const now = TIMES.find((t) => t.hour % 24 === light.time)?.hour, plain = MOOD.every((k) => light[k] === DEFAULT_LIGHT[k]);
   const place = `<section><h3>Place a light</h3><div class="grid">${PLACED.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div>
       <p>${o.thing === 'sunbeam' ? (things.some((t) => t.kind === 'sunbeam') ? 'Sunbeams shine by day, most in the evening.' : 'A few fall by themselves until you place your own.') : 'Click one in the level to change its colour and reach.'}</p></section>`;

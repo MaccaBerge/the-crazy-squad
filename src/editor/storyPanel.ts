@@ -2,6 +2,7 @@
 
 import type { Level, Thing } from '../world/levelFile';
 import { gateRow, isDoor, isPuzzle, isStory, JOBS, LINE, numberOf, SIZES, SPEAKERS, STEPS, STORY_KINDS, TITLE, unfinished, WAITS, type Start, type Step } from '../world/story';
+import { seek } from '../world/rooms';
 import { CATALOGUE } from './tools';
 import { card, seg } from './widgets';
 
@@ -37,11 +38,12 @@ const DOES: Record<Step['do'], string> = { say: 'Speech', look: 'Camera', title:
 export const button = (act: string, v: string | number, label: string, more = '') => `<button class="wide" data-act="${act}" data-v="${v}"${more}>${label}</button>`;
 const small = (act: string, i: number, icon: string, label: string, off = false) => `<button class="tiny" data-act="${act}" data-v="${i}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${icon}</svg></button>`;
 
-export function storyPalette({ things }: Level, armed?: string): string {
+export function storyPalette(l: Level, armed?: string): string {
+  const { things } = l;
   const made = things.filter((t) => t.scene || isPuzzle(t.kind));
-  return `<section><h2>Story</h2><div class="grid">${STORY_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div>
+  return `<section><h2>Story</h2><div class="grid">${STORY_KINDS.filter((k) => !l.room || k !== 'crossing').map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div>
       <p>${armed ? ABOUT[armed] : 'Pick one, then click the level to put it down.'}</p></section>`
-    + (made.length ? `<section><h3>In this level</h3>${made.map((t) => button('goto', t.id ?? 0, `${esc(nameOf(things, t))}${unfinished(things, t) ? ' <i>not finished</i>' : ''}`, ' style="text-align:left"')).join('')}</section>` : '');
+    + (made.length ? `<section><h3>${l.room ? 'In this room' : 'In this level'}</h3>${made.map((t) => button('goto', t.id ?? 0, `${esc(nameOf(things, t))}${unfinished(things, t, seek(l)) ? ' <i>not finished</i>' : ''}`, ' style="text-align:left"')).join('')}</section>` : '');
 }
 const ABOUT: Record<string, string> = {
   scene: 'A moment in the story: someone speaks, the camera shows something, a gate opens.',
@@ -52,8 +54,8 @@ const ABOUT: Record<string, string> = {
   crossing: 'Water that freezes into a path when a puzzle or a scene opens it.',
 };
 
-export function storyThing({ things }: Level, t: Thing, aim?: Aim): string {
-  const need = unfinished(things, t), say = (id?: number) => { const on = things.find((o) => o.id === id); return on && id !== undefined ? esc(nameOf(things, on)) : ''; };
+export function storyThing(l: Level, t: Thing, aim?: Aim): string {
+  const { things } = l, need = unfinished(things, t, seek(l)), say = (id?: number) => { const on = things.find((o) => o.id === id); return on && id !== undefined ? esc(nameOf(things, on)) : ''; };
   const head = `<section><div class="bar"><h2>${esc(nameOf(things, t))}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;
   if (aim) return `${head}<p><b>${ASK[aim.what][0]}</b><br>${ASK[aim.what][1]}</p>${aim.what === 'opens' && t.opens?.length ? `<p>Chosen: ${t.opens.map(say).join(', ')}</p>` : ''}${button('aimed', '', aim.what === 'opens' ? 'Done' : 'Cancel')}</section>`;
   const foot = `<section><div class="row">${t.kind === 'gate' ? button('flip', '', 'Turn') : ''}${button('copy', '', 'Copy')}${button('remove', '', 'Remove')}</div></section>`;

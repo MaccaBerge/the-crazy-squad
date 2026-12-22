@@ -4,7 +4,7 @@ import { isoTestLevel } from './isoTestLevel';
 import { fitsFeet } from './iso';
 
 test('the cabin opens only on the front steps, from a walkable spot', () => {
-  const level = isoTestLevel(), door = cabinDoor(level.cabin);
+  const level = isoTestLevel(), door = cabinDoor(level.cabins[0]);
   const steps = { x: door.x + 8, y: door.y + 3 };
   expect(fitsFeet(level.grid, steps, {w: 12, h: 6})).toBe(true);
   expect(atCabinDoor(door, steps)).toBe(true);

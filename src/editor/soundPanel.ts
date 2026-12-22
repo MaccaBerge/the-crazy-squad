@@ -21,7 +21,9 @@ const PLAY = '<path d="M8 5v14l11-7z"/>', STOP = '<path d="M7 7h10v10H7z"/>';
 export type Listening = `music:${Track}` | `loop:${Loop}`;
 export function isListening(v: string): v is Listening { const [kind, name] = v.split(':'); return kind === 'music' ? isTrack(name) : kind === 'loop' && (LOOPS as readonly string[]).includes(name); }
 
-export function soundPanel(o: Options, { sound, things }: Level): string {
+export function soundPanel(o: Options, { sound, things, room }: Level): string {
+  const place = `<h3>Place a sound</h3><div class="grid">${SOUND_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div>`;
+  if (room) return `<section>${place}<p>Rain, wind and birds are faint in here, and fireplaces are heard by themselves. The music is the level's.</p></section>`;
   const row = (v: Track | 'none', name: string) => {
     const on = o.hears === `music:${v}`, label = `${on ? 'Stop' : 'Listen to'} ${name}`;
     return `<div class="tune"><button class="lv" data-act="music" data-v="${v}" aria-pressed="${v === sound.music}">${name}</button>${v === 'none' || o.live ? '' : `<button class="tiny" data-act="listen" data-v="music:${v}" aria-pressed="${on}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24">${on ? STOP : PLAY}</svg></button>`}</div>`;
@@ -30,7 +32,7 @@ export function soundPanel(o: Options, { sound, things }: Level): string {
   return `<section><h2>Music</h2>${row('none', 'No music')}${TRACKS.map((t) => row(t, MUSIC[t][0])).join('')}
       <p>${sound.music === 'none' ? 'The level plays without music.' : MUSIC[sound.music][1]}</p></section>
     <section>${toggle('nature', 'Nature sounds', sound.nature)}<p>${sound.nature ? 'Water, campfires, wind and rain are heard by themselves. Birds sing by day and crickets at night.' : 'Only the sounds you place are heard.'}</p></section>`
-    + (o.live ? '' : `<section><h3>Place a sound</h3><div class="grid">${SOUND_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div>
+    + (o.live ? '' : `<section>${place}
       <p>${n ? 'The ring shows how far it is heard. Click a sound in the level to change it.' : 'For more than nature brings by itself. The marker isn\'t seen in the game.'}</p></section>`);
 }
 

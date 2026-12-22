@@ -101,9 +101,10 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     tintLit(l,tint,strength,c=>multiply(base,c));
   };
   const relight=(all=true)=>lamplight.update(elapsed,enabled?lampPower(sky,light):0,paint,all);
+  let inside=false;
   function illuminate(s:Sky) {
     veil.setFillStyle(s.haze,s.veil).setVisible(enabled);
-    scene.cameras.main.setBackgroundColor(enabled?mixLight(0x24452f,0x091a36,s.night):0x24452f);
+    if(!inside) scene.cameras.main.setBackgroundColor(enabled?mixLight(0x24452f,0x091a36,s.night):0x24452f);
     const skyTint=underCloud(s.tint,cloudCover,s.night);
     const damp=mixLight(skyTint,0x293944,wetness*.38);
     const path=mixLight(skyTint,damp,.82);
@@ -153,6 +154,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     const scrollX=view.x-(lastX??view.x), scrollY=view.y-(lastY??view.y);
     lastX=view.x;
     lastY=view.y;
+    if(inside) return;
     const windAt=windFrame(t,wind);
     const breeze=windAt(view.centerX,view.centerY);
     drift=breeze.x;
@@ -236,5 +238,15 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     overcast=steadyCloud(sky.rain);
     nextLight=0;
   }
-  return Object.assign(step,{tune,light:light as Readonly<LevelLight>,/** What the hour and the rain are now, for the sounds. */ air:()=>({night:enabled?sky.night:0,rain})});
+  /** In a room there is no mist, rain or dust in the air. The day goes on outside. */
+  function indoors(on:boolean) {
+    inside=on;
+    nextLight=0;
+    lastX=lastY=undefined;
+    if(!on) return;
+    dust.clear();
+    for(const {puff} of fog) puff.setVisible(false);
+    for(const m of motes) m.halo?.setVisible(false);
+  }
+  return Object.assign(step,{tune,indoors,light:light as Readonly<LevelLight>,/** What the hour and the rain are now, for the sounds. */ air:()=>({night:enabled?sky.night:0,rain})});
 }

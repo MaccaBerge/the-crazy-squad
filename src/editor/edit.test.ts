@@ -94,16 +94,17 @@ test('bridges go on water and come off again', () => {
   expect([clearBuilt(l, 4, 4), at(4, 4).water, clearBuilt(l, 4, 4)]).toEqual([true, true, false]);
 });
 
-test('one thing per tile, one start, one cabin', () => {
+test('one thing per tile, one start, and as many cabins as fit', () => {
   place(l, 'fern', 3, 3);
   expect(blocked(l, 'bruiser', 3, 3)).toBe('Something is already here');
   expect(blocked(l, 'cabin', 14, 14)).toContain('level, dry');
   place(l, 'cabin', 10, 10);
-  place(l, 'cabin', 11, 10); // overlaps where it stood
+  expect(place(l, 'cabin', 11, 10)).toBeUndefined(); // overlaps the first
+  place(l, 'cabin', 5, 10);
   place(l, 'start', 5, 5);
-  expect(l.things.filter((t) => t.kind === 'cabin')).toEqual([{ kind: 'cabin', x: 11, y: 10 }]);
+  expect(l.things.filter((t) => t.kind === 'cabin')).toEqual([{ kind: 'cabin', x: 10, y: 10 }, { kind: 'cabin', x: 5, y: 10 }]);
   expect(l.things.filter((t) => t.kind === 'start')).toEqual([{ kind: 'start', x: 5, y: 5 }]);
-  expect(thingAt(l, 13, 12)?.kind).toBe('cabin');
+  expect(thingAt(l, 12, 12)?.kind).toBe('cabin');
 });
 
 test('the start can not be erased or copied; anything else can', () => {

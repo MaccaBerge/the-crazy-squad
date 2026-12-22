@@ -29,6 +29,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `dog`, `group` on things ([enemies](enemies.md)): patrols, sight and groups that arrive
 - `secret` on things ([secrets](secrets.md)): what a hidden path looks like, and what a chest holds
 - `plant` on things, and `wild` ([plants](plants.md)): sizes, colours, and how much grows by itself
+- `inside` on a cabin ([rooms](rooms.md)): its room, a small level of its own. `toIsoLevel` and `problems` work on the level and its rooms together
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
 - `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 
