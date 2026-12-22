@@ -86,6 +86,8 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 
 - **The hour gives the light, the mood changes it.** Warmth, brightness, haze, shadows, sunbeams and fireflies are laid over whatever the hour brings, so they hold as time passes. At their middle they change nothing.
 - **Click a lamp with the Light tool to change it.** Colours are a set of seven, so they fit the art. Where two meet, they mix.
+- **Lamps close together share one glow** (`glowShares`), so a camp full of them stays readable instead of turning white.
+- **Thick mist covers, natural mist brightens.** Thick mist drifts over the level in banks at any hour.
 - **Darkening a level brings its lamps up**, whatever the hour.
 - **Sunbeams you place take over** from the few that fall by themselves, and always find a gap in the leaves. They lean and fade with the sun.
 - **Weather either comes and goes or lasts.** Lasting rain starts with wet ground.
