@@ -8,6 +8,7 @@ import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
 import type { LevelLight, LightKind } from './lighting';
 import type { PickupKind } from './pickups';
+import type { StoryRun } from './story';
 import type { Fall } from './tileLook';
 import type { ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
@@ -26,7 +27,7 @@ export interface IsoLevel {
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
   verge?: boolean; // the reactive grass beside the first stairs, made for this level only
   falls: Fall[]; // cliff faces that carry a waterfall
-  run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[] }; // unset: isoRun.ts
+  run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[]; story?: StoryRun }; // unset: isoRun.ts
 }
 
 const W = 32, H = 32;

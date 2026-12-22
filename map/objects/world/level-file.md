@@ -23,12 +23,13 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `problems`: what would stop the squad from finishing
 - `light` (`src/world/lighting.ts`): the hour, whether time passes and the mist. Each later feature reads and writes its own key in its own file; `levelFile.ts` only calls it
 - `snow` (`src/world/snow.ts`): how deep snow lies per tile, kept on the tiles as `IsoTile.snow`
+- `id`, `opens`, `scene` on things ([story](story.md)): `problems` walks through gates the squad can open
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
 - `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 
 ## Connected to
 
-- **joins:** [iso](iso.md), [zones](zones.md), [dog-kinds](../dogs/dog-kinds.md) (names in `things`), [level-editor](level-editor.md)
+- **joins:** [iso](iso.md), [zones](zones.md), [dog-kinds](../dogs/dog-kinds.md) (names in `things`), [level-editor](level-editor.md), [story](story.md)
 
 ## If you change this
 

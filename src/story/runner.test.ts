@@ -28,6 +28,19 @@ test('skip finishes the rest without playing them', () => {
   expect(r.done).toBe(true);
 });
 
+test('a line of text stays until the player goes on, and then the next step gets its full time', () => {
+  const { log, act } = record();
+  const r = new Runner([{ do: 'say', who: 'marcus', text: 'Hi', ms: Infinity }, { do: 'wait', ms: 50 }], act);
+  r.tick(1e7);
+  expect(log).toEqual(['play say']);
+  r.next();
+  expect(log).toEqual(['play say', 'finish say', 'play wait']);
+  r.tick(49);
+  expect(r.done).toBe(false);
+  r.tick(1);
+  expect(r.done).toBe(true);
+});
+
 test('river reveal returns to the squad after eight seconds or a skip in any shot', () => {
   const steps = CUTSCENES.river;
   const { log, act } = record();

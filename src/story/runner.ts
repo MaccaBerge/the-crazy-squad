@@ -1,8 +1,19 @@
 // Cutscenes (cutscene blueprint §3): a list of steps played one after another, each over its own time.
-// shortcut: camera steps only (pan, wait, back); actors, text and comic panels come with build steps 4–5.
+// shortcut: no walking actors and no comic panels yet (build steps 4–5).
 
-/** `to` names an object reference on the Trigger that started the cutscene (a CameraPoint, a dog, anything on the map). */
-export type CutsceneStep = { do: 'pan'; to: string; ms: number } | { do: 'wait'; ms: number } | { do: 'back'; ms: number };
+/** A place in an isometric level, in world px. `dog`: follow this dog (its number in the level) to where it stands now. */
+export type Spot = { x: number; y: number; dog?: number };
+
+export type CutsceneStep = { ms: number } & (
+  | { do: 'pan'; to: string } // names an object reference on the Trigger that started it (a CameraPoint, anything on the map)
+  | { do: 'look'; at: Spot }
+  | { do: 'wait' }
+  | { do: 'back' }
+  | { do: 'say'; who: string; text: string } // a line in the text box. It lasts until the player goes on: ms is Infinity
+  | { do: 'title'; text: string } // big, in the middle of the screen
+  | { do: 'shake' }
+  | { do: 'open'; doors: number[] }
+);
 
 /** What a step does in the level: `play` starts it over `step.ms`, `finish` jumps to where it ends. */
 export type StepActions = { play(step: CutsceneStep): void; finish(step: CutsceneStep): void };
@@ -29,6 +40,12 @@ export class Runner {
       this.left += this.steps[this.i].ms;
       this.act.play(this.steps[this.i]);
     }
+  }
+
+  /** Goes on to the next step now, for a line of text that has been read. */
+  next() {
+    this.left = 0;
+    this.tick(0);
   }
 
   skip() {

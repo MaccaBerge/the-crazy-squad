@@ -5,7 +5,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Six tools: Move, Ground, Land, Things, Erase, Light. The options for the chosen tool are on the right.
+- Eight tools: Move, Ground, Land, Things, Erase, Light, Snow, Story. The options for the chosen tool are on the right.
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
 - It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
@@ -33,6 +33,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
 | `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
 | `src/world/isoSnow.ts`, `src/editor/snowArt.ts` | puts those pixels on screen in the game, and in the editor |
+| `src/world/story.ts` | scenes, puzzles and gates: reading, checking, and turning them into what the game plays |
+| `src/editor/storyPanel.ts`, `storyTool.ts`, `storyArt.ts` | the Story tool's options, what they do to a level, and its pictures |
 | `src/editor/main.ts` | the window: pointer, touch, keyboard, menus, Play |
 
 The editor draws with canvas 2D rather than Phaser: it needs no physics or weather, and starts at once. The hour and the lamps are shown with the game's own numbers while the Light tool is picked, or with the Light button (L). Otherwise you build in plain daylight. Shadows, sunbeams, reflections, mist and rain are seen in Play.
@@ -71,9 +73,36 @@ GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the 
 | `path` | `#` where dirt lies on the tile's north corner |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
-| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire |
+| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, and the story pieces below |
+| `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
 A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever water meets lower water to the south or east.
+
+## Story
+
+Six pieces, placed like anything else. Click one to change it.
+
+| Piece | `kind` | What it does |
+|---|---|---|
+| Scene | `scene` | plays a list of steps, once per run |
+| Terminal | `hack` | Marcus works it |
+| Machine | `repair` | Kristian works it |
+| Valve | `freeze` | Jonas works it, or hits it with ice from a distance |
+| Gate | `gate` | blocks a tile until something opens it |
+| Ice path | `crossing` | lies on water, which freezes over when something opens it |
+
+**A scene starts** when the squad walks into its area (1, 3 or 5 tiles across), when the level begins, when a chosen puzzle is solved, when every enemy is down, or when the squad reaches the exit.
+
+**Its steps:** Speech (a squad member, a kind of dog, or nobody), Camera (a tile, an enemy it follows, or back to the squad), Title, Gate opens, Shake, Wait. Watch plays that one scene in the real game.
+
+- **Links are made by clicking.** The panel asks, the builder clicks the gate in the level. A line shows what opens what.
+- **Gates side by side open as one**, so a wide gate needs one link.
+- **The camera always comes back.** Nobody has to add a step for it, and it rests a moment on what it came to show.
+- **A longer way takes the camera longer**, so nobody sets speeds.
+- **The panel says what is missing**, such as a gate that nothing opens. The level menu's check walks through gates only when the squad can reach what opens them.
+- **Puzzles have no sprites yet.** The game and the editor draw the same simple shapes.
+
+Not built: comic panels and walking actors (they need art), and a puzzle for Christian's speed.
 
 ## Decisions
 
@@ -92,4 +121,5 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 ## Next
 
 - Updates for the Mac app without sending a new file.
-- Story tools, puzzles and gates.
+- Sprites for the terminal, machine, valve and gate.
+- Comic panels and walking actors in scenes.

@@ -319,6 +319,12 @@ export class IsoView {
 
   get debug() { return this.footprint.visible; }
 
+  /** Depth of something lying on a tile's ground, under everyone and over the water. */
+  floorDepth(tx: number, ty: number) {
+    const h = tileAt(this.grid, tx, ty)!.h;
+    return h ? this.depthOf((tx + 0.5) * TILE, (ty + 0.5) * TILE, (h - 1) * STEP) + 3e-8 : 1;
+  }
+
   projectFeet(pos: Vec, z = surfaceZ(this.grid, pos.x, pos.y)) {
     const p = this.at(pos.x, pos.y, z);
     return { x: Math.round(p.x), y: Math.round(p.y), depth: this.depthOf(pos.x, pos.y, z + 0.5) };

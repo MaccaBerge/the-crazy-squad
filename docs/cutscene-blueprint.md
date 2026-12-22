@@ -69,9 +69,13 @@ Example, a reveal shot for the forest gangsters:
 
 Every step has two ways to run: **play** (animated, over time) and **finish** (jump straight to its end state). Skipping calls `finish` on the current step and every step after it, so a skipped cutscene still moves its actors, wakes its dogs and returns the camera.
 
+**Built so far** (`src/story/runner.ts`): `pan`, `look` (pan to a place, or follow a dog), `wait`, `back`, `say`, `title` (the `caption` above), `shake` and `open` (gates). `panels`, `move`, `act`, `wake` and `sound` are not.
+
 ---
 
 ## 4. Starting a cutscene
+
+**From the level editor.** Isometric levels carry their own scenes, written and placed in the editor: see "Story" in the [level editor blueprint](level-editor-blueprint.md). The rest of this section is for Tiled maps.
 
 **From the map.** A `Trigger` zone on the `Zones` layer (world blueprint §9) with these properties:
 
@@ -108,6 +112,8 @@ Every step has two ways to run: **play** (animated, over time) and **finish** (j
 - Skipping runs `finish` on the remaining steps (§3), then hands back control.
 - **Once per run:** a seen trigger stays seen through checkpoint restarts.
 - **Once per save, for story cutscenes:** ids go into `save.story` (game flow blueprint §5). Reveal shots only need once per run. On a second visit they're quick, and players have already learned what they show.
+
+- **Speech is read, not timed.** The first press fills in the line, the next goes on. Pressing during any other step asks to skip, as above.
 
 ---
 

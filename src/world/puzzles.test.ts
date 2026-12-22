@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { type Door, isDoorLook, isPuzzleVerb, type Puzzle, puzzleAt, solve, tryWork, Work, WORK } from './puzzles';
 
-const terminal = (): Puzzle => ({ id: 1, verb: 'hack', x: 100, y: 100, opens: 2, done: false });
+const terminal = (): Puzzle => ({ id: 1, verb: 'hack', x: 100, y: 100, opens: [2], done: false });
 const gate = (): Door => ({ id: 2, look: 'gate', x: 120, y: 80, w: 16, h: 48, open: false });
 
 test('only the member with the puzzle verb can work it', () => {
@@ -19,9 +19,10 @@ test('finds the nearest unsolved puzzle in reach', () => {
 
 test('solving opens the linked door', () => {
   const p = terminal(), d = gate();
-  expect(solve(p, [d])).toBe(d);
+  expect(solve(p, [d])).toEqual([d]);
   expect(p.done && d.open).toBe(true);
-  expect(solve({ ...terminal(), opens: undefined }, [gate()])).toBeUndefined();
+  expect(solve(p, [d])).toEqual([]); // already open
+  expect(solve({ ...terminal(), opens: [] }, [gate()])).toEqual([]);
 });
 
 test('work takes the verb’s time', () => {
