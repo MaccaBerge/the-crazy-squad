@@ -1160,6 +1160,142 @@
         "technical_checks_passed": true,
         "approved_by": ""
       }
+    },
+    {
+      "id": "twilight-ground",
+      "role": "Six kinds of forest ground that repeat",
+      "path": "public/assets/iso/twilight/ground.png",
+      "status": "in-testing",
+      "batch": "painterly twilight",
+      "technical": {
+        "dimensions": "256x1536",
+        "alpha": false,
+        "anchor": "place in the level",
+        "frames": 6,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "twilight palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab, packed by art/twilight.mjs",
+        "creator": "ChatGPT for Marcus Linna Berge, packed by Claude",
+        "created_at": "2026-12-22",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab/twilight/ground-jobs.json",
+        "pixellab_id": "d2532cca-1f68-4de9-9f06-d06e54dc5845, 0a4f1567-395a-4bae-a7d9-ff1995476740, 32b271ca-2f28-4dc0-9f18-0a6bab579660, 2c388347-80f0-4a22-ac4c-799bb5d15758, 4a36fe0f-09dd-402c-b371-4d29e0195cfc, e0970013-0a5b-458a-a1e6-019efdec8e4f"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "twilight-trees",
+      "role": "Spruce, birch, oak and pine",
+      "path": "public/assets/iso/twilight/{spruce,birch,oak,pine}.png",
+      "status": "in-testing",
+      "batch": "painterly twilight",
+      "technical": {
+        "dimensions": "192x184 to 192x186",
+        "alpha": true,
+        "anchor": "trunk or middle of the foot (footPlants in src/world/valleyNature.ts)",
+        "frames": 4,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "twilight palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab, packed by art/twilight.mjs",
+        "creator": "ChatGPT for Marcus Linna Berge, packed by Claude",
+        "created_at": "2026-12-22",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab/twilight/trees.png",
+        "pixellab_id": "ea3c5782-006a-4e10-94bb-c81a610503ae"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "twilight-props",
+      "role": "Bushes, saplings, rocks and dead wood",
+      "path": "public/assets/iso/twilight/{fern,heather,granite,sapling,young-birch,shrub,blueberry,juniper,boulder,stones,stump,log,snag}.png",
+      "status": "in-testing",
+      "batch": "painterly twilight",
+      "technical": {
+        "dimensions": "96x82 to 96x96",
+        "alpha": true,
+        "anchor": "trunk or middle of the foot (footPlants in src/world/valleyNature.ts)",
+        "frames": 13,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "twilight palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab, packed by art/twilight.mjs",
+        "creator": "ChatGPT for Marcus Linna Berge, packed by Claude",
+        "created_at": "2026-12-22",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab/twilight/props.png",
+        "pixellab_id": "069a825d-296f-45aa-8290-14f68973bf6c"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
+    },
+    {
+      "id": "twilight-tufts",
+      "role": "Small meadow plants",
+      "path": "public/assets/iso/twilight/tufts.png",
+      "status": "in-testing",
+      "batch": "painterly twilight",
+      "technical": {
+        "dimensions": "512x32",
+        "alpha": true,
+        "anchor": "trunk or middle of the foot (footPlants in src/world/valleyNature.ts)",
+        "frames": 16,
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "twilight palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "PixelLab, packed by art/twilight.mjs",
+        "creator": "ChatGPT for Marcus Linna Berge, packed by Claude",
+        "created_at": "2026-12-22",
+        "license": "project-owned (PixelLab output)",
+        "attribution": "",
+        "prompt_or_source_record": "art/pixellab/twilight/details.png",
+        "pixellab_id": "7d0fe00d-0d19-45c1-ae13-748e2be8b1f1"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
     }
   ]
 }

@@ -7,10 +7,13 @@ import { isSound } from '../world/levelSound';
 import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
 import { dress, twin } from '../world/story';
+import { isFloor, layFloor, type Floor } from '../world/twilight';
 import { pieceNow, tileTop, type Piece } from '../world/tileLook';
 
 export type Cell = { x: number; y: number };
-export type Ground = 'grass' | 'path' | 'water' | 'tall';
+export type Ground = 'grass' | 'path' | 'water' | 'tall' | Floor;
+/** Painted on tile corners when edges are automatic, so it runs on across tile edges. */
+export const onCorners = (g: Ground) => g === 'path' || isFloor(g);
 /** Automatic edges, or the piece to put down by hand (0–15, see `handPiece`). */
 export type Edges = 'auto' | number;
 export type Placeable = ThingKind | 'stairs' | 'bridge';
@@ -31,7 +34,7 @@ export function brush(g: IsoGrid, at: Cell, size: number): Cell[] {
 
 /** Everything joined to a cell that has the same ground, path and height. `tall`: tall grass is a ground of its own. */
 export function sameGround(g: IsoGrid, at: Cell, tall = true): Cell[] {
-  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}${tall && !!t.tall}`; };
+  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}${t.floor ?? ''}${tall && !!t.tall}`; };
   const want = like(at), seen = new Set([at.y * g.w + at.x]), out = [at];
   for (const c of out) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const n = { x: c.x + dx, y: c.y + dy }, k = n.y * g.w + n.x;
@@ -64,7 +67,7 @@ export function handPiece(ground: Ground, pick: number): Piece {
 }
 
 /** What stays on a tile when the terrain under it changes: dirt on its corner, and snow. */
-const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.snow ? { snow: t.snow } : {}) });
+const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}) });
 
 /** Stairs that no longer lead up one step turn back into the ground they stood on. */
 export function tidyStairs(g: IsoGrid) {
@@ -77,7 +80,7 @@ export function tidyStairs(g: IsoGrid) {
 
 /** Paints ground. A path is painted on tile corners when edges are automatic, and on whole tiles by hand. */
 export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
-  const g = l.grid, byHand = edges !== 'auto';
+  const g = l.grid, byHand = edges !== 'auto' && !isFloor(ground);
   if (byHand) keepLooks(g, cells);
   for (const { x, y } of cells) {
     if (ground === 'tall') {
@@ -89,10 +92,11 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
       continue;
     }
     const i = y * g.w + x, t = g.tiles[i], on = thingAt(l, x, y);
-    if (ground === 'path' && !byHand) {
+    if (onCorners(ground) && !byHand) {
       // Dirt shows on the land round this corner. In open water there is none.
       if ([[0, 0], [-1, 0], [0, -1], [-1, -1]].every(([dx, dy]) => wet(g, x + dx, y + dy))) continue;
-      t.path = true;
+      if (isFloor(ground)) layFloor(t, ground);
+      else (t.path = true), delete t.floor;
       for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.piece; }
       continue;
     }
@@ -102,7 +106,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
     }
     g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow && ground !== 'water' ? { snow: t.snow } : {}) };
     if (byHand) g.tiles[i].piece = handPiece(ground, edges);
-    else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path; } // the dirt on all its corners
+    else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path, delete n.floor; } // what lies on all its corners
   }
   tidyStairs(g);
 }
@@ -220,7 +224,7 @@ export function remove(l: Level, thing: Thing) {
 export function clearBuilt(l: Level, x: number, y: number): boolean {
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
   if (!t?.ramp && t?.ground !== 'bridge') return false;
-  l.grid.tiles[i] = t.ramp ? { ...makeTile(t.h, '.')!, ...lying(t) } : { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}) };
+  l.grid.tiles[i] = t.ramp ? { ...makeTile(t.h, '.')!, ...lying(t) } : { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}) };
   return true;
 }
 

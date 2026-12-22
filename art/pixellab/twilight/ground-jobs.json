@@ -1,0 +1,108 @@
+{
+  "forest-grass": {
+    "cfg": {
+      "tile_size": 32,
+      "tile_type": "square_topdown",
+      "tile_view": "top-down",
+      "palette": [
+        "#0e3135",
+        "#184448",
+        "#1e5053",
+        "#255c5e",
+        "#0b2530"
+      ],
+      "palette_name": "Painterly Twilight",
+      "description": "Deep petrol teal short forest meadow grass, small groups of bent blades and clover against smooth dark green turf. 16 seamless full bleed variations of this single material for a pixel RPG. Neutral diffuse light, painterly connected pixel clusters. No objects, borders, grid, cast shadows, dithering or noisy dots. 1-6 mostly quiet base texture. 7-12 subtle clustered detail. 13-16 richer accents."
+    },
+    "id": "d2532cca-1f68-4de9-9f06-d06e54dc5845"
+  },
+  "deep-floor": {
+    "cfg": {
+      "tile_size": 32,
+      "tile_type": "square_topdown",
+      "tile_view": "top-down",
+      "palette": [
+        "#061b2a",
+        "#0b2530",
+        "#0e3135",
+        "#184448",
+        "#414054",
+        "#554b68"
+      ],
+      "palette_name": "Painterly Twilight",
+      "description": "Shadowed pine forest floor, dark blue moss carpets with tiny clusters of fallen purple pine needles, curled leaf litter. 16 seamless full bleed variations of this single material for a pixel RPG. Neutral diffuse light, painterly connected pixel clusters. No objects, borders, grid, cast shadows, dithering or noisy dots. 1-6 mostly quiet base texture. 7-12 subtle clustered detail. 13-16 richer accents."
+    },
+    "id": "0a4f1567-395a-4bae-a7d9-ff1995476740"
+  },
+  "packed-earth": {
+    "cfg": {
+      "tile_size": 32,
+      "tile_type": "square_topdown",
+      "tile_view": "top-down",
+      "palette": [
+        "#82758e",
+        "#9889a6",
+        "#696078",
+        "#565067"
+      ],
+      "palette_name": "Painterly Twilight",
+      "description": "Quiet flat compacted lavender-grey earth with low contrast dusty horizontal scuffs and rare tiny embedded stone chips. 16 seamless full bleed variations of this single material for a pixel RPG. Neutral diffuse light, painterly connected pixel clusters. No objects, borders, grid, cast shadows, dithering or noisy dots. 1-6 mostly quiet base texture. 7-12 subtle clustered detail. 13-16 richer accents."
+    },
+    "id": "32b271ca-2f28-4dc0-9f18-0a6bab579660"
+  },
+  "trail": {
+    "cfg": {
+      "tile_size": 32,
+      "tile_type": "square_topdown",
+      "tile_view": "top-down",
+      "palette": [
+        "#9889a6",
+        "#82758e",
+        "#696078",
+        "#9b81a9",
+        "#9dacd2"
+      ],
+      "palette_name": "Painterly Twilight",
+      "description": "Pale powdery mauve forest footpath material covering entire tile, gently worn overlapping broad patches of pale dusty soil, occasional smooth scuffs. 16 seamless full bleed variations of this single material for a pixel RPG. Neutral diffuse light, painterly connected pixel clusters. No objects, borders, grid, cast shadows, dithering or noisy dots. 1-6 mostly quiet base texture. 7-12 subtle clustered detail. 13-16 richer accents."
+    },
+    "id": "2c388347-80f0-4a22-ac4c-799bb5d15758"
+  },
+  "rocky-ground": {
+    "cfg": {
+      "tile_size": 32,
+      "tile_type": "square_topdown",
+      "tile_view": "top-down",
+      "palette": [
+        "#414054",
+        "#554b68",
+        "#565067",
+        "#696078",
+        "#82758e",
+        "#9889a6"
+      ],
+      "palette_name": "Painterly Twilight",
+      "description": "Broken flush purple slate bedrock with irregular broad angular rock planes and shallow thin fissures, natural outcrop, no paving or boulders. 16 seamless full bleed variations of this single material for a pixel RPG. Neutral diffuse light, painterly connected pixel clusters. No objects, borders, grid, cast shadows, dithering or noisy dots. 1-6 mostly quiet base texture. 7-12 subtle clustered detail. 13-16 richer accents."
+    },
+    "id": "4a36fe0f-09dd-402c-b371-4d29e0195cfc"
+  },
+  "wet-ground": {
+    "cfg": {
+      "tile_size": 32,
+      "tile_type": "square_topdown",
+      "tile_view": "top-down",
+      "palette": [
+        "#0b2530",
+        "#0e3135",
+        "#184448",
+        "#255c5e",
+        "#414054",
+        "#554b68",
+        "#696078",
+        "#82758e"
+      ],
+      "palette_name": "Painterly Twilight",
+      "description": "Damp indigo mud with shallow irregular dark petrol puddles, flat jagged rims and restrained horizontal turquoise reflected glints. 16 seamless full bleed variations of this single material for a pixel RPG. Neutral diffuse light, painterly connected pixel clusters. No objects, borders, grid, cast shadows, dithering or noisy dots. 1-6 mostly quiet base texture. 7-12 subtle clustered detail. 13-16 richer accents."
+    },
+    "id": "e0970013-0a5b-458a-a1e6-019efdec8e4f"
+  }
+}

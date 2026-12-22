@@ -2,11 +2,20 @@ import type * as Phaser from 'phaser';
 import { tileAt, STEP, type IsoGrid } from './iso';
 import { TILE } from './constants';
 import { riverFrame } from './river';
+import { isBare } from './twilight';
 import { DEFAULT_WILD, WILD_KINDS, type Wild } from './plants';
 import { TREE_TYPES, type TreeName, type TreeType } from '../nature/treeTypes';
 
 export const valleyArt = ['spruce', 'birch', 'granite', 'heather', 'fern'] as const;
-export type ValleyArt = typeof valleyArt[number];
+/** Plants, rocks and wood that only the twilight look offers (twilight.ts). */
+export const twilightArt = ['oak', 'pine', 'sapling', 'young-birch', 'shrub', 'blueberry', 'juniper', 'boulder', 'stones', 'stump', 'log', 'snag'] as const;
+export type ValleyArt = typeof valleyArt[number] | typeof twilightArt[number];
+export const plantArt: readonly ValleyArt[] = [...valleyArt, ...twilightArt];
+export const isTwilightOnly = (kind: string) => (twilightArt as readonly string[]).includes(kind);
+/** What a wild plant is drawn as. The twilight look has smaller ones for plants that grow by themselves. */
+export const wildArt = (kind: ValleyArt, twilight: boolean): ValleyArt => !twilight ? kind : kind === 'heather' ? 'blueberry' : kind === 'granite' ? 'stones' : kind;
+/** The game's texture for a plant. The start of the name says whether it has roots and sways, which others look at. */
+export const plantKey = (kind: ValleyArt, twilight: boolean) => (['granite','fern','boulder','stones','stump','log','snag'].includes(kind) ? 'nature:' : 'rooted:')+kind+(twilight || isTwilightOnly(kind) ? '~twilight' : '');
 
 /** The valley plant that stands in for a top-down tree type. */
 export function treeArt(name: TreeName): ValleyArt {
@@ -43,9 +52,10 @@ export function paintTufts(ctx: CanvasRenderingContext2D) {
 }
 
 /** The tuft frame on a tile, if one grows there. */
-export function tuftAt(grid: IsoGrid, i: number, j: number, {meadow,seed}: Readonly<Wild> = DEFAULT_WILD) {
+export function tuftAt(grid: IsoGrid, i: number, j: number, {meadow,seed}: Readonly<Wild> = DEFAULT_WILD, twilight = false) {
   const t=tileAt(grid,i,j)!;
   if(t.gate || t.ground!=='grass' || t.ramp || (t.snow??0)>1) return; // deeper snow buries it
+  if(twilight && isBare(grid,i,j)) return;
   const border=[[0,-1],[0,1],[1,0],[-1,0]].map(([x,y])=>tileAt(grid,i+x,j+y));
   if(border.some(n=>n?.ramp || n?.ground==='bridge')) return;
   const verge=border.some(n=>n?.ground==='path'||n?.path||n?.water||n?.h!==t.h);
@@ -55,19 +65,20 @@ export function tuftAt(grid: IsoGrid, i: number, j: number, {meadow,seed}: Reado
 }
 
 // Fine details in native art pixels. A few grouped daisies break up the repeated turf.
-export function meadowTufts(scene: Phaser.Scene, grid: IsoGrid, origin:{x:number;y:number}, wild?: Wild) {
-  if(!scene.textures.exists(TUFTS)) {
+export function meadowTufts(scene: Phaser.Scene, grid: IsoGrid, origin:{x:number;y:number}, wild?: Wild, twilight = false) {
+  const key=twilight ? TUFTS+'~twilight' : TUFTS;
+  if(!twilight && !scene.textures.exists(TUFTS)) {
     const tex=scene.textures.createCanvas(TUFTS,8*64,32)!;
     paintTufts(tex.getContext());
     for(let f=0;f<8;f++) tex.add(String(f),0,f*64,0,64,32);
     tex.refresh();
   }
   for(let j=0;j<grid.h;j++) for(let i=0;i<grid.w;i++) {
-    const tuft=tuftAt(grid,i,j,wild);
+    const tuft=tuftAt(grid,i,j,wild,twilight);
     if(!tuft) continue;
     const t=tileAt(grid,i,j)!;
     const depth=t.h ? 10+((i+j)*1000+(t.h-1)*STEP+.5)*1e-6 : .1;
-    scene.add.image(origin.x+(i-j)*TILE,origin.y+(i+j+1)*TILE/2-t.h*STEP,TUFTS,String(tuft.frame))
+    scene.add.image(origin.x+(i-j)*TILE,origin.y+(i+j+1)*TILE/2-t.h*STEP,key,twilight ? tuft.frame : String(tuft.frame))
       .setScale(.5).setFlipX(tuft.flip).setDepth(depth).setState(t.h*STEP);
   }
 }
@@ -81,16 +92,19 @@ export function rootOut(kind: ValleyArt, {data:a,width:w,height:h}: ImageData) {
   }
 }
 export const ROOTED: readonly ValleyArt[] = ['spruce','birch','heather'];
-export const isTree = (kind: ValleyArt) => kind === 'spruce' || kind === 'birch';
+const SOLID: readonly ValleyArt[] = ['spruce','birch','oak','pine','boulder','stump','snag'];
+/** Nobody walks through it, and it casts a shadow. */
+export const isTree = (kind: ValleyArt) => SOLID.includes(kind);
 
 /** How a plant's picture sits on its tile: scale, and the origin within the picture. */
-export const plantFit = (kind: ValleyArt, tx: number, ty: number, size = 100) => ({
+export const plantFit = (kind: ValleyArt, tx: number, ty: number, size = 100, twilight = false) => twilight || isTwilightOnly(kind) ? { scale: .5*size/100, originY: .96 } : ({
   scale: (!isTree(kind) && (tx+ty)%3===0 ? .375 : .5)*size/100,
   originY: kind === 'spruce' ? .87 : kind === 'birch' ? .925 : .79,
 });
 
 /** Small ferns and heather at a plant's foot. `size`: the plant's, 1 as usual. `dx`, `dy`: screen px from it; `x`, `y`: their own foot in world px. */
-export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, size = 1) {
+export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, size = 1, twilight = false) {
+  if (twilight || isTwilightOnly(kind)) return [];
   if (!isTree(kind) && kind!=='granite' && kind!=='heather') return [];
   const seed = tx*31+ty*17, wx=(tx+.5)*TILE, wy=(ty+.5)*TILE, level=tileAt(grid,tx,ty)!.h;
   return Array.from({length: isTree(kind) ? 5 : 2}, (_,i) => {

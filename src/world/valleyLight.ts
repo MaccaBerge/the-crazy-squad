@@ -17,12 +17,13 @@ function noise(x:number,y:number) {
 }
 
 /** One sunbeam, 96 × 320, standing on its bottom edge. The level editor shows it too. */
-export function paintRay(c:CanvasRenderingContext2D) {
+export function paintRay(c:CanvasRenderingContext2D, moon=false) {
+  const clear=moon?'#4fb4ff00':'#ffcc6800',light=moon?'96,190,255':'255,211,124';
   for(const [x,width,alpha] of [[0,56,.12],[22,16,.16],[41,7,.14],[49,36,.19],[85,6,.1]]) {
     const g=c.createLinearGradient(x,0,x+width,0);
-    g.addColorStop(0,'#ffcc6800');
-    g.addColorStop(.48,'rgba(255,211,124,'+alpha+')');
-    g.addColorStop(1,'#ffcc6800');
+    g.addColorStop(0,clear);
+    g.addColorStop(.48,'rgba('+light+','+alpha+')');
+    g.addColorStop(1,clear);
     c.fillStyle=g;
     c.fillRect(x,0,width,320);
   }
@@ -40,7 +41,7 @@ export function paintRay(c:CanvasRenderingContext2D) {
 export const rayLean=(sunAngle:number)=>-Math.atan(1.52*Math.sin(sunAngle)/Math.sin(.9));
 
 export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y:number},trunks:Parameters<typeof canopyHeights>[1],cabins?:readonly {x:number;y:number}[],
-  snowAt?:(i:number,j:number,px:number,py:number)=>boolean, placed:readonly {tx:number;ty:number}[]=[]) {
+  snowAt?:(i:number,j:number,px:number,py:number)=>boolean, placed:readonly {tx:number;ty:number}[]=[], moon=false) {
   const layers: Phaser.GameObjects.Image[]=[];
   const {w,h}=grid;
   const key='valley-light';
@@ -70,6 +71,8 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
       data[pos+2]=warm?64:45;
       data[pos+3]=Math.round(15*Math.min(warm?7:12,Math.abs(light)*(warm?9:14)))*(tile.water ? .55 : 1);
       // The same light on white is far stronger: soften it, with blue shade and pale sun.
+      // Under the twilight look's trees the bright patches are moonlight.
+      if(moon && warm) (data[pos]=126),(data[pos+1]=150),(data[pos+2]=236),(data[pos+3]*=.7);
       if(snowAt?.(i,j,px,py)) {
         data[pos]=warm?255:70;
         data[pos+1]=warm?222:104;
@@ -88,17 +91,17 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
   tex.refresh();
 
   // Rotate about the pool, so the bottom stays anchored at every sun angle.
-  const beamKey='valley-sun',poolKey='sun-pool';
+  const beamKey=moon?'valley-moon':'valley-sun',poolKey=moon?'moon-pool':'sun-pool';
   if(!scene.textures.exists(beamKey)) {
     const ray=scene.textures.createCanvas(beamKey,96,320)!;
-    paintRay(ray.getContext());
+    paintRay(ray.getContext(),moon);
     ray.refresh();
     const pool=scene.textures.createCanvas(poolKey,64,32)!;
     const ctx=pool.getContext();
     ctx.scale(1,.5);
     const halo=ctx.createRadialGradient(32,32,0,32,32,23);
-    halo.addColorStop(0,'#ffdc8180');
-    halo.addColorStop(1,'#ffcb5500');
+    halo.addColorStop(0,moon?'#6cc0ff90':'#ffdc8180');
+    halo.addColorStop(1,moon?'#4fb4ff00':'#ffcb5500');
     ctx.fillStyle=halo;
     ctx.fillRect(0,0,64,64);
     pool.refresh();
@@ -106,7 +109,7 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
   const heights=canopyHeights(grid,trunks,cabins);
   const gaps=[];
   // The builder's own sunbeams take the place of the usual few, and always find a gap in the leaves.
-  const spots=placed.length ? placed.map(b=>[b.tx,b.ty]) : [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]];
+  const spots=placed.length || moon ? placed.map(b=>[b.tx,b.ty]) : [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]];
   for(const [i,j] of spots) {
     const tile=tileAt(grid,i,j);
     if(!tile || tile.water || tile.ramp || tile.ground==='bridge') continue;

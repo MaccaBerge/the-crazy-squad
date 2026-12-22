@@ -9,14 +9,16 @@ import { isSecret } from '../world/secrets';
 import { isSound } from '../world/levelSound';
 import { isPuzzle } from '../world/story';
 import { tileTop } from '../world/tileLook';
-import { isTree, understory, valleyArt, type ValleyArt } from '../world/valleyNature';
+import { isTree, understory, valleyArt } from '../world/valleyNature';
 import type { Cell } from './edit';
 
 /** `autumn`: gold and red mixed, and evergreens stay green. */
 export const GROWN_COLOURS = [...PLANT_COLOURS, 'autumn'] as const;
+/** What the brush plants. Each look has its own picture of them. */
+export type MixKind = (typeof valleyArt)[number];
 export type GrownColour = (typeof GROWN_COLOURS)[number];
 export interface Growth {
-  mix: Record<ValleyArt, number>; // how much of each, against the others, 0 to 100
+  mix: Record<MixKind, number>; // how much of each, against the others, 0 to 100
   tall: number; // per cent of the ground with tall grass
   amount: number; // per cent of the tiles with a plant
   groups: number; // 0 spread evenly, 100 in clumps with clearings between
@@ -112,7 +114,7 @@ export function grow(l: Level, cells: readonly Cell[], g: Growth): { things: Thi
   l.things.push(...things);
   return { things, tall };
 }
-const colourOf = (kind: ValleyArt, { colour }: Growth, d: number): PlantColour =>
+const colourOf = (kind: MixKind, { colour }: Growth, d: number): PlantColour =>
   kind === 'granite' ? 'natural' : colour !== 'autumn' ? colour : kind === 'spruce' ? (d < 0.12 ? 'gold' : 'natural') : d < 0.45 ? 'gold' : d < 0.75 ? 'red' : 'natural';
 
 /** The area planted last. It can be grown again with other settings, until something else is done. */

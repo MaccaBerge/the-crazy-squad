@@ -9,7 +9,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "levels": "node scripts/importLevels.mjs",
-    "art": "node art/build.mjs && node art/tilesets.mjs && node art/trees/autumn.mjs && node art/dogs.mjs && node art/rooms.mjs",
+    "art": "node art/build.mjs && node art/tilesets.mjs && node art/trees/autumn.mjs && node art/dogs.mjs && node art/rooms.mjs && node art/twilight.mjs",
     "sounds": "node art/sounds/build.mjs",
     "art:title": "node art/title.mjs"
   },

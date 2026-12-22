@@ -1,4 +1,4 @@
-import { summerPalette } from './summerPalette';
+import { regrade, summerPalette } from './summerPalette';
 import { warmMask, windowSpill, facadeSpill } from './cabinLight';
 import { tallGrass } from './tallGrass';
 import { probe } from '../valleyPerf';
@@ -9,12 +9,14 @@ import type { TreeName } from '../nature/treeTypes';
 import { TILE } from './constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from './iso';
 import { makeIsoArt } from './isoArt';
-import { look as art, sheet } from './look';
+import { isTwilight, look as art, sheet } from './look';
+import { cornersOf, paintGround, PIECE, sampleCorners, toTwilight } from './twilight';
 import { bridgeRunsNorth, pathFrame, tileTop } from './tileLook';
 import { isoSnow } from './isoSnow';
+import { dressOf } from './snowDress';
 import { waterEffects, type WaterTile } from './waterEffects';
 import { riverGlint } from './river';
-import { footPlants, isTree, meadowTufts, plantFit, ROOTED, rootOut, treeArt, understory, type ValleyArt } from './valleyNature';
+import { footPlants, isTree, meadowTufts, plantFit, plantKey, ROOTED, rootOut, treeArt, understory, wildArt, type ValleyArt } from './valleyNature';
 import { valleyLight } from './valleyLight';
 import { shadowReceiver, type ShadowReceiver } from './terrainShadows';
 import { FLAMES } from './lightArt';
@@ -85,19 +87,20 @@ export class IsoView {
     const top = Math.max(...this.yard.tiles.map((t) => t.h)) * STEP + 160; // room above the highest tile, so the camera can centre on it
     this.origin = { x: h * TILE, y: top };
     this.outside = new Phaser.Geom.Rectangle(0, 0, (w + h) * TILE, (w + h) * TILE / 2 + top + 16);
-    this.scene.cameras.main.setBackgroundColor(0x24452f).setBounds(0, 0, this.outside.width, this.outside.height);
+    this.scene.cameras.main.setBackgroundColor(isTwilight() ? 0x0b2530 : 0x24452f).setBounds(0, 0, this.outside.width, this.outside.height);
     this.snow = isoSnow(scene, this.yard);
+    if (isTwilight()) this.paintTwilight();
     this.drawTiles(level.falls);
     this.prepareNature();
     const still = scene.children.list.length;
-    meadowTufts(scene,this.yard,this.origin,level.wild);
+    meadowTufts(scene,this.yard,this.origin,level.wild,isTwilight());
     const tufts = scene.children.list.slice(still);
     this.grass=tallGrass(scene,this.yard,this.origin,this.depthOf.bind(this));
     const planted = scene.children.list.length;
     const plants = level.plants ?? [], secrets = level.secrets ?? [];
     if (level.scatter) for (const plant of understory(this.yard,level.wild)) {
       if ([...level.trees, ...plants, ...secrets].some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
-      this.addNature(plant.kind,plant.tx,plant.ty,plant.flip);
+      this.addNature(wildArt(plant.kind,isTwilight()),plant.tx,plant.ty,plant.flip);
     }
     for (const t of level.trees) this.addTree(t.name, t.tx, t.ty);
     for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip, p.look);
@@ -122,7 +125,7 @@ export class IsoView {
       toggle(probe.mode);
     }
     const homes = (level.cabins ?? []).map((c) => this.addCabin(c)), windows = homes.flatMap((c) => c.windows), spill = homes.flatMap((c) => c.spill);
-    const lighting = valleyLight(scene,this.yard,this.origin,this.trunks,level.cabins,this.snow?.covers,level.beams);
+    const lighting = valleyLight(scene,this.yard,this.origin,this.trunks,level.cabins,this.snow?.covers,level.beams,isTwilight());
     // A hidden path shades the ground like any tree, but nobody bumps into it.
     for (const t of veiled) this.trunks.splice(this.trunks.indexOf(t),1);
     for (const s of secrets) if (s.kind==='chest') this.trunks.push({x:(s.tx+.5)*TILE,y:(s.ty+.5)*TILE,z:surfaceZ(this.grid,(s.tx+.5)*TILE,(s.ty+.5)*TILE)});
@@ -141,6 +144,7 @@ export class IsoView {
     this.weather = valleyWeather(scene,scenery,this.falls,lighting,this.casters,this.receivers,windows,spill,this.water,{...(level.light ?? DEFAULT_LIGHT)},lamps,!!this.snow,level.weather ?? DEFAULT_SKY);
     const {palette} = art;
     if (palette === 'summer' || palette === 'study') summerPalette(scene, scenery, palette === 'study');
+    if (palette === 'twilight') regrade(scene, scenery, 'twilight:', new Set(['crossing','ledge','banks']), (d, key) => toTwilight(d, key === 'crossing'));
     this.snow?.dressAll();
     this.cull = onlyInView(scene,nature);
     let tick = 0;
@@ -206,8 +210,9 @@ export class IsoView {
         }
         if (look.sheet === 'plain')
           return this.scene.add.image(x,y,'top:' + t.ground).setOrigin(.5,0).setDepth(depth).setState(high);
-        return this.scene.add.image(x,y,sheet('iso-ground'),look.frame).setScale(.5).setOrigin(.5,0)
-          .setFlip(look.flipX, look.flipY).setDepth(depth).setState(high);
+        const own = isTwilight();
+        return this.scene.add.image(x,y,sheet('iso-ground'),own ? `t${ty*w+tx}` : look.frame).setScale(.5).setOrigin(.5,0)
+          .setFlip(!own && look.flipX, !own && look.flipY).setDepth(depth).setState(high);
       };
       /** The snow on top: over the ground and under the tufts that poke through, or on a bridge's deck. */
       const cover = (p: Vec, depth: number) => this.snow?.cover(tx, ty, p.x, p.y,
@@ -248,6 +253,27 @@ export class IsoView {
       }
       if (t.h >= 1) this.addOccluder(parts, sortKey(cx, cy, 0));
     }
+  }
+
+  /** The twilight ground is painted for this level: its texture runs on from tile to tile. Frame 0 is plain grass. */
+  private paintTwilight() {
+    const {textures} = this.scene, {grid} = {grid:this.yard}, key = sheet('iso-ground'), source = textures.get('twilight-field').getSourceImage() as HTMLImageElement;
+    const field = document.createElement('canvas');
+    field.width = source.width;
+    field.height = source.height;
+    const from = field.getContext('2d')!;
+    from.drawImage(source,0,0);
+    const ground = from.getImageData(0,0,field.width,field.height).data;
+    if (textures.exists(key)) textures.remove(key);
+    const {w,h} = PIECE, tex = textures.createCanvas(key,grid.w*w,(grid.h+1)*h)!, ctx = tex.getContext(), pixels = ctx.createImageData(tex.width,tex.height);
+    const put = (name: string|number, corners: ReturnType<typeof cornersOf>, x: number, y: number) => {
+      paintGround(ground,corners,x,y,pixels.data,4*(y*h*tex.width+x*w),tex.width);
+      tex.add(name,0,x*w,y*h,w,h);
+    };
+    for (let y=0;y<grid.h;y++) for (let x=0;x<grid.w;x++) put(`t${y*grid.w+x}`,cornersOf(grid,x,y),x,y);
+    put(0,sampleCorners(0),0,grid.h);
+    ctx.putImageData(pixels,0,0);
+    tex.refresh();
   }
 
   private prepareNature() {
@@ -342,8 +368,8 @@ export class IsoView {
     const {size:grown,colour} = readPlant(look), k = grown/100;
     const x = (tx+.5)*TILE, y = (ty+.5)*TILE, z = surfaceZ(this.grid,x,y);
     const p = this.at(x,y,z), depth = this.depthOf(x,y,z);
-    const tree = isTree(kind), fit = plantFit(kind,tx,ty,grown);
-    const size = tree ? 36 : kind === 'granite' ? 21 : 15;
+    const tree = isTree(kind), twilight = isTwilight(), fit = plantFit(kind,tx,ty,grown,twilight);
+    const size = kind==='stump' || kind==='boulder' || kind==='snag' ? 21 : tree ? 36 : kind === 'granite' ? 21 : 15;
     // A separate geometry draw for every ellipse interrupts sprite batching.
     // Bake each size at art density, keeping the original layer and opacity.
     const contact='contact-'+size;
@@ -364,8 +390,8 @@ export class IsoView {
     const key = this.leaves(kind,colour);
     const img = this.scene.add.image(p.x,p.y,key).setDepth(depth)
       .setScale(fit.scale).setFlipX(flip).setOrigin(.5,fit.originY).setState(z);
-    this.snow?.wear(img,kind,tx,ty);
-    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.yard,kind,tx,ty,k)) {
+    this.snow?.wear(img,dressOf(kind),tx,ty);
+    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.yard,kind,tx,ty,k,twilight)) {
       const foot = this.scene.add.image(Math.round(p.x+dx),Math.round(p.y+dy),flowers?'rooted:heather':'nature:fern')
         .setOrigin(.5,.83).setScale(scale).setFlipX(dx<0)
         .setTint(flowers?0xffedcb:dy<0?0x8fb298:0xfaffad)
@@ -380,7 +406,7 @@ export class IsoView {
 
   /** The texture of a plant in a colour. It keeps the plain one's name in front, which others look at. */
   private leaves(kind: ValleyArt, colour: PlantColour) {
-    const plain = (ROOTED.includes(kind) ? 'rooted:' : 'nature:') + kind;
+    const plain = plantKey(kind,isTwilight());
     if (colour === 'natural') return plain;
     const key = plain+'~'+colour, {textures} = this.scene;
     if (textures.exists(key)) return key;

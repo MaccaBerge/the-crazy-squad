@@ -1,8 +1,10 @@
 // Snow on the things that stand in it: the game's own pictures with snow painted on whatever faces up. No Phaser.
 
 import { SNOW_COLOURS } from './snowSurface';
+import { valleyArt, type ValleyArt } from './valleyNature';
 
 /** What a picture is of, which decides where snow settles on it. */
+export const dressOf = (kind: ValleyArt): Dress => ((valleyArt as readonly string[]).includes(kind) ? (kind as Dress) : ['oak', 'pine', 'sapling'].includes(kind) ? 'spruce' : kind === 'young-birch' ? 'birch' : ['boulder', 'stones', 'stump', 'log', 'snag'].includes(kind) ? 'granite' : 'heather');
 export type Dress = 'spruce' | 'birch' | 'granite' | 'heather' | 'fern' | 'cabin' | 'ledge' | 'crossing';
 
 // How thick snow lies on what faces up, in art px, for light and heavy snow.

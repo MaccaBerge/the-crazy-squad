@@ -23,6 +23,8 @@ What the brush grows is saved as ordinary things, so the game knows nothing of b
 - `grow`, `Planting`, `clearPlants`, `keepWild` (`src/editor/grow.ts`): the brush, the area that follows the settings, and wild plants made into things
 - `onlyInView` (`src/world/inView.ts`): takes plants out of view off the display list, so a big forest stays quick
 
+- `plantArt`, `plantKey`, `wildArt` (`valleyNature.ts`): which picture a plant has. In the twilight look the texture is `<usual key>~twilight`, and wild heather and rocks have smaller pictures
+
 ## Connected to
 
 - **joins:** [level-file](level-file.md) (`plant` on things, `wild`), [iso](iso.md) (`trunksNear`), [level-editor](level-editor.md), [nature](../look/nature.md)
@@ -30,7 +32,7 @@ What the brush grows is saved as ordinary things, so the game knows nothing of b
 ## If you change this
 
 - **Hits:** every saved level, if the wild plants' rules or seed change: ferns and rocks move.
-- **Hits:** code that looks up a plant by its texture name. Match the part before `~`, as `summerPalette.ts` and `valleyWeather.ts` do.
+- **Hits:** code that looks up a plant by its texture name. Match the part before the first `~`, as `summerPalette.ts` and `valleyWeather.ts` do.
 - **Hits:** `terrainShadows.ts`. With more than `WOOD` trees near the view, still shadows are refreshed in turns.
 - **Does not hit:** where the squad can walk. A trunk blocks the same however big or small its tree is drawn.
 

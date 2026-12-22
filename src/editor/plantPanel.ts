@@ -5,7 +5,7 @@ import { AMOUNTS, DEFAULT_PLANT, DEFAULT_WILD, hasColour, PLACES, PLANT_COLOURS,
 import type { Level, Thing } from '../world/levelFile';
 import { valleyArt, type ValleyArt } from '../world/valleyNature';
 import type { LevelDoc } from './document';
-import { GROWN_COLOURS, keepWild, MIXES, startGrowth, wildPlants, type GrownColour, type Growth, type MixName } from './grow';
+import { GROWN_COLOURS, keepWild, MIXES, startGrowth, wildPlants, type GrownColour, type Growth, type MixName, type MixKind } from './grow';
 import { CATALOGUE } from './tools';
 import { card, seg, slider, toggle } from './widgets';
 
@@ -77,7 +77,7 @@ export function plantAct(doc: LevelDoc, p: PlantOptions, what: string, v: string
   if (key === 'show') p.show = v as PlantOptions['show'];
   if (key === 'how') p.how = v as PlantOptions['how'];
   if (key === 'wide') p.wide = +v;
-  const plant = (valleyArt as readonly string[]).includes(key) ? (key as ValleyArt) : undefined, dial = key in DIALS ? (key as Dial) : undefined;
+  const plant = (valleyArt as readonly string[]).includes(key) ? (key as MixKind) : undefined, dial = key in DIALS ? (key as Dial) : undefined;
   if (plant || dial) {
     if (plant) g.mix[plant] = +v; else g[dial!] = +v;
     p.mix = undefined;

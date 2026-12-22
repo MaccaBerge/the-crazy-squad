@@ -36,6 +36,10 @@ export function opening(grid:IsoGrid,heights:Float32Array,x:number,y:number) {
   return samples;
 }
 
+/** How strong a beam is, 0 to 1. The sun's, or with the twilight look the moon's as well: that one always finds its way down. */
+export const beamLight=(sky:{beam:number;night:number},samples:Float32Array,sun:ReturnType<typeof shadowAt>,moonlit:boolean) =>
+  moonlit && sky.night>.3 ? sky.night*.8 : sky.beam*transmission(samples,sun);
+
 export function transmission(samples:Float32Array,sun:ReturnType<typeof shadowAt>) {
   if(sun.moon || !sun.strength) return 0;
   const p=Math.min(32,Math.max(0,16*(1+sun.angle/1.26)));

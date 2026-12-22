@@ -21,7 +21,7 @@ import type { Zone } from './zones';
 
 export interface IsoLevel {
   name: string;
-  look?: 'valley' | 'summer'; // the art set
+  look?: 'valley' | 'summer' | 'twilight'; // the art set
   cabins?: Vec[]; // north corners in tiles, three tiles per wall
   grid: IsoGrid; // everything there is to walk on
   yard?: IsoGrid; // the part of it that is out of doors, sharing its tiles; unset: all of it
