@@ -1,6 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { reachable } from '../world/iso';
-import { newLevel, problems, readLevel, writeLevel, type Level, type Thing } from '../world/levelFile';
+import { newLevel, readLevel, writeLevel, type Level, type Thing } from '../world/levelFile';
+import { problems } from '../world/way';
 import { isTree, understory, type ValleyArt } from '../world/valleyNature';
 import { LevelDoc } from './document';
 import { brush, paint, place, sameGround, setHeights } from './edit';

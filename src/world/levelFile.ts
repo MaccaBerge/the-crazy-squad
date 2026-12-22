@@ -4,21 +4,21 @@
 import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
 import { TILE } from './constants';
 import { enemyFields, groupRuns, type DogPlan, type Group } from './enemies';
-import { edgeHeight, passable, reachable, tileAt, type IsoGrid, type IsoTile } from './iso';
+import { tileAt, type IsoGrid, type IsoTile } from './iso';
 import type { IsoLevel } from './isoTestLevel';
 import { DEFAULT_SKY, readWeather, writeWeather, type LevelWeather } from './levelWeather';
 import { DEFAULT_LIGHT, isLight, newLight, readLight, writeLamp, writeLight, type LampLook, type LevelLight, type LightKind } from './lighting';
 import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Voice } from './levelSound';
 import { isPickupKind, type PickupKind } from './pickups';
 import { DEFAULT_WILD, readWild, writePlant, writeWild, type PlantLook, type Wild } from './plants';
-import { isStory, openReached, startStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
+import { isStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
 import { isFurniture, isSolid, readFloor, readRoom, roomLevel, sizeOf, tidyRoom, wholeWorld, writeFloor, type FurnitureKind, type Room, type RoomFile } from './rooms';
 import { isSecret, secretFields, secretSpots, type Secret, type SecretKind } from './secrets';
 import { readSnow, writeSnow } from './snow';
 import { readTall, writeTall } from './tallGrass';
 import { findFalls, type Piece } from './tileLook';
 import { readFloors, writeFloors } from './twilight';
-import { isTree, isTwilightOnly, plantArt, treeArt, type ValleyArt } from './valleyNature';
+import { isTwilightOnly, plantArt, treeArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
 
 export const LOOKS = ['valley', 'summer', 'twilight'] as const;
@@ -209,49 +209,6 @@ export function toIsoLevel(from: Level): IsoLevel {
   const homes = l.things.filter((t) => t.kind === 'cabin'), story = storyRun(l.things, placeId);
   zones.push(...story.zones);
   return { name: l.name, look: l.look, light: l.light, weather: l.weather, sound: l.sound, sounds, lights, beams, secrets: secretSpots(l.grid, l.things, placeId), grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, wild: l.wild, falls: findFalls(yard), run: { zones, pickups, story: story.story, groups: groupRuns(l.things, placeId) }, cabins: homes.map(({ x, y }) => ({ x, y })), rooms, yard };
-}
-
-/** What would stop the squad from finishing this level, in words for whoever builds it. */
-export function problems(from: Level): string[] {
-  const { level: l, rooms } = wholeWorld(from, placeId);
-  const start = l.things.find((t) => t.kind === 'start'), exits = l.things.filter((t) => t.kind === 'exit');
-  if (!start) return ['The squad has no start point.'];
-  if (!exits.length) return ['There is no exit yet.'];
-  const grid = walls(l), used = new Set<Thing>();
-  const doors = (x: number, y: number, go: (x: number, y: number) => void) => { for (const r of rooms) if (r.door.x === x && r.door.y === y) go(r.mat.x, r.mat.y); else if (r.mat.x === x && r.mat.y === y) go(r.door.x, r.door.y); };
-  const walk = () => {
-    const seen = new Set([start.y * grid.w + start.x]), queue = [[start.x, start.y]];
-    const go = (x: number, y: number) => { const k = y * grid.w + x; if (!seen.has(k)) (seen.add(k), queue.push([x, y])); };
-    for (const [x, y] of queue) {
-      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (passable(grid, x, y, x + dx, y + dy)) go(x + dx, y + dy);
-      doors(x, y, go);
-    }
-    return seen;
-  };
-  startStory(storyRun(l.things, placeId).story, grid); // gates shut
-  let seen = walk();
-  while (openReached(l.things, grid, (x, y) => seen.has(y * grid.w + x), used)) seen = walk();
-  // Trees leave room to squeeze past at a corner, but not between two that stand side by side.
-  const trees = new Set(l.things.filter((t) => isPlant(t.kind) && isTree(t.kind)).map((t) => t.y * grid.w + t.x));
-  const round = () => {
-    const past = new Set([start.y * grid.w + start.x]), queue = [[start.x, start.y]];
-    const go = (x: number, y: number) => { const k = y * grid.w + x; if (!past.has(k) && !trees.has(k)) (past.add(k), queue.push([x, y])); };
-    for (const [x, y] of queue) {
-      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (tileAt(grid, x + dx, y + dy) && reachable(grid, x, y, x + dx, y + dy)) go(x + dx, y + dy);
-      doors(x, y, go);
-    }
-    return past;
-  };
-  const exitIn = (tiles: Set<number>) => exits.some((t) => tiles.has(t.y * grid.w + t.x));
-  const cut = (kind: ThingKind) => l.things.some((t) => t.kind === kind && !seen.has(t.y * grid.w + t.x));
-  // The door is on the building's own ground, so the tile before it has to be level with that.
-  const shut = rooms.some(({ door: d }) => { const t = tileAt(grid, d.x, d.y), wall = tileAt(grid, d.x - 1, d.y); return !t || d.x >= from.grid.w || edgeHeight(t, 'W') !== wall?.h; });
-  return [
-    ...(shut ? ["Something blocks a cabin's door, so the squad can't go inside."] : []),
-    ...(!exitIn(seen) ? ["The squad can't walk from the start to the exit."] : trees.size && !exitIn(round()) ? ['Trees block the way from the start to the exit.'] : []),
-    ...(cut('checkpoint') ? ["The squad can't reach every checkpoint."] : []),
-    ...(cut('treat') || cut('heal') ? ["The squad can't reach every treat."] : []),
-  ];
 }
 
 export function newLevel(name: string, size = 32): Level {

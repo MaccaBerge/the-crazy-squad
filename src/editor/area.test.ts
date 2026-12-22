@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from 'vitest';
 import { tileAt } from '../world/iso';
 import { newLevel, readLevel, writeLevel, type Level, type Thing } from '../world/levelFile';
-import { problems } from '../world/levelFile';
+import { problems } from '../world/way';
 import { tileTop } from '../world/tileLook';
 import { asLevel, between, cantStamp, landing, mirrored, preview, readStamp, stamp, take, thingsIn, writeStamp, type Area } from './area';
 import { paint, place, setHeights } from './edit';

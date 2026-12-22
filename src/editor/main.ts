@@ -12,7 +12,8 @@ import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
 import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
 import { drawRoomLight } from './roomArt';
-import { isPlant, LOOKS, newLevel, placeId, problems, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
+import { isPlant, LOOKS, newLevel, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
+import { surveyWay, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
@@ -40,6 +41,7 @@ import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
+import { drawWay, findingsList, stopAt, tipOf, wayPanel } from './wayView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, INDOOR_TOOLS, nameIn, offered, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
@@ -146,6 +148,17 @@ function run(art: Art) {
   }
   let ghostOf: Stamp | undefined;
 
+  /** Where the squad can walk, worked out again when the level changes. On a level so big that it takes a while, once a stroke is done. */
+  let way: Way | undefined, wayOf = -1, wayTook = 0, ways = false;
+  function wayNow(): Way {
+    if (!way || (wayOf !== doc.version && !(drag && wayTook > 12))) {
+      const began = performance.now();
+      (way = surveyWay(doc.whole)), (wayOf = doc.version), (wayTook = performance.now() - began);
+      if (ways) { const html = wayPanel(way); if ($('way').dataset.now !== html) ($('way').innerHTML = html), ($('way').dataset.now = html); }
+    }
+    return way;
+  }
+
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     ctx.fillStyle = '#191a1b';
@@ -215,6 +228,7 @@ function run(art: Art) {
 
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
+    if (ways && shown === doc.level) drawWay(ctx, wayNow(), doc.level, doc.home, origin, cam);
     if (shown.room && o.tool === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
     if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
     if (o.tool === 'ground' && !o.auto && !shown.room) {
@@ -606,7 +620,8 @@ function run(art: Art) {
     const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const ask = o.aim && !drag && hover ? cant(hover) : '';
     const s = o.copying.stamp, a = o.tool === 'copy' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
-    const text = mouse && hover ? no || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') : '';
+    const stop = ways && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
+    const text = mouse && hover ? no || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
     c.hidden = !text;
     c.className = no || stuck ? 'no' : '';
     c.textContent = text || '';
@@ -798,6 +813,27 @@ function run(art: Art) {
   $('dusk').onclick = () => { dusk = !dusk; $('dusk').setAttribute('aria-pressed', String(dusk)); redraw(); };
   $('grid').onclick = () => { grid = !grid; $('grid').setAttribute('aria-pressed', String(grid)); redraw(); };
 
+  function showWay(on: boolean) {
+    ways = on;
+    $('waybtn').setAttribute('aria-pressed', String(on));
+    $('way').hidden = !on;
+    wayOf = -1;
+    chip(), redraw();
+  }
+  $('waybtn').onclick = () => showWay(!ways);
+  /** Goes to where something is wrong, into the building if it is there. */
+  function showFinding(f: Finding) {
+    const at = f.stops[0]?.spots[0];
+    if (!at) return;
+    closePops();
+    if (at.home !== doc.home) { if (doc.home) goOut(); if (at.home) goIn(at.home); }
+    const p = project((at.x + 0.5) * TILE, (at.y + 0.5) * TILE, (tileAt(doc.level.grid, at.x, at.y)?.h ?? 0) * STEP);
+    (cam.x = p.x + (small() ? 0 : 60 * cam.dpr / cam.scale)), (cam.y = p.y);
+    cam.keepIn(doc.level.grid);
+    showWay(true);
+  }
+  $('way').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-show]'); if (b) showFinding(wayNow().findings[+b.dataset.show!]); };
+
   /** The map stays the way it was left. */
   const MAP_KEY = 'crazy-squad/editor-map';
   let mapped = false;
@@ -817,12 +853,12 @@ function run(art: Art) {
   let sizing = false, removing = false, said = '';
   function menu() {
     const l = doc.whole, asks = (p: Level) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [`${nameOf(p.things, t)}: ${need}`] : []; });
-    const wrong = [...problems(l), ...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
+    const found = wayNow(), wrong = [...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
     const unopened = GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)); // the others are in the list already
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
       <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight' }[k]}</button>`).join('')}</div>
       <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>
-      ${wrong.length ? `<ul class="notes">${wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
+      ${found.findings.length || wrong.length ? `<ul class="notes">${findingsList(found)}${wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><hr>
       ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
       ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[24, 'Small'], [32, 'Medium'], [48, 'Large']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
@@ -858,6 +894,8 @@ function run(art: Art) {
     menu();
   }
   $('menu').addEventListener('click', async (e) => {
+    const lead = (e.target as Element).closest<HTMLElement>('[data-show]');
+    if (lead) return showFinding(wayNow().findings[+lead.dataset.show!]);
     const b = (e.target as Element).closest<HTMLElement>('button[data-m]');
     if (!b) return;
     const { m, v } = b.dataset;
@@ -968,6 +1006,7 @@ function run(art: Art) {
     else if (e.code === 'KeyA') act('auto', '');
     else if (e.code === 'KeyL') $('dusk').click();
     else if (e.code === 'KeyM') $('mapbtn').click();
+    else if (e.code === 'KeyW') $('waybtn').click();
     else if (e.code === 'KeyP') play(true);
     else if (e.key === '0') fit();
     else if (e.key === '+' || e.key === '=') zoom(1);

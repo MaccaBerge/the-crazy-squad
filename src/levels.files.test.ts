@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { levelFile, MADE } from './levels';
-import { problems, readLevel, writeLevel } from './world/levelFile';
+import { readLevel, writeLevel } from './world/levelFile';
+import { problems } from './world/way';
 
 // The levels that come with the game open, can be finished, and lose nothing when they are saved again.
 it.each(MADE.map((l) => l.file!))('%s can be played to the end and saved', (file) => {

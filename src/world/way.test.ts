@@ -1,0 +1,114 @@
+import { expect, test } from 'vitest';
+import { newLevel, readLevel, writeLevel, type Level, type ThingKind } from './levelFile';
+import { newRoom, NOTHING, ROOM_SIZE } from './rooms';
+import { tileAt } from './iso';
+import { surveyWay, type Stop } from './way';
+
+const level = (size = 12) => {
+  const l = newLevel('x', size);
+  Object.assign(l.things[0], { x: 1, y: 5 });
+  l.things.push({ kind: 'exit', x: 10, y: 5 });
+  return l;
+};
+/** Something on a whole column, which cuts the level in two. */
+const column = (l: Level, x: number, what: object | ThingKind) => { for (let y = 0; y < l.grid.h; y++) if (typeof what === 'string') l.things.push({ kind: what as ThingKind, x, y }); else Object.assign(tileAt(l.grid, x, y)!, what); };
+const plain = (stops: Stop[]) => stops.map((s) => [s.why, ...s.spots.map((p) => `${p.x},${p.y}`)].join(' '));
+
+test('an open level has a way and nothing in it', () => {
+  const w = surveyWay(level());
+  expect([w.findings, w.stops]).toEqual([[], []]);
+  expect(w.route.map((p) => p.x)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  expect(w.reach(11, 11)).toBe('here');
+});
+
+test('shows where water, cliffs and trees stop the squad, each on its own', () => {
+  const l = level();
+  column(l, 3, { ground: 'water', water: true }), column(l, 4, { ground: 'water', water: true });
+  column(l, 7, 'spruce');
+  for (let x = 9; x < 12; x++) column(l, x, { h: 2 });
+  const w = surveyWay(l);
+  expect(plain(w.stops)).toEqual(['water 3,5 4,5', 'tree 7,5', 'cliff 9,5']);
+  expect(w.findings).toEqual([{ text: "The squad can't walk from the start to the exit.", stops: w.stops }]);
+  expect([w.reach(2, 0), w.reach(3, 0), w.reach(5, 0), w.reach(7, 0), w.reach(11, 0)]).toEqual(['here', 'closed', 'ends', 'closed', 'ends']);
+});
+
+test('it takes the way with the least in it, however long', () => {
+  const l = level(24);
+  column(l, 5, { ground: 'water', water: true });
+  Object.assign(tileAt(l.grid, 5, 23)!, { ground: 'grass', water: false });
+  l.things.push({ kind: 'oak', x: 5, y: 23 });
+  expect(plain(surveyWay(l).stops)).toEqual(['tree 5,23']);
+});
+
+test('the squad squeezes past trees at a corner, but not between two side by side', () => {
+  const l = level();
+  for (let y = 0; y < 12; y++) l.things.push({ kind: 'spruce', x: 5 + (y % 2), y });
+  expect(surveyWay(l).findings).toEqual([]);
+  const m = level();
+  column(m, 5, 'spruce');
+  expect(surveyWay(m).findings.map((f) => f.text)).toEqual(['Trees block the way from the start to the exit.']);
+});
+
+test('lamps and treats count too', () => {
+  const l = level();
+  column(l, 5, 'lantern');
+  l.things.push({ kind: 'treat', x: 8, y: 1 });
+  const w = surveyWay(l);
+  expect(w.findings.map((f) => f.text)).toEqual(['Something blocks the way from the start to the exit.', 'Something blocks the way to a treat.']);
+  expect(plain(w.stops)).toEqual(['lamp 5,5']); // one gap is enough for both
+  expect(w.findings[1].stops).toEqual(w.stops);
+});
+
+test('a shut gate leads on to what keeps the squad from its switch', () => {
+  const l = level();
+  column(l, 6, { ground: 'water', water: true });
+  Object.assign(tileAt(l.grid, 6, 5)!, { ground: 'grass', water: false });
+  l.things.push({ kind: 'gate', id: 1, x: 6, y: 5 }, { kind: 'hack', id: 2, opens: [1], x: 1, y: 9 });
+  expect(surveyWay(l).findings).toEqual([]);
+  for (const [x, y] of [[0, 8], [1, 8], [2, 8], [2, 9], [2, 10], [1, 10], [0, 10], [0, 9]]) l.things.push({ kind: 'boulder', x, y });
+  const w = surveyWay(l);
+  expect(plain(w.stops)[0]).toBe('gate 6,5');
+  expect(w.stops.map((s) => s.why)).toEqual(['gate', 'tree']);
+});
+
+test('what is wrong inside a building is shown inside it', () => {
+  const l = level(16);
+  const home = { kind: 'cabin' as const, x: 5, y: 9, inside: newRoom() };
+  l.things.push(home);
+  const mat = home.inside.things.find((t) => t.kind === 'mat')!;
+  home.inside.things = [mat, { kind: 'treat', x: mat.x - 5, y: mat.y }];
+  expect(surveyWay(l).findings).toEqual([]);
+  for (let y = 0; y < ROOM_SIZE; y++) home.inside.grid.tiles[y * ROOM_SIZE + mat.x - 2] = NOTHING();
+  const w = surveyWay(l);
+  expect(w.stops).toEqual([{ why: 'floor', spots: [{ x: mat.x - 2, y: mat.y, home }] }]);
+  expect([w.reach(mat.x, mat.y, home), w.reach(mat.x - 4, mat.y, home), w.reach(6, 10)]).toEqual(['here', 'ends', 'closed']);
+});
+
+test('clearing what it shows always clears the way', () => {
+  let seed = 7;
+  const random = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32;
+  let blocked = 0;
+  for (let n = 0; n < 60; n++) {
+    const l = level(20);
+    l.things[1].x = 18;
+    l.grid.tiles.forEach((t, i) => {
+      const x = i % 20, y = Math.floor(i / 20), r = random();
+      if (l.things.some((o) => o.x === x && o.y === y)) return;
+      if (r < 0.25) Object.assign(t, { ground: 'water', water: true }); else if (r < 0.55) l.things.push({ kind: r < 0.5 ? 'spruce' : 'lantern', x, y });
+    });
+    const w = surveyWay(l);
+    if (w.findings.length) blocked++;
+    for (const s of w.stops) for (const p of s.spots) { l.things = l.things.filter((t) => t.x !== p.x || t.y !== p.y); Object.assign(tileAt(l.grid, p.x, p.y)!, { ground: 'grass', water: false }); }
+    expect(surveyWay(l).findings).toEqual([]);
+  }
+  expect(blocked).toBeGreaterThan(20);
+});
+
+test('looking does not change the level', () => {
+  const l = level();
+  column(l, 5, { ground: 'water', water: true });
+  const was = JSON.stringify(writeLevel(l));
+  surveyWay(l);
+  expect(JSON.stringify(writeLevel(l))).toBe(was);
+  expect(readLevel(JSON.parse(was))).toEqual(l);
+});
