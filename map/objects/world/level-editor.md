@@ -1,0 +1,41 @@
+---
+type: object
+cluster: world
+universe: live
+status: verified
+verified: 2026-12-22 (new)
+description: The editor for isometric levels, editor.html, and the rules its tools follow
+entity: src/editor/main.ts
+---
+
+# Level editor
+
+`editor.html`: a separate page that builds isometric levels and plays them in the real game. The design and the file format are in the [level editor blueprint](../../../docs/level-editor-blueprint.md).
+
+## Why this shape
+
+The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. The Mac app (`desktop/`) only adds another `LevelStore`, `src/editor/desktop.ts`.
+
+## Connected to
+
+- **joins:** [level-file](level-file.md) (reads and writes it, and shares `tileLook.ts`), [nature](../look/nature.md) (`valleyNature.ts` plant sizes, tufts and undergrowth)
+- **starts:** the game, in a frame, at `?map=iso&level=draft`
+
+## If you change this
+
+- **Hits:** levels being worked on live in the browser under `localStorage` key `crazy-squad/editor`. Renaming it loses them.
+- **Hits:** the Mac app shows the editor it was built with. A change reaches it with the next build.
+- **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. Nothing checks that but the app itself.
+- **Does not hit:** the game. It never loads anything from `src/editor/`.
+
+## Surfaces
+
+| Surface | Role |
+|---|---|
+| `/editor.html` | the editor |
+| Mac app | the same page in a window, built by `.github/workflows/mac-app.yml` |
+| `PUT /__levels/<name>.json` | dev server only (`vite.config.ts`): "Save into the game" writes the file |
+
+## See
+
+- Source: [src/editor/main.ts](../../../src/editor/main.ts), [src/editor/edit.ts](../../../src/editor/edit.ts), [src/editor/store.ts](../../../src/editor/store.ts)

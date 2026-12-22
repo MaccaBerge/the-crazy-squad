@@ -56,7 +56,7 @@ export function pressure(root:Root,feet:Root,width:number,strength:number) {
 }
 
 export function stairVerge(scene:Phaser.Scene,level:IsoLevel,origin:Vec,depth:(x:number,y:number,z:number)=>number) {
-  if(new URLSearchParams(location.search).get('verge')==='off') return;
+  if(!level.verge || new URLSearchParams(location.search).get('verge')==='off') return;
   poses(scene);
   const grid:IsoGrid=level.grid;
   const patches=vergeRoots(level).map(root=>{

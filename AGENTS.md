@@ -12,6 +12,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | `public/assets/` | what the game loads: maps (`maps/*.tmj`), sprites, trees |
 | `art/` | art build scripts and PixelLab source sprites |
 | `tiled/` | the Tiled project for editing maps |
+| `desktop/` | the level editor as a Mac app |
 | `.claude/agents/` | the game-tester agent |
 | `.claude/skills/` | the create-game-assets skill (Apache 2.0, from gamedev-skills/awesome-gamedev-agent-skills) |
 
@@ -23,9 +24,10 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | finding your way round the code | [map/AGENTS.md](map/AGENTS.md) |
 | designing how something should work | the matching blueprint in [docs/](docs/) |
 | adding a level | [map/processes/add-a-level.md](map/processes/add-a-level.md) |
+| changing the level editor (`/editor.html`) | [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md) |
 | making or generating art | the `create-game-assets` skill, then [art/art-direction-brief.md](art/art-direction-brief.md) and [art/asset-manifest.json](art/asset-manifest.json) |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
 
 ## Commands
 
-`npm run dev` (port 5173; `?map=test` skips the title) · `npm test` · `npm run build` (type check and build, what CI runs) · `npm run art` (rebuild art)
+`npm run dev` (port 5173; `?map=test` skips the title) · `npm test` · `npm run build` (type check and build, what CI runs) · `npm run levels` (bring in levels from the shared folder) · `npm run art` (rebuild art)

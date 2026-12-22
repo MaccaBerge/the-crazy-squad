@@ -13,8 +13,8 @@ export function riverFrame(grid: IsoGrid, x: number, y: number) {
 
 // A fall spills south. Reuse the existing surface sprite at both the lip
 // and the landing, with a faster, broken pattern facing downstream.
-export function riverGlint(falls:readonly {x:number;y:number}[],x:number,y:number) {
-  const rapid=falls.some(f=>f.x===x && (y===f.y || y===f.y+1));
+export function riverGlint(falls:readonly {x:number;y:number;east?:boolean}[],x:number,y:number) {
+  const rapid=falls.some(f=>(f.x===x && f.y===y) || (f.x+ +!!f.east===x && f.y+ +!f.east===y));
   const seed=(x*13+y*7+x*y*3);
   return {rapid,phase:seed&7,flip:!rapid && !!(seed&8)};
 }

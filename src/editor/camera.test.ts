@@ -1,0 +1,36 @@
+import { expect, test } from 'vitest';
+import { TILE } from '../world/constants';
+import { project, STEP } from '../world/iso';
+import { newLevel } from '../world/levelFile';
+import { Camera } from './camera';
+
+const camera = () => Object.assign(new Camera(), { w: 1600, h: 1000, dpr: 2, scale: 4, y: 120 });
+/** Where the middle of a tile at some height is in the window. */
+const spot = (c: Camera, x: number, y: number, h = 0) => { const p = project((x + 0.5) * TILE, (y + 0.5) * TILE, h * STEP), o = c.origin; return { x: (o.x + p.x * c.scale) / c.dpr, y: (o.y + p.y * c.scale) / c.dpr }; };
+
+test('finds the tile under the pointer, on raised land too', () => {
+  const g = newLevel('x', 16).grid, c = camera();
+  g.tiles[6 * 16 + 6].h = 2;
+  expect(c.pick(g, spot(c, 3, 9))).toMatchObject({ x: 3, y: 9 });
+  expect(c.pick(g, spot(c, 6, 6, 2))).toMatchObject({ x: 6, y: 6 });
+  expect(c.pick(g, spot(c, 6, 6, 0.5))).toMatchObject({ x: 6, y: 6 }); // its cliff face
+  expect(c.pick(g, { x: -400, y: -400 })).toBeUndefined();
+});
+
+test('zooming keeps what is under the pointer in place', () => {
+  const c = camera(), at = { x: 300, y: 200 }, before = c.toLevel(at);
+  c.zoom(1, at);
+  expect(c.scale).toBe(6);
+  expect(Math.hypot(c.toLevel(at).x - before.x, c.toLevel(at).y - before.y)).toBeLessThan(0.5);
+  c.zoom(-99, at);
+  expect(c.scale).toBe(1);
+});
+
+test('Fit shows every corner of the level, clear of the panels', () => {
+  const g = newLevel('x', 16).grid, c = camera();
+  c.fit(g, { l: 100, r: 260, t: 60, b: 60 });
+  for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) {
+    const p = spot(c, x, y);
+    expect(p.x > 100 && p.x < 540 && p.y > 60 && p.y < 440).toBe(true);
+  }
+});

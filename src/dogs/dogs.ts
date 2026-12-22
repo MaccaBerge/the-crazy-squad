@@ -1,13 +1,12 @@
 import type * as Phaser from 'phaser';
 import { DEPTH } from '../world/constants';
+import { DOG_KINDS, isDogKind, type DogKind } from './kinds';
 
 // The dog enemies that only stand on the map: turning to face you, or looping one animation (the showcase).
 // Dogs that think are DogAI (dogAI.ts).
 // Sheets come from `npm run art` (art/dogs.mjs): 8 frames in facing.ts order, right first, clockwise.
 
-export const DOG_KINDS = ['heavy-gunner', 'k9-cop', 'long-shot', 'bruiser', 'mad-bomber'] as const;
-export type DogKind = (typeof DOG_KINDS)[number];
-export const isDogKind = (k: unknown): k is DogKind => typeof k === 'string' && (DOG_KINDS as readonly string[]).includes(k);
+export { DOG_KINDS, isDogKind, type DogKind };
 
 const FRAME = 32;
 const BODY = { w: 12, h: 6 }; // feet only, like the squad

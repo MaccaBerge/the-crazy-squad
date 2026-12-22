@@ -27,7 +27,7 @@ so collision and AI stay square-grid maths and height is data.
 
 ## Connected to
 
-- **joins:** [map-constants](map-constants.md) (`TILE`), the isometric test level `src/world/isoTestLevel.ts`, `src/world/isoView.ts`, placeholder art `src/world/isoArt.ts`
+- **joins:** [map-constants](map-constants.md) (`TILE`), the isometric test level `src/world/isoTestLevel.ts`, `src/world/isoView.ts`, placeholder art `src/world/isoArt.ts`, [level-file](level-file.md) (levels made in the editor)
 
 ## If you change this
 

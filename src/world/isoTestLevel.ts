@@ -1,24 +1,33 @@
 import type { DogKind } from '../dogs/dogs';
 // The isometric test level (?map=iso): terraces with stairs, a pond spilling over a cliff, a river with a bridge, trees
-// on every level. Built from code until the level editor exists (docs/isometric-blueprint.md, phase 1).
+// on every level. Built in code; levels from the editor are files (levelFile.ts).
 
 import type { Vec } from '../movement';
 import type { IsoGrid, IsoTile } from './iso';
 import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
+import type { PickupKind } from './pickups';
+import type { Fall } from './tileLook';
+import type { ValleyArt } from './valleyNature';
+import type { Zone } from './zones';
 
 export interface IsoLevel {
-  cabin: Vec; // north corner in tiles, three tiles per wall
+  name: string;
+  cabin?: Vec; // north corner in tiles, three tiles per wall
   grid: IsoGrid;
   spawn: Vec; // world px
   dogs: { kind: DogKind; tx: number; ty: number }[];
   trees: { name: TreeName; tx: number; ty: number }[];
-  falls: Vec[]; // tiles whose south cliff face carries a waterfall
+  plants?: { kind: ValleyArt; tx: number; ty: number; flip?: boolean }[]; // placed in the level editor
+  scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
+  verge?: boolean; // the reactive grass beside the first stairs, made for this level only
+  falls: Fall[]; // cliff faces that carry a waterfall
+  run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[] }; // unset: isoRun.ts
 }
 
 const W = 32, H = 32;
 
-export function isoTestLevel(): IsoLevel {
+export function isoTestLevel() {
   const tiles: IsoTile[] = [];
   const river = (y: number) => 19 + Math.round(Math.sin(y / 4) * 1.5);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -84,5 +93,5 @@ export function isoTestLevel(): IsoLevel {
     { kind: 'bruiser', tx: 23, ty: 20 },
     { kind: 'k9-cop', tx: 25, ty: 18 },
   ];
-  return { cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] };
+  return { name: 'Terrace Trail', scatter: true, verge: true, cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] } satisfies IsoLevel;
 }

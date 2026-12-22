@@ -1,0 +1,160 @@
+// The level as a list of pictures, back to front. Which picture goes where, and in what order, follows IsoView in the
+// game: the same sheets, the same tile looks (tileLook.ts), the same draw-order number (sortKey). Light is left to Play.
+
+import type { Vec } from '../movement';
+import { TILE } from '../world/constants';
+import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
+import { isDog, isPlant, type Level, type Thing } from '../world/levelFile';
+import { riverGlint } from '../world/river';
+import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLook';
+import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
+import type { Art, Cut } from './art';
+
+export interface Item {
+  cut: Cut;
+  x: number; // projected world px of its anchor
+  y: number;
+  ox: number; // the anchor inside the picture, in picture px
+  oy: number;
+  scale: number;
+  depth: number;
+  flip?: boolean;
+  upsideDown?: boolean;
+  alpha?: number;
+  thing?: Thing; // what it belongs to
+  frame?: (tick: number) => Cut; // moving water
+}
+
+// Flat level-0 ground lies under everything that is sorted, as in the game.
+const GROUND = -4e6, GLINT = -3e6, DECK = -2e6, TUFT = -1e6;
+const mid = (n: number) => (n + 0.5) * TILE;
+
+/** A piece of terrain: 64 px wide art at half size, hung from its top corner. */
+const tilePiece = (cut: Cut, p: Vec, depth: number, flip = false): Item => ({ cut, ...p, ox: cut.w / 2, oy: 0, scale: 0.5, depth, flip });
+
+function terrain(l: Level, art: Art): Item[] {
+  const g = l.grid, items: Item[] = [], falls = findFalls(g);
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+    const t = tileAt(g, x, y)!, z = t.h * STEP, flat = !t.h, cx = mid(x), cy = mid(y);
+    const cap = flat ? GROUND : sortKey(cx, cy, z - STEP), at = (h: number) => project(x * TILE, y * TILE, h);
+    if (t.ramp) items.push(tilePiece(art.ledge(t.ramp === 'W' ? 5 : 4), at(z + STEP), sortKey(cx, cy, z)));
+    else {
+      const top = tileTop(g, x, y), p = at(z);
+      if (top.sheet === 'banks') items.push(tilePiece(art.banks(l.look, top.frame), p, cap));
+      if (top.sheet === 'valley') items.push({ ...tilePiece(art.valley(l.look, top.frame), p, cap, top.flipX), upsideDown: top.flipY });
+      if (t.water) {
+        const { rapid, phase, flip } = riverGlint(falls, x, y), frame = (tick: number) => art.crossing((rapid ? 28 : 20) + ((rapid ? tick : tick >> 2) + phase) % 8);
+        items.push({ ...tilePiece(frame(0), p, flat ? GLINT : cap + 0.01, flip), frame });
+      }
+      if (t.ground === 'bridge') {
+        const north = bridgeRunsNorth(g, x, y), first = tileAt(g, north ? x : x - 1, north ? y - 1 : y)?.ground !== 'bridge';
+        const part = (i: number, depth: number) => items.push(tilePiece(art.crossing(i), { x: p.x, y: p.y - 16 }, depth, north));
+        part(first ? 0 : 1, flat ? DECK : cap + 0.01);
+        part(2, north ? sortKey(x * TILE - 0.1, cy, z) : sortKey(cx, y * TILE - 0.1, z));
+        part(3, north ? sortKey((x + 1) * TILE, cy, z + 0.1) : sortKey(cx, (y + 1) * TILE, z + 0.1));
+      }
+      const tuft = tuftAt(g, x, y);
+      if (tuft) items.push({ ...tilePiece(art.tufts(tuft.frame), { x: p.x, y: p.y + 8 }, flat ? TUFT : cap + 0.5, tuft.flip), oy: 16 });
+    }
+    for (let k = 0; k < t.h; k++) {
+      const south = (tileAt(g, x, y + 1)?.h ?? 0) <= k, east = (tileAt(g, x + 1, y)?.h ?? 0) <= k;
+      if (!south && !east) continue;
+      const face = art.ledge((pathFrame(g, x, y) >> 4) % 4), half = { ...face, x: face.x + (south ? 0 : 32), w: south && east ? 64 : 32 };
+      items.push({ ...tilePiece(half, at((k + 1) * STEP), sortKey(cx, cy, k * STEP) + 0.02), ox: south ? 32 : 0 });
+    }
+  }
+  falls.forEach((f, i) => {
+    const k = f.k ?? 0, frame = (tick: number) => art.crossing(4 + (i % 2) * 8 + tick % 8);
+    items.push({ ...tilePiece(frame(0), project(f.x * TILE, f.y * TILE, (k + 1) * STEP), sortKey(mid(f.x), mid(f.y), k * STEP + 0.5), f.east), frame });
+  });
+  return items;
+}
+
+function plant(l: Level, art: Art, kind: ValleyArt, tx: number, ty: number, flip: boolean, thing?: Thing): Item[] {
+  const x = mid(tx), y = mid(ty), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z), fit = plantFit(kind, tx, ty);
+  const cut = art.thing[kind], shade = art.contact[isTree(kind) ? 36 : kind === 'granite' ? 21 : 15];
+  return [
+    { cut: shade, ...p, ox: shade.w / 2, oy: shade.h / 2, scale: 0.5, depth: depth - 0.08, alpha: 0.35, thing },
+    { cut, ...p, ox: cut.w / 2, oy: cut.h * fit.originY, scale: fit.scale, depth, flip, thing },
+    ...footPlants(l.grid, kind, tx, ty).map((f): Item => {
+      const c = art.thing[f.flowers ? 'heather' : 'fern'];
+      return { cut: c, x: Math.round(p.x + f.dx), y: Math.round(p.y + f.dy), ox: c.w / 2, oy: c.h * 0.83, scale: f.scale, depth: sortKey(f.x, f.y, z + 0.02), flip: f.dx < 0, thing };
+    }),
+  ];
+}
+
+/** Everything drawn for one thing. */
+export function thingItems(l: Level, art: Art, t: Thing): Item[] {
+  if (isPlant(t.kind)) return plant(l, art, t.kind, t.x, t.y, !!t.flip, t);
+  const cut = art.thing[t.kind];
+  if (t.kind === 'cabin') {
+    // Cut into upright slices, each sorted by the wall tile behind it, so things beside the cabin sort right.
+    const x = (t.x + 3) * TILE, y = (t.y + 3) * TILE, z = surfaceZ(l.grid, x - 1, y - 1), p = project(x, y, z);
+    return [-3, -2, -1, 0, 1, 2].map((i) => {
+      const from = i === -3 ? 0 : 114 + i * 28, to = i === 2 ? cut.w : 114 + (i + 1) * 28, off = (i + 0.5) * TILE;
+      return { cut: { ...cut, x: from, w: to - from }, ...p, ox: 114 - from, oy: 184, scale: 3 * TILE / 84, depth: sortKey(x - 0.1 + Math.min(off, 0), y - 0.1 - Math.max(off, 0), z), thing: t };
+    });
+  }
+  const x = mid(t.x), y = mid(t.y), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z + 0.5);
+  const base = { cut, ...p, ox: cut.w / 2, oy: cut.h, scale: 1, depth, thing: t };
+  if (t.kind === 'exit') return [{ ...base, oy: cut.h / 2, depth: depth - 0.1 }];
+  if (t.kind === 'checkpoint') return [{ ...base, x: p.x + 7, ox: 0 }];
+  if (t.kind !== 'start' && !isDog(t.kind)) return [base];
+  const shade = art.contact[15];
+  return [{ cut: shade, ...p, ox: 15, oy: shade.h / 2, scale: 0.4, depth: depth - 0.1, alpha: 0.6, thing: t }, { ...base, oy: 31, flip: t.flip }];
+}
+
+export function picture(l: Level, art: Art): Item[] {
+  const planted = new Set(l.things.filter((t) => isPlant(t.kind)).map((t) => t.y * l.grid.w + t.x));
+  // Wild plants keep out of the cabin; the game closes those tiles.
+  const cabin = l.things.find((t) => t.kind === 'cabin'), inside = (x: number, y: number) => !!cabin && x >= cabin.x && y >= cabin.y && x < cabin.x + 3 && y < cabin.y + 3;
+  const wild = l.scatter ? understory(l.grid).filter((p) => !planted.has(p.ty * l.grid.w + p.tx) && !inside(p.tx, p.ty)) : [];
+  return [
+    ...terrain(l, art),
+    ...wild.flatMap((p) => plant(l, art, p.kind, p.tx, p.ty, p.flip)),
+    ...l.things.flatMap((t) => thingItems(l, art, t)),
+  ].sort((a, b) => a.depth - b.depth);
+}
+
+/** Draws the list. `squash`: how a thing is stretched while it lands. */
+export function drawItems(ctx: CanvasRenderingContext2D, items: Item[], origin: Vec, scale: number, tick: number, squash: (t: Thing) => number) {
+  const { width, height } = ctx.canvas;
+  ctx.imageSmoothingEnabled = scale < 2;
+  for (const i of items) {
+    const k = i.scale * scale, w = i.cut.w * k, h = i.cut.h * k, X = origin.x + i.x * scale, Y = origin.y + i.y * scale;
+    if (X + w < 0 || X - w > width || Y + h < 0 || Y - h > height) continue;
+    const cut = i.frame?.(tick) ?? i.cut, s = i.thing ? squash(i.thing) : 1;
+    ctx.globalAlpha = i.alpha ?? 1;
+    if (i.flip || i.upsideDown || s !== 1) {
+      ctx.save();
+      ctx.translate(X, Y);
+      if (i.upsideDown) ctx.translate(0, h);
+      ctx.scale(i.flip ? -1 : 1, i.upsideDown ? -1 : s);
+      ctx.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, -i.ox * k, -i.oy * k, w, h);
+      ctx.restore();
+    } else ctx.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, Math.round(X - i.ox * k), Math.round(Y - i.oy * k), w, h);
+  }
+  ctx.globalAlpha = 1;
+}
+
+const seeThrough = new WeakMap<object, ImageData>();
+/** The front-most thing whose picture is solid at a projected point. */
+export function thingUnder(items: Item[], p: Vec): Thing | undefined {
+  let plant: Thing | undefined; // someone or something behind a plant is picked before the plant
+  for (let n = items.length - 1; n >= 0; n--) {
+    const i = items[n];
+    if (!i.thing || i.alpha !== undefined) continue;
+    const u = Math.floor((i.flip ? i.x - p.x : p.x - i.x) / i.scale + i.ox), v = Math.floor((p.y - i.y) / i.scale + i.oy);
+    if (u < 0 || v < 0 || u >= i.cut.w || v >= i.cut.h) continue;
+    let data = seeThrough.get(i.cut.img);
+    if (!data) {
+      const c = document.createElement('canvas'), { width, height } = i.cut.img, ctx = (c.width = width, c.height = height, c.getContext('2d')!);
+      ctx.drawImage(i.cut.img, 0, 0);
+      seeThrough.set(i.cut.img, (data = ctx.getImageData(0, 0, width, height)));
+    }
+    if (data.data[((v + i.cut.y) * data.width + u + i.cut.x) * 4 + 3] <= 40) continue;
+    if (!isPlant(i.thing.kind)) return i.thing;
+    plant ??= i.thing;
+  }
+  return plant;
+}

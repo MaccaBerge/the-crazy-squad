@@ -5,6 +5,8 @@
 - [Collision](collision.md) - Health, invincibility frames and going down; corner assist (verified)
 - [Grid](grid.md) - Tile and world coordinates (verified)
 - [Iso](iso.md) - Isometric projection, heights, walking rules and draw order (verified)
+- [Level editor](level-editor.md) - The editor for isometric levels, editor.html, and the rules its tools follow (verified)
+- [Level file](level-file.md) - The isometric level format, and how a level file becomes what the game plays (verified)
 - [Map constants](map-constants.md) - Tile size, layer and object names Tiled must use (verified)
 - [Map loading](map-loading.md) - Tiled maps to layers and colliders (verified)
 - [Spawner](spawner.md) - Entity objects in a map to game objects (verified)

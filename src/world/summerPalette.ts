@@ -7,7 +7,7 @@ export function summerPalette(scene: Phaser.Scene, scenery: Phaser.GameObjects.I
     'rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts']);
   // The new PixelLab terrain already has summer colours baked in.
   if (gradeTerrain) {
-    keys.add('valley');
+    keys.add('iso-ground');
     keys.add('banks');
   }
   for (const img of scenery) {

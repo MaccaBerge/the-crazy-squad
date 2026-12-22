@@ -1,3 +1,4 @@
+import { look } from './look';
 import { rainfall, shower, wetGround } from './rain';
 import { transmission } from './canopy';
 import type { valleyLight } from './valleyLight';
@@ -42,11 +43,11 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   const ground=lighting.layers.filter(img=>img.texture.key==='valley-light');
   // Summer banks contain meadow pixels too. Keep their light identical to
   // adjacent grass and use the baked turquoise for the water itself.
-  const summer=params.get('palette')==='summer';
+  const summer=look.palette==='summer';
   const objects=scenery.map(img=>({
     img, base:img.tintTopLeft,
     absorb:img.texture.key==='crossing' && Number(img.frame.name)<4 ? 1 :
-      img.texture.key==='valley' && Number(img.frame.name)>0 ? .82 : 0,
+      img.texture.key==='iso-ground' && Number(img.frame.name)>0 ? .82 : 0,
     wet:(!summer && img.texture.key==='banks') || (img.texture.key==='crossing' && Number(img.frame.name)>=4),
   }));
   const foliage=scenery.filter(img=>['rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts'].includes(img.texture.key));

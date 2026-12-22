@@ -1,0 +1,159 @@
+// Level files from the level editor: public/assets/levels/<name>.json. Terrain is rows of characters, so a change to a
+// level reads as a map in a diff. docs/level-editor-blueprint.md describes the format. No Phaser.
+
+import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
+import { TILE } from './constants';
+import { passable, tileAt, type IsoGrid, type IsoTile } from './iso';
+import type { IsoLevel } from './isoTestLevel';
+import { isPickupKind, type PickupKind } from './pickups';
+import { findFalls, type Piece } from './tileLook';
+import { treeArt, valleyArt, type ValleyArt } from './valleyNature';
+import type { Zone } from './zones';
+
+export const LOOKS = ['valley', 'summer'] as const;
+export type Look = (typeof LOOKS)[number];
+export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 64;
+export const CABIN = 3; // tiles per wall
+
+export const isPlant = (k: string): k is ValleyArt => (valleyArt as readonly string[]).includes(k);
+export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind;
+const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k));
+export const isDog = (k: ThingKind): k is DogKind => (DOG_KINDS as readonly string[]).includes(k);
+
+/** Something standing on tile (x, y). A cabin's (x, y) is its north corner. */
+export interface Thing { kind: ThingKind; x: number; y: number; flip?: boolean }
+
+export interface Level {
+  name: string;
+  look: Look; // the art set it is drawn with
+  scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
+  grid: IsoGrid;
+  things: Thing[];
+}
+
+export interface LevelFile {
+  format: 1;
+  name: string;
+  look: Look;
+  scatter: boolean;
+  heights: string[]; // a digit per tile
+  ground: string[]; // . grass, ~ water, = bridge, N or W stairs climbing that way
+  path: string[]; // # where dirt lies on a tile's north corner
+  pieces?: Record<string, Piece>; // "x,y" → a look picked by hand
+  things: Thing[];
+}
+
+const letter = (t: IsoTile) => (t.ramp ? t.ramp : t.water ? '~' : t.ground === 'bridge' ? '=' : '.');
+export function makeTile(h: number, c: string): IsoTile | undefined {
+  if (c === '.') return { h, ground: 'grass' };
+  if (c === '~') return { h, ground: 'water', water: true };
+  if (c === '=') return { h, ground: 'bridge' };
+  if (c === 'N' || c === 'W') return { h, ground: 'stairs', ramp: c };
+}
+
+export function writeLevel(l: Level): LevelFile {
+  const { w, h, tiles } = l.grid, pieces: Record<string, Piece> = {};
+  const rows = (f: (t: IsoTile) => string | number) => Array.from({ length: h }, (_, y) => tiles.slice(y * w, (y + 1) * w).map(f).join(''));
+  tiles.forEach((t, i) => t.piece && (pieces[`${i % w},${Math.floor(i / w)}`] = t.piece));
+  return {
+    format: 1, name: l.name, look: l.look, scatter: l.scatter,
+    heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
+    ...(Object.keys(pieces).length ? { pieces } : {}),
+    things: l.things.map(({ kind, x, y, flip }) => ({ kind, x, y, ...(flip ? { flip } : {}) })),
+  };
+}
+
+/** Reads a level file, and says what is wrong if it isn't one. */
+export function readLevel(data: unknown): Level {
+  const f = data as LevelFile;
+  if (!f || typeof f !== 'object' || f.format !== 1) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  const h = f.heights?.length, w = f.heights?.[0]?.length;
+  const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
+  if (!(w >= MIN_SIZE && w <= MAX_SIZE && h >= MIN_SIZE && h <= MAX_SIZE) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
+  const tiles = Array.from({ length: w * h }, (_, i) => {
+    const x = i % w, y = Math.floor(i / w), high = '01234567'.indexOf(f.heights[y][x]);
+    const t = high < 0 ? undefined : makeTile(high, f.ground[y][x]);
+    if (!t) throw new Error(`Tile ${x},${y} of this level can't be read.`);
+    if (f.path[y][x] === '#') t.path = true;
+    const piece = f.pieces?.[`${x},${y}`];
+    if (typeof piece === 'string' && (/^p\d+$/.test(piece) && +piece.slice(1) < 16 || /^s\d+$/.test(piece) && +piece.slice(1) < 512)) t.piece = piece;
+    return t;
+  });
+  const grid = { w, h, tiles };
+  const things = (Array.isArray(f.things) ? f.things : []).map((t) => {
+    if (!isThing(t?.kind) || !Number.isInteger(t.x) || !Number.isInteger(t.y) || !tileAt(grid, t.x, t.y)) throw new Error(`This level has something unknown in it: ${JSON.stringify(t)}`);
+    return { kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}) };
+  });
+  return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, grid, things };
+}
+
+/** The tiles a thing covers. */
+export const footprint = (t: Thing): [number, number][] =>
+  t.kind === 'cabin' ? Array.from({ length: CABIN * CABIN }, (_, i) => [t.x + (i % CABIN), t.y + Math.floor(i / CABIN)]) : [[t.x, t.y]];
+
+/** The terrain with closed walls where the cabin stands, as the game walks it. */
+function walls(l: Level): IsoGrid {
+  const grid = { ...l.grid, tiles: l.grid.tiles.map((t) => ({ ...t })) };
+  for (const c of l.things) if (c.kind === 'cabin') for (const [x, y] of footprint(c)) { const t = tileAt(grid, x, y); if (t) t.gate = true; }
+  return grid;
+}
+
+/** The level as the game plays it. */
+export function toIsoLevel(l: Level): IsoLevel {
+  const grid = walls(l), mid = (n: number) => n * TILE + TILE / 2;
+  const start = l.things.find((t) => t.kind === 'start') ?? { x: grid.w >> 1, y: grid.h >> 1 };
+  const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [];
+  l.things.forEach((t, i) => {
+    const id = i + 1, box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
+    if (t.kind === 'exit') zones.push({ id, kind: 'LevelExit', ...box });
+    else if (t.kind === 'checkpoint') zones.push({ id, kind: 'Checkpoint', ...box });
+    else if (isPickupKind(t.kind)) pickups.push({ id, kind: t.kind, x: mid(t.x), y: mid(t.y) });
+    else if (isDog(t.kind)) dogs.push({ kind: t.kind, tx: t.x, ty: t.y });
+    else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip });
+  });
+  const cabin = l.things.find((t) => t.kind === 'cabin');
+  return { name: l.name, grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(grid), run: { zones, pickups }, ...(cabin ? { cabin: { x: cabin.x, y: cabin.y } } : {}) };
+}
+
+/** What would stop the squad from finishing this level, in words for whoever builds it. */
+export function problems(l: Level): string[] {
+  const start = l.things.find((t) => t.kind === 'start'), exits = l.things.filter((t) => t.kind === 'exit');
+  if (!start) return ['The squad has no start point.'];
+  if (!exits.length) return ['There is no exit yet.'];
+  const grid = walls(l), seen = new Set([start.y * grid.w + start.x]), queue = [[start.x, start.y]];
+  for (const [x, y] of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const k = (y + dy) * grid.w + x + dx;
+    if (!seen.has(k) && passable(grid, x, y, x + dx, y + dy)) (seen.add(k), queue.push([x + dx, y + dy]));
+  }
+  const cut = (kind: ThingKind) => l.things.some((t) => t.kind === kind && !seen.has(t.y * grid.w + t.x));
+  return [
+    ...(exits.every((t) => !seen.has(t.y * grid.w + t.x)) ? ["The squad can't walk from the start to the exit."] : []),
+    ...(cut('checkpoint') ? ["The squad can't reach every checkpoint."] : []),
+    ...(cut('treat') || cut('heal') ? ["The squad can't reach every treat."] : []),
+  ];
+}
+
+export function newLevel(name: string, size = 32): Level {
+  const tiles = Array.from({ length: size * size }, (): IsoTile => ({ h: 0, ground: 'grass' })), c = size >> 1;
+  return { name, look: 'valley', scatter: true, grid: { w: size, h: size, tiles }, things: [{ kind: 'start', x: c, y: c }] };
+}
+
+/** A level built in code, as something the editor can open. Gates and puzzles stay behind. */
+export function fromIsoLevel(l: IsoLevel, run: { zones: Zone[]; pickups: { kind: PickupKind; x: number; y: number }[] }): Level {
+  const cell = (n: number) => Math.floor(n / TILE);
+  const tiles = l.grid.tiles.map((t): IsoTile => ({
+    ...makeTile(t.h, letter(t))!,
+    ...(t.ground === 'path' || t.path ? { path: true } : {}),
+  }));
+  const zone = { LevelExit: 'exit', Checkpoint: 'checkpoint' } as Partial<Record<Zone['kind'], ThingKind>>;
+  const things: Thing[] = [
+    { kind: 'start', x: cell(l.spawn.x), y: cell(l.spawn.y) },
+    ...run.zones.flatMap((z) => (zone[z.kind] ? [{ kind: zone[z.kind]!, x: cell(z.x), y: cell(z.y) }] : [])),
+    ...run.pickups.map((p) => ({ kind: p.kind, x: cell(p.x), y: cell(p.y) })),
+    ...(l.cabin ? [{ kind: 'cabin' as const, ...l.cabin }] : []),
+    ...l.dogs.map((d) => ({ kind: d.kind, x: d.tx, y: d.ty })),
+    ...l.trees.map((t) => ({ kind: treeArt(t.name), x: t.tx, y: t.ty })),
+    ...(l.plants ?? []).map((p) => ({ kind: p.kind, x: p.tx, y: p.ty, ...(p.flip ? { flip: true } : {}) })),
+  ];
+  return { name: l.name, look: 'valley', scatter: l.scatter, grid: { w: l.grid.w, h: l.grid.h, tiles }, things };
+}

@@ -1,0 +1,62 @@
+// The editor's view of the level: panning, zoom steps that keep pixels even, and finding the tile under the pointer.
+
+import type { Vec } from '../movement';
+import { TILE } from '../world/constants';
+import { STEP, tileAt, unproject, type IsoGrid } from '../world/iso';
+import { MAX_HEIGHT } from '../world/levelFile';
+import type { Cell } from './edit';
+
+/** Device px per world px. The art has two px per world px, so from 2 up these stay whole. */
+export const ZOOMS = [1, 2, 4, 6, 8, 12];
+
+export class Camera {
+  x = 0; // the world-screen point in the middle of the window
+  y = 0;
+  scale = 2;
+  w = 1; // window in device px
+  h = 1;
+  dpr = 1;
+
+  get origin(): Vec { return { x: Math.round(this.w / 2 - this.x * this.scale), y: Math.round(this.h / 2 - this.y * this.scale) }; }
+
+  /** A point in the window (CSS px) → projected world px. */
+  toLevel(p: Vec): Vec { const o = this.origin; return { x: (p.x * this.dpr - o.x) / this.scale, y: (p.y * this.dpr - o.y) / this.scale }; }
+
+  pan(dx: number, dy: number) { this.x -= dx * this.dpr / this.scale; this.y -= dy * this.dpr / this.scale; }
+
+  /** Steps the zoom, keeping the point under the pointer where it is. */
+  zoom(step: number, at: Vec) {
+    const i = ZOOMS.indexOf(this.scale), next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? 1 : i) + step))];
+    const before = this.toLevel(at);
+    this.scale = next;
+    const after = this.toLevel(at);
+    this.x += before.x - after.x;
+    this.y += before.y - after.y;
+  }
+
+  keepIn(g: IsoGrid) {
+    this.x = Math.max(-g.h * TILE, Math.min(g.w * TILE, this.x));
+    this.y = Math.max(-MAX_HEIGHT * STEP, Math.min((g.w + g.h) * TILE / 2, this.y));
+  }
+
+  /** Shows the whole level inside the free part of the window (`inset`: CSS px covered on each side). */
+  fit(g: IsoGrid, inset: { l: number; r: number; t: number; b: number }) {
+    const top = Math.max(...g.tiles.map((t) => t.h)) * STEP + 40, width = (g.w + g.h) * TILE, height = width / 2 + top;
+    const room = Math.min((this.w - (inset.l + inset.r) * this.dpr) / width, (this.h - (inset.t + inset.b) * this.dpr) / height);
+    this.scale = ZOOMS.filter((z) => z <= room).at(-1) ?? ZOOMS[0];
+    this.x = (g.w - g.h) * TILE / 2 + (inset.r - inset.l) / 2 * this.dpr / this.scale;
+    this.y = (width / 2 - top) / 2 + (inset.b - inset.t) / 2 * this.dpr / this.scale;
+  }
+
+  /** The tile under a point in the window, the front-most first and cliff faces included, with its nearest corner. */
+  pick(g: IsoGrid, at: Vec): (Cell & { corner: Cell }) | undefined {
+    const p = this.toLevel(at);
+    for (let z = (MAX_HEIGHT + 1) * STEP; z >= 0; z--) {
+      const w = unproject(p.x, p.y, z), x = Math.floor(w.x / TILE), y = Math.floor(w.y / TILE), t = tileAt(g, x, y);
+      if (t && (t.h + (t.ramp ? 0.5 : 0)) * STEP >= z) {
+        const near = (n: number, max: number) => Math.min(max - 1, Math.round(n / TILE));
+        return { x, y, corner: { x: near(w.x, g.w), y: near(w.y, g.h) } };
+      }
+    }
+  }
+}

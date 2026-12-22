@@ -26,6 +26,8 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | dog body size | [dog-ai](../objects/dogs/dog-ai.md), [combat](../objects/play/combat.md) (`BODY_PAD`) |
 | map layer, object or zone names | [map-constants](../objects/world/map-constants.md), [spawner](../objects/world/spawner.md), [zones](../objects/world/zones.md), [add-a-level](../processes/add-a-level.md) |
 | walls, tile collision, tilesets, tile size | [map-loading](../objects/world/map-loading.md), [grid](../objects/world/grid.md), [collision](../objects/world/collision.md), [pathfinding](../objects/dogs/pathfinding.md) |
+| the isometric level format, or how a tile looks | [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md), [level-editor](../objects/world/level-editor.md) |
+| the level editor, or a new thing to place in it | [level-editor](../objects/world/level-editor.md), [level-file](../objects/world/level-file.md) |
 | checkpoints | [zones](../objects/world/zones.md), [restart-from-checkpoint](../processes/restart-from-checkpoint.md) |
 | cutscenes or triggers | [cutscenes](../objects/look/cutscenes.md), [zones](../objects/world/zones.md), [play-a-cutscene](../processes/play-a-cutscene.md), [camera](../objects/world/camera.md) |
 | the camera | [camera](../objects/world/camera.md), [play-a-cutscene](../processes/play-a-cutscene.md) |
@@ -48,5 +50,6 @@ Nothing in the code names these, so a change can break them without a failing te
 | `public/assets/sprites`, `dogs`, `tilesets`, `trees` | `npm run art` (`art/*.mjs`) | those folders move, or a loader expects another name |
 | `npm test`, `npm run build` | `.github/workflows/ci.yml` | the script names change |
 | the dev server on port 5173 | `.claude/launch.json` | the port changes |
+| `editor.html`, `#loading`, `#from`, `#game`, and `dist/` | the Mac app and its build check (`desktop/main.mjs`) | a name or the build folder changes |
 | `?map=` and the `#help` element | the dev workflow, `index.html` | the URL parameter or element id changes |
 | `localStorage` keys `crazy-squad/*` | players' browsers | the keys are renamed: every save is lost |

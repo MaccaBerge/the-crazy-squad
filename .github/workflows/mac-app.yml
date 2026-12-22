@@ -1,0 +1,40 @@
+name: Mac app
+
+# Builds the level editor app. Download it from the run's page, under Artifacts.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['desktop/**', '.github/workflows/mac-app.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run dist
+        working-directory: desktop
+      - name: Check the app opens and its seal is whole
+        working-directory: desktop
+        run: |
+          app="$(ls -d release/mac-universal/*.app)"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          lipo -archs "$app/Contents/MacOS/"*
+          SQUAD_CHECK=1 perl -e 'alarm 90; exec @ARGV' "$app/Contents/MacOS/Crazy Squad Editor"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Crazy-Squad-Editor
+          path: desktop/release/*.dmg
+          if-no-files-found: error

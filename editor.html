@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Crazy Squad level editor</title>
+  </head>
+  <body>
+<div id="loading" role="status">Opening the editor…</div>
+<canvas id="view" tabindex="0" aria-label="The level. Use the tools to paint and place things on it."></canvas>
+
+<div id="top" class="box">
+  <div>
+    <button id="lvl" aria-haspopup="true" aria-expanded="false"><span></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+    <div id="saved" role="status">Saved</div>
+    <button id="undo" aria-label="Undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
+    <button id="redo" aria-label="Redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+  </div>
+  <div>
+    <button id="from" title="Play from the squad's start point">From start</button>
+    <button id="play" title="Play from the middle of your view (P)"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span>Play<em> here</em></span></button>
+  </div>
+</div>
+
+<nav id="rail" class="box" aria-label="Tools"></nav>
+<aside id="side" class="box" aria-label="Options for the tool"></aside>
+<div id="hint" class="box"></div>
+<div id="zoom" class="box">
+  <button id="grid" aria-pressed="false" title="Show the tile grid (#)">Grid</button>
+  <button id="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><span></span>
+  <button id="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
+  <button id="fit" title="See the whole level (0)">Fit</button>
+  <button id="keysbtn" aria-label="Shortcuts" title="Shortcuts (?)" aria-expanded="false">?</button>
+</div>
+<div id="menu" class="box pop" hidden></div>
+<div id="keys" class="box pop" hidden>
+  <h2>Shortcuts</h2>
+  <dl><dt>Two fingers</dt><dd>Move around, pinch to zoom</dd><dt>Space + drag</dt><dd>Move around with a mouse</dd><dt>1 to 5</dt><dd>Pick a tool</dd><dt>[ and ]</dt><dd>Smaller or bigger brush</dd><dt>⌥ click</dt><dd>Use what's under the pointer</dd><dt>A</dt><dd>Automatic edges on or off</dd><dt>⌘Z, ⇧⌘Z</dt><dd>Undo, redo</dd><dt>P, Esc</dt><dd>Play, back to building</dd><dt>Arrows</dt><dd>Move around</dd></dl>
+</div>
+<div id="chip" hidden></div>
+<div id="playbar" class="box" hidden><span id="playtip"></span><button id="stop">Back to building</button></div>
+<script type="module" src="/src/editor/main.ts"></script>
+  </body>
+</html>

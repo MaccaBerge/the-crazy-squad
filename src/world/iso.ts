@@ -3,6 +3,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from './constants';
+import type { Piece } from './tileLook';
 
 /** Screen px one height level lifts a tile: half a person. */
 export const STEP = 16;
@@ -53,6 +54,8 @@ export interface IsoTile {
   ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ...
   ramp?: Rise; // a ramp or stairs from h up to h + 1
   gate?: boolean; // closed gate blocks the whole tile
+  path?: boolean; // dirt on its north corner, over any ground (tileLook.ts)
+  piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into
 }
 
