@@ -72,9 +72,8 @@ function open() {
   if (trial) check(win, trial).then((ok) => app.exit(ok ? 0 : 1));
 }
 
-// One window, or two would save over each other. A trial shares no files with an open editor, so it needs no turn: the lock
-// can still be the open editor's on a Mac, and quitting there would look like a pass.
-if (!trial && !app.requestSingleInstanceLock()) app.quit();
+// One window, or two would save over each other.
+if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => { if (win?.isMinimized()) win.restore(); win?.focus(); });
   app.on('window-all-closed', () => app.quit());

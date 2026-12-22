@@ -1,10 +1,13 @@
-// SQUAD_CHECK=1: the app tries itself out and quits, with 0 if all of it worked. Everything it writes goes in a folder of
+// SQUAD_CHECK=1 (npm run check): the app tries itself out and quits, with 0 if all of it worked. Everything it writes goes in a folder of
 // its own, so it can run on a Mac with real levels, and beside an open editor.
 
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { OLDER } from './files.mjs';
+
+/** Said when all of it worked. The exit code alone proves nothing (try.mjs). */
+export const DONE = 'The whole check passed.';
 
 /** A folder for the app's own files, with a shared folder already chosen in it. */
 export function checkHome() {
@@ -62,6 +65,7 @@ export async function check(win, home) {
     await click('#from');
     await until('the game plays the level', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
     if (process.env.SQUAD_PICTURES) await pictures(page, process.env.SQUAD_PICTURES, wait);
+    console.log(DONE);
     return true;
   } catch (e) {
     console.error(e);

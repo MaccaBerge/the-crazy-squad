@@ -32,7 +32,7 @@ jobs:
           app="$(ls -d release/mac-universal/*.app)"
           codesign --verify --deep --strict --verbose=2 "$app"
           lipo -archs "$app/Contents/MacOS/"*
-          SQUAD_CHECK=1 perl -e 'alarm 180; exec @ARGV' "$app/Contents/MacOS/Crazy Squad Editor"
+          npm run check
       - uses: actions/upload-artifact@v7
         with:
           name: Crazy-Squad-Editor
