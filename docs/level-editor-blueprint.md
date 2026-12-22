@@ -5,7 +5,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Ten tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies. The options for the chosen tool are on the right.
+- Eleven tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets. The options for the chosen tool are on the right.
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
 - It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
@@ -40,6 +40,9 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/world/enemies.ts` | what a dog sees and where it walks, and groups: reading, checking, and running them |
 | `src/ai/patrol.ts` | how a dog walks its stops |
 | `src/editor/enemyPanel.ts`, `enemyTool.ts` | the Enemies tool's options, what they do to a level, and what an enemy still needs |
+| `src/world/secrets.ts` | hidden paths, cracked walls and chests: reading, checking, and running them |
+| `src/world/secretArt.ts`, `secretsView.ts` | their pictures, and how they stand in the game |
+| `src/editor/secretPanel.ts` | the Secrets tool's options, and what they do to a level |
 | `src/editor/storyPanel.ts`, `storyTool.ts`, `storyArt.ts` | the Story tool's options, what they do to a level, and its pictures |
 | `src/editor/main.ts` | the window: pointer, touch, keyboard, menus, Play |
 
@@ -82,7 +85,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets |
 | `name`, `look` | the title, and the art set: `valley` or `summer` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
@@ -93,9 +96,10 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `tall` | `^` where tall grass grows. Left out when there is none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
-| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, group, and the story pieces below |
+| `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, group, hidden path (`hidden`), cracked wall (`wall`), treat chest (`chest`), and the story pieces below |
 | `dog` | on a dog: what is not as usual of `sees` (tiles), `walk` (its stops, `[x, y]`) and `round` |
 | `group` | on a group: `who` (how many of each kind), `start` (`walk` or `after`), `size` of its area, `after` (the id it comes after), `from` (where it comes in) |
+| `secret` | what is not as usual of `as` (`birch` or `rock`) and `plain` (no glint) on a hidden path, and of `holds` (`power`) on a chest |
 | `lamp` | on a lantern or a campfire: what is not as usual of `colour`, `reach`, `bright` (per cent) and `steady` |
 | `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
@@ -149,6 +153,17 @@ Click a dog or a group to change it.
 - **A scene can start when a group is beaten**, so an ambush can hold a gate shut. "Every enemy is beaten" counts groups that have not come yet.
 - **After a restart** a group beaten before the checkpoint stays away. The others come again.
 - **The panel says what is missing**, such as a stop the dog can't walk to.
+
+## Secrets
+
+Three pieces, and the cat treats. Pick one and click, or drag to make a path longer or a wall wider.
+
+- **Hidden path:** looks like a spruce, a birch or a cliff, but the squad walks right through. It takes the look of what it is placed beside. It glints now and then, unless the builder turns that off. It turns see-through while someone is in it, and dogs can't see through it from outside.
+- **Cracked wall:** as tall as the cliff it stands in. Anyone can break it, with one combo, two swings of the wrench or three ice balls. It cracks more with each hit and leaves rubble.
+- **Treat chest:** the reward for finding every cat treat. It opens when the squad walks up to it, and says how many are missing until then. It holds health (everyone gets up again, with full health) or power (the squad hits twice as hard for the rest of the level).
+- **A scene can start when every treat is found**, so finding them all can also open a gate.
+- **Touching pieces of a kind are one secret.** The game counts secrets as they are found, and Level complete shows how many. Level select marks a level where every treat is found.
+- **After a restart** what was found before the checkpoint stays found.
 
 ## Decisions
 

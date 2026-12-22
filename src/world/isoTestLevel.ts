@@ -10,6 +10,7 @@ import type { TreeName } from '../nature/treeTypes';
 import type { LevelWeather } from './levelWeather';
 import type { LampLook, LevelLight, LightKind } from './lighting';
 import type { PickupKind } from './pickups';
+import type { SecretSpot } from './secrets';
 import type { StoryRun } from './story';
 import type { Fall } from './tileLook';
 import type { ValleyArt } from './valleyNature';
@@ -28,6 +29,7 @@ export interface IsoLevel {
   weather?: LevelWeather; // unset: levelWeather.ts's DEFAULT_SKY
   lights?: { kind: LightKind; tx: number; ty: number; look?: Partial<LampLook> }[];
   beams?: { tx: number; ty: number }[]; // where sunbeams fall; none: the usual few (valleyLight.ts)
+  secrets?: SecretSpot[];
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
   falls: Fall[]; // cliff faces that carry a waterfall
   run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[]; story?: StoryRun; groups?: GroupRun[] }; // unset: isoRun.ts

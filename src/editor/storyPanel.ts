@@ -30,6 +30,7 @@ const WHEN: Record<Start, [string, string]> = {
   solved: ['A puzzle is solved', ''],
   beaten: ['A group is beaten', ''],
   clear: ['Every enemy is beaten', 'It can stand anywhere in the level.'],
+  treats: ['Every cat treat is found', 'It can stand anywhere in the level.'],
   end: ['The squad reaches the exit', 'The level is complete when it ends.'],
 };
 const DOES: Record<Step['do'], string> = { say: 'Speech', look: 'Camera', title: 'Title', open: 'Gate opens', shake: 'Shake', wait: 'Wait' };

@@ -7,6 +7,7 @@ import { text } from './font';
 export type MenuItem = {
   label: string | (() => string); // a function for items that show a value (SCREEN SHAKE: FULL)
   pick: () => void; // Enter / Space / J, or a click
+  color?: number; // when it isn't chosen
   change?: (dir: -1 | 1) => void; // left / right on a value item
 };
 
@@ -39,7 +40,7 @@ export function menu(scene: Phaser.Scene, x: number, y: number, items: MenuItem[
     labels.forEach((t, i) => {
       t.setY(Math.round(y + (i - first) * 12)).setVisible(i >= first && i < first + rows);
       const label = typeof items[i].label === 'function' ? items[i].label() : items[i].label;
-      t.setText(i === at ? `> ${label} <`.toUpperCase() : label.toUpperCase()).setTint(i === at ? SLOWMO.gold : 0xf1e0c6);
+      t.setText(i === at ? `> ${label} <`.toUpperCase() : label.toUpperCase()).setTint(i === at ? SLOWMO.gold : items[i].color ?? 0xf1e0c6);
     });
   };
   const pick = (it: MenuItem) => (sfx(scene, 'ui-pick'), it.pick());

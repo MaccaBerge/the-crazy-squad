@@ -6,17 +6,18 @@ import { headCount, MOST, MOST_IN_ALL, STOPS, USUAL_SIGHT, waitsForItself, type 
 import { passable, tileAt, type IsoGrid } from '../world/iso';
 import { isLight } from '../world/lighting';
 import { isPlant, walls, type Level, type Thing } from '../world/levelFile';
+import { secretNeeds } from '../world/secrets';
 import { canLead, idOf, unfinished } from '../world/story';
 import { isTree } from '../world/valleyNature';
 import { thingAt, type Cell } from './edit';
 import type { Aim } from './storyPanel';
 
-/** The level as a dog walks it. `shut`: gates are closed, and paths of ice not yet frozen. */
+/** The level as a dog walks it. `shut`: gates and cracked walls are closed, and paths of ice not yet frozen. */
 function ground(l: Level, shut: boolean): IsoGrid {
   const grid = walls(l);
   for (const t of l.things) {
     const tile = tileAt(grid, t.x, t.y)!;
-    if (t.kind === 'gate') tile.gate = shut;
+    if (t.kind === 'gate' || t.kind === 'wall') tile.gate = shut;
     if (t.kind === 'crossing') tile.water = shut;
   }
   return grid;
@@ -59,7 +60,7 @@ export function wrongSpot(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing): s
   if (aim.what === 'after') return on === t ? 'It can\'t come after itself' : canLead(on, t) ? undefined : 'Not a puzzle, a scene or a group';
   const tile = tileAt(l.grid, at.x, at.y), there = thingAt(l, at.x, at.y);
   if (!tile || tile.water && there?.kind !== 'crossing' || there?.kind === 'cabin') return 'They can\'t stand here';
-  if (there && (isLight(there.kind) || (isPlant(there.kind) && isTree(there.kind)))) return 'Something is in the way';
+  if (there && (isLight(there.kind) || there.kind === 'wall' || there.kind === 'chest' || (isPlant(there.kind) && isTree(there.kind)))) return 'Something is in the way';
   if (aim.what !== 'walk') return;
   if (t.dog?.walk?.some(([x, y]) => x === at.x && y === at.y)) return; // takes it away
   if ((t.dog?.walk?.length ?? 0) >= STOPS) return `${STOPS} stops at most`;
@@ -83,7 +84,7 @@ export function answerEnemy(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing):
 export function needs(l: Level, t: Thing): string | undefined {
   if (t.dog?.walk) return walks(ground(l, true), t, stops(t)) ? undefined : 'It can\'t walk to all of its stops.';
   const g = t.group;
-  if (!g) return unfinished(l.things, t);
+  if (!g) return unfinished(l.things, t) ?? secretNeeds(l.things, t);
   if (!headCount(g)) return 'Nobody is in it yet.';
   if (g.start === 'after' && g.after === undefined) return 'Choose what it comes after.';
   if (waitsForItself(l.things, t)) return 'It waits for something that waits for it, so it never comes.';

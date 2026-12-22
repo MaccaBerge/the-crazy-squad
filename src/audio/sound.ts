@@ -25,6 +25,10 @@ export const SFX = {
   freeze: "Jonas' deep freeze bursts",
   minigun: "Kristian's mini-gun spins up, and rattles while it fires",
   work: 'a squad member starts a puzzle action (hack, repair, freeze)',
+  crack: 'a cracked wall is hit',
+  crumble: 'a cracked wall falls',
+  secret: 'a secret is found',
+  chest: 'a treat chest opens',
   solved: 'a puzzle is solved and its door opens',
 } as const;
 export type Sfx = keyof typeof SFX;

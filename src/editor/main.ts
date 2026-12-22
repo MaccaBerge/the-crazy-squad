@@ -14,7 +14,7 @@ import { LOOKS, newLevel, placeId, problems, readLevel, writeLevel, type Level, 
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
 import { LevelDoc } from './document';
-import { blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
 import { drawLight } from './lightPreview';
 import { paintSnow } from '../world/snow';
@@ -23,6 +23,8 @@ import { drawItems, picture, thingItems, thingUnder, type Item } from './picture
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
 import { answerEnemy, enemyAct, needs, sight, wrongSpot } from './enemyTool';
+import { disguise, isSecret, riseOf, sameSecret } from '../world/secrets';
+import { secretAct } from './secretPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
@@ -73,10 +75,12 @@ function run(art: Art) {
   function travel(step: 'undo' | 'redo') { const { name } = doc.level, was = picked; doc[step](); doc.level.name = name; o.aim = undefined; picked = was && doc.level.things.find((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)); levels[open] = doc.level; history(); refresh(); }
 
   // ---------- drawing ----------
+  /** Tools that put something down only once it was picked, and otherwise change what is there. */
+  const arms = (tool: ToolId) => tool === 'story' || tool === 'enemies' || tool === 'secrets';
   /** Clicking the level puts down `o.thing`. */
-  const placing = () => o.tool === 'things' || o.tool === 'light' || ((o.tool === 'story' || o.tool === 'enemies') && o.armed);
+  const placing = () => o.tool === 'things' || o.tool === 'light' || (arms(o.tool) && o.armed);
   /** The tool that sets up what stands here, if it is one with settings of its own. */
-  const setter = (t?: Thing): 'story' | 'enemies' | undefined => (!t ? undefined : isStory(t.kind) ? 'story' : isEnemy(t.kind) ? 'enemies' : undefined);
+  const setter = (t?: Thing): 'story' | 'enemies' | 'secrets' | undefined => (!t ? undefined : isStory(t.kind) ? 'story' : isSecret(t.kind) ? 'secrets' : isEnemy(t.kind) ? 'enemies' : undefined);
   /** Why the click that a question asked for can't be here. */
   const cant = (at: Cell) => { const t = picked, aim = o.aim; return !t || !aim ? undefined : isEnemy(t.kind) ? wrongSpot(doc.level, t, aim, at, aimed()) : wrongAim(aim, aimed()); };
   let items: Item[] = [], drawn = -1, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
@@ -94,7 +98,7 @@ function run(art: Art) {
     ctx.fillRect(0, 0, view.width, view.height);
     let shown = list();
     if (placing() && hover && !onLight() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
-      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
+      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
     if (dusk || o.tool === 'light' || o.tool === 'weather') drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
@@ -114,7 +118,7 @@ function run(art: Art) {
   }
 
   function label(origin: Vec, t: Thing, text: string) {
-    const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), up = t.kind === 'start' || t.kind === 'scene' || t.kind === 'gate' || t.kind === 'group' ? 26 : isStory(t.kind) && t.kind !== 'crossing' ? 19 : 11;
+    const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), up = t.kind === 'hidden' || t.kind === 'wall' ? (disguise(t) === 'spruce' || disguise(t) === 'birch' ? 44 : riseOf(doc.level.grid, doc.level.things, t) * STEP + 4) : t.kind === 'start' || t.kind === 'scene' || t.kind === 'gate' || t.kind === 'group' ? 26 : isStory(t.kind) && t.kind !== 'crossing' ? 19 : 11;
     ctx.font = `600 ${13 * cam.dpr}px 'Figtree Variable', system-ui`;
     ctx.textAlign = 'center';
     (ctx.lineWidth = 3 * cam.dpr), (ctx.strokeStyle = '#241520'), (ctx.fillStyle = '#ffd75e');
@@ -137,6 +141,7 @@ function run(art: Art) {
     for (const t of things) if (t.kind === 'exit' || t.kind === 'start') label(origin, t, t.kind === 'exit' ? 'Exit' : 'Start');
     if (o.tool === 'story' || setter(picked) === 'story') story(origin);
     if (o.tool === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
+    if (o.tool === 'secrets' || setter(picked) === 'secrets') secrets(origin);
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
     if (!hover) return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
@@ -221,6 +226,16 @@ function run(art: Art) {
     }
   }
 
+  /** Where the secrets are, which nothing else in the level shows. */
+  function secrets(origin: Vec) {
+    const { things } = doc.level, named = new Set<Thing>();
+    for (const t of things) if (isSecret(t.kind)) outline(origin, t, '#ffd75e', '#ffd75e30');
+    for (const t of things) if (t.kind === 'treat' || (isSecret(t.kind) && !named.has(t))) {
+      if (t.kind !== 'treat') sameSecret(things, t).forEach((s) => named.add(s));
+      label(origin, t, nameOf(things, t));
+    }
+  }
+
   // ---------- what the pointer is on ----------
   type Hover = NonNullable<ReturnType<Camera['pick']>>;
   type Drag =
@@ -252,8 +267,8 @@ function run(art: Art) {
     if (!made || made === true) return;
     settle(made);
     const tool = setter(made);
-    if (!tool || isDoor(made.kind) || isDogKind(made.kind)) return;
-    // A scene, a puzzle or a group needs more said about it, so its settings open at once.
+    if (!tool || isDoor(made.kind) || isDogKind(made.kind) || made.kind === 'hidden' || made.kind === 'wall') return;
+    // A scene, a puzzle, a group or a chest needs more said about it, so its settings open at once.
     (picked = made), (o.armed = false);
     setTool(tool);
     if (made.group) startAim({ what: 'from' }), refresh();
@@ -278,7 +293,7 @@ function run(art: Art) {
       return refresh();
     }
     const on = under(at), mine = on && (setter(on) === o.tool || (o.tool === 'light' && isPlaced(on.kind)));
-    if (o.tool === 'move' || mine || ((o.tool === 'story' || o.tool === 'enemies') && !o.armed)) {
+    if (o.tool === 'move' || mine || (arms(o.tool) && !o.armed)) {
       if (mine) o.armed = false;
       picked = o.tool === 'move' || mine ? on : undefined;
       drag = picked ? { kind: 'move', thing: picked, start: at, moved: false } : { kind: 'pan', last: at };
@@ -327,7 +342,7 @@ function run(art: Art) {
         seen = key;
         if (drag.kind === 'paint') dab(h);
         else if (drag.kind === 'level') { const { height } = drag; setHeights(doc.level, reach(h), () => height, edges()); }
-        else if (drag.kind === 'place' && (o.thing === 'bridge' || isDoor(o.thing))) put(h);
+        else if (drag.kind === 'place' && (o.thing === 'bridge' || o.thing === 'hidden' || o.thing === 'wall' || isDoor(o.thing))) put(h);
       }
       if (drag.kind === 'erase') erase();
       drag.last = at;
@@ -347,7 +362,7 @@ function run(art: Art) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
     if (o.tool === 'snow') return (o.snow = tile.snow ?? 0), refresh();
     const tool = setter(t);
-    if (t && tool && (tool === 'story' || t.group)) return (picked = t), (o.armed = false), setTool(tool);
+    if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setTool(tool);
     if (t || tile.ramp || tile.ground === 'bridge') {
       o.thing = t?.kind ?? (tile.ramp ? 'stairs' : 'bridge');
       (o.category = CATALOGUE[o.thing].category), (o.query = '');
@@ -483,7 +498,7 @@ function run(art: Art) {
     if (what === 'fill') o.fill = v === 'true';
     if (what === 'pull') o.pull = v === 'true';
     if (what === 'query') o.query = v;
-    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (o.tool === 'story' || o.tool === 'enemies') (o.armed = true), (picked = undefined); }
+    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (isSecret(v) && o.tool !== 'secrets') setTool('secrets'); if (arms(o.tool)) (o.armed = true), (picked = undefined); }
     if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v)!);
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
@@ -516,7 +531,7 @@ function run(art: Art) {
     else if (what === 'watch') return play(t, t.scene && t), true;
     else if (!['flip', 'copy', 'remove', 'goto', 'thing', 'settled'].includes(what)) {
       let aim: Options['aim'];
-      doc.edit((l) => { aim = (tool === 'enemies' ? enemyAct : storyAct)(l, t, what, v); });
+      doc.edit((l) => { aim = tool === 'secrets' ? void secretAct(l, t, what, v) : (tool === 'enemies' ? enemyAct : storyAct)(l, t, what, v); });
       if (aim) { if (o.tool !== tool) setTool(tool); startAim(aim); }
     }
     return false;
@@ -550,7 +565,7 @@ function run(art: Art) {
     o.tool = id;
     if (id !== 'move' && !(picked && (setter(picked) === id || (id === 'light' && isPlaced(picked.kind))))) picked = undefined;
     if (id === 'light' && !isPlaced(o.thing)) o.thing = 'lantern';
-    if (id === 'things' && isStory(o.thing)) o.thing = 'spruce';
+    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing))) o.thing = 'spruce';
     if (id === 'things') o.category = CATALOGUE[o.thing].category;
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
     $('hint').textContent = TOOLS.find((t) => t.id === id)!.hint;

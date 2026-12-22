@@ -6,6 +6,7 @@ import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
 import { isDog, isPlant, type Level, type Thing } from '../world/levelFile';
 import { FLAMES, LIGHT_ART } from '../world/lightArt';
+import { disguise, isBlock, isSecret, riseOf } from '../world/secrets';
 import { isLight } from '../world/lighting';
 import { riverGlint } from '../world/river';
 import { rootsOn } from '../world/tallGrass';
@@ -13,7 +14,7 @@ import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLoo
 import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
 import { GATE_FOOT } from './storyArt';
-import { groundSnow, snowy } from './snowArt';
+import { groundSnow, snowSample, snowy } from './snowArt';
 
 export interface Item {
   cut: Cut;
@@ -90,9 +91,26 @@ function plant(l: Level, art: Art, kind: ValleyArt, tx: number, ty: number, flip
   ];
 }
 
+/** A cracked wall or a false cliff, as secretsView.ts builds it in the game. */
+function block(l: Level, art: Art, t: Thing): Item[] {
+  const { h, snow } = tileAt(l.grid, t.x, t.y)!, top = h + riseOf(l.grid, l.things, t), items: Item[] = [];
+  for (let k = h; k < top; k++) {
+    const p = project(t.x * TILE, t.y * TILE, (k + 1) * STEP), depth = sortKey(mid(t.x), mid(t.y), k * STEP) + 0.04, cap = k === top - 1;
+    const add = (cut: Cut, up: number) => items.push({ ...tilePiece(cut, p, depth + up), thing: t });
+    if (cap) add(art.valley(l.look, 0), 0);
+    if (cap && snow) { const white = snowSample(snow); if (white) add(white, 0.001); }
+    add(snowy(art.ledge((t.x * 3 + t.y * 5 + k) % 4), 'ledge', cap ? snow : 0), 0.002);
+    if (t.kind === 'wall') add(art.cracks, 0.003);
+  }
+  return items;
+}
+
 /** Everything drawn for one thing. */
 export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   if (isPlant(t.kind)) return plant(l, art, t.kind, t.x, t.y, !!t.flip, t);
+  if (isBlock(t)) return block(l, art, t);
+  const as = disguise(t);
+  if (as && as !== 'rock') return plant(l, art, as, t.x, t.y, !!t.flip, t);
   const cut = t.kind === 'cabin' ? snowy(art.thing.cabin, 'cabin', tileAt(l.grid, t.x + 1, t.y + 1)?.snow) : art.thing[t.kind];
   if (t.kind === 'cabin') {
     // Cut into upright slices, each sorted by the wall tile behind it, so things beside the cabin sort right.
@@ -109,6 +127,7 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
     return [{ ...whole, cut: art.light(kind, 0) }, { ...whole, cut: frame(0), frame, depth: depth + 0.01 }];
   }
   if (t.kind === 'sunbeam') return [{ ...base, oy: 44, scale: 0.5 }];
+  if (t.kind === 'chest') return [{ ...base, y: p.y + 4, scale: 0.5 }];
   if (t.kind === 'gate') return [{ ...base, ox: GATE_FOOT.x, oy: GATE_FOOT.y, flip: t.flip }];
   if (t.kind === 'crossing') return [{ ...base, oy: cut.h / 2, depth: l.grid.tiles[t.y * l.grid.w + t.x].h ? sortKey(x, y, z - STEP) + 0.05 : DECK }];
   if (t.kind === 'exit') return [{ ...base, oy: cut.h / 2, depth: depth - 0.1 }];
@@ -119,7 +138,7 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
 }
 
 export function picture(l: Level, art: Art): Item[] {
-  const planted = new Set(l.things.filter((t) => isPlant(t.kind)).map((t) => t.y * l.grid.w + t.x));
+  const planted = new Set(l.things.filter((t) => isPlant(t.kind) || isSecret(t.kind)).map((t) => t.y * l.grid.w + t.x));
   // Wild plants keep out of the cabin; the game closes those tiles.
   const cabin = l.things.find((t) => t.kind === 'cabin'), inside = (x: number, y: number) => !!cabin && x >= cabin.x && y >= cabin.y && x < cabin.x + 3 && y < cabin.y + 3;
   const wild = l.scatter ? understory(l.grid).filter((p) => !planted.has(p.ty * l.grid.w + p.tx) && !inside(p.tx, p.ty)) : [];

@@ -11,11 +11,16 @@ import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
 import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
 import { paintGroup } from './enemyPanel';
+import { CHEST, CRACKS, paintChest, paintCracks } from '../world/secretArt';
 import { paintStory } from './storyArt';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
 /** Part of a picture: where, and how big. */
 export type Cut = { img: Picture; x: number; y: number; w: number; h: number };
+
+/** The cards for a hidden path (half there) and a cracked wall. */
+const ghost = (tree: Picture) => canvas(tree.width, tree.height, (ctx) => { ctx.globalAlpha = 0.45; ctx.drawImage(tree, 0, 0); ctx.globalAlpha = 1; ctx.beginPath(); ctx.rect(0, 0, tree.width / 2, tree.height); ctx.clip(); ctx.drawImage(tree, 0, 0); });
+const wallCard = (top: Picture, ledge: Picture, cracks: Picture) => canvas(64, 64, (ctx) => { for (const [img, h] of [[top, 32], [ledge, 64], [cracks, 64]] as const) ctx.drawImage(img, 0, 0, 64, h, 0, 0, 64, h); });
 
 const load = (path: string) => new Promise<HTMLImageElement>((ok, fail) => {
   const img = new Image();
@@ -91,6 +96,7 @@ export async function loadArt() {
     ctx.ellipse(size, Math.ceil(size * 0.34), size, size * 0.34, 0, 0, 7);
     ctx.fill();
   });
+  const cracks = paintCracks();
   const lights = new Map<string, ReturnType<typeof sheet>>();
   const light = (k: LightKind, frame: number, colour: LampColour = 'amber') => {
     const key = `${k}:${colour}`;
@@ -108,6 +114,8 @@ export async function loadArt() {
     ledge: sheet(ledge, 64, 64),
     crossing: sheet(crossing, 64, 64),
     tufts: sheet(canvas(512, 32, paintTufts), 64, 32),
+    /** The cracks of a wall nobody has hit yet. */
+    cracks: { ...whole(cracks), w: CRACKS.w },
     /** A tuft of tall grass, upright. */
     tall: (variant: number) => tall(variant * TUFT.poses + TUFT.upright),
     contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
@@ -124,6 +132,9 @@ export async function loadArt() {
       ['sunbeam', whole(sunMark())],
       ...STORY_KINDS.map((k) => [k, whole(paintStory(k))]),
       ['group', whole(paintGroup())],
+      ['hidden', whole(ghost(rooted[valleyArt.indexOf('spruce')]))],
+      ['wall', whole(wallCard(meadow, ledge, cracks))],
+      ['chest', { ...whole(paintChest()), w: CHEST.w }],
       ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
       ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right
     ]) as Record<ThingKind, Cut>,
