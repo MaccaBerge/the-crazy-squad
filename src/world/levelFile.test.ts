@@ -2,6 +2,7 @@ import { expect, test } from 'vitest';
 import { isoRun } from './isoRun';
 import { isoTestLevel } from './isoTestLevel';
 import { fromIsoLevel, newLevel, problems, readLevel, toIsoLevel, writeLevel, type Level } from './levelFile';
+import { DEFAULT_LIGHT } from './lighting';
 import { TILE } from './constants';
 import { tileAt } from './iso';
 
@@ -27,7 +28,7 @@ test('the test level keeps its terrain, enemies and start on the way through the
 });
 
 test('files that are not levels are refused in plain words', () => {
-  for (const no of [null, 3, {}, { format: 2 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
+  for (const no of [null, 3, {}, { format: 3 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
   const bad = (change: (f: ReturnType<typeof writeLevel>) => void) => { const f = copy(newLevel('x', 8)); change(f); return () => readLevel(f); };
   expect(bad((f) => f.heights.pop())).toThrow('wrong size');
   expect(bad((f) => { f.path = []; })).toThrow('wrong size');
@@ -35,6 +36,25 @@ test('files that are not levels are refused in plain words', () => {
   expect(bad((f) => { f.ground[1] = '?.......'; })).toThrow('Tile 0,1');
   expect(bad((f) => f.things.push({ kind: 'dragon' as 'exit', x: 1, y: 1 }))).toThrow('dragon');
   expect(bad((f) => f.things.push({ kind: 'exit', x: 99, y: 1 }))).toThrow('unknown');
+});
+
+test('light is kept, left out when it is the usual, and never stops a level from opening', () => {
+  const l = newLevel('x', 8);
+  expect(copy(l)).not.toHaveProperty('light');
+  l.light = { time: 23.5, moves: false, mist: 'thick' };
+  expect(readLevel(copy(l)).light).toEqual(l.light);
+  expect(readLevel({ ...copy(l), light: { time: 'late', mist: 7 } }).light).toEqual(DEFAULT_LIGHT);
+});
+
+test('a level is format 2 only when it uses something format 1 never had, so an older editor cannot lose it', () => {
+  const l = newLevel('x', 8);
+  expect(copy(l).format).toBe(1);
+  l.things.push({ kind: 'lantern', x: 1, y: 1 });
+  expect(copy(l).format).toBe(2);
+  expect(toIsoLevel(readLevel(copy(l))).lights).toEqual([{ kind: 'lantern', tx: 1, ty: 1 }]);
+  l.things.pop();
+  l.light.moves = false;
+  expect(copy(l).format).toBe(2);
 });
 
 test('a look that does not exist is dropped, the tile stays', () => {

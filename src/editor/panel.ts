@@ -3,7 +3,9 @@
 import type { Level, Look, Thing } from '../world/levelFile';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
+import { lightPanel } from './lightPanel';
 import { CATALOGUE, CATEGORIES, search, type Category, type ToolId } from './tools';
+import { card, seg, toggle } from './widgets';
 
 export interface Options {
   tool: ToolId;
@@ -18,11 +20,6 @@ export interface Options {
   query: string;
 }
 
-const seg = (name: string, value: unknown, options: [unknown, string][]) =>
-  `<div class="seg" role="group" aria-label="${name}">${options.map(([v, label]) => `<button data-act="${name}" data-v="${v}" aria-pressed="${v === value}">${label}</button>`).join('')}</div>`;
-const card = (act: string, v: string | number, label: string, on: boolean, title = '') =>
-  `<button class="pic" data-act="${act}" data-v="${v}" aria-pressed="${on}"${title ? ` title="${title}" aria-label="${title}"` : ''}><canvas data-art="${act}:${v}"></canvas>${label}</button>`;
-
 const GROUND_NAMES: [Ground, string][] = [['grass', 'Grass'], ['path', 'Path'], ['water', 'Water']];
 const DIRT = ['No dirt', 'Top corner', 'Right corner', 'Upper right edge', 'Bottom corner', 'Top and bottom', 'Lower right edge', 'All but the left', 'Left corner', 'Upper left edge', 'Left and right', 'All but the bottom', 'Lower left edge', 'All but the right', 'All but the top', 'All dirt'];
 const SHORE = ['Open water', 'Upper right', 'Lower right', 'Right', 'Lower left', 'Upper right and lower left', 'Bottom', 'All but the upper left', 'Upper left', 'Top', 'Upper left and lower right', 'All but the lower left', 'Left', 'All but the lower right', 'All but the upper right', 'All round'];
@@ -33,23 +30,28 @@ export class Panel {
       const b = (e.target as Element).closest<HTMLElement>('button[data-act]');
       if (b) act(b.dataset.act!, b.dataset.v ?? '');
     });
-    root.addEventListener('input', (e) => { if ((e.target as Element).id === 'find') act('query', (e.target as HTMLInputElement).value); });
+    root.addEventListener('input', (e) => {
+      const input = e.target as HTMLInputElement;
+      if (input.id === 'find') act('query', input.value);
+      else if (input.dataset.act) act(input.dataset.act, input.value);
+    });
+    root.addEventListener('change', (e) => { if ((e.target as HTMLInputElement).type === 'range') act('settled', ''); });
+    root.addEventListener('pointerup', (e) => { if ((e.target as HTMLInputElement).type === 'range') (e.target as HTMLElement).blur(); }); // the shortcuts work again
   }
 
   show(o: Options, l: Level, picked?: Thing) {
-    const typing = document.activeElement?.id === 'find';
-    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase() }[o.tool]();
+    const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
+    this.root.innerHTML = { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => lightPanel(o, l) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
-    if (typing) {
-      const find = this.root.querySelector<HTMLInputElement>('#find');
-      find?.focus();
-      find?.setSelectionRange(o.query.length, o.query.length);
-    }
+    if (!focused) return;
+    const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
+    input?.focus();
+    if (focused === 'find') input?.setSelectionRange(o.query.length, o.query.length);
   }
 
   private edges(o: Options) {
     const about = o.auto ? 'Shores and path edges finish themselves.' : o.tool === 'ground' ? 'You choose the exact piece. Nothing around it changes.' : 'Shores and paths keep the look they have now.';
-    return `<section><button class="switch" data-act="auto" role="switch" aria-checked="${o.auto}">Automatic edges<b></b></button><p>${about}</p></section>`;
+    return `<section>${toggle('auto', 'Automatic edges', o.auto)}<p>${about}</p></section>`;
   }
 
   private sizes = (o: Options) => `<section><h3>Brush size</h3>${seg('size', o.size, [[1, 'Small'], [3, 'Medium'], [5, 'Large']])}</section>`;

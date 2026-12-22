@@ -58,6 +58,10 @@ Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and ra
 
 `verge.ts` seeds tufts beside the first stairs. LevelScene passes active feet, dogs and active saber arcs in world coordinates. Same-level roots use the existing foot forces and spring, grouped by tile row for proximity checks. Settled sprites retain their frame. Compare `?map=iso&grassTest=verge&time=midday&perf=quick` with `grassTest=path` or disable the band with `&verge=off`.
 
+## Time of day and lamps
+
+A level's `light` (`lighting.ts`) sets the clock in `valleyWeather.ts`; `&time=dawn`, `midday`, `golden-hour` or `night` overrides it. `lamps.ts` works out once, at load, how much lamplight reaches each corner of each scenery picture. `illuminate` then tints it between the sky's colour and warm light, and the flicker repaints only what lamps in view reach. Scenery pictures carry the height of their ground in `state`: set it on any new scenery made in `isoView.ts`, or lamps treat it as lying on the lowest level. Actors keep their own colours, as at night. Lanterns and campfires block walking like trunks.
+
 ## Canopy sunlight
 
 `canopy.ts` samples terrain, tree and cabin heights along 33 sun directions at load. Each opening in `valleyLight.ts` pairs a shaft with a ground pool. `valleyWeather.ts` uses the shadow clock and wind to modulate the pair and nearby dust. Night fireflies stay independent. Review at `?map=iso&terrace=1&time=golden-hour`, then press Y for the fast clock.

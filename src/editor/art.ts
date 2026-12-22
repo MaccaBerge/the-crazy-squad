@@ -3,6 +3,8 @@
 import type { AnimsFile } from '../art/sprites';
 import { DOG_KINDS } from '../dogs/kinds';
 import { TILE } from '../world/constants';
+import { LIGHT_ART, paintLight } from '../world/lightArt';
+import { LIGHT_KINDS, type LightKind } from '../world/lighting';
 import type { Look, ThingKind } from '../world/levelFile';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
 import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
@@ -71,6 +73,9 @@ export async function loadArt() {
     ctx.ellipse(size, Math.ceil(size * 0.34), size, size * 0.34, 0, 0, 7);
     ctx.fill();
   });
+  const lights = Object.fromEntries(LIGHT_KINDS.map((k) => [k, sheet(paintLight(k), LIGHT_ART[k].w, LIGHT_ART[k].h)])) as Record<LightKind, ReturnType<typeof sheet>>;
+  /** A light that is burning, as one picture. */
+  const burning = (k: LightKind) => canvas(LIGHT_ART[k].w, LIGHT_ART[k].h, (ctx) => { for (const f of [0, 1]) { const c = lights[k](f); ctx.drawImage(c.img, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h); } });
   const standing = squad.width / 32, idle = anims.anims['idle-down'].frames[0];
 
   return {
@@ -80,6 +85,8 @@ export async function loadArt() {
     crossing: sheet(crossing, 64, 64),
     tufts: sheet(canvas(512, 32, paintTufts), 64, 32),
     contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
+    /** A light's body (0) or a frame of its flame (1 to 8). */
+    light: (k: LightKind, frame: number) => lights[k](frame),
     /** What stands for a thing. Dogs and the squad are one idle frame. */
     thing: Object.fromEntries([
       ['cabin', whole(cabin)],
@@ -87,6 +94,7 @@ export async function loadArt() {
       ['checkpoint', whole(flag())],
       ['start', { img: squad, x: idle % standing * 32, y: Math.floor(idle / standing) * 32, w: 32, h: 32 }],
       ...valleyArt.map((k, i) => [k, whole(rooted[i])]),
+      ...LIGHT_KINDS.map((k) => [k, whole(burning(k))]),
       ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
       ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right
     ]) as Record<ThingKind, Cut>,

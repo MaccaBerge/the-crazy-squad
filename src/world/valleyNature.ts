@@ -67,7 +67,7 @@ export function meadowTufts(scene: Phaser.Scene, grid: IsoGrid, origin:{x:number
     const t=tileAt(grid,i,j)!;
     const depth=t.h ? 10+((i+j)*1000+(t.h-1)*STEP+.5)*1e-6 : .1;
     scene.add.image(origin.x+(i-j)*TILE,origin.y+(i+j+1)*TILE/2-t.h*STEP,TUFTS,String(tuft.frame))
-      .setScale(.5).setFlipX(tuft.flip).setDepth(depth);
+      .setScale(.5).setFlipX(tuft.flip).setDepth(depth).setState(t.h*STEP);
   }
 }
 
