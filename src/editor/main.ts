@@ -4,7 +4,9 @@
 import '@fontsource-variable/figtree';
 import './editor.css';
 import type { Vec } from '../movement';
-import { gateRow, idOf, isDoor, isStory, unfinished } from '../world/story';
+import { isDogKind } from '../dogs/kinds';
+import { headCount, isEnemy } from '../world/enemies';
+import { gateRow, isDoor, isStory } from '../world/story';
 import { DRAFT_KEY } from '../world/draft';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
@@ -20,6 +22,7 @@ import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
+import { answerEnemy, enemyAct, needs, sight, wrongSpot } from './enemyTool';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
@@ -67,11 +70,15 @@ function run(art: Art) {
     $<HTMLButtonElement>('undo').disabled = !doc.canUndo;
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   }
-  function travel(step: 'undo' | 'redo') { const { name } = doc.level, id = picked?.id; doc[step](); doc.level.name = name; o.aim = undefined; picked = id === undefined ? undefined : doc.level.things.find((t) => t.id === id); levels[open] = doc.level; history(); refresh(); }
+  function travel(step: 'undo' | 'redo') { const { name } = doc.level, was = picked; doc[step](); doc.level.name = name; o.aim = undefined; picked = was && doc.level.things.find((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)); levels[open] = doc.level; history(); refresh(); }
 
   // ---------- drawing ----------
   /** Clicking the level puts down `o.thing`. */
-  const placing = () => o.tool === 'things' || o.tool === 'light' || (o.tool === 'story' && o.armed);
+  const placing = () => o.tool === 'things' || o.tool === 'light' || ((o.tool === 'story' || o.tool === 'enemies') && o.armed);
+  /** The tool that sets up what stands here, if it is one with settings of its own. */
+  const setter = (t?: Thing): 'story' | 'enemies' | undefined => (!t ? undefined : isStory(t.kind) ? 'story' : isEnemy(t.kind) ? 'enemies' : undefined);
+  /** Why the click that a question asked for can't be here. */
+  const cant = (at: Cell) => { const t = picked, aim = o.aim; return !t || !aim ? undefined : isEnemy(t.kind) ? wrongSpot(doc.level, t, aim, at, aimed()) : wrongAim(aim, aimed()); };
   let items: Item[] = [], drawn = -1, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
   const redraw = () => { dirty = true; };
   const settle = (t: Thing) => { if (!calm.matches) (landed.set(t, performance.now()), (landing = performance.now() + LANDING)); };
@@ -107,7 +114,7 @@ function run(art: Art) {
   }
 
   function label(origin: Vec, t: Thing, text: string) {
-    const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), up = t.kind === 'start' || t.kind === 'scene' || t.kind === 'gate' ? 26 : isStory(t.kind) && t.kind !== 'crossing' ? 19 : 11;
+    const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), up = t.kind === 'start' || t.kind === 'scene' || t.kind === 'gate' || t.kind === 'group' ? 26 : isStory(t.kind) && t.kind !== 'crossing' ? 19 : 11;
     ctx.font = `600 ${13 * cam.dpr}px 'Figtree Variable', system-ui`;
     ctx.textAlign = 'center';
     (ctx.lineWidth = 3 * cam.dpr), (ctx.strokeStyle = '#241520'), (ctx.fillStyle = '#ffd75e');
@@ -128,10 +135,11 @@ function run(art: Art) {
     }
     // The two that matter most stay findable, also behind a tree.
     for (const t of things) if (t.kind === 'exit' || t.kind === 'start') label(origin, t, t.kind === 'exit' ? 'Exit' : 'Start');
-    if (o.tool === 'story' || (picked && isStory(picked.kind))) story(origin);
+    if (o.tool === 'story' || setter(picked) === 'story') story(origin);
+    if (o.tool === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
     if (!hover) return;
-    if (o.aim) return outline(origin, hover, wrongAim(o.aim, aimed()) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
+    if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
     else if (onLight()) outline(origin, aimed()!, '#fff', '', 2);
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
@@ -139,9 +147,9 @@ function run(art: Art) {
     else outline(origin, hover, '#ffffff80', '', 1);
   }
 
-  /** What the story things are called, what they are linked to, and how close the squad must come. */
-  function story(origin: Vec) {
-    const { things } = doc.level, s = cam.scale;
+  /** Ways to draw on the level: a tile's middle, a line between two, a numbered dot, an area. */
+  function marks(origin: Vec) {
+    const s = cam.scale;
     const spot = (c: Cell) => { const p = project((c.x + 0.5) * TILE, (c.y + 0.5) * TILE, tileAt(doc.level.grid, c.x, c.y)!.h * STEP); return { x: origin.x + p.x * s, y: origin.y + p.y * s }; };
     const link = (a: Cell, b: Cell, strong: boolean) => {
       const p = spot(a), q = spot(b);
@@ -150,25 +158,60 @@ function run(art: Art) {
       for (const [colour, width] of [['#241520', 4], [strong ? '#ffd75e' : '#ffffffa0', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
       ctx.setLineDash([]);
     };
+    const dot = (c: Cell, text: string, strong = true) => {
+      const p = spot(c);
+      ctx.beginPath(), ctx.arc(p.x, p.y, 11 * cam.dpr, 0, 7);
+      (ctx.fillStyle = strong ? '#ffd75e' : '#ffffffc0'), ctx.fill();
+      (ctx.fillStyle = '#241520'), (ctx.font = `600 ${13 * cam.dpr}px 'Figtree Variable', system-ui`), (ctx.textAlign = 'center');
+      ctx.fillText(text, p.x, p.y + 4.5 * cam.dpr);
+    };
+    /** The tiles the squad walks into, round a scene or a group. */
+    const area = (t: Thing, size: number, mine: boolean) => { const r = (size - 1) / 2; for (let y = t.y - r; y <= t.y + r; y++) for (let x = t.x - r; x <= t.x + r; x++) outline(origin, { x, y }, mine ? '#ffd75e80' : '#ffffff30', mine ? '#ffd75e20' : '', 1); };
+    return { spot, link, dot, area };
+  }
+  /** How far dogs see, where they walk, and where groups come from. */
+  function enemies(origin: Vec) {
+    const { things } = doc.level, { spot, link, dot, area } = marks(origin);
+    // The picked one last, so nothing lies over it.
+    for (const t of [...things].sort((a, b) => +(a === picked) - +(b === picked))) {
+      const mine = t === picked;
+      if (isDogKind(t.kind)) {
+        // A ring on the ground, seen from the side: twice as wide as it is high.
+        const p = spot(t), r = sight(t) * TILE * Math.SQRT2 * cam.scale;
+        ctx.beginPath(), ctx.ellipse(p.x, p.y, r, r / 2, 0, 0, 7);
+        if (mine) (ctx.fillStyle = '#ffd75e1c'), ctx.fill();
+        (ctx.strokeStyle = mine ? '#ffd75e' : '#ffffff60'), (ctx.lineWidth = (mine ? 2 : 1.5) * cam.dpr), ctx.stroke();
+        const stops = (t.dog?.walk ?? []).map(([x, y]) => ({ x, y })), way: Cell[] = [t, ...stops, ...(t.dog?.round ? [t] : [])];
+        for (let i = 1; i < way.length; i++) link(way[i - 1], way[i], mine);
+        if (mine) stops.forEach((c, i) => dot(c, String(i + 1)));
+      }
+      const g = t.group;
+      if (!g) continue;
+      if (g.start === 'walk') area(t, g.size, mine);
+      const after = things.find((o) => o.id !== undefined && o.id === g.after);
+      if (after) link(after, t, mine);
+      if (g.from) link(g.from, t, mine), dot(g.from, String(headCount(g)), mine);
+    }
+    for (const t of things) if (t.group) label(origin, t, nameOf(things, t));
+  }
+
+  /** What the story things are called, what they are linked to, and how close the squad must come. */
+  function story(origin: Vec) {
+    const { things } = doc.level, { link, dot, area } = marks(origin);
     const find = (id?: number) => (id === undefined ? undefined : things.find((t) => t.id === id));
     for (const t of things) {
       const mine = t === picked, to = (id?: number) => { const on = find(id); if (on) link(t, on, mine || on === picked); };
       t.opens?.forEach(to);
       if (!t.scene) continue;
-      to(t.scene.puzzle);
-      const r = (t.scene.size - 1) / 2;
-      if (t.scene.start === 'walk') for (let y = t.y - r; y <= t.y + r; y++) for (let x = t.x - r; x <= t.x + r; x++) outline(origin, { x, y }, mine ? '#ffd75e80' : '#ffffff30', mine ? '#ffd75e20' : '', 1);
+      to(t.scene.puzzle), to(t.scene.group);
+      if (t.scene.start === 'walk') area(t, t.scene.size, mine);
       t.scene.steps.forEach((step, i) => {
         if (step.do === 'open') to(step.gate);
         if (step.do !== 'look' || !mine) return;
         const on = find(step.on) ?? (step.x === undefined || step.y === undefined ? undefined : { x: step.x, y: step.y });
         if (!on || !tileAt(doc.level.grid, on.x, on.y)) return;
         link(t, on, true);
-        const p = spot(on);
-        ctx.beginPath(), ctx.arc(p.x, p.y, 11 * cam.dpr, 0, 7);
-        (ctx.fillStyle = '#ffd75e'), ctx.fill();
-        (ctx.fillStyle = '#241520'), (ctx.font = `600 ${13 * cam.dpr}px 'Figtree Variable', system-ui`), (ctx.textAlign = 'center');
-        ctx.fillText(String(i + 1), p.x, p.y + 4.5 * cam.dpr);
+        dot(on, String(i + 1));
       });
     }
     const named = new Set<Thing>(); // a wide gate is named once
@@ -192,7 +235,7 @@ function run(art: Art) {
   const reach = (h: Hover): Cell[] => ((o.tool === 'ground' || o.tool === 'snow') && o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, onCorners() ? h.corner : h, o.size));
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, doc.level.things.find((t) => t.kind === o.thing && (t.kind === 'start' || t.kind === 'cabin')));
   const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(list(), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
-  /** The thing under the pointer, for a question the Story tool asked. */
+  /** The thing under the pointer, for a question the Story or the Enemies tool asked. */
   const aimed = () => (mouse ? under(mouse) : undefined);
   /** The Light tool changes a light that is there, and places one anywhere else. */
   const onLight = () => o.tool === 'light' && !drag && isPlaced(aimed()?.kind ?? '');
@@ -208,10 +251,12 @@ function run(art: Art) {
     if (made) doc.touch();
     if (!made || made === true) return;
     settle(made);
-    if (!isStory(made.kind) || isDoor(made.kind)) return;
-    // A scene or a puzzle needs more said about it, so its settings open at once.
+    const tool = setter(made);
+    if (!tool || isDoor(made.kind) || isDogKind(made.kind)) return;
+    // A scene, a puzzle or a group needs more said about it, so its settings open at once.
     (picked = made), (o.armed = false);
-    setTool('story');
+    setTool(tool);
+    if (made.group) startAim({ what: 'from' }), refresh();
   }
   function erase() {
     const v = victim();
@@ -227,14 +272,14 @@ function run(art: Art) {
     if (o.aim && picked) {
       const t = picked, aim = o.aim;
       let settled = false;
-      doc.edit((l) => { settled = answer(l, t, aim, h, under(at)); });
+      doc.edit((l) => { settled = (isEnemy(t.kind) ? answerEnemy : answer)(l, t, aim, h, under(at)); });
       if (settled) endAim();
       drag = { kind: 'done' };
       return refresh();
     }
-    const on = under(at), mine = on && ((o.tool === 'story' && isStory(on.kind)) || (o.tool === 'light' && isPlaced(on.kind)));
-    if (o.tool === 'move' || mine || (o.tool === 'story' && !o.armed)) {
-      if (mine && o.tool === 'story') o.armed = false;
+    const on = under(at), mine = on && (setter(on) === o.tool || (o.tool === 'light' && isPlaced(on.kind)));
+    if (o.tool === 'move' || mine || ((o.tool === 'story' || o.tool === 'enemies') && !o.armed)) {
+      if (mine) o.armed = false;
       picked = o.tool === 'move' || mine ? on : undefined;
       drag = picked ? { kind: 'move', thing: picked, start: at, moved: false } : { kind: 'pan', last: at };
       if (picked) doc.begin();
@@ -301,7 +346,8 @@ function run(art: Art) {
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
     if (o.tool === 'snow') return (o.snow = tile.snow ?? 0), refresh();
-    if (t && isStory(t.kind)) return (picked = t), (o.armed = false), setTool('story');
+    const tool = setter(t);
+    if (t && tool && (tool === 'story' || t.group)) return (picked = t), (o.armed = false), setTool(tool);
     if (t || tile.ramp || tile.ground === 'bridge') {
       o.thing = t?.kind ?? (tile.ramp ? 'stairs' : 'bridge');
       (o.category = CATALOGUE[o.thing].category), (o.query = '');
@@ -383,7 +429,7 @@ function run(art: Art) {
   function chip() {
     const c = $('chip'), no = placing() && !drag && !onLight() && whyNot();
     const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
-    const ask = o.aim && !drag && hover ? wrongAim(o.aim, aimed()) : '';
+    const ask = o.aim && !drag && hover ? cant(hover) : '';
     const text = mouse && hover ? no || ask || height : '';
     c.hidden = !text;
     c.className = no ? 'no' : '';
@@ -421,12 +467,13 @@ function run(art: Art) {
     if (lamp) lampAct(doc, lamp, what, v);
     else if (o.tool === 'light' || o.live) lightAct(doc, what, v);
     if (o.tool === 'weather' || o.live) weatherAct(doc, what, v);
+    if (held && picked && isDogKind(picked.kind)) doc.begin(), enemyAct(doc.level, picked, what, v); // the sight slider: one undo, once it is let go
     if (o.live) tellGame();
     if (held) return redraw();
     if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
     if (lamp && what === 'done') picked = undefined;
     if (o.tool === 'snow') snowAct(doc, o, what, v);
-    if (picked && isStory(picked.kind) && storyClick(picked, what, v)) return;
+    if (picked && setter(picked) && settingClick(picked, what, v)) return;
     if (what === 'goto') return goTo(+v);
     if (what === 'settled') doc.commit();
     if (what === 'ground') (o.ground = v as Options['ground']), (o.piece = v === 'path' ? 15 : 0);
@@ -436,7 +483,7 @@ function run(art: Art) {
     if (what === 'fill') o.fill = v === 'true';
     if (what === 'pull') o.pull = v === 'true';
     if (what === 'query') o.query = v;
-    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v)) (o.armed = true), (picked = undefined), o.tool !== 'story' && setTool('story'); }
+    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (o.tool === 'story' || o.tool === 'enemies') (o.armed = true), (picked = undefined); }
     if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v)!);
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
@@ -448,14 +495,15 @@ function run(art: Art) {
     if (o.ground === 'path' && !o.auto && what === 'auto') o.piece = 15;
     refresh();
   }
-  /** A click or typing in a story thing's settings. True when the panel should stay as it is. */
-  function storyClick(t: Thing, what: string, v: string): boolean {
+  /** A click or typing in the settings of a story thing or an enemy. True when the panel should stay as it is. */
+  function settingClick(t: Thing, what: string, v: string): boolean {
+    const tool = setter(t)!;
     if (what.startsWith('words:')) {
       // The text field stays in the hand. A pause in the typing is one undo, and saves.
       doc.begin();
       storyAct(doc.level, t, what, v);
       doc.touch();
-      const need = $('need'), text = unfinished(doc.level.things, t);
+      const need = $('need'), text = needs(doc.level, t);
       (need.hidden = !text), (need.firstElementChild!.textContent = text ?? '');
       clearTimeout(typing);
       typing = setTimeout(typed, 700);
@@ -464,12 +512,12 @@ function run(art: Art) {
     typed();
     if (what === 'done') (picked = undefined), endAim();
     else if (what === 'aimed') endAim();
-    else if (what === 'aim') { const [kind, step] = v.split(':'); if (o.tool !== 'story') setTool('story'); startAim({ what: kind, step: +step } as NonNullable<Options['aim']>); }
-    else if (what === 'watch') return play(t, t), true;
-    else if (!['flip', 'copy', 'remove', 'goto', 'thing'].includes(what)) {
+    else if (what === 'aim') { const [kind, step] = v.split(':'); if (o.tool !== tool) setTool(tool); startAim({ what: kind, step: +step } as NonNullable<Options['aim']>); }
+    else if (what === 'watch') return play(t, t.scene && t), true;
+    else if (!['flip', 'copy', 'remove', 'goto', 'thing', 'settled'].includes(what)) {
       let aim: Options['aim'];
-      doc.edit((l) => { aim = storyAct(l, t, what, v); });
-      if (aim) { if (o.tool !== 'story') setTool('story'); startAim(aim); }
+      doc.edit((l) => { aim = (tool === 'enemies' ? enemyAct : storyAct)(l, t, what, v); });
+      if (aim) { if (o.tool !== tool) setTool(tool); startAim(aim); }
     }
     return false;
   }
@@ -479,18 +527,18 @@ function run(art: Art) {
   $('side').addEventListener('focusout', typed);
   function startAim(aim: NonNullable<Options['aim']>) { o.aim = aim; $('hint').textContent = askText(aim); }
   function endAim() { o.aim = undefined; $('hint').textContent = TOOLS.find((t) => t.id === o.tool)!.hint; }
-  /** Picks a story thing from the list and brings it into view. */
+  /** Picks a story thing or a group from the list and brings it into view. */
   function goTo(id: number) {
     const t = doc.level.things.find((k) => k.id === id);
     if (!t) return;
     const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(doc.level.grid, t.x, t.y)!.h * STEP);
     (cam.x = p.x + (small() ? 0 : 60 * cam.dpr / cam.scale)), (cam.y = p.y);
     cam.keepIn(doc.level.grid);
-    (picked = t), (o.armed = false), endAim(), setTool('story');
+    (picked = t), (o.armed = false), endAim(), setTool(setter(t) ?? 'story');
   }
   function removePicked() { const t = picked; if (!t || !canErase(t)) return; doc.edit((l) => remove(l, t)); picked = undefined; refresh(); }
 
-  $('rail').innerHTML = TOOLS.map((t, i) => `<button data-tool="${t.id}" title="${t.name} (${i + 1})"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${t.name}</button>`).join('');
+  $('rail').innerHTML = TOOLS.map((t, i) => `<button data-tool="${t.id}" title="${t.name}${i < 9 ? ` (${i + 1})` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${t.name}</button>`).join('');
   $('rail').onclick = (e) => {
     const id = (e.target as Element).closest<HTMLElement>('button')?.dataset.tool as ToolId | undefined;
     if (!id) return;
@@ -498,9 +546,9 @@ function run(art: Art) {
     setTool(id);
   };
   function setTool(id: ToolId) {
-    if (id !== o.tool) (o.armed &&= id === 'story'), (o.aim = undefined);
+    if (id !== o.tool) (o.armed = false), (o.aim = undefined);
     o.tool = id;
-    if (id !== 'move' && !(picked && ((id === 'story' && isStory(picked.kind)) || (id === 'light' && isPlaced(picked.kind))))) picked = undefined;
+    if (id !== 'move' && !(picked && (setter(picked) === id || (id === 'light' && isPlaced(picked.kind))))) picked = undefined;
     if (id === 'light' && !isPlaced(o.thing)) o.thing = 'lantern';
     if (id === 'things' && isStory(o.thing)) o.thing = 'spruce';
     if (id === 'things') o.category = CATALOGUE[o.thing].category;
@@ -543,7 +591,7 @@ function run(art: Art) {
   const title = () => { $('lvl').querySelector('span')!.textContent = doc.level.name; document.title = `${doc.level.name} · Crazy Squad level editor`; };
   let sizing = false, removing = false, said = '';
   function menu() {
-    const l = doc.level, wrong = [...problems(l), ...l.things.flatMap((t) => { const need = unfinished(l.things, t); return need ? [`${nameOf(l.things, t)}: ${need}`] : []; })];
+    const l = doc.level, wrong = [...problems(l), ...l.things.flatMap((t) => { const need = needs(l, t); return need ? [`${nameOf(l.things, t)}: ${need}`] : []; })];
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
       <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer' }[k]}</button>`).join('')}</div>
       <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>

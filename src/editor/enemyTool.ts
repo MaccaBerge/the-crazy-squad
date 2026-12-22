@@ -1,0 +1,95 @@
+// What the Enemies tool does to the level: a dog's sight and its patrol, a group and what it comes after, set in the panel
+// or by clicking the level. And what an enemy still needs. No screen, so every rule has a test (enemyTool.test.ts).
+
+import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
+import { headCount, MOST, MOST_IN_ALL, STOPS, USUAL_SIGHT, waitsForItself, type Group } from '../world/enemies';
+import { passable, tileAt, type IsoGrid } from '../world/iso';
+import { isLight } from '../world/lighting';
+import { isPlant, walls, type Level, type Thing } from '../world/levelFile';
+import { canLead, idOf, unfinished } from '../world/story';
+import { isTree } from '../world/valleyNature';
+import { thingAt, type Cell } from './edit';
+import type { Aim } from './storyPanel';
+
+/** The level as a dog walks it. `shut`: gates are closed, and paths of ice not yet frozen. */
+function ground(l: Level, shut: boolean): IsoGrid {
+  const grid = walls(l);
+  for (const t of l.things) {
+    const tile = tileAt(grid, t.x, t.y)!;
+    if (t.kind === 'gate') tile.gate = shut;
+    if (t.kind === 'crossing') tile.water = shut;
+  }
+  return grid;
+}
+/** Whether a dog could walk from one tile to all of these. */
+function walks(grid: IsoGrid, from: Cell, to: Cell[]): boolean {
+  const seen = new Set([from.y * grid.w + from.x]), queue = [from];
+  for (const c of queue) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const n = { x: c.x + dx, y: c.y + dy }, k = n.y * grid.w + n.x;
+    if (!seen.has(k) && passable(grid, c.x, c.y, n.x, n.y)) (seen.add(k), queue.push(n));
+  }
+  return to.every((c) => seen.has(c.y * grid.w + c.x));
+}
+const stops = (t: Thing): Cell[] => (t.dog?.walk ?? []).map(([x, y]) => ({ x, y }));
+
+/** A click in the panel. Returns what the next click on the level answers, if the change asks for one. */
+export function enemyAct(l: Level, t: Thing, what: string, v: string): Aim | undefined {
+  const g = t.group;
+  if (isDogKind(t.kind)) {
+    const { sees, walk, round } = t.dog ?? {};
+    if (what === 'sees') t.dog = { ...t.dog, sees: +v };
+    if (what === 'round') t.dog = { ...t.dog, round: v === 'true' };
+    if (what === 'stay') t.dog = { sees };
+    if (what === 'usual') t.dog = { walk, round };
+  }
+  if (!g) return;
+  const [act, kind] = what.split(':') as [string, DogKind];
+  if (act === 'more' && DOG_KINDS.includes(kind) && (g.who[kind] ?? 0) < MOST && headCount(g) < MOST_IN_ALL) g.who[kind] = (g.who[kind] ?? 0) + 1;
+  if (act === 'less' && g.who[kind] && !--g.who[kind]!) delete g.who[kind];
+  if (act === 'near') g.size = +v;
+  if (act === 'comes') {
+    g.start = v as Group['start'];
+    if (v === 'walk') delete g.after;
+    else return { what: 'after' };
+  }
+}
+
+/** Why a click here can't answer the Enemies tool's question, or undefined if it can. */
+export function wrongSpot(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing): string | undefined {
+  if (aim.what === 'after') return on === t ? 'It can\'t come after itself' : canLead(on, t) ? undefined : 'Not a puzzle, a scene or a group';
+  const tile = tileAt(l.grid, at.x, at.y), there = thingAt(l, at.x, at.y);
+  if (!tile || tile.water && there?.kind !== 'crossing' || there?.kind === 'cabin') return 'They can\'t stand here';
+  if (there && (isLight(there.kind) || (isPlant(there.kind) && isTree(there.kind)))) return 'Something is in the way';
+  if (aim.what !== 'walk') return;
+  if (t.dog?.walk?.some(([x, y]) => x === at.x && y === at.y)) return; // takes it away
+  if ((t.dog?.walk?.length ?? 0) >= STOPS) return `${STOPS} stops at most`;
+  return walks(ground(l, true), t, [at]) ? undefined : 'It can\'t walk there';
+}
+
+/** The click on the level that answers. True when that settles it; the stops of a patrol are clicked one after another. */
+export function answerEnemy(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing): boolean {
+  if (wrongSpot(l, t, aim, at, on)) return false;
+  if (aim.what === 'walk') {
+    const had = t.dog?.walk ?? [], left = had.filter(([x, y]) => x !== at.x || y !== at.y);
+    if (at.x !== t.x || at.y !== t.y) t.dog = { ...t.dog, walk: left.length < had.length ? left : [...had, [at.x, at.y]] };
+    return false;
+  }
+  if (t.group && aim.what === 'after') t.group.after = idOf(l.things, on!);
+  if (t.group && aim.what === 'from') t.group.from = { x: at.x, y: at.y };
+  return true;
+}
+
+/** What a thing still needs before it does something, or undefined. */
+export function needs(l: Level, t: Thing): string | undefined {
+  if (t.dog?.walk) return walks(ground(l, true), t, stops(t)) ? undefined : 'It can\'t walk to all of its stops.';
+  const g = t.group;
+  if (!g) return unfinished(l.things, t);
+  if (!headCount(g)) return 'Nobody is in it yet.';
+  if (g.start === 'after' && g.after === undefined) return 'Choose what it comes after.';
+  if (waitsForItself(l.things, t)) return 'It waits for something that waits for it, so it never comes.';
+  if (!g.from) return 'Choose where they come from.';
+  if (tileAt(l.grid, g.from.x, g.from.y)!.water && thingAt(l, g.from.x, g.from.y)?.kind !== 'crossing') return 'They would come in on water. Choose another spot.';
+  if (g.start === 'walk' && !walks(ground(l, false), g.from, [t])) return 'They can\'t walk from where they come in to this spot.';
+}
+
+export const sight = (t: Thing) => t.dog?.sees ?? USUAL_SIGHT;

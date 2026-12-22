@@ -6,6 +6,8 @@ import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
 import { isPlaced, lampPanel, lightPanel } from './lightPanel';
 import { storyPalette, storyThing, type Aim } from './storyPanel';
+import { headCount, isEnemy } from '../world/enemies';
+import { enemyPalette, enemyThing } from './enemyPanel';
 import { isStory } from '../world/story';
 import { snowSample, snowy } from './snowArt';
 import { snowPanel } from './snowPanel';
@@ -24,8 +26,8 @@ export interface Options {
   thing: Placeable;
   category: Category;
   query: string;
-  armed: boolean; // Story: clicking the level puts down `thing`
-  aim?: Aim; // Story: a click on the level answers this
+  armed: boolean; // Story and Enemies: clicking the level puts down `thing`
+  aim?: Aim; // Story and Enemies: a click on the level answers this
   live?: boolean; // the game is running and the panel shows its light and weather
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
 }
@@ -52,7 +54,7 @@ export class Panel {
 
   show(o: Options, l: Level, picked?: Thing) {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
-    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) : { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)) }[o.tool]();
+    this.root.innerHTML = o.live ? lightPanel(o, l) + weatherPanel(l) : { move: () => this.move(l, picked), ground: () => this.ground(o, l), land: () => this.land(o), things: () => this.things(o), erase: () => this.erase(), light: () => (picked && isPlaced(picked.kind) ? lampPanel(picked) : lightPanel(o, l)), weather: () => weatherPanel(l), snow: () => snowPanel(o, l, this.sizes(o)), story: () => (picked && isStory(picked.kind) ? storyThing(l, picked, o.aim) : storyPalette(l, o.armed ? o.thing : undefined)), enemies: () => (picked && isEnemy(picked.kind) ? enemyThing(l, picked, o.aim) : enemyPalette(l, o.armed ? o.thing : undefined)) }[o.tool]();
     this.root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, l.look));
     if (!focused) return;
     const input = this.root.querySelector<HTMLInputElement>(`#${focused}`);
@@ -90,9 +92,10 @@ export class Panel {
 
   private move(l: Level, picked?: Thing) {
     if (picked && isStory(picked.kind)) return storyThing(l, picked);
+    if (picked && isEnemy(picked.kind)) return enemyThing(l, picked);
     if (picked && isPlaced(picked.kind)) return lampPanel(picked);
     if (!picked) {
-      const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).length;
+      const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
       return `<section><h2>Nothing picked</h2><p>Click something in the level to move, flip or copy it.</p></section><section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants')}</dt><dd>plants you placed</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`;
     }
     const plant = CATALOGUE[picked.kind].category === 'Plants';

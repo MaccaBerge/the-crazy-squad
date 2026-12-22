@@ -6,6 +6,7 @@ import { SQUAD } from '../characters';
 import { DOG_NAMES, isDogKind } from '../dogs/kinds';
 import type { CutsceneStep, Spot } from '../story/runner';
 import { TILE } from './constants';
+import { headCount, newGroup } from './enemies';
 import { tileAt, type IsoGrid } from './iso';
 import { syncGate } from './isoRun';
 import type { Thing } from './levelFile';
@@ -18,8 +19,8 @@ export const isStory = (k: string): k is StoryKind => (STORY_KINDS as readonly s
 export const isPuzzle = (k: string): k is 'hack' | 'repair' | 'freeze' => k === 'hack' || k === 'repair' || k === 'freeze';
 export const isDoor = (k: string): k is 'gate' | 'crossing' => k === 'gate' || k === 'crossing';
 
-/** When a scene starts: the squad walks here, the level begins, a puzzle is solved, every enemy is down, or the exit is reached. */
-export const STARTS = ['walk', 'begin', 'solved', 'clear', 'end'] as const;
+/** When a scene starts: the squad walks here, the level begins, a puzzle is solved, a group (enemies.ts) or every enemy is beaten, or the exit is reached. */
+export const STARTS = ['walk', 'begin', 'solved', 'beaten', 'clear', 'end'] as const;
 export type Start = (typeof STARTS)[number];
 
 export type Step =
@@ -33,6 +34,7 @@ export interface Scene {
   start: Start;
   size: number; // tiles across the area the squad walks into
   puzzle?: number; // for `solved`: which one
+  group?: number; // for `beaten`: which one
   steps: Step[];
 }
 
@@ -66,7 +68,7 @@ export function storyFields(t: Thing): Pick<Thing, 'id' | 'opens' | 'scene'> {
     ...(whole(t.id) ? { id: t.id } : {}),
     ...(isPuzzle(t.kind) ? { opens: Array.isArray(t.opens) ? [...new Set(t.opens.filter(whole))] : [] } : {}),
     ...(t.kind === 'scene' ? { scene: {
-      start: oneOf(STARTS, s?.start, 'walk'), size: oneOf(SIZES, s?.size, 1), ...(whole(s?.puzzle) ? { puzzle: s.puzzle } : {}),
+      start: oneOf(STARTS, s?.start, 'walk'), size: oneOf(SIZES, s?.size, 1), ...(whole(s?.puzzle) ? { puzzle: s.puzzle } : {}), ...(whole(s?.group) ? { group: s.group } : {}),
       steps: (Array.isArray(s?.steps) ? s.steps : []).slice(0, STEPS).map(readStep),
     } } : {}),
   };
@@ -81,11 +83,15 @@ export const idOf = (things: Thing[], t: Thing) => (t.id ??= 1 + Math.max(0, ...
 
 /** What a new thing starts with. */
 export function dress(things: Thing[], t: Thing): Thing {
-  if (isStory(t.kind)) idOf([...things, t], t);
+  if (isStory(t.kind) || t.kind === 'group') idOf([...things, t], t);
+  if (t.kind === 'group') t.group ??= newGroup();
   if (isPuzzle(t.kind)) t.opens ??= [];
   if (t.kind === 'scene') t.scene ??= { start: 'walk', size: 3, steps: [] };
   return t;
 }
+
+/** Whether a group can come after this. */
+export const canLead = (on: Thing | undefined, group: Thing) => !!on && on !== group && (isPuzzle(on.kind) || on.kind === 'scene' || on.kind === 'group');
 
 /** A copy that shares nothing with the original and has an id of its own. */
 export function twin(things: Thing[], t: Thing, x: number, y: number): Thing {
@@ -97,7 +103,9 @@ export function twin(things: Thing[], t: Thing, x: number, y: number): Thing {
 export function tidyStory(things: Thing[]) {
   for (const t of things) {
     if (t.opens) t.opens = t.opens.filter((id) => isDoor(byId(things, id)?.kind ?? ''));
+    if (t.group && !canLead(byId(things, t.group.after), t)) delete t.group.after;
     if (!t.scene) continue;
+    if (byId(things, t.scene.group)?.kind !== 'group') delete t.scene.group;
     if (!isPuzzle(byId(things, t.scene.puzzle)?.kind ?? '')) delete t.scene.puzzle;
     for (const s of t.scene.steps) {
       if (s.do === 'open' && !isDoor(byId(things, s.gate)?.kind ?? '')) delete s.gate;
@@ -127,7 +135,7 @@ export const numberOf = (things: Thing[], t: Thing) => things.filter((o) => o.ki
 export interface StoryRun {
   puzzles: Puzzle[];
   doors: (Door & { flip?: boolean })[];
-  scenes: { id: number; start: Start; puzzle?: number; steps: CutsceneStep[] }[];
+  scenes: { id: number; start: Start; cause?: number; steps: CutsceneStep[] }[];
 }
 
 const LOOK_HOLD = 900; // ms the camera rests on what it came to show
@@ -169,9 +177,9 @@ export function storyRun(things: Thing[], place: (t: Thing) => number): { story:
     if (isPuzzle(t.kind)) story.puzzles.push({ id, verb: t.kind, x: (t.x + 0.5) * TILE, y: (t.y + 0.5) * TILE, opens: (t.opens ?? []).flatMap((g) => gateRow(things, g).map(place)), done: false });
     if (isDoor(t.kind)) story.doors.push({ id, look: t.kind === 'gate' ? 'gate' : 'water', x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, open: false, flip: t.flip });
     if (!t.scene) continue;
-    const steps = film(things, t, place), puzzle = byId(things, t.scene.puzzle), r = (t.scene.size - 1) / 2;
+    const steps = film(things, t, place), cause = byId(things, t.scene.start === 'solved' ? t.scene.puzzle : t.scene.start === 'beaten' ? t.scene.group : undefined), r = (t.scene.size - 1) / 2;
     if (!steps.length) continue;
-    story.scenes.push({ id, start: t.scene.start, ...(puzzle ? { puzzle: place(puzzle) } : {}), steps });
+    story.scenes.push({ id, start: t.scene.start, ...(cause ? { cause: place(cause) } : {}), steps });
     if (t.scene.start === 'walk') zones.push({ id, kind: 'Trigger', x: (t.x - r) * TILE, y: (t.y - r) * TILE, w: t.scene.size * TILE, h: t.scene.size * TILE, props: {} });
   }
   return { story, zones };
@@ -193,7 +201,7 @@ export function startStory(run: StoryRun, grid: IsoGrid, solved: number[] = [], 
 const ICE_REACH = 6;
 
 /**
- * Opens on `grid` everything the squad could open from the tiles it can walk to. True if that opened something, so there
+ * Opens on `grid` everything the squad could open from the tiles it can walk to. True if something happened, so there
  * may be more to reach. `used`: what has already been used, kept between calls.
  */
 export function openReached(things: Thing[], grid: IsoGrid, reach: (x: number, y: number) => boolean, used: Set<Thing>): boolean {
@@ -207,13 +215,16 @@ export function openReached(things: Thing[], grid: IsoGrid, reach: (x: number, y
       more = true;
     }
   };
-  const dogs = things.filter((t) => isDogKind(t.kind));
+  const dogs = things.filter((t) => isDogKind(t.kind)), did = (id?: number) => [...used].some((p) => p.id !== undefined && p.id === id);
+  const comes = ({ group: g, ...t }: Thing) => !!g?.from && headCount(g) > 0 && (g.start === 'after' ? did(g.after) : near(t, (g.size - 1) / 2));
   const starts = (s: Scene, t: Thing) => ({
     walk: () => near(t, (s.size - 1) / 2), begin: () => true, end: () => false,
-    solved: () => [...used].some((p) => p.id !== undefined && p.id === s.puzzle), clear: () => dogs.length > 0 && dogs.every((d) => reach(d.x, d.y)),
+    solved: () => did(s.puzzle), beaten: () => did(s.group),
+    clear: () => dogs.length + things.filter((o) => o.group && used.has(o)).length > 0 && dogs.every((d) => reach(d.x, d.y)),
   })[s.start]();
   for (const t of things) if (isPuzzle(t.kind) && !used.has(t) && near(t, t.kind === 'freeze' ? ICE_REACH : 0)) (used.add(t), t.opens?.forEach(swing));
-  for (const t of things) if (t.scene && !used.has(t) && starts(t.scene, t)) (used.add(t), t.scene.steps.forEach((s) => s.do === 'open' && swing(s.gate)));
+  for (const t of things) if (t.group && !used.has(t) && comes(t)) (used.add(t), more = true); // something may come after it
+  for (const t of things) if (t.scene && !used.has(t) && starts(t.scene, t)) (used.add(t), more = true, t.scene.steps.forEach((s) => s.do === 'open' && swing(s.gate)));
   return more;
 }
 
@@ -221,16 +232,17 @@ export const JOBS: Record<'hack' | 'repair' | 'freeze', string> = Object.fromEnt
 
 /** What a story thing still needs before it does something, or undefined. */
 export function unfinished(things: Thing[], t: Thing): string | undefined {
-  if (isPuzzle(t.kind)) return t.opens?.length || things.some((o) => o.scene?.start === 'solved' && o.scene.puzzle === t.id && o.scene.steps.length) ? undefined : 'It does nothing yet. Choose what it opens.';
+  if (isPuzzle(t.kind)) return t.opens?.length || things.some((o) => (o.scene?.start === 'solved' && o.scene.puzzle === t.id && o.scene.steps.length) || (o.group?.start === 'after' && o.group.after === t.id)) ? undefined : 'It does nothing yet. Choose what it opens.';
   if (isDoor(t.kind)) {
     const row = gateRow(things, t.id).map((g) => g.id), opened = things.some((o) => o.opens?.some((id) => row.includes(id)) || o.scene?.steps.some((s) => s.do === 'open' && row.includes(s.gate)));
     return opened ? undefined : 'Nothing opens it yet, so it stays shut.';
   }
   if (!t.scene) return;
-  const { steps, start, puzzle } = t.scene;
+  const { steps, start, puzzle, group } = t.scene;
   if (!steps.length) return 'Nothing happens in it yet.';
   if (start === 'solved' && puzzle === undefined) return 'Choose which puzzle starts it.';
-  if (start === 'clear' && !things.some((o) => isDogKind(o.kind))) return 'There are no enemies to beat, so it never starts.';
+  if (start === 'beaten' && group === undefined) return 'Choose which group has to be beaten.';
+  if (start === 'clear' && !things.some((o) => isDogKind(o.kind) || o.kind === 'group')) return 'There are no enemies to beat, so it never starts.';
   if (steps.some((s) => s.do === 'open' && s.gate === undefined)) return 'Choose which gate opens.';
   if (steps.some((s) => (s.do === 'say' || s.do === 'title') && !s.text.trim())) return 'A line has no text yet.';
 }

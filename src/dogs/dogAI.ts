@@ -7,6 +7,7 @@ import { sfx } from '../audio/sound';
 import { type Dir, snapDir } from '../art/facing';
 import { type Brain, biteHits, hurt, newBrain, STAGGER_GUARD, staggers, think } from '../ai/dogBrain';
 import { type Cell, cellFeet, clearLine, findPath, lineOfSight } from '../ai/path';
+import { type Patrol, STROLL } from '../ai/patrol';
 import type { SolidAt } from '../collision/cornerAssist';
 import { Health } from '../collision/hits';
 import { stepVelocity, type Vec } from '../movement';
@@ -30,6 +31,7 @@ const KNOCK = 0.15; // s a hit pushes the dog around
 const FLASH = 0.06; // s of white after a hit
 const DIZZY = 0.6; // s of spinning with stars when knocked out, before the poof
 const POOF = 0.25; // s of the poof
+const COMING = 20; // s a dog that came for you knows where you are, unless it sees you first
 const SLOW_PUSH = 2; // hits in slow-mo push this much harder (still played out in slow motion): the reward for hitting then
 
 /**
@@ -75,6 +77,11 @@ export class DogAI {
   timeScale = 1;
   private chillT = 0; // s left slowed by Jonas' ice ball
   private frozenT = 0; // s left frozen solid by his deep freeze
+  /** Where it walks when it isn't after anyone. Without it, it stands where it is. */
+  patrol?: Patrol;
+  private strolling = false;
+  private comingT = 0; // s left of knowing where you are
+  private dustT = 0; // s left of the dust it came in with
   /** Seconds since being knocked out, or -1 while still in the fight. */
   private ko = -1;
 
@@ -143,6 +150,12 @@ export class DogAI {
     this.frozenT = Math.max(this.frozenT, s);
   }
 
+  /** It just came in, and it came for you: it knows where you are until it sees you itself. */
+  arrive() {
+    this.comingT = COMING;
+    this.dustT = POOF;
+  }
+
   get frozen() {
     return this.frozenT > 0 && !this.out;
   }
@@ -171,6 +184,9 @@ export class DogAI {
     const eye = (p: Vec) => ({ x: p.x, y: p.y - EYES });
     const visible = !!target && (this.iso ? dist !== null && dist <= b.brain.lose && this.iso.nav.sees(feet, target) : !this.sight || lineOfSight(this.sight, eye(s), eye(target)));
     this.seesTarget = visible && dist !== null && dist <= b.brain.lose && this.brain.state !== 'idle';
+    this.dustT = Math.max(0, this.dustT - dt);
+    this.comingT = this.seesTarget ? 0 : Math.max(0, this.comingT - dt);
+    told ||= this.comingT > 0;
     if (target && (this.seesTarget || told)) this.lastSeen = { x: target.x, y: target.y };
     const arrived = !!this.lastSeen && Math.hypot(this.lastSeen.x - feet.x, this.lastSeen.y - feet.y) <= ARRIVED;
     // Recheck at impact: a target can leave the landing during windup.
@@ -184,7 +200,10 @@ export class DogAI {
     if (entered === 'alert') sfx(this.scene, 'bark');
 
     let move = { x: 0, y: 0 };
-    const heading = state === 'chase' && target ? slot ?? target : state === 'search' ? this.lastSeen : undefined;
+    if (entered === 'idle') this.patrol?.resume(feet); // your trail went cold: back to its round
+    const stroll = state === 'idle' ? this.patrol?.step(feet, dt) : undefined;
+    this.strolling = !!stroll;
+    const heading = state === 'chase' && target ? slot ?? target : state === 'search' ? this.lastSeen : stroll;
     if (heading) {
       const goal = this.pursuit ? this.pursuit.steer(feet, heading, dt) : this.steer(heading, dt);
       const gx = goal.x - feet.x, gy = goal.y - feet.y, gd = Math.hypot(gx, gy);
@@ -201,7 +220,7 @@ export class DogAI {
     // Packmates push apart in every state, the lunge too: they all aim at you, so without it they'd land in one spot.
     const apart = { x: crowd.x * t.packPush, y: crowd.y * t.packPush };
     move = { x: move.x + apart.x, y: move.y + apart.y };
-    const p = { maxSpeed: t.walkSpeed * b.speed, accel: t.accel * b.accel, decel: t.decel * b.accel };
+    const p = { maxSpeed: t.walkSpeed * b.speed * (stroll ? STROLL : 1), accel: t.accel * b.accel, decel: t.decel * b.accel };
     const v = this.knockT > 0 ? (this.knockT = Math.max(0, this.knockT - dt), { x: this.knock.x * (this.knockT / KNOCK), y: this.knock.y * (this.knockT / KNOCK) })
       : state === 'attack' ? { x: this.aim.x * b.lunge.speed + apart.x * p.maxSpeed, y: this.aim.y * b.lunge.speed + apart.y * p.maxSpeed } : stepVelocity({ x: s.body.velocity.x / ts, y: s.body.velocity.y / ts }, move, dt, p);
     s.body.setVelocity(v.x * ts, v.y * ts); // the body moves in real time, so slow-mo scales its speed
@@ -248,7 +267,7 @@ export class DogAI {
     if (this.frozen) return this.iced();
     s.anims.resume(); // thawed
     const speed = this.sprite.body.velocity.length();
-    const anim = speed > 5 && (state === 'chase' || state === 'search') ? 'walk' : 'idle';
+    const anim = speed > 5 && (state === 'chase' || state === 'search' || this.strolling) ? 'walk' : 'idle';
     const { dir, flip } = animDir(this.dir);
     const key = `dog-${this.kind}/${anim}-${dir}`;
     if (!this.scene.anims.exists(key)) {
@@ -271,6 +290,7 @@ export class DogAI {
     // Speech bubbles: "!" while it tells the pack it has seen you, "?" when your trail has gone cold.
     if (state === 'alert' || state === 'lost') this.bubble(g, Math.round(s.x), Math.round(s.y - (this.health.fraction < 1 ? 33 : 30)), state === 'alert' ? '!' : '?', this.brain.t);
     if (state === 'attack') this.swipe(g);
+    if (this.dustT > 0) this.dust(g, 1 - this.dustT / POOF);
     // Chilled: frost under its feet and specks of frost drifting down its sides, flickering as the chill wears off.
     if (this.chillT > 0 && (this.chillT > 0.3 || Math.floor(now / 60) % 2 === 0)) {
       g.fillStyle(0xd8f4ff, 0.7).fillRect(Math.round(s.x - 3), Math.round(s.y), 6, 1);
@@ -318,7 +338,12 @@ export class DogAI {
     }
     s.setVisible(false);
     const p = (t - DIZZY) / POOF;
-    if (p >= 1) return;
+    if (p < 1) this.dust(g, p);
+  }
+
+  /** A ring of dust, `p` of the way out: a dog leaves the fight in one, and a group comes in with one. */
+  private dust(g: Phaser.GameObjects.Graphics, p: number) {
+    const s = this.display;
     const r = 4 + p * 10;
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;

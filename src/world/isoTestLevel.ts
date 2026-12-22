@@ -3,6 +3,7 @@ import type { DogKind } from '../dogs/dogs';
 // on every level. Built in code; levels from the editor are files (levelFile.ts).
 
 import type { Vec } from '../movement';
+import type { DogPlan, GroupRun } from './enemies';
 import type { IsoGrid, IsoTile } from './iso';
 import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
@@ -20,7 +21,7 @@ export interface IsoLevel {
   cabin?: Vec; // north corner in tiles, three tiles per wall
   grid: IsoGrid;
   spawn: Vec; // world px
-  dogs: { kind: DogKind; tx: number; ty: number }[];
+  dogs: ({ kind: DogKind; tx: number; ty: number } & DogPlan)[];
   trees: { name: TreeName; tx: number; ty: number }[];
   plants?: { kind: ValleyArt; tx: number; ty: number; flip?: boolean }[]; // placed in the level editor
   light?: LevelLight; // unset: lighting.ts's DEFAULT_LIGHT
@@ -29,7 +30,7 @@ export interface IsoLevel {
   beams?: { tx: number; ty: number }[]; // where sunbeams fall; none: the usual few (valleyLight.ts)
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
   falls: Fall[]; // cliff faces that carry a waterfall
-  run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[]; story?: StoryRun }; // unset: isoRun.ts
+  run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[]; story?: StoryRun; groups?: GroupRun[] }; // unset: isoRun.ts
 }
 
 const W = 32, H = 32;

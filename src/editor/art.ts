@@ -10,6 +10,7 @@ import { paintTall, TUFT } from '../world/tallGrass';
 import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
 import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
+import { paintGroup } from './enemyPanel';
 import { paintStory } from './storyArt';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
@@ -122,6 +123,7 @@ export async function loadArt() {
       ...LIGHT_KINDS.map((k) => [k, whole(burning(k))]),
       ['sunbeam', whole(sunMark())],
       ...STORY_KINDS.map((k) => [k, whole(paintStory(k))]),
+      ['group', whole(paintGroup())],
       ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
       ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right
     ]) as Record<ThingKind, Cut>,
