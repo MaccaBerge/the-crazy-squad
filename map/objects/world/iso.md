@@ -57,3 +57,7 @@ Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and ra
 ## Reactive grass
 
 `verge.ts` seeds tufts beside the first stairs. LevelScene passes active feet, dogs and active saber arcs in world coordinates. Same-level roots use the existing foot forces and spring, grouped by tile row for proximity checks. Settled sprites retain their frame. Compare `?map=iso&grassTest=verge&time=midday&perf=quick` with `grassTest=path` or disable the band with `&verge=off`.
+
+## Canopy sunlight
+
+`canopy.ts` samples terrain, tree and cabin heights along 33 sun directions at load. Each opening in `valleyLight.ts` pairs a shaft with a ground pool. `valleyWeather.ts` uses the shadow clock and wind to modulate the pair and nearby dust. Night fireflies stay independent. Review at `?map=iso&terrace=1&time=golden-hour`, then press Y for the fast clock.
