@@ -7,13 +7,12 @@ import { TILE } from './constants';
 import type { IsoGrid } from './iso';
 import { addLight, lampLight, tintLit, type Lit } from './lamps';
 import type { Lamp, LampLook, LightKind } from './lighting';
-import { FRAMES, furnitureFrame, halves, lies, hangs, ROOM_LIGHT, shell, sizeOf, type Frame, type RoomSpot, type Shell } from './rooms';
+import { FIRE, FRAMES, furnitureFrame, halves, lies, hangs, ROOM_LIGHT, shell, sizeOf, type Frame, type RoomSpot, type Shell } from './rooms';
 
 type Image = Phaser.GameObjects.Image;
 interface Stage { scene: Phaser.Scene; at(x: number, y: number, z?: number): Vec; depthOf(x: number, y: number, z: number): number }
 /** The flat parts lie in the band under everyone, as level ground does. */
 const FLAT = { skirt: 0.05, floor: 0.1, shade: 0.4 };
-export const FIRE = { x: 0.5, y: 1.15 }; // where a fireplace's light comes from, in tiles from its corner
 
 export function addRooms({ scene, at, depthOf }: Stage, grid: IsoGrid, rooms: readonly RoomSpot[], lights: { kind: LightKind; tx: number; ty: number; look?: Partial<LampLook> }[]) {
   const tall: { parts: Image[]; x: number; y: number }[] = [], pictures = new Map<Image, RoomSpot>(), flames: Image[] = [], lamps: (Lamp & { room: RoomSpot })[] = [];

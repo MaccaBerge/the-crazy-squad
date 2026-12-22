@@ -14,6 +14,8 @@ import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLoo
 import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
 import { GATE_FOOT } from './storyArt';
+import { furnitureItems, shellItems } from './roomArt';
+import { isFurniture } from '../world/rooms';
 import { groundSnow, snowSample, snowy } from './snowArt';
 
 export interface Item {
@@ -107,6 +109,7 @@ function block(l: Level, art: Art, t: Thing): Item[] {
 
 /** Everything drawn for one thing. */
 export function thingItems(l: Level, art: Art, t: Thing): Item[] {
+  if (isFurniture(t.kind)) return furnitureItems(art, t);
   if (isPlant(t.kind)) return plant(l, art, t.kind, t.x, t.y, !!t.flip, t);
   if (isBlock(t)) return block(l, art, t);
   const as = disguise(t);
@@ -138,9 +141,10 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
 }
 
 export function picture(l: Level, art: Art): Item[] {
+  if (l.room) return [...shellItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))].sort((a, b) => a.depth - b.depth);
   const planted = new Set(l.things.filter((t) => isPlant(t.kind) || isSecret(t.kind)).map((t) => t.y * l.grid.w + t.x));
   // Wild plants keep out of the cabin; the game closes those tiles.
-  const cabin = l.things.find((t) => t.kind === 'cabin'), inside = (x: number, y: number) => !!cabin && x >= cabin.x && y >= cabin.y && x < cabin.x + 3 && y < cabin.y + 3;
+  const cabins = l.things.filter((t) => t.kind === 'cabin'), inside = (x: number, y: number) => cabins.some((c) => x >= c.x && y >= c.y && x < c.x + 3 && y < c.y + 3);
   const wild = l.scatter ? understory(l.grid).filter((p) => !planted.has(p.ty * l.grid.w + p.tx) && !inside(p.tx, p.ty)) : [];
   const tall = l.grid.tiles.flatMap((t, i) => (t.tall && !inside(i % l.grid.w, Math.floor(i / l.grid.w)) ? rootsOn(l.grid, i % l.grid.w, Math.floor(i / l.grid.w)) : [])).map((r): Item => {
     const cut = art.tall(r.variant), p = project(r.x, r.y, r.z);

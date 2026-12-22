@@ -6,6 +6,7 @@ import { TILE } from '../world/constants';
 import { LIGHT_ART, paintLight } from '../world/lightArt';
 import { LIGHT_KINDS, type LampColour, type LightKind } from '../world/lighting';
 import type { Look, ThingKind } from '../world/levelFile';
+import { FRAMES, FURNITURE_KINDS, furnitureFrame, type Frame } from '../world/rooms';
 import { paintTall, TUFT } from '../world/tallGrass';
 import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
@@ -74,8 +75,8 @@ const sunMark = () => canvas(30, 56, (ctx) => {
 
 export async function loadArt() {
   const iso = (n: string) => load(`assets/iso/${n}.png`);
-  const [meadow, summerMeadow, banks, summerBanks, ledge, crossing, cabin, squad, anims, plants, dogs] = await Promise.all([
-    iso('pixellab'), iso('summer-meadow'), iso('banks'), iso('summer-banks'), iso('ledge'), iso('crossing'), iso('cabin'),
+  const [meadow, summerMeadow, banks, summerBanks, ledge, crossing, cabin, rooms, squad, anims, plants, dogs] = await Promise.all([
+    iso('pixellab'), iso('summer-meadow'), iso('banks'), iso('summer-banks'), iso('ledge'), iso('crossing'), iso('cabin'), iso('rooms'),
     load('assets/sprites/marcus.png'),
     fetch(`${import.meta.env.BASE_URL}assets/sprites/marcus.anims.json`).then((r) => r.json() as Promise<AnimsFile>),
     Promise.all(valleyArt.map(iso)),
@@ -87,6 +88,7 @@ export async function loadArt() {
     const across = Math.floor(img.width / w);
     return { img, x: frame % across * w, y: Math.floor(frame / across) * h, w, h };
   };
+  const room = (frame: Frame): Cut => { const { x, y, w, h } = FRAMES[frame]; return { img: rooms, x, y, w, h }; };
   const rooted = valleyArt.map((kind, i) => !ROOTED.includes(kind) ? plants[i] : canvas(plants[i].width, plants[i].height, (ctx) => {
     ctx.drawImage(plants[i], 0, 0);
     const data = ctx.getImageData(0, 0, plants[i].width, plants[i].height);
@@ -123,6 +125,8 @@ export async function loadArt() {
     contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
     /** A light's body (0) or a frame of its flame (1 to 8). */
     light,
+    /** A piece of a room: floor, wall or furniture. */
+    room,
     /** What stands for a thing. Dogs and the squad are one idle frame. */
     thing: Object.fromEntries([
       ['cabin', whole(cabin)],
@@ -139,6 +143,7 @@ export async function loadArt() {
       ['wall', whole(wallCard(meadow, ledge, cracks))],
       ['chest', { ...whole(paintChest()), w: CHEST.w }],
       ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
+      ...FURNITURE_KINDS.map((k) => [k, room(furnitureFrame({ kind: k }).frame)]),
       ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right
     ]) as Record<ThingKind, Cut>,
   };

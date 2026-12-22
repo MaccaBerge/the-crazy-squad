@@ -7,6 +7,7 @@ import type { Level, Thing } from './levelFile';
 import { DEFAULT_SKY } from './levelWeather';
 import { DEFAULT_LIGHT } from './lighting';
 import { DEFAULT_SOUND } from './levelSound';
+import type { Seek } from './story';
 import art from './roomFrames.json';
 
 export type Frame = keyof typeof art;
@@ -21,6 +22,8 @@ export interface Room { look: RoomLook; light: RoomLight }
 export const ROOM_LIGHT: Record<RoomLight, { tint: number; lamps: number }> = {
   bright: { tint: 0xffffff, lamps: 0.45 }, dim: { tint: 0xa79dc6, lamps: 0.85 }, dark: { tint: 0x50508a, lamps: 1 },
 };
+/** Where a fireplace's light comes from, in tiles from its corner. Turned, the other way round. */
+export const FIRE = { x: 0.5, y: 1.15 };
 /** What is seen round a room. */
 export const ROOM_BACKGROUND = 0x140e18;
 
@@ -37,6 +40,8 @@ export type FurnitureKind = keyof typeof FURNITURE;
 export const FURNITURE_KINDS = Object.keys(FURNITURE) as FurnitureKind[];
 export const isFurniture = (k: unknown): k is FurnitureKind => typeof k === 'string' && Object.hasOwn(FURNITURE, k);
 const piece = (k: FurnitureKind): Piece => FURNITURE[k];
+/** Whether it has a back, and so can be turned. */
+export const furnitureBack = (k: string) => isFurniture(k) && !!piece(k).back;
 /** It fills its tiles. The rest lies on the floor or hangs on the wall, and can share a tile. */
 export const isSolid = (k: string) => isFurniture(k) && !piece(k).lies && !piece(k).hangs;
 export const lies = (k: string) => isFurniture(k) && !!piece(k).lies;
@@ -175,10 +180,16 @@ export interface RoomSpot extends Room {
   furniture: Thing[];
 }
 
+/** Looks for a thing in the whole level a place belongs to. From inside a building the rest can't be seen, so there it always says yes. */
+export const seek = (l: Level): Seek => (is) => !!l.room || l.things.some((t) => is(t) || !!t.inside?.things.some(is));
+
 /** So far apart that no screen shows two rooms. */
 const APART = 32;
 /** How a thing inside a building is told from one at the same spot in another place (levelFile.ts, placeId). */
-export const PLACES = 8192;
+const PLACES = 8192;
+
+/** The number of a spot inside building `home`. */
+export const roomPlace = (home: number, t: { x: number; y: number }) => home * PLACES + t.y * MAX + t.x + 1;
 
 /** Moves a thing to its place in the whole world: its tile, every tile it names, and every number other things know it by. */
 function moved(t: Thing, dx: number, dy: number, ids: number, place: number): Thing {
@@ -216,7 +227,7 @@ export function wholeWorld(l: Level, placeId: (t: Thing) => number): { level: Le
     const x0 = Math.min(...floor.map((c) => c.x)), y0 = Math.min(...floor.map((c) => c.y)), w = Math.max(...floor.map((c) => c.x)) - x0 + 1, h = Math.max(...floor.map((c) => c.y)) - y0 + 1;
     // On screen a room reaches as far left of its corner as it is deep.
     const x = right + APART + h, number = placeId(home);
-    const own = inside.things.filter((t) => hasFloor(inside.grid, t.x, t.y)).map((t) => moved(t, x - x0, -y0, ids, number * PLACES + t.y * MAX + t.x + 1));
+    const own = inside.things.filter((t) => hasFloor(inside.grid, t.x, t.y)).map((t) => moved(t, x - x0, -y0, ids, roomPlace(number, t)));
     const mat = own.find((t) => t.kind === 'mat');
     if (!mat) continue;
     const spot: RoomSpot = { ...inside.room!, x, y: 0, w, h, mat: { x: mat.x, y: mat.y }, door: { x: home.x + 3, y: home.y + 1 }, furniture: own.filter((t) => isFurniture(t.kind)) };
