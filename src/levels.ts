@@ -6,10 +6,10 @@ export type LevelDef = {
   music?: string; // a track in src/audio/sounds/, looping while the level plays
 };
 
-// shortcut: two test maps until the first real level exists.
 export const LEVELS: LevelDef[] = [
   { id: 'test', map: 'test', name: 'Test Yard' },
   { id: 'backyard', map: 'backyard', name: 'The Backyard' },
+  { id: 'logging-yard', map: 'logging-yard', name: 'Logging Yard' },
 ];
 
 export const levelById = (id: string) => LEVELS.find((l) => l.id === id);
