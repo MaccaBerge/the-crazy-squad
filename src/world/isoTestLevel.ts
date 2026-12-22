@@ -6,6 +6,7 @@ import type { Vec } from '../movement';
 import type { IsoGrid, IsoTile } from './iso';
 import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
+import type { LevelLight, LightKind } from './lighting';
 import type { PickupKind } from './pickups';
 import type { Fall } from './tileLook';
 import type { ValleyArt } from './valleyNature';
@@ -20,6 +21,8 @@ export interface IsoLevel {
   dogs: { kind: DogKind; tx: number; ty: number }[];
   trees: { name: TreeName; tx: number; ty: number }[];
   plants?: { kind: ValleyArt; tx: number; ty: number; flip?: boolean }[]; // placed in the level editor
+  light?: LevelLight; // unset: lighting.ts's DEFAULT_LIGHT
+  lights?: { kind: LightKind; tx: number; ty: number }[];
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
   verge?: boolean; // the reactive grass beside the first stairs, made for this level only
   falls: Fall[]; // cliff faces that carry a waterfall
@@ -94,5 +97,12 @@ export function isoTestLevel() {
     { kind: 'bruiser', tx: 23, ty: 20 },
     { kind: 'k9-cop', tx: 25, ty: 18 },
   ];
-  return { name: 'Terrace Trail', scatter: true, verge: true, cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] } satisfies IsoLevel;
+  // Lamplight for the evening: the way over the bridge and up to the cabin, and a fire by the start.
+  const lights: IsoLevel['lights'] = [
+    { kind: 'campfire', tx: 11, ty: 22 },
+    { kind: 'lantern', tx: 16, ty: 19 },
+    { kind: 'lantern', tx: 27, ty: 17 },
+    { kind: 'lantern', tx: 9, ty: 16 },
+  ];
+  return { name: 'Terrace Trail', lights, scatter: true, verge: true, cabin, dogs, grid: { w: W, h: H, tiles }, spawn: { x: 14 * TILE + 8, y: 22 * TILE + 8 }, trees, falls: [{ x: 11, y: 13 }, { x: 12, y: 13 }] } satisfies IsoLevel;
 }

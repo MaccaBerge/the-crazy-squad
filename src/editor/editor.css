@@ -67,7 +67,7 @@ body.playing :is(#top,#rail,#side,#zoom,#hint,.pop,#chip){display:none}
 @media(max-width:980px) and (min-width:721px){#hint{display:none}}
 @media(max-height:760px) and (min-width:721px){#rail button{min-height:52px}}
 @media(max-width:720px){
- #saved,#keysbtn,#from,#play em,#grid,body.folded #side{display:none!important}#lvl{max-width:118px}
+ #saved,#keysbtn,#from,#play em,#grid,#dusk,body.folded #side{display:none!important}#lvl{max-width:118px}
  #top{top:8px;left:8px;right:8px;gap:6px}#top button{padding:0 7px}#top #play{padding:0 14px 0 8px}
  #rail{left:0;right:0;bottom:0;top:auto;width:auto;flex-direction:row;border-radius:0;padding:4px 6px;max-height:none}
  #rail button{flex:1 0 58px;min-height:54px}
@@ -87,3 +87,5 @@ body.playing :is(#top,#rail,#side,#zoom,#hint,.pop,#chip){display:none}
 #play em{font-style:normal}
 .seg button{padding:0 2px}
 #menu h3{margin:0;font-size:14px;font-weight:400;color:var(--soft)}
+.slide{display:flex;align-items:center;gap:10px}.slide output{width:44px;text-align:right;font-variant-numeric:tabular-nums}
+.slide input{flex:1;height:32px;padding:0;border:0;background:none;accent-color:var(--ink);cursor:pointer}

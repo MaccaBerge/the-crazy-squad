@@ -1,10 +1,12 @@
 // The level as a list of pictures, back to front. Which picture goes where, and in what order, follows IsoView in the
-// game: the same sheets, the same tile looks (tileLook.ts), the same draw-order number (sortKey). Light is left to Play.
+// game: the same sheets, the same tile looks (tileLook.ts), the same draw-order number (sortKey). lightPreview.ts lights it.
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
 import { isDog, isPlant, type Level, type Thing } from '../world/levelFile';
+import { FLAMES, LIGHT_ART } from '../world/lightArt';
+import { isLight } from '../world/lighting';
 import { riverGlint } from '../world/river';
 import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLook';
 import { footPlants, isTree, plantFit, tuftAt, understory, type ValleyArt } from '../world/valleyNature';
@@ -97,6 +99,10 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   }
   const x = mid(t.x), y = mid(t.y), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z + 0.5);
   const base = { cut, ...p, ox: cut.w / 2, oy: cut.h, scale: 1, depth, thing: t };
+  if (isLight(t.kind)) {
+    const kind = t.kind, foot = LIGHT_ART[kind], frame = (tick: number) => art.light(kind, 1 + (tick + t.x * 3 + t.y) % FLAMES), whole = { ...base, ox: foot.x, oy: foot.y, scale: 0.5 };
+    return [{ ...whole, cut: art.light(kind, 0) }, { ...whole, cut: frame(0), frame, depth: depth + 0.01 }];
+  }
   if (t.kind === 'exit') return [{ ...base, oy: cut.h / 2, depth: depth - 0.1 }];
   if (t.kind === 'checkpoint') return [{ ...base, x: p.x + 7, ox: 0 }];
   if (t.kind !== 'start' && !isDog(t.kind)) return [base];

@@ -5,6 +5,7 @@ import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
 import { TILE } from './constants';
 import { passable, tileAt, type IsoGrid, type IsoTile } from './iso';
 import type { IsoLevel } from './isoTestLevel';
+import { DEFAULT_LIGHT, isLight, readLight, writeLight, type LevelLight, type LightKind } from './lighting';
 import { isPickupKind, type PickupKind } from './pickups';
 import { findFalls, type Piece } from './tileLook';
 import { treeArt, valleyArt, type ValleyArt } from './valleyNature';
@@ -16,8 +17,8 @@ export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 64;
 export const CABIN = 3; // tiles per wall
 
 export const isPlant = (k: string): k is ValleyArt => (valleyArt as readonly string[]).includes(k);
-export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind;
-const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k));
+export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind | LightKind;
+const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k) || isLight(k));
 export const isDog = (k: ThingKind): k is DogKind => (DOG_KINDS as readonly string[]).includes(k);
 
 /** Something standing on tile (x, y). A cabin's (x, y) is its north corner. */
@@ -27,12 +28,13 @@ export interface Level {
   name: string;
   look: Look; // the art set it is drawn with
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
+  light: LevelLight;
   grid: IsoGrid;
   things: Thing[];
 }
 
 export interface LevelFile {
-  format: 1;
+  format: 1 | 2; // 2 when it uses anything format 1 didn't have, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -40,6 +42,7 @@ export interface LevelFile {
   ground: string[]; // . grass, ~ water, = bridge, N or W stairs climbing that way
   path: string[]; // # where dirt lies on a tile's north corner
   pieces?: Record<string, Piece>; // "x,y" → a look picked by hand
+  light?: LevelLight; // the time of day and the mist, when they aren't the usual ones
   things: Thing[];
 }
 
@@ -55,10 +58,15 @@ export function writeLevel(l: Level): LevelFile {
   const { w, h, tiles } = l.grid, pieces: Record<string, Piece> = {};
   const rows = (f: (t: IsoTile) => string | number) => Array.from({ length: h }, (_, y) => tiles.slice(y * w, (y + 1) * w).map(f).join(''));
   tiles.forEach((t, i) => t.piece && (pieces[`${i % w},${Math.floor(i / w)}`] = t.piece));
+  // What came after format 1. Each feature's own file says what to write, or undefined when the level doesn't use it.
+  const light = writeLight(l.light);
+  const later = { ...(light ? { light } : {}) };
+  const newer = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind));
   return {
-    format: 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: newer ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(Object.keys(pieces).length ? { pieces } : {}),
+    ...later,
     things: l.things.map(({ kind, x, y, flip }) => ({ kind, x, y, ...(flip ? { flip } : {}) })),
   };
 }
@@ -66,7 +74,7 @@ export function writeLevel(l: Level): LevelFile {
 /** Reads a level file, and says what is wrong if it isn't one. */
 export function readLevel(data: unknown): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || f.format !== 1) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
   if (!(w >= MIN_SIZE && w <= MAX_SIZE && h >= MIN_SIZE && h <= MAX_SIZE) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
@@ -84,7 +92,7 @@ export function readLevel(data: unknown): Level {
     if (!isThing(t?.kind) || !Number.isInteger(t.x) || !Number.isInteger(t.y) || !tileAt(grid, t.x, t.y)) throw new Error(`This level has something unknown in it: ${JSON.stringify(t)}`);
     return { kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}) };
   });
-  return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, grid, things };
+  return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, light: readLight(f.light), grid, things };
 }
 
 /** The tiles a thing covers. */
@@ -102,7 +110,7 @@ function walls(l: Level): IsoGrid {
 export function toIsoLevel(l: Level): IsoLevel {
   const grid = walls(l), mid = (n: number) => n * TILE + TILE / 2;
   const start = l.things.find((t) => t.kind === 'start') ?? { x: grid.w >> 1, y: grid.h >> 1 };
-  const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [];
+  const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [], lights: NonNullable<IsoLevel['lights']> = [];
   for (const t of l.things) {
     // By place, so the treats someone has found stay found when the level around them changes.
     const id = t.y * MAX_SIZE + t.x + 1, box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
@@ -111,9 +119,10 @@ export function toIsoLevel(l: Level): IsoLevel {
     else if (isPickupKind(t.kind)) pickups.push({ id, kind: t.kind, x: mid(t.x), y: mid(t.y) });
     else if (isDog(t.kind)) dogs.push({ kind: t.kind, tx: t.x, ty: t.y });
     else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip });
+    else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: t.x, ty: t.y });
   }
   const cabin = l.things.find((t) => t.kind === 'cabin');
-  return { name: l.name, look: l.look, grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(grid), run: { zones, pickups }, ...(cabin ? { cabin: { x: cabin.x, y: cabin.y } } : {}) };
+  return { name: l.name, look: l.look, light: l.light, lights, grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, falls: findFalls(grid), run: { zones, pickups }, ...(cabin ? { cabin: { x: cabin.x, y: cabin.y } } : {}) };
 }
 
 /** What would stop the squad from finishing this level, in words for whoever builds it. */
@@ -136,7 +145,7 @@ export function problems(l: Level): string[] {
 
 export function newLevel(name: string, size = 32): Level {
   const tiles = Array.from({ length: size * size }, (): IsoTile => ({ h: 0, ground: 'grass' })), c = size >> 1;
-  return { name, look: 'valley', scatter: true, grid: { w: size, h: size, tiles }, things: [{ kind: 'start', x: c, y: c }] };
+  return { name, look: 'valley', scatter: true, light: { ...DEFAULT_LIGHT }, grid: { w: size, h: size, tiles }, things: [{ kind: 'start', x: c, y: c }] };
 }
 
 /** A level built in code, as something the editor can open. Gates and puzzles stay behind. */
@@ -155,6 +164,7 @@ export function fromIsoLevel(l: IsoLevel, run: { zones: Zone[]; pickups: { kind:
     ...l.dogs.map((d) => ({ kind: d.kind, x: d.tx, y: d.ty })),
     ...l.trees.map((t) => ({ kind: treeArt(t.name), x: t.tx, y: t.ty })),
     ...(l.plants ?? []).map((p) => ({ kind: p.kind, x: p.tx, y: p.ty, ...(p.flip ? { flip: true } : {}) })),
+    ...(l.lights ?? []).map((p) => ({ kind: p.kind, x: p.tx, y: p.ty })),
   ];
-  return { name: l.name, look: 'valley', scatter: l.scatter, grid: { w: l.grid.w, h: l.grid.h, tiles }, things };
+  return { name: l.name, look: 'valley', scatter: l.scatter, light: { ...(l.light ?? DEFAULT_LIGHT) }, grid: { w: l.grid.w, h: l.grid.h, tiles }, things };
 }

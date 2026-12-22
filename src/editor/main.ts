@@ -7,11 +7,14 @@ import type { Vec } from '../movement';
 import { DRAFT_KEY } from '../world/draft';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
+import { clockText, isLight } from '../world/lighting';
 import { LOOKS, newLevel, problems, readLevel, writeLevel, type Level, type Look, type Thing } from '../world/levelFile';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
 import { LevelDoc } from './document';
 import { blocked, brush, canErase, clearBuilt, copyNear, nearestStand, paint, place, remove, sameGround, setHeights, thingAt, type Cell, type Edges } from './edit';
+import { lightAct } from './lightPanel';
+import { drawLight } from './lightPreview';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
 import { DesktopStore } from './desktop';
@@ -28,7 +31,7 @@ function run(art: Art) {
   let open = saved.open;
   const doc = new LevelDoc(levels[open], changed);
   const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '' };
-  let grid = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
+  let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto ? 'auto' : o.piece);
   const refresh = () => (panel.show(o, doc.level, picked), redraw());
 
@@ -61,6 +64,8 @@ function run(art: Art) {
   function travel(step: 'undo' | 'redo') { const { name } = doc.level; doc[step](); doc.level.name = name; picked = undefined; levels[open] = doc.level; history(); refresh(); }
 
   // ---------- drawing ----------
+  /** Clicking the level puts down `o.thing`. */
+  const placing = () => o.tool === 'things' || o.tool === 'light';
   let items: Item[] = [], drawn = -1, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
   const redraw = () => { dirty = true; };
   const settle = (t: Thing) => { if (!calm.matches) (landed.set(t, performance.now()), (landing = performance.now() + LANDING)); };
@@ -75,9 +80,10 @@ function run(art: Art) {
     ctx.fillStyle = '#191a1b';
     ctx.fillRect(0, 0, view.width, view.height);
     let shown = list();
-    if (o.tool === 'things' && hover && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
+    if (placing() && hover && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
+    if (dusk || o.tool === 'light') drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     overlay(origin);
   }
 
@@ -118,7 +124,7 @@ function run(art: Art) {
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
     if (!hover) return;
     if (o.tool === 'ground' || o.tool === 'land') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
-    else if (o.tool === 'things') { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
+    else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
     else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
   }
@@ -172,7 +178,7 @@ function run(art: Art) {
       const cells = reach(h);
       if (o.pull) drag = { kind: 'pull', cells, from: cells.map((c) => tileAt(doc.level.grid, c.x, c.y)!.h), y: e.clientY, steps: 0, moved: false, lower: e.shiftKey };
       else (drag = { kind: 'level', last: at, height }), setHeights(doc.level, cells, () => height, edges());
-    } else if (o.tool === 'things') (drag = { kind: 'place', last: at, height }), put(h);
+    } else if (placing()) (drag = { kind: 'place', last: at, height }), put(h);
     else (drag = { kind: 'erase', last: at, height }), erase();
     doc.touch();
   }
@@ -249,7 +255,7 @@ function run(art: Art) {
     mouse = at;
     hover = cam.pick(doc.level.grid, at);
     if (e.button || space || !hover) drag = { kind: 'pan', last: at };
-    else if (e.altKey && (o.tool === 'ground' || o.tool === 'things')) eyedrop(at, hover);
+    else if (e.altKey && (o.tool === 'ground' || placing())) eyedrop(at, hover);
     else press(e, hover);
     chip();
     redraw();
@@ -301,7 +307,7 @@ function run(art: Art) {
 
   /** The note beside the pointer: a height, or why something can't go here. */
   function chip() {
-    const c = $('chip'), no = o.tool === 'things' && !drag && whyNot();
+    const c = $('chip'), no = placing() && !drag && whyNot();
     const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const text = mouse && hover ? no || height : '';
     c.hidden = !text;
@@ -336,6 +342,14 @@ function run(art: Art) {
 
   // ---------- options ----------
   function act(what: string, v: string) {
+    if (o.tool === 'light') lightAct(doc, what, v);
+    if (what === 'time' && document.activeElement?.id === 'hour') { // redrawing the panel would take the slider out of the hand
+      const hour = document.activeElement as HTMLInputElement;
+      hour.nextElementSibling!.textContent = clockText(+v);
+      hour.setAttribute('aria-valuetext', clockText(+v));
+      return redraw();
+    }
+    if (what === 'time' || what === 'settled') doc.commit();
     if (what === 'ground') (o.ground = v as Options['ground']), (o.piece = v === 'path' ? 15 : 0);
     if (what === 'piece') o.piece = +v;
     if (what === 'auto') o.auto = !o.auto;
@@ -367,6 +381,8 @@ function run(art: Art) {
   function setTool(id: ToolId) {
     o.tool = id;
     if (id !== 'move') picked = undefined;
+    if (id === 'light' && !isLight(o.thing)) o.thing = 'lantern';
+    if (id === 'things') o.category = CATALOGUE[o.thing].category;
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
     $('hint').textContent = TOOLS.find((t) => t.id === id)!.hint;
     $('side').scrollTop = 0;
@@ -398,6 +414,7 @@ function run(art: Art) {
   $('in').onclick = () => zoom(1);
   $('out').onclick = () => zoom(-1);
   $('fit').onclick = fit;
+  $('dusk').onclick = () => { dusk = !dusk; $('dusk').setAttribute('aria-pressed', String(dusk)); redraw(); };
   $('grid').onclick = () => { grid = !grid; $('grid').setAttribute('aria-pressed', String(grid)); redraw(); };
 
   // ---------- levels ----------
@@ -517,11 +534,12 @@ function run(art: Art) {
       if (e.code === 'KeyS') e.preventDefault(), saveNow();
       return;
     }
-    const tool = TOOLS['12345'.indexOf(e.key)], move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    const tool = TOOLS[+e.key - 1], move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
     else if (tool) setTool(tool.id);
     else if (e.key === '[' || e.key === ']') (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
     else if (e.code === 'KeyA') act('auto', '');
+    else if (e.code === 'KeyL') $('dusk').click();
     else if (e.code === 'KeyP') play(true);
     else if (e.key === '0') fit();
     else if (e.key === '+' || e.key === '=') zoom(1);

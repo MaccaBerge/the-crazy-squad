@@ -21,6 +21,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `readLevel`, `writeLevel`: file to `Level` and back. `readLevel` throws a message a level builder can read
 - `toIsoLevel`: a `Level` as the game plays it
 - `problems`: what would stop the squad from finishing
+- `light` (`src/world/lighting.ts`): the hour, whether time passes and the mist. Each later feature reads and writes its own key in its own file; `levelFile.ts` only calls it
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
 - `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 
@@ -30,7 +31,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 
 ## If you change this
 
-- **Hits:** every file in `public/assets/levels/` and every level saved in a builder's browser. Add keys with a default, or raise `format` and convert.
+- **Hits:** every file in `public/assets/levels/` and every level saved in a builder's browser. Add keys with a default. A level that uses anything format 1 never had is written as `format` 2, so an editor from before refuses it instead of dropping it: add to `newer` in `writeLevel`.
 - **Hits:** saved treats are remembered by tile. Moving one makes it a new treat.
 - **Hits:** `tileLook.ts` changes the look of the test level too.
 - **Does not hit:** Tiled maps.
