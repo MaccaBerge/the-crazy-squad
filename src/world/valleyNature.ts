@@ -106,10 +106,10 @@ export function standsAt(kind: ValleyArt, look?: Partial<PlantLook>): { x: numbe
   const { x, y } = readPlant(look), far = farthest(kind), keep = (n: number) => Math.max(-far, Math.min(far, n));
   return { x: keep(x), y: keep(y) };
 }
-/** A place off the middle for two numbers from 0 to 1. It leans away from water, cliffs, stairs, bridges and paths. */
+/** A place off the middle for two numbers from 0 to 1. It leans away from water, cliffs, stairs, bridges, paths and bare ground. */
 export function offTheMiddle(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, u: number, v: number, much = 1) {
-  const here = tileAt(grid,tx,ty)!, far = farthest(kind)*much, onPath = (t: typeof here) => !!t.path || t.ground === 'path';
-  const level = (dx: number, dy: number) => { const t = tileAt(grid,tx+dx,ty+dy); return !!t && t.h === here.h && !t.water && !t.ramp && t.ground !== 'bridge' && (onPath(here) || !onPath(t)); };
+  const here = tileAt(grid,tx,ty)!, far = farthest(kind)*much, onPath = (x: number, y: number) => { const t = tileAt(grid,x,y)!; return !!t.path || t.ground === 'path' || isBare(grid,x,y); };
+  const level = (dx: number, dy: number) => { const t = tileAt(grid,tx+dx,ty+dy); return !!t && t.h === here.h && !t.water && !t.ramp && t.ground !== 'bridge' && (onPath(tx,ty) || !onPath(tx+dx,ty+dy)); };
   const lean = (n: number, to: (side: number) => boolean) => { const d = Math.round((n*2-1)*far) || 0; return !d || to(Math.sign(d)) ? d : to(-Math.sign(d)) ? -d : 0; };
   return { x: lean(u, side => level(side,0)), y: lean(v, side => level(0,side)) };
 }
