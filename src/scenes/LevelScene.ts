@@ -23,7 +23,7 @@ import { LocalController } from '../input/localController';
 import { defaultMove, stepVelocity } from '../movement';
 import { Party, SWAP_ACTIONS, type SwapAction } from '../party/party';
 import { DEFAULT_WEATHER, isWeather, WEATHER } from '../nature/weather';
-import { DEFAULT_SKY, readWeather, windOf } from '../world/levelWeather';
+import { DEFAULT_SKY, readWeather, windOf, type LevelWeather } from '../world/levelWeather';
 import { readLight } from '../world/lighting';
 import { Fog } from '../nature/fog';
 import { Waterfalls } from '../nature/waterfall';
@@ -58,7 +58,9 @@ import { type LevelDef, levelById, LEVELS, nextLevel } from '../levels';
 import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/storage';
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
 import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
+import { Ambience } from '../audio/ambience';
 import { playMusic, sfx } from '../audio/sound';
+import { DEFAULT_SOUND, readSound, type LevelSound } from '../world/levelSound';
 import { note, text } from '../ui/font';
 import { lastDevice } from '../input/gamepad';
 import { CUTSCENES, riverStops } from '../story/cutscenes';
@@ -148,6 +150,9 @@ function beside(to: Vec, from: Vec): Vec {
 
 export class LevelScene extends Phaser.Scene {
   private iso?: IsoView;
+  private ambience?: Ambience;
+  private music?: LevelSound['music']; // what the level's file asks for
+  private sky: LevelWeather = DEFAULT_SKY;
   private isoName = '';
   private entrance?: Vec;
   private biteGap = 0;
@@ -417,7 +422,7 @@ export class LevelScene extends Phaser.Scene {
     this.shooting = false;
     this.input.keyboard!.on('keydown-G', (e: KeyboardEvent) => { if (!e.repeat) this.shooting = !this.shooting; });
     this.scene.launch('hud', { party: this.party });
-    playMusic(this, this.level?.music);
+    playMusic(this, this.level?.music ?? (this.music === 'none' ? undefined : this.music));
 
     // Pause: Esc / P, and on its own when the window loses focus or the tab is hidden (game flow blueprint §7).
     // In the level editor's frame a click on the panel beside the game takes the focus, and the game should run on.
@@ -475,14 +480,18 @@ export class LevelScene extends Phaser.Scene {
     }
   }
 
-  /** The level editor plays its draft in a frame and can change the light and the weather while it runs (editor/main.ts). */
+  /** The level editor plays its draft in a frame and can change the light, the weather and the sound while it runs (editor/main.ts). */
   private listenToEditor() {
     if (window.parent === window) return;
+    this.sound.pauseOnBlur = false; // a click on the panel beside the game takes the focus, and the sound should go on
     const hear = (e: MessageEvent) => {
       if (e.source !== window.parent || e.origin !== location.origin || !e.data?.light) return;
       const weather = readWeather(e.data.weather);
       Object.assign(tuning, windOf(weather));
-      this.iso?.weather.tune(readLight(e.data.light), weather);
+      this.iso?.weather.tune(readLight(e.data.light), (this.sky = weather));
+      const sound = readSound(e.data.sound);
+      this.ambience?.tune(sound);
+      playMusic(this, sound.music === 'none' ? undefined : sound.music);
     };
     window.addEventListener('message', hear);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => window.removeEventListener('message', hear));
@@ -496,7 +505,10 @@ export class LevelScene extends Phaser.Scene {
     if (!chosen) this.reviewSpots(level);
     this.travelled.set(0, 0);
     Object.assign(tuning, windOf(level.weather ?? DEFAULT_SKY));
+    this.sky = level.weather ?? DEFAULT_SKY;
     this.iso = new IsoView(this, level);
+    this.ambience = new Ambience(this, level);
+    this.music = (level.sound ?? DEFAULT_SOUND).music;
     if (chosen) this.listenToEditor();
     this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
     this.physics.world.setBounds(0, 0, level.grid.w * TILE, level.grid.h * TILE);
@@ -563,7 +575,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   private createTopDown() {
-    this.iso = undefined;
+    this.iso = this.ambience = this.music = undefined;
     this.entrance = undefined;
     this.isoNav = undefined;
     const { map, layers, colliders } = loadMap(this, this.mapKey);
@@ -1881,6 +1893,7 @@ export class LevelScene extends Phaser.Scene {
     this.worldT += (delta / 1000) * this.slow;
     const worldDt = Math.min(delta / 1000, 0.05) * this.slow;
     this.iso?.weather(worldDt,tuning);
+    if (this.iso) this.ambience?.update(this.playerFeet, { ...this.iso.weather.air(), wind: this.sky.wind, snowy: !!this.iso.snow }, delta / 1000);
     const velocity = this.iso ? this.travelled : s.body.velocity;
     if (this.iso) this.iso.place({ x: s.body.center.x, y: s.body.bottom }, this.party.active.body, worldDt);
     if (this.iso?.snow) {

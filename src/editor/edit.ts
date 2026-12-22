@@ -3,6 +3,7 @@
 import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, isPlant, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { isTree } from '../world/valleyNature';
+import { isSound } from '../world/levelSound';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
 import { dress, twin } from '../world/story';
 import { pieceNow, tileTop, type Piece } from '../world/tileLook';
@@ -94,7 +95,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
       for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.piece; }
       continue;
     }
-    if (on && (on.kind === 'crossing') !== (ground === 'water')) {
+    if (on && !isSound(on.kind) && (on.kind === 'crossing') !== (ground === 'water')) {
       if (on.kind === 'start' || on.kind === 'cabin') continue;
       l.things.splice(l.things.indexOf(on), 1);
     }
@@ -129,6 +130,7 @@ export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?
   const g = l.grid, t = tileAt(g, x, y);
   if (!t) return 'Outside the level';
   const taken = (a: number, b: number) => { const on = thingAt(l, a, b); return on && on !== moving; };
+  if (isSound(kind)) return taken(x, y) ? 'Something is already here' : undefined; // it stands on nothing, so water and stairs are fine
   if (kind === 'bridge' || kind === 'crossing') return !t.water ? `${kind === 'bridge' ? 'Bridges' : 'Ice paths'} go on water` : taken(x, y) ? 'Something is already here' : undefined;
   if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken(x, y) ? undefined : 'Stairs go at the foot of a one-step cliff';
   for (const [a, b] of footprint({ kind, x, y })) {

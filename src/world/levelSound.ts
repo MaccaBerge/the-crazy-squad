@@ -1,0 +1,101 @@
+// A level's sound: its music, the sounds nature makes by itself, and sounds placed in it. The game (audio/ambience.ts) and
+// the level editor (editor/soundPanel.ts) both read it from here. No Phaser.
+
+import type { Vec } from '../movement';
+import type { IsoGrid } from './iso';
+import type { Wind } from './levelWeather';
+
+/** The music there is to choose from. Files: src/audio/sounds/music, made by `npm run sounds` (art/sounds/music.mjs). */
+export const TRACKS = ['valley', 'woods', 'night', 'snow', 'sneak', 'hunt'] as const;
+export type Track = (typeof TRACKS)[number];
+export const isTrack = (k: unknown): k is Track => (TRACKS as readonly unknown[]).includes(k);
+
+/** Loops in src/audio/sounds/nature (art/sounds/nature.mjs). */
+export const LOOPS = ['river', 'falls', 'wind', 'fire', 'rain', 'birds', 'crickets'] as const;
+export type Loop = (typeof LOOPS)[number];
+
+export interface LevelSound {
+  music: Track | 'none';
+  nature: boolean; // water, fires, wind, rain, birds and crickets are heard by themselves
+}
+/** What a level has when its file doesn't say. */
+export const DEFAULT_SOUND: Readonly<LevelSound> = { music: 'none', nature: true };
+
+/** Reads the `sound` key of a level file. Anything missing or odd becomes the default. */
+export function readSound(data: unknown): LevelSound {
+  const s = (data && typeof data === 'object' ? data : {}) as Partial<LevelSound>;
+  return { music: isTrack(s.music) ? s.music : DEFAULT_SOUND.music, nature: s.nature !== false };
+}
+/** Only what differs from the usual, or undefined. */
+export function writeSound(s: LevelSound): Partial<LevelSound> | undefined {
+  const changed = (Object.keys(DEFAULT_SOUND) as (keyof LevelSound)[]).filter((k) => s[k] !== DEFAULT_SOUND[k]);
+  return changed.length ? Object.fromEntries(changed.map((k) => [k, s[k]])) : undefined;
+}
+
+// ---------- sounds placed in the level ----------
+/** The kinds of thing that make a sound, and how many tiles away each is usually heard. */
+export const PLACED_SOUNDS = { 'sound-river': 7, 'sound-falls': 10, 'sound-wind': 9, 'sound-fire': 6, 'sound-birds': 9, 'sound-crickets': 8 } as const;
+export type SoundKind = keyof typeof PLACED_SOUNDS;
+export const SOUND_KINDS = Object.keys(PLACED_SOUNDS) as SoundKind[];
+export const isSound = (k: unknown): k is SoundKind => typeof k === 'string' && Object.hasOwn(PLACED_SOUNDS, k);
+export const loopOf = (k: SoundKind) => k.slice('sound-'.length) as Loop;
+
+export interface Voice {
+  reach: number; // tiles
+  loud: number; // per cent
+}
+export const VOICE_RANGES = { reach: [2, 24], loud: [10, 200] } as const;
+const within = (n: unknown, [low, high]: readonly [number, number], or: number) => (typeof n === 'number' && Number.isFinite(n) ? Math.max(low, Math.min(high, Math.round(n))) : or);
+export function readVoice(kind: SoundKind, data: unknown): Voice {
+  const v = (data && typeof data === 'object' ? data : {}) as Partial<Voice>;
+  return { reach: within(v.reach, VOICE_RANGES.reach, PLACED_SOUNDS[kind]), loud: within(v.loud, VOICE_RANGES.loud, 100) };
+}
+/** Only what differs from the usual for that kind, or undefined. */
+export function writeVoice(kind: SoundKind, data: unknown): Partial<Voice> | undefined {
+  const { reach, loud } = readVoice(kind, data), changed = { ...(reach === PLACED_SOUNDS[kind] ? {} : { reach }), ...(loud === 100 ? {} : { loud }) };
+  return Object.keys(changed).length ? changed : undefined;
+}
+
+// ---------- what is heard where ----------
+/** Something that sounds, in tiles. */
+export interface Source extends Vec, Voice { loop: Loop }
+/** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. */
+export type Heard = Record<Loop, { loud: number; pan: number }>;
+export interface Air { night: number; rain: number; wind: Wind; snowy: boolean }
+
+const BREATH: Record<Wind, number> = { still: 0, breeze: 0.2, windy: 0.6, storm: 1 };
+const WATER = { reach: 7, enough: 8 }; // tiles; a pool with fewer tiles than `enough` in earshot is quieter
+
+/** What a level sounds like from where the squad stands. */
+export class Soundscape {
+  private readonly water: Vec[] = [];
+  private readonly own: Source[];
+  constructor(grid: IsoGrid, falls: Vec[], fires: Vec[], private readonly placed: Source[]) {
+    grid.tiles.forEach((t, i) => { if (t.water || t.ground === 'bridge') this.water.push({ x: (i % grid.w) + 0.5, y: Math.floor(i / grid.w) + 0.5 }); });
+    const at = (loop: Loop, reach: number, loud: number) => ({ x, y }: Vec): Source => ({ loop, reach, loud, x: x + 0.5, y: y + 0.5 });
+    this.own = [...falls.map(at('falls', PLACED_SOUNDS['sound-falls'], 100)), ...fires.map(at('fire', PLACED_SOUNDS['sound-fire'], 100))];
+  }
+
+  /** `at` in tiles. The loudest of a kind is the one you hear, so ten fires are not ten times as loud. */
+  heard(at: Vec, air: Air, nature: boolean): Heard {
+    const out = Object.fromEntries(LOOPS.map((l) => [l, { loud: 0, pan: 0 }])) as Heard;
+    const near = (s: Source, share = 1) => {
+      const dx = s.x - at.x, dy = s.y - at.y, k = 1 - Math.hypot(dx, dy) / s.reach, loud = k > 0 ? (s.loud / 100) * share * k ** 1.5 : 0;
+      // Right on the screen is x going up and y going down. Never all the way to one ear.
+      if (loud > out[s.loop].loud) out[s.loop] = { loud, pan: Math.max(-1, Math.min(1, (dx - dy) / s.reach)) * 0.6 };
+    };
+    if (nature) {
+      this.own.forEach((s) => near(s));
+      let first: Vec | undefined, far = WATER.reach, count = 0;
+      for (const w of this.water) { const d = Math.hypot(w.x - at.x, w.y - at.y); if (d < WATER.reach) count++; if (d < far) (far = d), (first = w); }
+      if (first) near({ ...first, loop: 'river', reach: WATER.reach, loud: 100 }, Math.min(1, count / WATER.enough));
+      const dry = 1 - Math.min(1, air.rain * 1.5), alive = air.snowy ? 0 : dry;
+      out.wind.loud = BREATH[air.wind];
+      out.rain.loud = air.snowy ? 0 : air.rain ** 0.6; // snow falls without a sound
+      out.birds.loud = alive * Math.max(0, 1 - air.night * 1.6);
+      out.crickets.loud = alive * Math.max(0, air.night * 1.6 - 0.6);
+    }
+    this.placed.forEach((s) => near(s));
+    return out;
+  }
+}

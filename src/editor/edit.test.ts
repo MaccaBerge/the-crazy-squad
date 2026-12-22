@@ -146,3 +146,12 @@ test('tall grass grows on grass, never turns water or stairs into land, and is c
   paint(l, [{ x: 5, y: 5 }], 'grass', 'auto');
   expect(at(5, 5).tall).toBeUndefined();
 });
+
+test('a sound can be placed over water and stays when the ground under it is repainted', () => {
+  const l = newLevel('t', 16);
+  paint(l, [{ x: 3, y: 3 }], 'water', 'auto');
+  expect(place(l, 'sound-river', 3, 3)).toMatchObject({ kind: 'sound-river' });
+  expect(place(l, 'sound-birds', 3, 3)).toBeUndefined();
+  paint(l, [{ x: 3, y: 3 }], 'grass', 'auto');
+  expect(l.things.some((t) => t.kind === 'sound-river')).toBe(true);
+});

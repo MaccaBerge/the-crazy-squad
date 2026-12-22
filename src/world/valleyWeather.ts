@@ -236,5 +236,5 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     overcast=steadyCloud(sky.rain);
     nextLight=0;
   }
-  return Object.assign(step,{tune,light:light as Readonly<LevelLight>});
+  return Object.assign(step,{tune,light:light as Readonly<LevelLight>,/** What the hour and the rain are now, for the sounds. */ air:()=>({night:enabled?sky.night:0,rain})});
 }

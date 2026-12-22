@@ -10,6 +10,7 @@
     "test": "vitest run",
     "levels": "node scripts/importLevels.mjs",
     "art": "node art/build.mjs && node art/tilesets.mjs && node art/trees/autumn.mjs && node art/dogs.mjs",
+    "sounds": "node art/sounds/build.mjs",
     "art:title": "node art/title.mjs"
   },
   "dependencies": {
