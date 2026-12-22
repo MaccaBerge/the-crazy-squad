@@ -11,4 +11,5 @@
 - [Map loading](map-loading.md) - Tiled maps to layers and colliders (verified)
 - [Snow](snow.md) - Snow painted on isometric levels, the tracks in it, and what it does to Jonas' ice (verified)
 - [Spawner](spawner.md) - Entity objects in a map to game objects (verified)
+- [Story](story.md) - Scenes, puzzles and gates in isometric levels, from the level file to the running game (verified)
 - [Zones](zones.md) - Checkpoints, level exits, cutscene triggers (verified)
