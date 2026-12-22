@@ -1,7 +1,7 @@
-import { sheet } from './look';
+import { isTwilight, sheet } from './look';
 import { rainfall, shower, wetGround } from './rain';
 import { snowfall } from './snowfall';
-import { transmission } from './canopy';
+import { beamLight } from './canopy';
 import { rayLean, type valleyLight } from './valleyLight';
 import { probe } from '../valleyPerf';
 import { terrainShadows, type ShadowReceiver } from './terrainShadows';
@@ -57,7 +57,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     // Not the summer banks: they contain meadow pixels too, so their light stays identical to the grass beside them.
     wet:img.texture.key==='banks' || (img.texture.key==='crossing' && Number(img.frame.name)>=4),
   }));
-  const foliage=scenery.filter(img=>['rooted:spruce','rooted:birch','rooted:heather','nature:fern','meadow-tufts'].includes(img.texture.key.split('~')[0]));
+  const foliage=scenery.filter(img=>/^(rooted:|nature:fern|meadow-tufts)/.test(img.texture.key));
   const bounds=scene.cameras.main.getBounds();
   const veil=scene.add.rectangle(bounds.centerX,bounds.centerY,bounds.width,bounds.height,0xffffff).setDepth(21);
   glowTexture(scene);
@@ -102,9 +102,10 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   };
   const relight=(all=true)=>lamplight.update(elapsed,enabled?lampPower(sky,light):0,paint,all);
   let inside=false;
+  const moonlit=isTwilight(), around=moonlit?0x0b2530:0x24452f; // the twilight look's beams are the moon's
   function illuminate(s:Sky) {
     veil.setFillStyle(s.haze,s.veil).setVisible(enabled);
-    if(!inside) scene.cameras.main.setBackgroundColor(enabled?mixLight(0x24452f,0x091a36,s.night):0x24452f);
+    if(!inside) scene.cameras.main.setBackgroundColor(enabled?mixLight(around,0x091a36,s.night):around);
     const skyTint=underCloud(s.tint,cloudCover,s.night);
     const damp=mixLight(skyTint,0x293944,wetness*.38);
     const path=mixLight(skyTint,damp,.82);
@@ -115,7 +116,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     }
     relight();
     const lightTint=mixLight(0xffffff,0x6ba5ff,s.night);
-    for(const layer of ground) layer.setVisible(enabled).setAlpha(s.shade).setTint(lightTint);
+    for(const layer of ground) layer.setVisible(enabled).setAlpha(s.shade*(moonlit?.5:1)).setTint(lightTint);
   }
   const keys=scene.input.keyboard!;
   keys.on('keydown',(e:KeyboardEvent)=>{
@@ -172,7 +173,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     for(const gap of gaps) {
       const {beam,pool,samples}=gap;
       const cloud=.7+.3*Math.sin((beam.x-cloudX)/42+(beam.y-cloudY)/65);
-      const intensity=enabled ? Math.min(1,light.beams/100*sky.beam*transmission(samples,sun)*cloud*(1-cloudCover*.94)) : 0;
+      const intensity=enabled ? Math.min(1,light.beams/100*beamLight(sky,samples,sun,moonlit)*cloud*(1-cloudCover*.94)) : 0;
       gap.light=intensity;
       beam.setRotation(rayAngle).setAlpha(intensity);
       pool.setAlpha(intensity*.82);

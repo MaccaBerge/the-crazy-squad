@@ -5,7 +5,7 @@ import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
 import type { Level } from '../world/levelFile';
-import { transmission } from '../world/canopy';
+import { beamLight } from '../world/canopy';
 import { steadyCloud } from '../world/levelWeather';
 import { flicker, glowShares, isLight, lampNumbers, lampPower, moodSky, phaseAt, underCloud } from '../world/lighting';
 import { shadowAt } from '../world/valleyClock';
@@ -16,7 +16,8 @@ const channels = (c: number) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
 const css = (c: number[], a = 1) => `rgba(${c.join()},${a})`;
 const map = document.createElement('canvas');
 const ray = document.createElement('canvas');
-(ray.width = 96), (ray.height = 320), paintRay(ray.getContext('2d')!);
+const moonRay = document.createElement('canvas');
+for (const [c, moon] of [[ray, false], [moonRay, true]] as const) (c.width = 96), (c.height = 320), paintRay(c.getContext('2d')!, moon);
 const OPEN = new Float32Array(33).fill(1); // nothing stands in the sun's way
 
 /** A soft round pool, squashed to lie on the ground when `squash` is 0.5. */
@@ -56,14 +57,14 @@ export function drawLight(ctx: CanvasRenderingContext2D, l: Level, origin: Vec, 
   ctx.globalCompositeOperation = 'lighter';
   const share = glowShares(lamps.map((p) => ({ x: p.x, y: p.y - p.height * scale })), (n) => lamps[n].glow * scale, false);
   lamps.forEach((p, n) => pool(ctx, p.x, p.y - p.height * scale, p.glow * scale, 1, channels(p.air), share[n] * Math.min(1, 0.4 * p.live)));
-  const sun = shadowAt(phase), beam = Math.min(1, l.light.beams / 100 * sky.beam * transmission(OPEN, sun) * 0.85 * (1 - 0.94 * cloud));
+  const sun = shadowAt(phase), beam = Math.min(1, l.light.beams / 100 * beamLight(sky, OPEN, sun, l.look === 'twilight') * 0.85 * (1 - 0.94 * cloud));
   ctx.globalAlpha = beam;
   if (beam > 0.01) for (const t of l.things) if (t.kind === 'sunbeam') {
     const p = spot(t);
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.rotate(rayLean(sun.angle));
-    ctx.drawImage(ray, -24 * scale, -160 * scale, 48 * scale, 160 * scale);
+    ctx.drawImage(l.look === 'twilight' ? moonRay : ray, -24 * scale, -160 * scale, 48 * scale, 160 * scale);
     ctx.restore();
   }
   ctx.restore();

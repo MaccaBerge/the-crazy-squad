@@ -17,15 +17,16 @@ import { isSecret, secretFields, secretSpots, type Secret, type SecretKind } fro
 import { readSnow, writeSnow } from './snow';
 import { readTall, writeTall } from './tallGrass';
 import { findFalls, type Piece } from './tileLook';
-import { isTree, treeArt, valleyArt, type ValleyArt } from './valleyNature';
+import { readFloors, writeFloors } from './twilight';
+import { isTree, isTwilightOnly, plantArt, treeArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
 
-export const LOOKS = ['valley', 'summer'] as const;
+export const LOOKS = ['valley', 'summer', 'twilight'] as const;
 export type Look = (typeof LOOKS)[number];
 export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 64;
 export const CABIN = 3; // tiles per wall
 
-export const isPlant = (k: string): k is ValleyArt => (valleyArt as readonly string[]).includes(k);
+export const isPlant = (k: string): k is ValleyArt => (plantArt as readonly string[]).includes(k);
 export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind | LightKind | 'sunbeam' | StoryKind | 'group' | SecretKind | SoundKind | FurnitureKind;
 const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin', 'sunbeam', 'group'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k) || isLight(k) || isStory(k) || isSecret(k) || isSound(k) || isFurniture(k));
 /** What can be inside a building: everything but nature, and what is about getting to another level. */
@@ -67,13 +68,14 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
   heights: string[]; // a digit per tile
   ground: string[]; // . grass, ~ water, = bridge, N or W stairs climbing that way
   path: string[]; // # where dirt lies on a tile's north corner
+  floor?: string[]; // another kind of ground on a tile's north corner: d deep, e earth, r rock, w wet (twilight.ts)
   pieces?: Record<string, Piece>; // "x,y" → a look picked by hand
   light?: Partial<LevelLight>; // the time of day, the mist and the mood, when they aren't the usual ones
   weather?: Partial<LevelWeather>;
@@ -109,7 +111,7 @@ export function writeLevel(l: Level): LevelFile {
   const rows = (f: (t: IsoTile) => string | number) => Array.from({ length: h }, (_, y) => tiles.slice(y * w, (y + 1) * w).map(f).join(''));
   tiles.forEach((t, i) => t.piece && (pieces[`${i % w},${Math.floor(i / w)}`] = t.piece));
   // What came after format 1. Each feature's own file says what to write, or undefined when the level doesn't use it.
-  const light = writeLight(l.light), snow = writeSnow(l.grid), weather = writeWeather(l.weather), tall = writeTall(l.grid), wild = writeWild(l.wild), sound = writeSound(l.sound);
+  const light = writeLight(l.light), snow = writeSnow(l.grid), weather = writeWeather(l.weather), tall = writeTall(l.grid), wild = writeWild(l.wild), sound = writeSound(l.sound), floor = writeFloors(l.grid);
   const later = { ...(light ? { light } : {}), ...(weather ? { weather } : {}), ...(snow ? { snow } : {}) };
   const second = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind) || isStory(t.kind));
   const third = !!weather || newLight(light) || l.things.some((t) => t.kind === 'sunbeam' || lampField(t).lamp);
@@ -117,11 +119,13 @@ export function writeLevel(l: Level): LevelFile {
   const fifth = things.some((t) => t.dog || t.group || t.scene?.start === 'beaten');
   const sixth = things.some((t) => isSecret(t.kind) || t.scene?.start === 'treats');
   const seventh = !!sound || things.some((t) => isSound(t.kind));
+  const tenth = l.look === 'twilight' || !!floor || things.some((t) => isTwilightOnly(t.kind));
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
+    ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...later,
     ...(tall ? { tall } : {}),
@@ -148,7 +152,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
   if (!(w >= least && w <= most && h >= least && h <= most) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
@@ -164,6 +168,7 @@ export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Lev
   const grid = { w, h, tiles };
   readSnow(grid, f.snow);
   readTall(grid, f.tall);
+  readFloors(grid, f.floor);
   const things = readThings(f.things, grid, (t) => !isFurniture(t.kind));
   return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, wild: readWild(f.wild), light: readLight(f.light), weather: readWeather(f.weather), sound: readSound(f.sound), grid, things };
 }

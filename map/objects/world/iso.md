@@ -83,3 +83,7 @@ Use `?map=iso&perf=review` for three stationary 60-second samples per location a
 ## Summer terrain
 
 Use `&palette=summer` for PixelLab summer grass, paths and riverbanks, or `&palette=study` for the previous colour study. Omit both for original terrain. Run `node art/packSummer.mjs` to project the two 32×32 source sets in art/pixellab/summer onto 64×32 diamonds. The 16 path masks follow grid corners. The 512 bank masks use cell centres. Mixed grass and water tiles receive meadow lighting to avoid colour seams.
+
+## The twilight look
+
+`twilight.ts` paints each tile's top from a 256 px square of texture per kind of ground, looked up by place, so it runs on from tile to tile. The six kinds lie on tile corners, and the edge between two wanders by one of 16 fixed shapes that agree on every tile edge. `toTwilight` recolours the valley's cliffs, shores, stairs and bridges as they load. The plants are drawn by `art/twilight.mjs` at twice their size and shown at half, as all isometric art is. At night, `beamLight` (`canopy.ts`) makes placed sunbeams moonbeams. See it at `?map=iso&level=twilight-clearing`.

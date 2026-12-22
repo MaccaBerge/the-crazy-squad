@@ -1,6 +1,6 @@
 # Level editor blueprint
 
-Our own editor for isometric levels, made so Christian can build a level without touching code. It replaces Tiled for new levels. Open it with `npm run dev` at `http://localhost:5173/editor.html`.
+Our own editor for isometric levels, made so Christian can build a level without touching code. It replaces Tiled for new levels. Open it with `npm run dev` at `http://localhost:5173/editor.html`. Add `?level=<name>` to open a level from `public/assets/levels/`; your own changed copy opens if you have one. The same levels are in the menu under the level's name, as "From the game", in the Mac app too.
 
 ## What it should feel like
 
@@ -20,6 +20,9 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/world/levelFile.ts` | the level format: read, check, write, and turn into what the game plays |
 | `src/world/tileLook.ts` | which picture a tile gets, bridges' direction, where waterfalls are |
 | `src/world/lighting.ts` | a level's hour, mood and mist, and each lamp's colour, reach and brightness |
+| `src/world/twilight.ts` | the Painterly Twilight look: its kinds of ground and how they meet, and older terrain art in its colours |
+| `src/editor/twilightArt.ts` | that look's art on the canvas |
+| `art/twilight.mjs` | packs its ground and plants from `art/pixellab/twilight/` |
 | `src/world/levelWeather.ts` | a level's rain and wind |
 | `src/world/lightArt.ts` | paints the lantern and the campfire |
 | `src/world/chosenLevel.ts` | loads the level the URL asks for |
@@ -97,8 +100,8 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin |
-| `name`, `look` | the title, and the art set: `valley` or `summer` |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants |
+| `name`, `look` | the title, and the art set: `valley`, `summer` or `twilight` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
@@ -106,6 +109,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `heights` | a digit per tile, 0 to 7 |
 | `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way |
 | `path` | `#` where dirt lies on the tile's north corner |
+| `floor` | what lies on the tile's north corner in the twilight look: `d` deep forest floor, `e` packed earth, `r` rock, `w` wet ground. Left out when there is none |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `tall` | `^` where tall grass grows. Left out when there is none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
@@ -129,6 +133,8 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 - **Lamps close together share one glow** (`glowShares`), so a camp full of them stays readable instead of turning white.
 - **Thick mist covers, natural mist brightens.** Thick mist drifts over the level in banks at any hour.
 - **Darkening a level brings its lamps up**, whatever the hour.
+- **The twilight look has more ground and more plants.** Deep forest floor, packed earth, rock and wet ground are offered in the Ground tool only there, and so are the oak, the pine and ten smaller things. Another look draws packed earth as a path and leaves the other three out. Water, cliffs, stairs and bridges are the valley's in twilight colours; the cabin keeps its own. The texture belongs to the place and not to the tile, so no grid shows.
+- **Sunbeams at night are moonbeams:** cooler and fainter.
 - **Sunbeams you place take over** from the few that fall by themselves, and always find a gap in the leaves. They lean and fade with the sun.
 - **Weather either comes and goes or lasts.** Lasting rain starts with wet ground.
 - **Light, weather and sound can be changed while the game runs.** The button beside "Back to building" opens the same options over the game. The game gets each change in a message and the level keeps it. Lamps and sunbeams are placed while building.

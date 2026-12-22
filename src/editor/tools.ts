@@ -1,6 +1,7 @@
 // The tools and everything that can be placed, in the words the editor uses.
 
-import { isIndoors } from '../world/levelFile';
+import { isIndoors, type Look } from '../world/levelFile';
+import { isTwilightOnly } from '../world/valleyNature';
 import { FURNITURE_KINDS } from '../world/rooms';
 import type { Placeable } from './edit';
 
@@ -39,6 +40,18 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
   fern: { name: 'Fern', category: 'Plants' },
   heather: { name: 'Heather', category: 'Plants' },
   granite: { name: 'Rocks', category: 'Plants' },
+  oak: { name: 'Oak', category: 'Plants' },
+  pine: { name: 'Pine', category: 'Plants' },
+  sapling: { name: 'Small spruce', category: 'Plants' },
+  'young-birch': { name: 'Small birch', category: 'Plants' },
+  shrub: { name: 'Round bush', category: 'Plants' },
+  blueberry: { name: 'Blueberries', category: 'Plants' },
+  juniper: { name: 'Juniper', category: 'Plants' },
+  boulder: { name: 'Mossy boulder', category: 'Plants' },
+  stones: { name: 'Mossy stones', category: 'Plants' },
+  stump: { name: 'Stump', category: 'Plants' },
+  log: { name: 'Fallen log', category: 'Plants' },
+  snag: { name: 'Dead tree', category: 'Plants' },
   'k9-cop': { name: 'K9 cop', category: 'Enemies' },
   bruiser: { name: 'Bruiser', category: 'Enemies' },
   'heavy-gunner': { name: 'Heavy gunner', category: 'Enemies' },
@@ -87,9 +100,9 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
 export const PLACEABLE = Object.keys(CATALOGUE) as Placeable[];
 
 /** What there is to place: out in the level, or inside a building. */
-export const offered = (k: Placeable, indoors: boolean) => (indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
+export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley') => (look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
 
-export function search(query: string, category: Category, indoors = false): Placeable[] {
+export function search(query: string, category: Category, indoors = false, look: Look = 'valley'): Placeable[] {
   const q = query.trim().toLowerCase();
-  return PLACEABLE.filter((k) => offered(k, indoors) && (q ? `${CATALOGUE[k].name} ${CATALOGUE[k].category}`.toLowerCase().includes(q) : CATALOGUE[k].category === category));
+  return PLACEABLE.filter((k) => offered(k, indoors, look) && (q ? `${CATALOGUE[k].name} ${CATALOGUE[k].category}`.toLowerCase().includes(q) : CATALOGUE[k].category === category));
 }

@@ -11,31 +11,35 @@ import { AURA, poseFor, pushFor, seeded, springStep } from '../nature/grass';
 import { TILE } from './constants';
 import { project, STEP, surfaceZ, tileAt, type IsoGrid, type IsoTile } from './iso';
 import { tileTop } from './tileLook';
+import { isTwilight } from './look';
+import { TALL_COLOURS } from './twilight';
 
-const key='tall-grass';
+const sheetKey=()=>isTwilight() ? 'tall-grass~twilight' : 'tall-grass';
 /** The sheet: a row per variant, a column per pose from bent left to bent right. The level editor draws the middle one. */
 export const TUFT={w:48,h:24,poses:7,variants:4,upright:3};
-export function paintTall(ctx:CanvasRenderingContext2D) {
+const GREEN=['#263e20','#486327','#708930','#8daa39','#c5c55a'];
+export function paintTall(ctx:CanvasRenderingContext2D,[root,low,high,tip1,tip2]:readonly string[]=GREEN) {
   for(let variant=0;variant<4;variant++) for(let pose=-3;pose<=3;pose++) {
     const random=seeded(370+variant);
     const left=(pose+3)*48,base=variant*24+23;
     for(let blade=0;blade<20;blade++) {
-      const root=left+13+Math.floor(random()*22),y=base-Math.floor(random()*4);
+      const at=left+13+Math.floor(random()*22),y=base-Math.floor(random()*4);
       const h=Math.floor((6+random()*(9+variant*2))*(1-.18*Math.abs(pose)));
       const lean=(random()-.5)*7+pose*2.4;
-      const tip=random()<.25?'#c5c55a':'#8daa39';
+      const tip=random()<.25?tip2:tip1;
       for(let j=0;j<h;j++) {
-        const f=j/h,x=root+Math.round(lean*f*f);
-        ctx.fillStyle=f<.24?'#263e20':f<.55?'#486327':f<.83?'#708930':tip;
+        const f=j/h,x=at+Math.round(lean*f*f);
+        ctx.fillStyle=f<.24?root:f<.55?low:f<.83?high:tip;
         ctx.fillRect(x,y-j,f<.74?2:1,1);
       }
     }
   }
 }
 function poses(scene:Phaser.Scene) {
+  const key=sheetKey();
   if(scene.textures.exists(key)) return;
   const {w,h}=TUFT,tex=scene.textures.createCanvas(key,TUFT.poses*w,TUFT.variants*h)!;
-  paintTall(tex.getContext());
+  paintTall(tex.getContext(),isTwilight() ? TALL_COLOURS : undefined);
   for(let v=0;v<TUFT.variants;v++) for(let p=0;p<TUFT.poses;p++) tex.add(v+':'+(p-TUFT.upright),0,p*w,v*h,w,h);
   tex.refresh();
 }
@@ -89,6 +93,7 @@ export function tallGrass(scene:Phaser.Scene,grid:IsoGrid,origin:Vec,depth:(x:nu
   const all=grassRoots(grid);
   if(!all.length || new URLSearchParams(location.search).get('verge')==='off') return;
   poses(scene);
+  const key=sheetKey();
   const cells=new Map<number,{x:number;y:number;shown:boolean;wind:number;patches:ReturnType<typeof plant>[]}>();
   function plant(root:GrassRoot) {
     const {x,y,z,variant}=root,p=project(x,y,z);

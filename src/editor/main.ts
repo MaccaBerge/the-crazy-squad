@@ -19,7 +19,9 @@ import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take,
 import { NAME } from './areaPanel';
 import { Overview } from './overview';
 import { LevelDoc } from './document';
-import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, nearestStand, ONLY_ONE, paint, paintFloor, place, remove, sameGround, setHeights, shift, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, nearestStand, onCorners, ONLY_ONE, paint, paintFloor, place, remove, sameGround, setHeights, shift, thingAt, turn, type Cell, type Edges } from './edit';
+import { isFloor } from '../world/twilight';
+import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
 import { drawLight } from './lightPreview';
 import { paintSnow } from '../world/snow';
@@ -39,7 +41,7 @@ import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
 import { DesktopStore } from './desktop';
-import { BrowserStore, sampleLevel, type LevelStore } from './store';
+import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, INDOOR_TOOLS, nameIn, offered, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -238,7 +240,7 @@ function run(art: Art) {
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
     if (!hover) return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
-    if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
+    if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
     else if (planter()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (onOwn()) outline(origin, aimed()!, '#fff', '', 2);
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
@@ -349,11 +351,11 @@ function run(art: Art) {
     | { kind: 'done' };
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
 
-  const onCorners = () => o.tool === 'ground' && !indoors() && o.ground === 'path' && o.auto;
+  const cornered = () => o.tool === 'ground' && !indoors() && onCorners(o.ground) && (o.auto || o.ground !== 'path');
   const filling = () => o.fill && !indoors();
   /** The Plants tool, when it works on the level. */
   const planter = () => o.tool === 'plants' && o.plants.show === 'plant';
-  const reach = (h: Hover): Cell[] => o.tool === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.tool === 'ground' || o.tool === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, onCorners() ? h.corner : h, o.size));
+  const reach = (h: Hover): Cell[] => o.tool === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.tool === 'ground' || o.tool === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
   /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
   const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level));
@@ -489,7 +491,7 @@ function run(art: Art) {
       let seen = '';
       for (let i = 1; i <= n; i++) {
         const h = cam.pick(doc.level.grid, { x: last.x + (at.x - last.x) * i / n, y: last.y + (at.y - last.y) * i / n });
-        const spot = h && (onCorners() ? h.corner : h), key = `${spot?.x},${spot?.y}`;
+        const spot = h && (cornered() ? h.corner : h), key = `${spot?.x},${spot?.y}`;
         if (!h || key === seen) continue;
         seen = key;
         if (drag.kind === 'paint') dab(h);
@@ -524,7 +526,8 @@ function run(art: Art) {
       return setTool('things');
     }
     if (indoors()) return (o.floor = hasFloor(doc.level.grid, h.x, h.y)), setTool('ground');
-    o.ground = tile.water ? 'water' : tileAt(doc.level.grid, h.corner.x, h.corner.y)?.path ? 'path' : tile.tall ? 'tall' : 'grass';
+    const corner = tileAt(doc.level.grid, h.corner.x, h.corner.y);
+    o.ground = tile.water ? 'water' : corner?.floor && doc.level.look === 'twilight' ? corner.floor : corner?.path ? 'path' : tile.tall ? 'tall' : 'grass';
     setTool('ground');
   }
 
@@ -668,7 +671,7 @@ function run(art: Art) {
     if (what === 'pull') o.pull = v === 'true';
     if (what === 'query') o.query = v;
     if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (isSecret(v) && o.tool !== 'secrets') setTool('secrets'); if (isSound(v) && o.tool !== 'sound') setTool('sound'); if (arms(o.tool)) (o.armed = true), (picked = undefined); }
-    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v && offered(k, indoors()))!);
+    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v && offered(k, indoors(), doc.level.look))!);
     if (what === 'floor') o.floor = v === 'true';
     if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
     if (what === 'roomlight') doc.edit((l) => { l.room!.light = v as RoomLight; });
@@ -815,14 +818,16 @@ function run(art: Art) {
   function menu() {
     const l = doc.whole, asks = (p: Level) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [`${nameOf(p.things, t)}: ${need}`] : []; });
     const wrong = [...problems(l), ...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
+    const unopened = GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)); // the others are in the list already
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
-      <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer' }[k]}</button>`).join('')}</div>
+      <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight' }[k]}</button>`).join('')}</div>
       <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>
       ${wrong.length ? `<ul class="notes">${wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><hr>
       ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
       ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[24, 'Small'], [32, 'Medium'], [48, 'Large']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
       <div class="row"><button class="wide" data-m="file">Open file</button><button class="wide" data-m="sample">Open sample</button></div>
+      ${unopened.length ? `<h3>From the game</h3>${unopened.map((f) => `<button class="lv" data-m="game" data-v="${f}">${f.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())}</button>`).join('')}` : ''}
       ${levels.length > 1 ? `<button class="wide danger" data-m="remove">${removing ? 'Really delete it? This can\'t be undone' : 'Delete this level'}</button>` : ''}
       <input id="file" type="file" accept=".json,application/json" hidden>`;
   }
@@ -857,11 +862,12 @@ function run(art: Art) {
     if (!b) return;
     const { m, v } = b.dataset;
     if (m !== 'remove') removing = false;
-    if (m === 'look') doc.edit((_, l) => { l.look = v as Look; }), refresh();
+    if (m === 'look') doc.edit((_, l) => { l.look = v as Look; }), (o.ground = isFloor(o.ground) ? 'path' : o.ground), (o.thing = isTwilightOnly(o.thing) ? 'spruce' : o.thing), refresh();
     if (m === 'scatter') doc.edit((_, l) => { l.scatter = !l.scatter; }), refresh();
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;
     if (m === 'new') add(newLevel(`Level ${levels.length + 1}`, +v!));
+    if (m === 'game') try { add(await gameLevel(v!)); } catch (err) { said = (err as Error).message; }
     if (m === 'sample') add(sampleLevel());
     if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();
     if (m === 'remove') { if (removing) { levels.splice(open, 1); show(Math.max(0, open - 1)); } else removing = true; }
@@ -1000,6 +1006,9 @@ function run(art: Art) {
     fresh.title = ready ? 'A new version is here. Your work is kept.' : 'The next version needs a new app.';
   });
   fresh.onclick = () => { saveNow(); if (!unsaved) void window.desktop!.update!(); };
+  // editor.html?level=<name> opens a level the game has. Once it is among the levels here, that one opens, changes and all.
+  const asked = new URLSearchParams(location.search).get('level'), mine = levels.findIndex((l) => slug(l.name) === asked);
+  if (mine >= 0) { if (mine !== open) show(mine); } else if (asked) void gameLevel(asked).then(add, console.error);
   // Drawn at once: a covered window gets no animation frames, and the app would take that for an editor that never started.
   render(performance.now());
   void window.desktop?.started?.();

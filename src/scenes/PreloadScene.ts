@@ -9,7 +9,7 @@ import { makeFont } from '../ui/font';
 import { makePickupTextures } from '../world/pickups';
 import { preloadMap } from '../world/loadMap';
 import { preloadTitle } from './title/squadTitle';
-import { valleyArt } from '../world/valleyNature';
+import { plantArt, plantKey, valleyArt } from '../world/valleyNature';
 
 /** Dev: ?map=backyard skips the title and plays that map straight away. */
 export const DEV_MAP = new URLSearchParams(location.search).get('map');
@@ -28,6 +28,9 @@ export class PreloadScene extends Phaser.Scene {
       this.load.image('rooms', 'assets/iso/rooms.png');
       this.load.image('valley-cabin', 'assets/iso/cabin.png');
       for (const name of valleyArt) this.load.image('nature:'+name, 'assets/iso/'+name+'.png');
+      for (const kind of plantArt) this.load.image(plantKey(kind, true), `assets/iso/twilight/${kind}.png`);
+      this.load.image('twilight-field', 'assets/iso/twilight/ground.png');
+      this.load.spritesheet('meadow-tufts~twilight', 'assets/iso/twilight/tufts.png', { frameWidth: 64, frameHeight: 32 });
       for (const [key, file] of [['banks', 'banks'], ['summer-banks', 'summer-banks'], ['iso-ground', 'pixellab'], ['summer-iso-ground', 'summer-meadow']])
         this.load.spritesheet(key, `assets/iso/${file}.png`, { frameWidth: 64, frameHeight: 32 });
       this.load.spritesheet('crossing', 'assets/iso/crossing.png', { frameWidth: 64, frameHeight: 64 });

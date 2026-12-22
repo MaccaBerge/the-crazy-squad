@@ -5,6 +5,7 @@ import type { Vec } from '../movement';
 import { TILE } from './constants';
 import type { SnowDepth } from './snow';
 import type { Piece } from './tileLook';
+import type { Floor } from './twilight';
 
 /** Screen px one height level lifts a tile: half a person. */
 export const STEP = 16;
@@ -59,6 +60,7 @@ export interface IsoTile {
   off?: boolean; // nothing at all: outside the walls of a room (rooms.ts)
   lane?: boolean; // a secret way through: walking a little beside it slides you in, as at stairs
   veil?: boolean; // a hidden path (secrets.ts): walked through, not seen through
+  floor?: Floor; // another kind of ground on its north corner (twilight.ts)
   path?: boolean; // dirt on its north corner, over any ground (tileLook.ts)
   piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into

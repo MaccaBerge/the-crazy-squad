@@ -24,7 +24,7 @@ export function take(l: Level, a: Area, name = 'Copy'): Stamp {
   const grid: IsoGrid = { w: a.w + 1, h: a.h + 1, tiles: [] };
   for (let y = 0; y <= a.h; y++) for (let x = 0; x <= a.w; x++) {
     const t = tileAt(l.grid, a.x + x, a.y + y);
-    grid.tiles.push(x < a.w && y < a.h ? { ...t! } : { h: 0, ground: 'grass', ...(t?.path ? { path: true } : {}) });
+    grid.tiles.push(x < a.w && y < a.h ? { ...t! } : { h: 0, ground: 'grass', ...(t?.path ? { path: true } : {}), ...(t?.floor ? { floor: t.floor } : {}) });
   }
   const from = thingsIn(l, a), ids = new Set(from.map((t) => t.id)), things = structuredClone(from);
   for (const t of things) {
@@ -123,7 +123,7 @@ function lay(g: IsoGrid, s: IsoGrid, a: Area) {
     if (!t) continue;
     const wet = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < a.w && y + dy < a.h && tileAt(s, x + dx, y + dy)!.water);
     if (tileAt(s, x, y)!.path || (had[i] && !wet)) t.path = true;
-    else delete t.path;
+    else { delete t.path; if (t.floor === 'earth') delete t.floor; }
   }
   tidyStairs(g);
 }

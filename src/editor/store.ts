@@ -26,6 +26,14 @@ export interface LevelStore {
   pick?(): Promise<string | undefined>;
 }
 
+const files = import.meta.glob<unknown>('/public/assets/levels/*.json', { import: 'default' });
+/** The levels that come with the game, by file name. */
+export const GAME_LEVELS = Object.keys(files).map((path) => path.match(/([^/]+)\.json$/)![1]);
+export const gameLevel = async (file: string): Promise<Level> => {
+  if (!GAME_LEVELS.includes(file)) throw new Error(`There is no level file called ${file}.`);
+  return readLevel(await files[`/public/assets/levels/${file}.json`]());
+};
+
 const KEY = 'crazy-squad/editor';
 
 export const sampleLevel = () => { const l = isoTestLevel(); return fromIsoLevel(l, isoRun(l.grid)); };

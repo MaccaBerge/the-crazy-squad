@@ -11,10 +11,12 @@ import { paintTall, TUFT } from '../world/tallGrass';
 import { STORY_KINDS } from '../world/story';
 import { paintPickup, PICKUP_KINDS } from '../world/pickups';
 import { recolour, type PlantColour } from '../world/plants';
-import { paintTufts, ROOTED, rootOut, valleyArt, type ValleyArt } from '../world/valleyNature';
+import { isTwilightOnly, paintTufts, plantArt, ROOTED, rootOut, valleyArt, type ValleyArt } from '../world/valleyNature';
 import { paintGroup } from './enemyPanel';
 import { CHEST, CRACKS, paintChest, paintCracks } from '../world/secretArt';
 import { SOUND_KINDS } from '../world/levelSound';
+import { TALL_COLOURS, type Floor } from '../world/twilight';
+import { loadTwilight, twilit } from './twilightArt';
 import { paintSound } from './soundPanel';
 import { paintStory } from './storyArt';
 
@@ -83,7 +85,8 @@ export async function loadArt() {
     Promise.all(valleyArt.map(iso)),
     Promise.all(DOG_KINDS.map((k) => load(`assets/dogs/${k}.png`))),
   ]);
-  const terrain: Record<Look, { valley: Picture; banks: Picture }> = { valley: { valley: meadow, banks }, summer: { valley: summerMeadow, banks: summerBanks } };
+  const terrain: Record<Look, { valley: Picture; banks: Picture }> = { valley: { valley: meadow, banks }, summer: { valley: summerMeadow, banks: summerBanks }, twilight: { valley: meadow, banks: twilit(banks, false) } };
+  const dusk = await loadTwilight(load), colder = { ledge: twilit(ledge, false), crossing: twilit(crossing, true) };
   const whole = (img: Picture): Cut => ({ img, x: 0, y: 0, w: img.width, h: img.height });
   const sheet = (img: Picture, w: number, h: number) => (frame: number): Cut => {
     const across = Math.floor(img.width / w);
@@ -98,8 +101,8 @@ export async function loadArt() {
   }));
   const coloured = new Map<string, Cut>();
   /** A plant with other leaves. */
-  const plant = (kind: ValleyArt, colour: PlantColour = 'natural'): Cut => {
-    const key = kind + colour, from = rooted[valleyArt.indexOf(kind)];
+  const plant = (kind: ValleyArt, colour: PlantColour = 'natural', look: Look = 'valley'): Cut => {
+    const twilight = look === 'twilight' || isTwilightOnly(kind), key = kind + colour + twilight, from = twilight ? dusk.plants[kind] : rooted[(valleyArt as readonly string[]).indexOf(kind)];
     let cut = coloured.get(key);
     if (!cut) coloured.set(key, (cut = whole(colour === 'natural' ? from : canvas(from.width, from.height, (ctx) => {
       ctx.drawImage(from, 0, 0);
@@ -123,20 +126,26 @@ export async function loadArt() {
   };
   /** A light that is burning, as one picture. */
   const burning = (k: LightKind) => canvas(LIGHT_ART[k].w, LIGHT_ART[k].h, (ctx) => { for (const f of [0, 1]) { const c = light(k, f); ctx.drawImage(c.img, c.x, c.y, c.w, c.h, 0, 0, c.w, c.h); } });
-  const tall = sheet(canvas(TUFT.poses * TUFT.w, TUFT.variants * TUFT.h, paintTall), TUFT.w, TUFT.h);
+  const blades = (colours?: readonly string[]) => sheet(canvas(TUFT.poses * TUFT.w, TUFT.variants * TUFT.h, (ctx) => paintTall(ctx, colours)), TUFT.w, TUFT.h);
+  const tall = { valley: blades(), twilight: blades(TALL_COLOURS) }, tufts = { valley: sheet(canvas(512, 32, paintTufts), 64, 32), twilight: sheet(dusk.tufts, 64, 32) };
+  const set = (look: Look) => (look === 'twilight' ? 'twilight' : 'valley');
   const standing = squad.width / 32, idle = anims.anims['idle-down'].frames[0];
 
   return {
-    valley: (look: Look, frame: number) => sheet(terrain[look].valley, 64, 32)(frame),
+    valley: (look: Look, frame: number) => (look === 'twilight' ? dusk.sample(frame & 15) : sheet(terrain[look].valley, 64, 32)(frame)),
+    /** A tile of a kind of ground only the twilight look has. */
+    floor: (kind: Floor) => dusk.sample(kind),
+    /** The pixels the twilight ground is painted from. */
+    field: dusk.field,
     banks: (look: Look, frame: number) => sheet(terrain[look].banks, 64, 32)(frame),
     plant,
-    ledge: sheet(ledge, 64, 64),
-    crossing: sheet(crossing, 64, 64),
-    tufts: sheet(canvas(512, 32, paintTufts), 64, 32),
+    ledge: (frame: number, look: Look = 'valley') => sheet(look === 'twilight' ? colder.ledge : ledge, 64, 64)(frame),
+    crossing: (frame: number, look: Look = 'valley') => sheet(look === 'twilight' ? colder.crossing : crossing, 64, 64)(frame),
+    tufts: (frame: number, look: Look) => tufts[set(look)](frame),
     /** The cracks of a wall nobody has hit yet. */
     cracks: { ...whole(cracks), w: CRACKS.w },
     /** A tuft of tall grass, upright. */
-    tall: (variant: number) => tall(variant * TUFT.poses + TUFT.upright),
+    tall: (variant: number, look: Look) => tall[set(look)](variant * TUFT.poses + TUFT.upright),
     contact: { 36: whole(contact(36)), 21: whole(contact(21)), 15: whole(contact(15)) },
     /** A light's body (0) or a frame of its flame (1 to 8). */
     light,
@@ -148,7 +157,7 @@ export async function loadArt() {
       ['exit', whole(diamond())],
       ['checkpoint', whole(flag())],
       ['start', { img: squad, x: idle % standing * 32, y: Math.floor(idle / standing) * 32, w: 32, h: 32 }],
-      ...valleyArt.map((k, i) => [k, whole(rooted[i])]),
+      ...plantArt.map((k) => [k, plant(k)]),
       ...LIGHT_KINDS.map((k) => [k, whole(burning(k))]),
       ['sunbeam', whole(sunMark())],
       ...SOUND_KINDS.map((k) => [k, whole(paintSound(k))]),
