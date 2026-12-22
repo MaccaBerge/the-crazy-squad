@@ -25,6 +25,9 @@ import { answer, storyAct, wrongAim } from './storyTool';
 import { answerEnemy, enemyAct, needs, sight, wrongSpot } from './enemyTool';
 import { disguise, isSecret, riseOf, sameSecret } from '../world/secrets';
 import { secretAct } from './secretPanel';
+import { isSound, readVoice } from '../world/levelSound';
+import { hush, listen } from './listen';
+import { isListening, soundAct, voiceAct } from './soundPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
@@ -78,7 +81,9 @@ function run(art: Art) {
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
   const arms = (tool: ToolId) => tool === 'story' || tool === 'enemies' || tool === 'secrets';
   /** Clicking the level puts down `o.thing`. */
-  const placing = () => o.tool === 'things' || o.tool === 'light' || (arms(o.tool) && o.armed);
+  const placing = () => o.tool === 'things' || o.tool === 'light' || o.tool === 'sound' || (arms(o.tool) && o.armed);
+  /** The Light and the Sound tool change their own things that are there, and place one anywhere else. */
+  const own = (t?: Thing) => !!t && ((o.tool === 'light' && isPlaced(t.kind)) || (o.tool === 'sound' && isSound(t.kind)));
   /** The tool that sets up what stands here, if it is one with settings of its own. */
   const setter = (t?: Thing): 'story' | 'enemies' | 'secrets' | undefined => (!t ? undefined : isStory(t.kind) ? 'story' : isSecret(t.kind) ? 'secrets' : isEnemy(t.kind) ? 'enemies' : undefined);
   /** Why the click that a question asked for can't be here. */
@@ -97,7 +102,7 @@ function run(art: Art) {
     ctx.fillStyle = '#191a1b';
     ctx.fillRect(0, 0, view.width, view.height);
     let shown = list();
-    if (placing() && hover && !onLight() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
+    if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, l.things.find((t) => t.kind === o.thing && (o.thing === 'start' || o.thing === 'cabin'))))
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
     if (dusk || o.tool === 'light' || o.tool === 'weather') drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
@@ -142,11 +147,12 @@ function run(art: Art) {
     if (o.tool === 'story' || setter(picked) === 'story') story(origin);
     if (o.tool === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (o.tool === 'secrets' || setter(picked) === 'secrets') secrets(origin);
+    if (o.tool === 'sound' || isSound(picked?.kind)) sounds(origin);
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2);
     if (!hover) return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, onCorners());
-    else if (onLight()) outline(origin, aimed()!, '#fff', '', 2);
+    else if (onOwn()) outline(origin, aimed()!, '#fff', '', 2);
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); }
     else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
@@ -174,6 +180,18 @@ function run(art: Art) {
     const area = (t: Thing, size: number, mine: boolean) => { const r = (size - 1) / 2; for (let y = t.y - r; y <= t.y + r; y++) for (let x = t.x - r; x <= t.x + r; x++) outline(origin, { x, y }, mine ? '#ffd75e80' : '#ffffff30', mine ? '#ffd75e20' : '', 1); };
     return { spot, link, dot, area };
   }
+  /** A ring on the ground, seen from the side: twice as wide as it is high. `reach` in tiles. */
+  function ringRound(p: Vec, reach: number, mine: boolean) {
+    const r = reach * TILE * Math.SQRT2 * cam.scale;
+    ctx.beginPath(), ctx.ellipse(p.x, p.y, r, r / 2, 0, 0, 7);
+    if (mine) (ctx.fillStyle = '#ffd75e1c'), ctx.fill();
+    (ctx.strokeStyle = mine ? '#ffd75e' : '#ffffff60'), (ctx.lineWidth = (mine ? 2 : 1.5) * cam.dpr), ctx.stroke();
+  }
+  /** How far placed sounds are heard. The picked one last, so nothing lies over it. */
+  function sounds(origin: Vec) {
+    const { spot } = marks(origin);
+    for (const t of [...doc.level.things].sort((a, b) => +(a === picked) - +(b === picked))) if (isSound(t.kind)) ringRound(spot(t), readVoice(t.kind, t.voice).reach, t === picked);
+  }
   /** How far dogs see, where they walk, and where groups come from. */
   function enemies(origin: Vec) {
     const { things } = doc.level, { spot, link, dot, area } = marks(origin);
@@ -181,11 +199,7 @@ function run(art: Art) {
     for (const t of [...things].sort((a, b) => +(a === picked) - +(b === picked))) {
       const mine = t === picked;
       if (isDogKind(t.kind)) {
-        // A ring on the ground, seen from the side: twice as wide as it is high.
-        const p = spot(t), r = sight(t) * TILE * Math.SQRT2 * cam.scale;
-        ctx.beginPath(), ctx.ellipse(p.x, p.y, r, r / 2, 0, 0, 7);
-        if (mine) (ctx.fillStyle = '#ffd75e1c'), ctx.fill();
-        (ctx.strokeStyle = mine ? '#ffd75e' : '#ffffff60'), (ctx.lineWidth = (mine ? 2 : 1.5) * cam.dpr), ctx.stroke();
+        ringRound(spot(t), sight(t), mine);
         const stops = (t.dog?.walk ?? []).map(([x, y]) => ({ x, y })), way: Cell[] = [t, ...stops, ...(t.dog?.round ? [t] : [])];
         for (let i = 1; i < way.length; i++) link(way[i - 1], way[i], mine);
         if (mine) stops.forEach((c, i) => dot(c, String(i + 1)));
@@ -252,8 +266,7 @@ function run(art: Art) {
   const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(list(), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
   /** The thing under the pointer, for a question the Story or the Enemies tool asked. */
   const aimed = () => (mouse ? under(mouse) : undefined);
-  /** The Light tool changes a light that is there, and places one anywhere else. */
-  const onLight = () => o.tool === 'light' && !drag && isPlaced(aimed()?.kind ?? '');
+  const onOwn = () => !drag && own(aimed());
   function victim(): Thing | 'built' | undefined {
     if (!mouse || !hover) return;
     const t = under(mouse), tile = tileAt(doc.level.grid, hover.x, hover.y);
@@ -292,7 +305,7 @@ function run(art: Art) {
       drag = { kind: 'done' };
       return refresh();
     }
-    const on = under(at), mine = on && (setter(on) === o.tool || (o.tool === 'light' && isPlaced(on.kind)));
+    const on = under(at), mine = on && (setter(on) === o.tool || own(on));
     if (o.tool === 'move' || mine || (arms(o.tool) && !o.armed)) {
       if (mine) o.armed = false;
       picked = o.tool === 'move' || mine ? on : undefined;
@@ -301,7 +314,7 @@ function run(art: Art) {
       return refresh();
     }
     if (o.tool === 'weather') return void (drag = { kind: 'pan', last: at });
-    if (o.tool === 'light' && picked) (picked = undefined), refresh();
+    if ((o.tool === 'light' || o.tool === 'sound') && picked) (picked = undefined), refresh();
     doc.begin();
     if (o.tool === 'ground' || o.tool === 'snow') {
       dab(h);
@@ -363,6 +376,7 @@ function run(art: Art) {
     if (o.tool === 'snow') return (o.snow = tile.snow ?? 0), refresh();
     const tool = setter(t);
     if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setTool(tool);
+    if (t && isSound(t.kind)) return (o.thing = t.kind), setTool('sound');
     if (t || tile.ramp || tile.ground === 'bridge') {
       o.thing = t?.kind ?? (tile.ramp ? 'stairs' : 'bridge');
       (o.category = CATALOGUE[o.thing].category), (o.query = '');
@@ -442,7 +456,7 @@ function run(art: Art) {
 
   /** The note beside the pointer: a height, or why something can't go here. */
   function chip() {
-    const c = $('chip'), no = placing() && !drag && !onLight() && whyNot();
+    const c = $('chip'), no = placing() && !drag && !onOwn() && whyNot();
     const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const ask = o.aim && !drag && hover ? cant(hover) : '';
     const text = mouse && hover ? no || ask || height : '';
@@ -478,7 +492,11 @@ function run(art: Art) {
 
   // ---------- options ----------
   function act(what: string, v: string, held = false) {
-    const lamp = picked && isPlaced(picked.kind) ? picked : undefined;
+    const lamp = !o.live && picked && isPlaced(picked.kind) ? picked : undefined;
+    const voice = !o.live && picked && isSound(picked.kind) ? picked : undefined;
+    if (what === 'listen') return hear(v);
+    if (voice) voiceAct(doc, voice, what, v);
+    else if (o.tool === 'sound' || o.live) soundAct(doc, what, v);
     if (lamp) lampAct(doc, lamp, what, v);
     else if (o.tool === 'light' || o.live) lightAct(doc, what, v);
     if (o.tool === 'weather' || o.live) weatherAct(doc, what, v);
@@ -486,7 +504,7 @@ function run(art: Art) {
     if (o.live) tellGame();
     if (held) return redraw();
     if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
-    if (lamp && what === 'done') picked = undefined;
+    if ((lamp || voice) && what === 'done') picked = undefined;
     if (o.tool === 'snow') snowAct(doc, o, what, v);
     if (picked && setter(picked) && settingClick(picked, what, v)) return;
     if (what === 'goto') return goTo(+v);
@@ -498,7 +516,7 @@ function run(art: Art) {
     if (what === 'fill') o.fill = v === 'true';
     if (what === 'pull') o.pull = v === 'true';
     if (what === 'query') o.query = v;
-    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (isSecret(v) && o.tool !== 'secrets') setTool('secrets'); if (arms(o.tool)) (o.armed = true), (picked = undefined); }
+    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (isSecret(v) && o.tool !== 'secrets') setTool('secrets'); if (isSound(v) && o.tool !== 'sound') setTool('sound'); if (arms(o.tool)) (o.armed = true), (picked = undefined); }
     if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v)!);
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
@@ -510,6 +528,14 @@ function run(art: Art) {
     if (o.ground === 'path' && !o.auto && what === 'auto') o.piece = 15;
     refresh();
   }
+  /** Starts or stops what the Sound tool lets you listen to. */
+  function hear(v: string) {
+    if (!isListening(v) || o.hears === v) return quiet(), refresh();
+    o.hears = v;
+    refresh();
+    listen(v).catch((e: Error) => { console.error(e); if (o.hears === v) quiet(), refresh(), ($('hint').textContent = 'That sound could not be played.'); });
+  }
+  function quiet() { hush(), (o.hears = undefined); }
   /** A click or typing in the settings of a story thing or an enemy. True when the panel should stay as it is. */
   function settingClick(t: Thing, what: string, v: string): boolean {
     const tool = setter(t)!;
@@ -561,11 +587,13 @@ function run(art: Art) {
     setTool(id);
   };
   function setTool(id: ToolId) {
+    if (id !== o.tool) quiet();
     if (id !== o.tool) (o.armed = false), (o.aim = undefined);
     o.tool = id;
-    if (id !== 'move' && !(picked && (setter(picked) === id || (id === 'light' && isPlaced(picked.kind))))) picked = undefined;
+    if (id !== 'move' && !(picked && (setter(picked) === id || own(picked)))) picked = undefined;
     if (id === 'light' && !isPlaced(o.thing)) o.thing = 'lantern';
-    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing))) o.thing = 'spruce';
+    if (id === 'sound' && !isSound(o.thing)) o.thing = 'sound-river';
+    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing) || isSound(o.thing))) o.thing = 'spruce';
     if (id === 'things') o.category = CATALOGUE[o.thing].category;
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
     $('hint').textContent = TOOLS.find((t) => t.id === id)!.hint;
@@ -679,7 +707,7 @@ function run(art: Art) {
   function play(here: boolean | Cell, scene?: Thing) {
     if (playing) return;
     const keep = picked;
-    cancel(), closePops(), chip();
+    cancel(), closePops(), chip(), quiet();
     picked = keep && doc.level.things.includes(keep) ? keep : undefined;
     refresh();
     const file = writeLevel(doc.level);
@@ -703,7 +731,7 @@ function run(art: Art) {
     document.body.classList.add('playing');
   }
   let draft: LevelFile | undefined;
-  /** While the game runs, the light and the weather can be changed as you watch. The draft gets them too, for a restart. */
+  /** While the game runs, the light, the weather and the sound can be changed as you watch. The draft gets them too, for a restart. */
   function tune(on: boolean) {
     o.live = on;
     document.body.classList.toggle('tuning', on);
@@ -713,10 +741,10 @@ function run(art: Art) {
   }
   function tellGame() {
     if (!playing || !draft) return;
-    const { light, weather } = doc.level;
+    const { light, weather, sound } = doc.level;
     Object.assign(draft, writeLevel(doc.level), { things: draft.things }); // the squad may have started somewhere else
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-    playing.contentWindow?.postMessage({ light, weather }, location.origin);
+    playing.contentWindow?.postMessage({ light, weather, sound }, location.origin);
   }
   $('tune').onclick = () => tune(!o.live);
   function stop() {

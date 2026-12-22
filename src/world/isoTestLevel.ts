@@ -7,6 +7,7 @@ import type { DogPlan, GroupRun } from './enemies';
 import type { IsoGrid, IsoTile } from './iso';
 import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
+import type { LevelSound, Source } from './levelSound';
 import type { LevelWeather } from './levelWeather';
 import type { LampLook, LevelLight, LightKind } from './lighting';
 import type { PickupKind } from './pickups';
@@ -27,6 +28,8 @@ export interface IsoLevel {
   plants?: { kind: ValleyArt; tx: number; ty: number; flip?: boolean }[]; // placed in the level editor
   light?: LevelLight; // unset: lighting.ts's DEFAULT_LIGHT
   weather?: LevelWeather; // unset: levelWeather.ts's DEFAULT_SKY
+  sound?: LevelSound; // unset: levelSound.ts's DEFAULT_SOUND
+  sounds?: Source[]; // placed in the level editor
   lights?: { kind: LightKind; tx: number; ty: number; look?: Partial<LampLook> }[];
   beams?: { tx: number; ty: number }[]; // where sunbeams fall; none: the usual few (valleyLight.ts)
   secrets?: SecretSpot[];

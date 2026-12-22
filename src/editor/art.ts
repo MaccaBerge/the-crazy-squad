@@ -12,6 +12,8 @@ import { paintPickup, PICKUP_KINDS } from '../world/pickups';
 import { paintTufts, ROOTED, rootOut, valleyArt } from '../world/valleyNature';
 import { paintGroup } from './enemyPanel';
 import { CHEST, CRACKS, paintChest, paintCracks } from '../world/secretArt';
+import { SOUND_KINDS } from '../world/levelSound';
+import { paintSound } from './soundPanel';
 import { paintStory } from './storyArt';
 
 export type Picture = HTMLImageElement | HTMLCanvasElement;
@@ -130,6 +132,7 @@ export async function loadArt() {
       ...valleyArt.map((k, i) => [k, whole(rooted[i])]),
       ...LIGHT_KINDS.map((k) => [k, whole(burning(k))]),
       ['sunbeam', whole(sunMark())],
+      ...SOUND_KINDS.map((k) => [k, whole(paintSound(k))]),
       ...STORY_KINDS.map((k) => [k, whole(paintStory(k))]),
       ['group', whole(paintGroup())],
       ['hidden', whole(ghost(rooted[valleyArt.indexOf('spruce')]))],

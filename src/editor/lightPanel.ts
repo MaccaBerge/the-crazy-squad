@@ -29,7 +29,7 @@ export function lightPanel(o: Options, { light, things }: Level): string {
     ${o.live ? '' : place}
     <section><h3>Lamps and windows are lit</h3>${seg('lamps', light.lamps, LAMP_HOURS.map((k) => [k, LAMP_NAMES[k]]), 'Lamps and windows are lit')}</section>
     <section><h2>Mood</h2>${MOOD.map((k) => slider(k, MOOD_NAMES[k], light[k], RANGES[k], RANGES[k][0] < 0 ? 'tone' : 'share')).join('')}
-      <p>${o.live ? 'Fireflies are dust by day.' : 'Shadows, mist and fireflies show in Play. Press Light and weather there to change them as you watch.'}</p>
+      <p>${o.live ? 'Fireflies are dust by day.' : 'Shadows, mist and fireflies show in Play. Press Light, weather and sound there to change them as you watch.'}</p>
       ${plain ? '' : '<button class="wide" data-act="plain">Back to normal</button>'}</section>
     <section><h3>Mist</h3>${seg('mist', light.mist, MISTS.map((m) => [m, MIST_NAMES[m]]), 'Mist')}<p>${MIST_ABOUT[light.mist]}</p></section>`;
 }

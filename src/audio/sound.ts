@@ -33,7 +33,7 @@ export const SFX = {
 } as const;
 export type Sfx = keyof typeof SFX;
 
-/** Sound files in src/audio/sounds/, by name without extension. Music tracks go here too, named by LevelDef.music. */
+/** Sound files in src/audio/sounds/, by name without extension. The music and the nature loops have folders of their own, below. */
 export const FILES = Object.fromEntries(
   Object.entries(import.meta.glob('./sounds/*.{ogg,mp3,wav,m4a}', { eager: true, query: '?url', import: 'default' }) as Record<string, string>)
     .map(([path, url]) => [path.slice('./sounds/'.length).replace(/\.\w+$/, ''), url]),
@@ -50,17 +50,37 @@ export function sfx(scene: Phaser.Scene, key: Sfx) {
   if (scene.cache.audio.exists(key)) scene.sound.play(key, { volume: level(settings.sfx) });
 }
 
-let music: Phaser.Sound.BaseSound | undefined;
+const pack = (files: Record<string, unknown>) => Object.fromEntries(Object.entries(files as Record<string, string>).map(([path, url]) => [path.match(/([^/]+)\.ogg$/)![1], url]));
+/** The music and the nature loops, made by `npm run sounds`. Each is fetched when it is first needed, so the game starts as fast as before. */
+export const MUSIC_FILES = pack(import.meta.glob('./sounds/music/*.ogg', { eager: true, query: '?url', import: 'default' })) as Partial<Record<string, string>>;
+export const LOOP_FILES = pack(import.meta.glob('./sounds/nature/*.ogg', { eager: true, query: '?url', import: 'default' })) as Partial<Record<string, string>>;
+
+/** Calls `ready` once a sound is there, now or after fetching it. Never, if the scene ends first or there is no such file. */
+export function fetchSound(scene: Phaser.Scene, key: string, url: string | undefined, ready: () => void) {
+  if (scene.cache.audio.exists(key)) return ready();
+  if (!url) return;
+  scene.load.once(`filecomplete-audio-${key}`, ready);
+  scene.load.audio(key, url);
+  scene.load.start();
+}
+
+/** Under the effects and the voices of the level. */
+const UNDER = 0.6;
+let music: Phaser.Sound.BaseSound | undefined, wanted: string | undefined;
 
 /** Plays `key` on loop, replacing whatever played; the same track already playing just carries on. No key: silence. */
 export function playMusic(scene: Phaser.Scene, key?: string) {
-  if (music?.key === key && music?.isPlaying) return;
+  if (music && music.key === key && music.isPlaying) return;
   music?.destroy();
-  music = key && scene.cache.audio.exists(key) ? scene.sound.add(key, { loop: true, volume: level(settings.music) }) : undefined;
-  music?.play();
+  (music = undefined), (wanted = key);
+  if (key) fetchSound(scene, key, MUSIC_FILES[key], () => {
+    if (wanted !== key || music) return; // something else was asked for while it loaded
+    music = scene.sound.add(key, { loop: true, volume: level(settings.music) * UNDER });
+    music.play();
+  });
 }
 
 /** After the music volume changes in Settings. */
 export function updateMusicVolume() {
-  (music as Phaser.Sound.WebAudioSound | undefined)?.setVolume(level(settings.music));
+  (music as Phaser.Sound.WebAudioSound | undefined)?.setVolume(level(settings.music) * UNDER);
 }

@@ -113,3 +113,6 @@ body.playing.tuning #side{display:flex;z-index:1;max-height:calc(100% - 88px)}
 .grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .count b{font-weight:400;color:var(--soft)}.count.some b{font-weight:600;color:var(--ink)}
 .count span{align-items:center}.count output{width:22px;text-align:center;font-variant-numeric:tabular-nums}
+.tune{display:flex;gap:4px;align-items:center}
+.tune .lv{flex:1;min-height:36px;text-align:left;padding:0 10px}.tune .lv[aria-pressed=true]{background:var(--raise);font-weight:600}
+.tune .tiny[aria-pressed=true]{background:var(--raise)}
