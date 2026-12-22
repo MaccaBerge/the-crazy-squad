@@ -3,6 +3,7 @@
 
 import { tileAt, type IsoGrid } from '../world/iso';
 import { footprint, isPlant, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
+import { writePlant } from '../world/plants';
 import { relink } from '../world/story';
 import type { Piece } from '../world/tileLook';
 import { blocked, ONLY_ONE, tidyStairs, type Cell } from './edit';
@@ -46,6 +47,7 @@ export function mirrored(s: Stamp): Stamp {
   const things = structuredClone(s.things);
   for (const t of things) {
     Object.assign(t, swap(t));
+    if (t.plant?.x || t.plant?.y) t.plant = writePlant({ ...t.plant, x: t.plant.y, y: t.plant.x });
     relink(t, (id) => id, swap);
     if (isPlant(t.kind) || t.kind === 'gate' || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; }
   }

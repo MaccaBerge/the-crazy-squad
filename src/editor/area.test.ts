@@ -130,3 +130,10 @@ test('looking first changes nothing', () => {
   expect(JSON.stringify(l)).toBe(before);
   expect(next.things).toHaveLength(3);
 });
+
+test('in a mirrored copy a plant leans the other way', () => {
+  const l = newLevel('x', 16);
+  l.things.push({ kind: 'fern', x: 3, y: 5, plant: { size: 120, x: 6, y: -2 } });
+  const m = mirrored(take(l, { x: 0, y: 0, w: 16, h: 16 }));
+  expect(m.things.find((t) => t.kind === 'fern')).toEqual({ kind: 'fern', x: 5, y: 3, flip: true, plant: { size: 120, x: -2, y: 6 } });
+});

@@ -6,7 +6,8 @@ import { footprint, isPlant, placeId, walls, type Level, type Thing } from './le
 import { isLight } from './lighting';
 import { isSolid, roomAt, wholeWorld, type RoomSpot } from './rooms';
 import { gateRow, isDoor, openReached, startStory, storyRun } from './story';
-import { isTree } from './valleyNature';
+import { TILE } from './constants';
+import { isTree, standsAt } from './valleyNature';
 
 /** What can be in the way. */
 export type Why = 'water' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door';
@@ -32,7 +33,22 @@ export interface Way {
 }
 
 /** What nobody walks through, though its tile is open ground. Hidden paths and cracked walls are ways. */
-const standsInTheWay = (t: Thing) => t.kind === 'chest' || isLight(t.kind) || (isPlant(t.kind) && isTree(t.kind));
+export const standsInTheWay = (t: Thing) => t.kind === 'chest' || isLight(t.kind) || (isPlant(t.kind) && isTree(t.kind));
+/** Where the trunk is, in world px. */
+export const footOf = (t: Thing) => { const off = isPlant(t.kind) ? standsAt(t.kind, t.plant) : { x: 0, y: 0 }; return { x: (t.x + 0.5) * TILE + off.x, y: (t.y + 0.5) * TILE + off.y }; };
+/**
+ * Is there room for the squad to squeeze between two trunks that stand corner to corner? As much as when both stand in the
+ * middle of their tiles: feet of 12 × 6 px, and 5 px kept from each trunk (fitsFeet).
+ */
+export function squeeze(a: Thing, b: Thing): boolean {
+  const p = footOf(a), q = footOf(b);
+  return Math.hypot(Math.max(0, Math.abs(p.x - q.x) - 12), Math.max(0, Math.abs(p.y - q.y) - 6)) > 10.7;
+}
+/** Can the squad step to the tile at a corner, past what stands on the two tiles beside the step? */
+const slips = (solid: ReadonlyMap<number, Thing>, w: number, x: number, y: number, dx: number, dy: number) => {
+  const a = solid.get(y * w + x + dx), b = solid.get((y + dy) * w + x);
+  return !a || !b || squeeze(a, b);
+};
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
 /** How hard it would be for the builder to clear. The way goes where the least is wrong, and is as short as it can be after that. */
@@ -47,7 +63,7 @@ function walk(things: Thing[], rooms: readonly RoomSpot[], grid: IsoGrid, start:
     for (const k of seen) {
       const x = k % grid.w, y = Math.floor(k / grid.w);
       // Trees leave room to squeeze past at a corner, but not between two that stand side by side.
-      for (const [dx, dy] of STEPS) { const to = (y + dy) * grid.w + x + dx; if (tileAt(grid, x + dx, y + dy) && !seen.has(to) && !solid.has(to) && reachable(grid, x, y, x + dx, y + dy)) seen.add(to); }
+      for (const [dx, dy] of STEPS) { const to = (y + dy) * grid.w + x + dx; if (tileAt(grid, x + dx, y + dy) && !seen.has(to) && !solid.has(to) && reachable(grid, x, y, x + dx, y + dy) && (!dx || !dy || slips(solid, grid.w, x, y, dx, dy))) seen.add(to); }
       const on = through(rooms, x, y);
       if (on) seen.add(on.y * grid.w + on.x);
     }
@@ -141,7 +157,7 @@ export function surveyWay(from: Level): Way {
       for (const [dx, dy] of STEPS) {
         const to = (y + dy) * w + x + dx;
         if (!tileAt(grid, x + dx, y + dy) || done.has(to)) continue;
-        if (dx && dy) { if (!solid.has(to) && reachable(grid, x, y, x + dx, y + dy)) go(to, 14); continue; }
+        if (dx && dy) { if (!solid.has(to) && reachable(grid, x, y, x + dx, y + dy) && slips(solid, w, x, y, dx, dy)) go(to, 14); continue; }
         const no = passable(grid, x, y, x + dx, y + dy) && !solid.has(to) ? undefined : stops(x, y, dx, dy);
         if (no) go(to, 10 + (cleared.has(to) ? 0 : no[1] * EFFORT[no[0]] * FAR), no[1] && !cleared.has(to) ? no[0] : undefined);
         else if (passable(grid, x, y, x + dx, y + dy) && !solid.has(to)) go(to, 10);

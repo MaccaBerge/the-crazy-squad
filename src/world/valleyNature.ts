@@ -3,7 +3,7 @@ import { tileAt, STEP, type IsoGrid } from './iso';
 import { TILE } from './constants';
 import { riverFrame } from './river';
 import { isBare } from './twilight';
-import { DEFAULT_WILD, WILD_KINDS, type Wild } from './plants';
+import { DEFAULT_WILD, FURTHEST, readPlant, WILD_KINDS, type PlantLook, type Wild } from './plants';
 import { TREE_TYPES, type TreeName, type TreeType } from '../nature/treeTypes';
 
 export const valleyArt = ['spruce', 'birch', 'granite', 'heather', 'fern'] as const;
@@ -96,6 +96,24 @@ const SOLID: readonly ValleyArt[] = ['spruce','birch','oak','pine','boulder','st
 /** Nobody walks through it, and it casts a shadow. */
 export const isTree = (kind: ValleyArt) => SOLID.includes(kind);
 
+/**
+ * How far a plant may stand from the middle of its tile, in world px. A trunk stops the squad, so it moves less: from one tile
+ * to the next beside it there is always room to walk (way.test.ts).
+ */
+export const farthest = (kind: ValleyArt) => (isTree(kind) ? 4 : FURTHEST);
+/** Where a plant stands, from the middle of its tile. */
+export function standsAt(kind: ValleyArt, look?: Partial<PlantLook>): { x: number; y: number } {
+  const { x, y } = readPlant(look), far = farthest(kind), keep = (n: number) => Math.max(-far, Math.min(far, n));
+  return { x: keep(x), y: keep(y) };
+}
+/** A place off the middle for two numbers from 0 to 1. It leans away from water, cliffs, stairs, bridges and paths. */
+export function offTheMiddle(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, u: number, v: number, much = 1) {
+  const here = tileAt(grid,tx,ty)!, far = farthest(kind)*much, onPath = (t: typeof here) => !!t.path || t.ground === 'path';
+  const level = (dx: number, dy: number) => { const t = tileAt(grid,tx+dx,ty+dy); return !!t && t.h === here.h && !t.water && !t.ramp && t.ground !== 'bridge' && (onPath(here) || !onPath(t)); };
+  const lean = (n: number, to: (side: number) => boolean) => { const d = Math.round((n*2-1)*far) || 0; return !d || to(Math.sign(d)) ? d : to(-Math.sign(d)) ? -d : 0; };
+  return { x: lean(u, side => level(side,0)), y: lean(v, side => level(0,side)) };
+}
+
 /** How a plant's picture sits on its tile: scale, and the origin within the picture. */
 export const plantFit = (kind: ValleyArt, tx: number, ty: number, size = 100, twilight = false) => twilight || isTwilightOnly(kind) ? { scale: .5*size/100, originY: .96 } : ({
   scale: (!isTree(kind) && (tx+ty)%3===0 ? .375 : .5)*size/100,
@@ -103,10 +121,10 @@ export const plantFit = (kind: ValleyArt, tx: number, ty: number, size = 100, tw
 });
 
 /** Small ferns and heather at a plant's foot. `size`: the plant's, 1 as usual. `dx`, `dy`: screen px from it; `x`, `y`: their own foot in world px. */
-export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, size = 1, twilight = false) {
+export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, size = 1, twilight = false, off = { x: 0, y: 0 }) {
   if (twilight || isTwilightOnly(kind)) return [];
   if (!isTree(kind) && kind!=='granite' && kind!=='heather') return [];
-  const seed = tx*31+ty*17, wx=(tx+.5)*TILE, wy=(ty+.5)*TILE, level=tileAt(grid,tx,ty)!.h;
+  const seed = tx*31+ty*17, wx=(tx+.5)*TILE+off.x, wy=(ty+.5)*TILE+off.y, level=tileAt(grid,tx,ty)!.h;
   return Array.from({length: isTree(kind) ? 5 : 2}, (_,i) => {
     const dx = ((seed+11*i)%23-11)*(isTree(kind)?1.35:.74)*size, dy = ((seed+5*i)%9-4)*.6*size;
     return {dx,dy,x:wx+dy+dx/2,y:wy+dy-dx/2,flowers:(seed+i)%4===0,scale:((seed+i)%2 ? .25 : .375)*Math.min(1,.4+.6*size)};
@@ -116,10 +134,10 @@ export function footPlants(grid: IsoGrid, kind: ValleyArt, tx: number, ty: numbe
   });
 }
 
-// Low scenery follows the banks and path shoulders. Coordinates are tile centres.
-export function understory(grid: IsoGrid, wild: Readonly<Wild> = DEFAULT_WILD) {
+// Low scenery follows the banks and path shoulders. In the twilight look it stands off the middle of its tiles.
+export function understory(grid: IsoGrid, wild: Readonly<Wild> = DEFAULT_WILD, twilight = false) {
   const grows = WILD_KINDS.filter(k=>!wild.without.includes(k));
-  const plants: { tx:number; ty:number; kind:ValleyArt; flip:boolean }[] = [];
+  const plants: { tx:number; ty:number; kind:ValleyArt; flip:boolean; look?:Partial<PlantLook> }[] = [];
   if (!grows.length) return plants;
   const near = new Set<string>(); // where each kind already stands, or stands beside
   for (let ty=0;ty<grid.h;ty++) for (let tx=0;tx<grid.w;tx++) {
@@ -136,7 +154,8 @@ export function understory(grid: IsoGrid, wild: Readonly<Wild> = DEFAULT_WILD) {
     const wants = (water || lip) && (h&256) ? 'granite' : (h&512) ? 'fern' : 'heather';
     const kind = grows.includes(wants) ? wants : grows[(h>>>11)%grows.length];
     if (near.has(kind+tx+','+ty)) continue;
-    plants.push({tx,ty,kind,flip:!!(h&1024)});
+    const look = twilight ? offTheMiddle(grid,kind,tx,ty,(h>>>13&31)/31,(h>>>18&31)/31) : undefined;
+    plants.push({tx,ty,kind,flip:!!(h&1024),...(look ? {look} : {})});
     for (const [x,y] of [[0,0],[1,0],[-1,0],[0,1],[0,-1]]) near.add(kind+(tx+x)+','+(ty+y));
   }
   return plants;

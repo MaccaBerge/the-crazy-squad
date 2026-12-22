@@ -4,12 +4,13 @@
 import { passable, tileAt, type IsoGrid } from '../world/iso';
 import { footprint, isPlant, type Level, type Thing } from '../world/levelFile';
 import { isLight } from '../world/lighting';
-import { PLANT_COLOURS, SIZES, writePlant, type PlantColour } from '../world/plants';
+import { PLANT_COLOURS, readPlant, SIZES, writePlant, type PlantColour } from '../world/plants';
 import { isSecret } from '../world/secrets';
 import { isSound } from '../world/levelSound';
 import { isPuzzle } from '../world/story';
 import { tileTop } from '../world/tileLook';
-import { isTree, understory, valleyArt } from '../world/valleyNature';
+import { isTree, offTheMiddle, understory, valleyArt } from '../world/valleyNature';
+import { squeeze, standsInTheWay } from '../world/way';
 import type { Cell } from './edit';
 
 /** `autumn`: gold and red mixed, and evergreens stay green. */
@@ -24,6 +25,7 @@ export interface Growth {
   groups: number; // 0 spread evenly, 100 in clumps with clearings between
   size: number; // per cent of the usual
   vary: number; // how much sizes differ, 0 to 100
+  loose: number; // how far off the middle of their tiles plants stand, 0 to 100
   clear: number; // tiles from a path that stay free of trees
   way: boolean; // trees never close a way
   colour: GrownColour;
@@ -31,7 +33,7 @@ export interface Growth {
 }
 
 const mix = (spruce: number, birch: number, fern: number, heather: number, granite: number) => ({ spruce, birch, fern, heather, granite });
-const usual = { size: 100, vary: 40, clear: 1, way: true, colour: 'natural' as GrownColour };
+const usual = { size: 100, vary: 40, loose: 100, clear: 1, way: true, colour: 'natural' as GrownColour };
 export const MIXES = {
   forest: { ...usual, mix: mix(65, 15, 30, 5, 5), amount: 45, groups: 30, tall: 10 },
   grove: { ...usual, mix: mix(0, 65, 25, 15, 0), amount: 35, groups: 40, tall: 25, colour: 'fresh' },
@@ -107,7 +109,7 @@ export function grow(l: Level, cells: readonly Cell[], g: Growth): { things: Thi
       closed.add(k);
     }
     const size = Math.max(SIZES[0], Math.min(SIZES[1], Math.round((g.size * (1 + (dice(x, y, g.seed, 4) - 0.5) * (g.vary / 100) * 1.2)) / 5) * 5));
-    const plant = writePlant({ size, colour: colourOf(kind, g, dice(x, y, g.seed, 5)) });
+    const plant = writePlant({ size, colour: colourOf(kind, g, dice(x, y, g.seed, 5)), ...offTheMiddle(grid, kind, x, y, dice(x, y, g.seed, 7), dice(x, y, g.seed, 8), g.loose / 100) });
     things.push({ kind, x, y, ...(dice(x, y, g.seed, 6) < 0.5 ? { flip: true } : {}), ...(plant ? { plant } : {}) });
     full.add(k);
   }
@@ -151,14 +153,32 @@ export function clearPlants(l: Level, cells: readonly Cell[]) {
   for (const k of here) delete l.grid.tiles[k].tall;
 }
 
+/** Moves every plant in the level off the middle of its tile, or back to it with `much` 0. No way gets closed. */
+export function loosen(l: Level, much: number, seed: number) {
+  const { w } = l.grid, solid = new Map(l.things.filter(standsInTheWay).map((t) => [t.y * w + t.x, t]));
+  const set = (t: Thing, to: { x: number; y: number }) => { const plant = writePlant({ ...readPlant(t.plant), ...to }); if (plant) t.plant = plant; else delete t.plant; };
+  const plants = l.things.filter((t) => isPlant(t.kind));
+  for (const t of plants) set(t, { x: 0, y: 0 }); // from the middle there is always room to squeeze past
+  for (const t of plants) {
+    if (!isPlant(t.kind)) continue;
+    const to = offTheMiddle(l.grid, t.kind, t.x, t.y, dice(t.x, t.y, seed, 7), dice(t.x, t.y, seed, 8), much / 100);
+    set(t, to);
+    if (!isTree(t.kind)) continue;
+    // A tree that would close the gap to one at its corner leans the other way, or stays where it is.
+    const tight = () => [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([dx, dy]) => { const o = tileAt(l.grid, t.x + dx, t.y + dy) && solid.get((t.y + dy) * w + t.x + dx); return o && !squeeze(t, o); });
+    if (tight()) set(t, { x: -to.x, y: -to.y });
+    if (tight()) set(t, { x: 0, y: 0 });
+  }
+}
+
 /** The wild plants of a level, where the game shows them. */
 export function wildPlants(l: Level) {
   const placed = new Set(l.things.flatMap((t) => (t.kind === 'cabin' || isPlant(t.kind) || isSecret(t.kind) ? footprint(t) : []).map(([x, y]) => y * l.grid.w + x)));
-  return l.scatter ? understory(l.grid, l.wild).filter((p) => !placed.has(p.ty * l.grid.w + p.tx)) : [];
+  return l.scatter ? understory(l.grid, l.wild, l.look === 'twilight').filter((p) => !placed.has(p.ty * l.grid.w + p.tx)) : [];
 }
 /** Turns the wild plants into plants like those placed by hand. Where something else stands on the same tile, only that stays. */
 export function keepWild(l: Level) {
   const full = taken(l);
-  l.things.push(...wildPlants(l).filter((p) => !full.has(p.ty * l.grid.w + p.tx)).map((p): Thing => ({ kind: p.kind, x: p.tx, y: p.ty, ...(p.flip ? { flip: true } : {}) })));
+  l.things.push(...wildPlants(l).filter((p) => !full.has(p.ty * l.grid.w + p.tx)).map((p): Thing => ({ kind: p.kind, x: p.tx, y: p.ty, ...(p.flip ? { flip: true } : {}), ...(writePlant(p.look) ? { plant: writePlant(p.look) } : {}) })));
   l.scatter = false;
 }

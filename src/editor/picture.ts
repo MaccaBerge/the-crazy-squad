@@ -12,7 +12,7 @@ import { isLight } from '../world/lighting';
 import { riverGlint } from '../world/river';
 import { rootsOn } from '../world/tallGrass';
 import { bridgeRunsNorth, findFalls, pathFrame, tileTop } from '../world/tileLook';
-import { footPlants, isTree, plantFit, tuftAt, wildArt, type ValleyArt } from '../world/valleyNature';
+import { footPlants, isTree, plantFit, standsAt, tuftAt, wildArt, type ValleyArt } from '../world/valleyNature';
 import type { Art, Cut } from './art';
 import { wildPlants } from './grow';
 import { GATE_FOOT } from './storyArt';
@@ -86,12 +86,12 @@ function terrain(l: Level, art: Art, use: Use): Item[] {
 }
 
 function plant(l: Level, art: Art, kind: ValleyArt, tx: number, ty: number, flip: boolean, look: Readonly<PlantLook>, thing?: Thing): Item[] {
-  const x = mid(tx), y = mid(ty), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z), dusk = l.look === 'twilight', fit = plantFit(kind, tx, ty, look.size, dusk), k = look.size / 100;
+  const off = standsAt(kind, look), x = mid(tx) + off.x, y = mid(ty) + off.y, z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z), dusk = l.look === 'twilight', fit = plantFit(kind, tx, ty, look.size, dusk), k = look.size / 100;
   const snow = tileAt(l.grid, tx, ty)!.snow, cut = snowy(art.plant(kind, look.colour, l.look), dressOf(kind), snow), shade = art.contact[['granite', 'boulder', 'stump', 'snag'].includes(kind) ? 21 : isTree(kind) ? 36 : 15];
   return [
     { cut: shade, ...p, ox: shade.w / 2, oy: shade.h / 2, scale: 0.5 * k, depth: depth - 0.08, alpha: 0.35, thing },
     { cut, ...p, ox: cut.w / 2, oy: cut.h * fit.originY, scale: fit.scale, depth, flip, thing },
-    ...footPlants(l.grid, kind, tx, ty, k, dusk).map((f): Item => {
+    ...footPlants(l.grid, kind, tx, ty, k, dusk, off).map((f): Item => {
       const foot = f.flowers ? 'heather' : 'fern', c = snowy(art.thing[foot], foot, snow);
       return { cut: c, x: Math.round(p.x + f.dx), y: Math.round(p.y + f.dy), ox: c.w / 2, oy: c.h * 0.83, scale: f.scale, depth: sortKey(f.x, f.y, z + 0.02), flip: f.dx < 0, thing };
     }),
@@ -156,7 +156,7 @@ export function picture(l: Level, art: Art, use: Use = 'level'): Item[] {
   return [
     ...terrain(l, art, use),
     ...tall,
-    ...wildPlants(l).flatMap((p) => plant(l, art, wildArt(p.kind, l.look === 'twilight'), p.tx, p.ty, p.flip, DEFAULT_PLANT)),
+    ...wildPlants(l).flatMap((p) => plant(l, art, wildArt(p.kind, l.look === 'twilight'), p.tx, p.ty, p.flip, readPlant(p.look))),
     ...l.things.flatMap((t) => thingItems(l, art, t)),
   ].sort((a, b) => a.depth - b.depth);
 }

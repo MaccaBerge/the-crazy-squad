@@ -2,10 +2,10 @@ import { beforeEach, expect, test } from 'vitest';
 import { reachable } from '../world/iso';
 import { newLevel, readLevel, writeLevel, type Level, type Thing } from '../world/levelFile';
 import { problems } from '../world/way';
-import { isTree, understory, type ValleyArt } from '../world/valleyNature';
+import { isTree, standsAt, understory, type ValleyArt } from '../world/valleyNature';
 import { LevelDoc } from './document';
-import { brush, paint, place, sameGround, setHeights } from './edit';
-import { clearPlants, grow, keepWild, leavesAWay, MIXES, Planting, startGrowth, wildPlants, type Growth, type MixName } from './grow';
+import { brush, paint, place, sameGround, setHeights, shift, stand } from './edit';
+import { clearPlants, grow, keepWild, leavesAWay, loosen, MIXES, Planting, startGrowth, wildPlants, type Growth, type MixName } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
 
 let l: Level;
@@ -32,11 +32,11 @@ test('the same settings grow the same plants, and shuffling grows others', () =>
 });
 
 test('the amount, the mix, the size and the colour are what was asked for', () => {
-  const many = grow(l, all(l), only('fern', { amount: 50, vary: 0, size: 130, colour: 'gold' })).things;
+  const many = grow(l, all(l), only('fern', { amount: 50, vary: 0, loose: 0, size: 130, colour: 'gold' })).things;
   expect(many.length / 1024).toBeGreaterThan(0.42);
   expect(many.length / 1024).toBeLessThan(0.58);
   expect(new Set(many.map((t) => JSON.stringify([t.kind, t.plant])))).toEqual(new Set(['["fern",{"size":130,"colour":"gold"}]']));
-  const rocks = grow(newLevel('x', 32), all(l), only('granite', { colour: 'red', vary: 0 })).things;
+  const rocks = grow(newLevel('x', 32), all(l), only('granite', { colour: 'red', vary: 0, loose: 0 })).things;
   expect(rocks.length && rocks.every((t) => !t.plant)).toBe(true); // rocks have no leaves
 });
 
@@ -181,4 +181,63 @@ test('one plant gets a size and a colour, and back', () => {
   expect(t.plant).toEqual({ size: 120, colour: 'red' });
   lookAct(doc, t, 'plant-usual', '');
   expect('plant' in t).toBe(false);
+});
+
+test('plants stand off the middle of their tiles, on their own tile, and a trunk less than a bush', () => {
+  const { things } = grow(l, all(l), startGrowth('forest')), off = things.map((t) => standsAt(t.kind as ValleyArt, t.plant));
+  expect(off.filter((o) => o.x || o.y).length / things.length).toBeGreaterThan(0.9);
+  things.forEach((t, i) => expect(Math.max(Math.abs(off[i].x), Math.abs(off[i].y))).toBeLessThanOrEqual(tree(t) ? 4 : 7));
+  const flat = grow(newLevel('x', 32), all(l), { ...startGrowth('forest'), loose: 0 }).things;
+  expect(flat.every((t) => !t.plant?.x && !t.plant?.y)).toBe(true);
+  expect(flat.map((t) => [t.kind, t.x, t.y])).toEqual(things.map((t) => [t.kind, t.x, t.y])); // the same forest
+});
+
+test('plants lean away from water, cliffs and paths', () => {
+  l.grid.tiles.forEach((t, i) => { if (i % 32 === 10) Object.assign(t, { ground: 'water', water: true }); if (i % 32 >= 20) t.h = 2; if (i % 32 === 5) t.path = true; });
+  const { things } = grow(l, all(l), only('fern', { amount: 90 })), side = (x: number) => things.filter((t) => t.x === x).map((t) => t.plant?.x ?? 0);
+  expect(side(9).length && Math.max(...side(9))).toBe(0);
+  expect(Math.min(...side(11))).toBe(0);
+  expect(Math.max(...side(19))).toBe(0);
+  expect(side(3).length && Math.max(...side(3))).toBeGreaterThan(0);
+  loosen(l, 100, 1);
+  expect(Math.max(0, ...side(4))).toBe(0);
+  expect(Math.max(...side(15))).toBeGreaterThan(3);
+});
+
+test('a level with such a plant needs format 11, and gets it back as it was', () => {
+  const t = place(l, 'fern', 4, 4) as Thing, far = place(l, 'spruce', 6, 6) as Thing;
+  expect(writeLevel(l).format).toBe(1);
+  stand(t, { x: 6.6, y: -20 }), stand(far, { x: 7, y: 0.2 });
+  expect([t.plant, far.plant]).toEqual([{ x: 7, y: -7 }, { x: 4 }]);
+  const file = writeLevel(l);
+  expect(file.format).toBe(11);
+  expect(readLevel(JSON.parse(JSON.stringify(file))).things).toEqual(l.things);
+  shift(l, t, 5, 4), stand(t, { x: 0, y: 0 });
+  expect('plant' in t).toBe(false);
+});
+
+test('all plants can go off the grid and back, and no way closes', () => {
+  // A wall of trees that can only be crossed by squeezing past them at a corner.
+  l.things = [{ kind: 'start', x: 2, y: 16 }, { kind: 'exit', x: 29, y: 16 }];
+  for (let y = 0; y < 32; y++) for (const x of [8, 16, 24]) l.things.push({ kind: 'spruce', x: x + (y % 2), y });
+  l.things.push({ kind: 'fern', x: 3, y: 3, plant: { size: 120 } });
+  expect(problems(l)).toEqual([]);
+  for (let seed = 0; seed < 20; seed++) {
+    loosen(l, 100, seed);
+    expect(problems(l)).toEqual([]);
+    expect(l.things.filter((t) => t.plant?.x || t.plant?.y).length).toBeGreaterThan(25);
+  }
+  loosen(l, 0, 0);
+  expect(l.things.filter((t) => t.plant)).toEqual([{ kind: 'fern', x: 3, y: 3, plant: { size: 120 } }]);
+});
+
+test('wild plants stand loosely in the twilight look only, and stay so when kept', () => {
+  const loose = (level: Level) => wildPlants(level).filter((p) => p.look?.x || p.look?.y).length;
+  l.scatter = true, l.wild.open = 300;
+  expect(loose(l)).toBe(0);
+  l.look = 'twilight';
+  expect(loose(l)).toBeGreaterThan(10);
+  const n = loose(l);
+  keepWild(l);
+  expect(l.things.filter((t) => t.plant?.x || t.plant?.y)).toHaveLength(n);
 });

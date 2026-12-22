@@ -2,7 +2,8 @@
 
 import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, isPlant, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
-import { isTree } from '../world/valleyNature';
+import { writePlant } from '../world/plants';
+import { isTree, standsAt } from '../world/valleyNature';
 import { isSound } from '../world/levelSound';
 import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
@@ -202,6 +203,14 @@ export function place(l: Level, kind: Placeable, x: number, y: number): Thing | 
 }
 
 export const canErase = (t: Thing) => t.kind !== 'start' && t.kind !== 'mat';
+
+/** Where on its tile a plant stands, in world px from the middle. */
+export function stand(t: Thing, off: { x: number; y: number }) {
+  if (!isPlant(t.kind)) return;
+  const plant = writePlant({ ...t.plant, ...standsAt(t.kind, { x: off.x, y: off.y }) });
+  if (plant) t.plant = plant;
+  else delete t.plant;
+}
 
 /** Moves a thing. Furniture may turn on the way. */
 export function shift(l: Level, t: Thing, x: number, y: number) {

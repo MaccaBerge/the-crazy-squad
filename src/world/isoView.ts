@@ -16,7 +16,7 @@ import { isoSnow } from './isoSnow';
 import { dressOf } from './snowDress';
 import { waterEffects, type WaterTile } from './waterEffects';
 import { riverGlint } from './river';
-import { footPlants, isTree, meadowTufts, plantFit, plantKey, ROOTED, rootOut, treeArt, understory, wildArt, type ValleyArt } from './valleyNature';
+import { footPlants, isTree, meadowTufts, plantFit, plantKey, ROOTED, rootOut, standsAt, treeArt, understory, wildArt, type ValleyArt } from './valleyNature';
 import { valleyLight } from './valleyLight';
 import { shadowReceiver, type ShadowReceiver } from './terrainShadows';
 import { FLAMES } from './lightArt';
@@ -98,9 +98,9 @@ export class IsoView {
     this.grass=tallGrass(scene,this.yard,this.origin,this.depthOf.bind(this));
     const planted = scene.children.list.length;
     const plants = level.plants ?? [], secrets = level.secrets ?? [];
-    if (level.scatter) for (const plant of understory(this.yard,level.wild)) {
+    if (level.scatter) for (const plant of understory(this.yard,level.wild,isTwilight())) {
       if ([...level.trees, ...plants, ...secrets].some(t => t.tx === plant.tx && t.ty === plant.ty)) continue;
-      this.addNature(wildArt(plant.kind,isTwilight()),plant.tx,plant.ty,plant.flip);
+      this.addNature(wildArt(plant.kind,isTwilight()),plant.tx,plant.ty,plant.flip,plant.look);
     }
     for (const t of level.trees) this.addTree(t.name, t.tx, t.ty);
     for (const p of plants) this.addNature(p.kind, p.tx, p.ty, !!p.flip, p.look);
@@ -365,8 +365,8 @@ export class IsoView {
   }
 
   private addNature(kind: ValleyArt, tx: number, ty: number, flip: boolean, look?: Partial<PlantLook>) {
-    const {size:grown,colour} = readPlant(look), k = grown/100;
-    const x = (tx+.5)*TILE, y = (ty+.5)*TILE, z = surfaceZ(this.grid,x,y);
+    const {size:grown,colour} = readPlant(look), k = grown/100, off = standsAt(kind,look);
+    const x = (tx+.5)*TILE+off.x, y = (ty+.5)*TILE+off.y, z = surfaceZ(this.grid,x,y);
     const p = this.at(x,y,z), depth = this.depthOf(x,y,z);
     const tree = isTree(kind), twilight = isTwilight(), fit = plantFit(kind,tx,ty,grown,twilight);
     const size = kind==='stump' || kind==='boulder' || kind==='snag' ? 21 : tree ? 36 : kind === 'granite' ? 21 : 15;
@@ -391,7 +391,7 @@ export class IsoView {
     const img = this.scene.add.image(p.x,p.y,key).setDepth(depth)
       .setScale(fit.scale).setFlipX(flip).setOrigin(.5,fit.originY).setState(z);
     this.snow?.wear(img,dressOf(kind),tx,ty);
-    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.yard,kind,tx,ty,k,twilight)) {
+    for (const {dx,dy,x:footX,y:footY,flowers,scale} of footPlants(this.yard,kind,tx,ty,k,twilight,off)) {
       const foot = this.scene.add.image(Math.round(p.x+dx),Math.round(p.y+dy),flowers?'rooted:heather':'nature:fern')
         .setOrigin(.5,.83).setScale(scale).setFlipX(dx<0)
         .setTint(flowers?0xffedcb:dy<0?0x8fb298:0xfaffad)
