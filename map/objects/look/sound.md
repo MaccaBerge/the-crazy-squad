@@ -3,8 +3,8 @@ type: object
 cluster: look
 universe: live
 status: verified
-verified: 2026-12-05 99f8182
-description: Sound effects and music
+verified: 2026-12-22
+description: Sound effects, music, and the sounds round the squad
 entity: src/audio/sound.ts
 ---
 
@@ -14,16 +14,19 @@ entity: src/audio/sound.ts
 
 ## Why this shape
 
-A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a missing one stays silent, so the game works with no sound files at all (there are none yet). Music tracks go in the same folder, named by a level's `music`.
+A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a missing one stays silent, so the game works without any (no effect has a file yet). The music and the nature loops are made by `npm run sounds` (`art/sounds/`) into `music/` and `nature/`, and are fetched when first needed.
 
 ## Shape
 
 - `SFX`, the effect names and when each plays: `src/audio/sound.ts:7`
 - `FILES`, found by a Vite glob: `src/audio/sound.ts:22`
 - `sfx`: `src/audio/sound.ts:34`
-- `playMusic` (same track keeps playing; no key is silence): `src/audio/sound.ts:41`
+- `playMusic` (same track keeps playing; no key is silence), `fetchSound`: `src/audio/sound.ts`
+- `Ambience`: one loop of each kind, its volume and side set every frame: `src/audio/ambience.ts`
+- `Soundscape`: what is heard where, without Phaser: `src/world/levelSound.ts`
 - the title plays silence, a level plays its `music`: `src/scenes/TitleScene.ts:25`, `src/scenes/LevelScene.ts:337`
-- tests: `src/audio/sound.test.ts` (every file is a known effect or a level's track)
+- a level's own `sound` (isometric levels) is used unless its entry in `LEVELS` names a `music`
+- tests: `src/world/levelSound.test.ts`, `src/audio/sound.test.ts` (every file is a known effect or a level's track)
 
 ## Connected to
 
@@ -31,6 +34,8 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 
 ## If you change this
 
+- **Hits:** the names in `TRACKS` and the `sound-` kinds are in saved levels. Renaming one makes old levels lose it or refuse to open.
+- **Hits:** the level editor listens through `src/editor/listen.ts`, not `<audio>`: the Mac app's `squad://` address can't feed one.
 - **Hits:** renaming an effect breaks the files named after it, and `sound.test.ts` fails on any file with an unknown name.
 - **Does not hit:** anything when a file is missing: that sound is just silent.
 

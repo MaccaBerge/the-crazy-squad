@@ -39,7 +39,7 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | the HUD | [hud-scene](../objects/flow/hud-scene.md), [cutscenes](../objects/look/cutscenes.md) (the bars move it) |
 | grass, trees, wind, weather | [nature](../objects/look/nature.md), [pathfinding](../objects/dogs/pathfinding.md) (trunks block) |
 | sprites or animation names | [sprites](../objects/look/sprites.md), [combat](../objects/play/combat.md) (swing `anim`) |
-| sounds | [sound](../objects/look/sound.md) |
+| sounds, music, or what a level sounds like | [sound](../objects/look/sound.md), [level-file](../objects/world/level-file.md), [level-editor](../objects/world/level-editor.md) |
 | menus or the font | [ui](../objects/look/ui.md) (every screen uses it) |
 | a feel number | [tuning](../objects/play/tuning.md) |
 

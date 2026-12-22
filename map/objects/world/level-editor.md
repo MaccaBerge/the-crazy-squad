@@ -14,12 +14,12 @@ entity: src/editor/main.ts
 
 ## Why this shape
 
-The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. Each newer tool has its own panel file (`lightPanel.ts`, `snowPanel.ts`, `storyPanel.ts`, `weatherPanel.ts`). The Mac app (`desktop/`) only adds another `LevelStore`, `src/editor/desktop.ts`.
+The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. Each newer tool has its own panel file (`lightPanel.ts`, `snowPanel.ts`, `storyPanel.ts`, `weatherPanel.ts`, `soundPanel.ts`). The Mac app (`desktop/`) only adds another `LevelStore`, `src/editor/desktop.ts`.
 
 ## Connected to
 
 - **joins:** [level-file](level-file.md) (reads and writes it, and shares `tileLook.ts`), [nature](../look/nature.md) (`valleyNature.ts` plant sizes, tufts and undergrowth), [story](story.md)
-- **starts:** the game, in a frame, at `?map=iso&level=draft`, with `&scene=<place>` to watch one scene. While it runs, `tellGame` in `main.ts` posts changed light and weather, which `LevelScene.listenToEditor` applies
+- **starts:** the game, in a frame, at `?map=iso&level=draft`, with `&scene=<place>` to watch one scene. While it runs, `tellGame` in `main.ts` posts changed light, weather and sound, which `LevelScene.listenToEditor` applies
 
 ## If you change this
 

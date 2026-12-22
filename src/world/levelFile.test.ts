@@ -28,7 +28,7 @@ test('the test level keeps its terrain, enemies and start on the way through the
 });
 
 test('files that are not levels are refused in plain words', () => {
-  for (const no of [null, 3, {}, { format: 7 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
+  for (const no of [null, 3, {}, { format: 99 }]) expect(() => readLevel(no)).toThrow('not a Crazy Squad level');
   const bad = (change: (f: ReturnType<typeof writeLevel>) => void) => { const f = copy(newLevel('x', 8)); change(f); return () => readLevel(f); };
   expect(bad((f) => f.heights.pop())).toThrow('wrong size');
   expect(bad((f) => { f.path = []; })).toThrow('wrong size');

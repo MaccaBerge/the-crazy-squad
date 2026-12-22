@@ -5,7 +5,7 @@ import { readLevel, type Level } from './world/levelFile';
 export type LevelDef = {
   id: string;
   name: string;
-  music?: string; // a track in src/audio/sounds/, looping while the level plays
+  music?: string; // a track in src/audio/sounds/music/, looping while the level plays. Goes before the one in the level's file
 } & (
   | { map: string; file?: undefined } // map key: public/assets/maps/<map>.tmj
   | { file: string; map?: undefined } // from the level editor: public/assets/levels/<file>.json

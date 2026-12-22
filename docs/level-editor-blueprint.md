@@ -5,7 +5,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Eleven tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets. The options for the chosen tool are on the right.
+- Twelve tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets, Sound. The options for the chosen tool are on the right.
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
 - It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
@@ -40,6 +40,10 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/world/enemies.ts` | what a dog sees and where it walks, and groups: reading, checking, and running them |
 | `src/ai/patrol.ts` | how a dog walks its stops |
 | `src/editor/enemyPanel.ts`, `enemyTool.ts` | the Enemies tool's options, what they do to a level, and what an enemy still needs |
+| `src/world/levelSound.ts` | a level's music, the sounds in it, and what is heard where |
+| `src/audio/ambience.ts` | plays the sounds round the squad |
+| `src/editor/soundPanel.ts`, `listen.ts` | the Sound tool's options, a picked sound's, and hearing one while building |
+| `art/sounds/` | makes the music and the nature sounds (`npm run sounds`, needs ffmpeg) |
 | `src/world/secrets.ts` | hidden paths, cracked walls and chests: reading, checking, and running them |
 | `src/world/secretArt.ts`, `secretsView.ts` | their pictures, and how they stand in the game |
 | `src/editor/secretPanel.ts` | the Secrets tool's options, and what they do to a level |
@@ -85,7 +89,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound |
 | `name`, `look` | the title, and the art set: `valley` or `summer` |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
@@ -101,6 +105,8 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `group` | on a group: `who` (how many of each kind), `start` (`walk` or `after`), `size` of its area, `after` (the id it comes after), `from` (where it comes in) |
 | `secret` | what is not as usual of `as` (`birch` or `rock`) and `plain` (no glint) on a hidden path, and of `holds` (`power`) on a chest |
 | `lamp` | on a lantern or a campfire: what is not as usual of `colour`, `reach`, `bright` (per cent) and `steady` |
+| `sound` | what is not as usual of `music` (`none`, or one of `TRACKS` in `levelSound.ts`) and `nature` (nature is heard by itself) |
+| `voice` | on a placed sound (`sound-river`, `sound-falls`, `sound-wind`, `sound-fire`, `sound-birds`, `sound-crickets`): `reach` in tiles and `loud` in per cent, when not as usual |
 | `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
 A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever water meets lower water to the south or east.
@@ -114,7 +120,7 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 - **Darkening a level brings its lamps up**, whatever the hour.
 - **Sunbeams you place take over** from the few that fall by themselves, and always find a gap in the leaves. They lean and fade with the sun.
 - **Weather either comes and goes or lasts.** Lasting rain starts with wet ground.
-- **Light and weather can be changed while the game runs.** The button beside "Back to building" opens the same options over the game. The game gets each change in a message and the level keeps it. Lamps and sunbeams are placed while building.
+- **Light, weather and sound can be changed while the game runs.** The button beside "Back to building" opens the same options over the game. The game gets each change in a message and the level keeps it. Lamps and sunbeams are placed while building.
 
 ## Story
 
@@ -164,6 +170,16 @@ Three pieces, and the cat treats. Pick one and click, or drag to make a path lon
 - **A scene can start when every treat is found**, so finding them all can also open a gate.
 - **Touching pieces of a kind are one secret.** The game counts secrets as they are found, and Level complete shows how many. Level select marks a level where every treat is found.
 - **After a restart** what was found before the checkpoint stays found.
+
+## Sound
+
+- **Nature is heard by itself.** Water, waterfalls, campfires, wind and rain sound where they are, birds sing by day and crickets at night. One switch turns it all off. Snowy levels have no birds, crickets or rain.
+- **Placed sounds add to that.** The ring shows how far one is heard, and it gets louder as the squad comes closer. A sound can stand anywhere, over water too, and nothing shows in the game.
+- **The nearest of a kind is the one you hear**, so ten campfires are not ten times as loud.
+- **A level has one piece of music, or none.** It starts with none.
+- **Listen plays a piece or a sound while building.** In Play they are chosen with "Light, weather and sound".
+- **All of it is our own**, written and made by the scripts in `art/sounds/`, so there is no licence to follow. A better recording can replace a file of the same name.
+- Volumes follow Music and Sound effects in Settings. While the game is paused, nature is quieter.
 
 ## Decisions
 
