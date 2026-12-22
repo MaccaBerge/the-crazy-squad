@@ -1,0 +1,1013 @@
+{
+  "palette_name": "The Crazy Squad",
+  "style_line": "16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+  "flat_line": "16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+  "style_anchor_note": "objects took repo-handoff/public/assets/trees/alder.png as style_image; canvases smaller than 50x70 got a top-centre crop (PixelLab refuses an anchor larger than the canvas). NO-OUTLINE items (R1, F1-F6) passed style_options.outline=false.",
+  "generations_at_start": {
+    "remaining": 3049,
+    "used": 271
+  },
+  "generations_at_end": {
+    "remaining": 2879,
+    "used": 441
+  },
+  "generations_used_total": 170,
+  "failed_uncharged": [
+    {
+      "name": "F1_f first try",
+      "pixellab_id": "14e2a01b-3c42-4ab5-97ef-56f4a1b19283",
+      "seed": 6,
+      "error": "Came back as one flat colour, not a drawing. Not charged."
+    }
+  ],
+  "qa": "every opaque pixel of all 34 PNGs is in the 62-colour palette as delivered (0 snapped, raw/ is empty); no semi-transparent pixels, objects have real alpha; see contact_sheet.png (3x, each candidate on green then pink)",
+  "items": {
+    "S1_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-31 (32x32)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "low round leafy shrub, fern and moss greens with dusk-blue shade. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "2d36286b-9766-4e7a-8dee-27a25d1fd78b",
+      "files": [
+        "S1_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 32,
+        "opaque": 559,
+        "transparent": 465,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "star/fern rosette rather than a round shrub"
+    },
+    "S1_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-31 (32x32)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "low round leafy shrub, fern and moss greens with dusk-blue shade. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "4ba98fb3-949e-45b5-8484-b142feffeaa6",
+      "files": [
+        "S1_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 32,
+        "opaque": 661,
+        "transparent": 363,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "S2_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-31 (32x32)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "low spreading bush with small pointed leaves, teal and fern greens. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "27f7fb0c-bbce-4312-b427-b4a81378d748",
+      "files": [
+        "S2_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 32,
+        "opaque": 493,
+        "transparent": 531,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "S2_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-31 (32x32)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "low spreading bush with small pointed leaves, teal and fern greens. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "357c0f09-a407-4152-aea1-9bd6467dd290",
+      "files": [
+        "S2_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 32,
+        "opaque": 471,
+        "transparent": 553,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "S3_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 24,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-23 (32x24)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "small clump of tall wild grass and leafy weeds, olive and yellow-green. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "f6e7481a-1628-4e44-b380-145eeae94255",
+      "files": [
+        "S3_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 24,
+        "opaque": 387,
+        "transparent": 381,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "S3_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 24,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-23 (32x24)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "small clump of tall wild grass and leafy weeds, olive and yellow-green. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "99619afd-3649-4d53-be3f-4512345bfd9c",
+      "files": [
+        "S3_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 24,
+        "opaque": 265,
+        "transparent": 503,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "S4_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-31 (32x32)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "blueberry bush, small dark green leaves with a few blue berries. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "9cecbd62-beea-4aaa-ae6a-2d137dd4fa9f",
+      "files": [
+        "S4_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 32,
+        "opaque": 753,
+        "transparent": 271,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "S4_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 32,
+      "height": 32,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x9-40, y0-31 (32x32)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "blueberry bush, small dark green leaves with a few blue berries. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "80a2d498-212e-44d8-999e-ebbf206696f9",
+      "files": [
+        "S4_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 32,
+        "h": 32,
+        "opaque": 627,
+        "transparent": 397,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "R1_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 48,
+      "height": 24,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x1-48, y0-23 (48x24)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "tree roots spreading flat across the ground from the left edge, brown and dark wood, a little moss. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "aad086a3-e244-451d-b1d6-6c7038719402",
+      "files": [
+        "R1_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 48,
+        "h": 24,
+        "opaque": 423,
+        "transparent": 729,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "stump-like, spreads from the centre, not from the left edge; retried"
+    },
+    "R1_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 48,
+      "height": 24,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x1-48, y0-23 (48x24)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "tree roots spreading flat across the ground from the left edge, brown and dark wood, a little moss. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "fae9a625-2e53-4562-8569-91b4022482bf",
+      "files": [
+        "R1_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 48,
+        "h": 24,
+        "opaque": 419,
+        "transparent": 733,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "same as R1_a; retried"
+    },
+    "F1_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a small crack in packed earth. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "37890004-cbf3-4df9-bdd7-02c489f4346b",
+      "files": [
+        "F1_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 79,
+        "transparent": 177,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "not a crack (debris); retried"
+    },
+    "F1_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a small crack in packed earth. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "080c4195-dd56-484f-81b6-9461f8e2fb7a",
+      "files": [
+        "F1_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 122,
+        "transparent": 134,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "not a crack (X shape); retried"
+    },
+    "F2_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "two crossed fallen twigs. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "8aed7d6b-4cbd-48e2-91a3-e3b0a120a5be",
+      "files": [
+        "F2_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 77,
+        "transparent": 179,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "twigs are yellow-green and have a dark outline despite outline off"
+    },
+    "F2_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "two crossed fallen twigs. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "f0c7c5ed-96fe-4aad-b842-549a3a60093e",
+      "files": [
+        "F2_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 85,
+        "transparent": 171,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "has a dark outline despite outline off"
+    },
+    "F3_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 24,
+      "height": 16,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x13-36, y0-15 (24x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "small pile of fallen brown and orange leaves. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "e4269966-f0b4-4d87-b722-efd16a9e30a9",
+      "files": [
+        "F3_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 24,
+        "h": 16,
+        "opaque": 171,
+        "transparent": 213,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "F3_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 24,
+      "height": 16,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x13-36, y0-15 (24x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "small pile of fallen brown and orange leaves. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "da07aab2-0809-46a0-8d66-0400f22d250f",
+      "files": [
+        "F3_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 24,
+        "h": 16,
+        "opaque": 159,
+        "transparent": 225,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "F4_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "tiny cluster of three brown forest mushrooms. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "82bcddb4-c620-472c-ae23-81cfaea3738b",
+      "files": [
+        "F4_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 116,
+        "transparent": 140,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "F4_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "tiny cluster of three brown forest mushrooms. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "b17c882f-484b-4d47-81c5-d6a11d0d1f5b",
+      "files": [
+        "F4_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 111,
+        "transparent": 145,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "F5_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a single pine cone. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "56b8e6b2-309b-45e8-be95-f7aa04508d38",
+      "files": [
+        "F5_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 121,
+        "transparent": 135,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "F5_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a single pine cone. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "84e2e9fd-d627-4e53-ad92-6533a866105f",
+      "files": [
+        "F5_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 123,
+        "transparent": 133,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "looks more like an acorn/nut than a pine cone"
+    },
+    "F6_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a small patch of green moss with tiny white flowers. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "2ccee713-82d5-4a65-9234-df2175844252",
+      "files": [
+        "F6_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 159,
+        "transparent": 97,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "F6_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a small patch of green moss with tiny white flowers. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "84fb92d6-c48a-4547-971e-28a1d098d435",
+      "files": [
+        "F6_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 134,
+        "transparent": 122,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "P1_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 80,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "small round tree with a dense canopy of bright magenta-pink blossoms in leaf bundles, dusk-violet shade under the canopy, slim dark trunk. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "32534057-aec5-4def-95ef-0036e267e8de",
+      "files": [
+        "P1_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 64,
+        "h": 80,
+        "opaque": 1894,
+        "transparent": 3226,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "P1_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 80,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "small round tree with a dense canopy of bright magenta-pink blossoms in leaf bundles, dusk-violet shade under the canopy, slim dark trunk. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "c8b02557-5b50-4cdf-999d-a0b2c63955d9",
+      "files": [
+        "P1_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 64,
+        "h": 80,
+        "opaque": 2054,
+        "transparent": 3066,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "P2_a": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 80,
+      "seed": 1,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "small round tree with a dense canopy of warm orange autumn leaves in leaf bundles, dusk shade under the canopy, slim dark trunk. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "7cc88399-6ca4-47ef-92bd-2c2778034757",
+      "files": [
+        "P2_a.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 64,
+        "h": 80,
+        "opaque": 2106,
+        "transparent": 3014,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "came out green, not orange; retried"
+    },
+    "P2_b": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 80,
+      "seed": 2,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "style_usage": "copy palette use, outline, shading, detail density, not shape",
+      "prompt": "small round tree with a dense canopy of warm orange autumn leaves in leaf bundles, dusk shade under the canopy, slim dark trunk. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "d1ea1639-adc1-4206-b5cf-eed976a43ebc",
+      "files": [
+        "P2_b.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 64,
+        "h": 80,
+        "opaque": 2107,
+        "transparent": 3013,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      }
+    },
+    "F1_c": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 3,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a thin dark zigzag crack line in packed light-brown earth, a few tiny chips around it. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "2e088b24-338b-4a4a-b2a3-ab0a0639324f",
+      "files": [
+        "F1_c.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 127,
+        "transparent": 129,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry 1: odd white/brown shape, not a crack"
+    },
+    "F1_d": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 4,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "a thin dark zigzag crack line in packed light-brown earth, a few tiny chips around it. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "1afc3ced-a145-4f49-9bca-154d7c765daf",
+      "files": [
+        "F1_d.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 102,
+        "transparent": 154,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry 1: square dirt tile with dots, not a crack"
+    },
+    "R1_c": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 48,
+      "height": 24,
+      "seed": 3,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x1-48, y0-23 (48x24)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "gnarled tree roots entering from the left edge of the image and spreading out flat to the right across the ground, the roots are cut off at the left edge, brown and dark wood, a little moss. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "27806b29-aea2-477c-a929-71ab625dfa2c",
+      "files": [
+        "R1_c.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 48,
+        "h": 24,
+        "opaque": 531,
+        "transparent": 621,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry: roots enter from the left edge"
+    },
+    "R1_d": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 48,
+      "height": 24,
+      "seed": 4,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x1-48, y0-23 (48x24)",
+      "style_usage": "copy palette use, shading and detail density, not shape or outline",
+      "style_options": {
+        "color_palette": true,
+        "detail": true,
+        "outline": false,
+        "shading": true
+      },
+      "prompt": "gnarled tree roots entering from the left edge of the image and spreading out flat to the right across the ground, the roots are cut off at the left edge, brown and dark wood, a little moss. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "8c817221-babc-40ac-a18a-2b7f081f41c1",
+      "files": [
+        "R1_d.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 48,
+        "h": 24,
+        "opaque": 411,
+        "transparent": 741,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry: roots enter from the left edge"
+    },
+    "P2_c": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 80,
+      "seed": 3,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "style_usage": "copy outline, shading and detail density, not shape or leaf colour",
+      "prompt": "small round tree in autumn, the whole canopy is warm orange and amber autumn leaves in leaf bundles, no green leaves, dusk shade under the canopy, slim dark trunk. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "bd4eb2c5-8653-4e41-92b7-e1a30272af3e",
+      "files": [
+        "P2_c.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 64,
+        "h": 80,
+        "opaque": 2106,
+        "transparent": 3014,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry: orange"
+    },
+    "P2_d": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 64,
+      "height": 80,
+      "seed": 4,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png (50x70, whole image)",
+      "style_usage": "copy outline, shading and detail density, not shape or leaf colour",
+      "prompt": "small round tree in autumn, the whole canopy is warm orange and amber autumn leaves in leaf bundles, no green leaves, dusk shade under the canopy, slim dark trunk. 16-bit top-down pixel art, 3/4 view showing top and front, light from the top-left, 1 px tinted outline on the outer silhouette only, short contact shadow down-right, clean lit top surfaces, lush late-summer Norwegian nature.",
+      "pixellab_id": "71d36a00-a804-45be-9d0b-26dbb706c8f6",
+      "files": [
+        "P2_d.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 64,
+        "h": 80,
+        "opaque": 2113,
+        "transparent": 3007,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry: orange"
+    },
+    "F1_e": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use only",
+      "style_options": {
+        "color_palette": true,
+        "detail": false,
+        "outline": false,
+        "shading": false
+      },
+      "prompt": "only a thin branching dark brown fissure, like a crack drawn on the ground, 1 to 2 pixels wide, a few short side cracks, nothing else. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "433d5dd8-d4ae-44df-b841-f161199a229f",
+      "files": [
+        "F1_e.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 39,
+        "transparent": 217,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry 2: reads as a crack"
+    },
+    "F1_f": {
+      "tool": "create_object_pro_flash",
+      "n_directions": 1,
+      "view": "low top-down",
+      "width": 16,
+      "height": 16,
+      "seed": 7,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "style_anchor": "public/assets/trees/alder.png top-centre crop, x17-32, y0-15 (16x16)",
+      "style_usage": "copy palette use only",
+      "style_options": {
+        "color_palette": true,
+        "detail": false,
+        "outline": false,
+        "shading": false
+      },
+      "prompt": "only a thin branching dark brown fissure, like a crack drawn on the ground, 1 to 2 pixels wide, a few short side cracks, nothing else. 16-bit top-down pixel art seen from above, lying flat on the ground, no outline, no shadow, light from the top-left, transparent background.",
+      "pixellab_id": "cf231861-2e27-46f8-900d-c3e71eb6ccb1",
+      "files": [
+        "F1_f.png"
+      ],
+      "generations_used": 5,
+      "qa": {
+        "w": 16,
+        "h": 16,
+        "opaque": 38,
+        "transparent": 218,
+        "semi_alpha_fixed": 0,
+        "off_palette_snapped": 0
+      },
+      "note": "retry 2: reads as a crack (first try with seed 6 failed as flat colour, uncharged; redone with seed 7)"
+    }
+  }
+}

@@ -18,8 +18,11 @@ export type CharacterDef = {
   attackSprite?: { key: string; size: number };
   /** Feet hitbox in px (collision blueprint §3). */
   body: { w: number; h: number };
-  /** maxHp in points. speed and accel are multipliers on the shared movement tuning, so the T panel still tunes everyone at once. */
-  stats: { maxHp: number; speed: number; accel: number };
+  /**
+   * maxHp in points. speed and accel are multipliers on the shared movement tuning, so the T panel still tunes everyone at once.
+   * stamina is a multiplier on the size of the sprint bar (drainTime, and what a move costs); refilling takes the same time.
+   */
+  stats: { maxHp: number; speed: number; accel: number; stamina: number };
   /**
    * Basic attack (combat blueprint §3): one swing, or several that chain as a combo when pressed again in time.
    * shortcut: only melee swings so far; the others get theirs in later build steps.

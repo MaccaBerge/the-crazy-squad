@@ -1,0 +1,140 @@
+{
+  "columns": 16,
+  "rows": 22,
+  "pieces": [
+    {
+      "name": "grass-dirt",
+      "file": "grass-dirt.png",
+      "at": [
+        0,
+        0
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "river",
+      "file": "river.png",
+      "at": [
+        4,
+        0
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "cliff",
+      "file": "cliff.png",
+      "at": [
+        8,
+        0
+      ],
+      "size": [
+        4,
+        8
+      ]
+    },
+    {
+      "name": "decor",
+      "file": "decor.png",
+      "at": [
+        12,
+        0
+      ],
+      "size": [
+        4,
+        8
+      ]
+    },
+    {
+      "name": "mossy-rock",
+      "file": "mossy-rock.png",
+      "at": [
+        12,
+        8
+      ],
+      "size": [
+        2,
+        2
+      ],
+      "crop": true,
+      "blocks": 1
+    },
+    {
+      "name": "grass-fill",
+      "file": "grass-fill.png",
+      "at": [
+        0,
+        4
+      ],
+      "size": [
+        8,
+        1
+      ]
+    },
+    {
+      "name": "meadow-dirt",
+      "file": "meadow-dirt.png",
+      "at": [
+        0,
+        10
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "forest-decor",
+      "file": "forest-decor.png",
+      "at": [
+        0,
+        5
+      ],
+      "size": [
+        8,
+        3
+      ]
+    },
+    {
+      "name": "forest-floor",
+      "file": "forest-floor.png",
+      "at": [
+        4,
+        10
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "deep-water",
+      "file": "deep-water.png",
+      "at": [
+        8,
+        10
+      ],
+      "size": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "terrace",
+      "file": "terrace.png",
+      "at": [
+        0,
+        14
+      ],
+      "size": [
+        4,
+        8
+      ]
+    }
+  ]
+}

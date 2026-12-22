@@ -14,6 +14,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | `tiled/` | the Tiled project for editing maps |
 | `desktop/` | the level editor as a Mac app |
 | `.claude/agents/` | the game-tester agent |
+| `.claude/skills/` | the create-game-assets skill (Apache 2.0, from gamedev-skills/awesome-gamedev-agent-skills) |
 
 ## Route by task
 
@@ -24,6 +25,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | designing how something should work | the matching blueprint in [docs/](docs/) |
 | adding a level | [map/processes/add-a-level.md](map/processes/add-a-level.md) |
 | changing the level editor (`/editor.html`) | [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md) |
+| making or generating art | the `create-game-assets` skill, then [art/art-direction-brief.md](art/art-direction-brief.md) and [art/asset-manifest.json](art/asset-manifest.json) |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
 
 ## Commands

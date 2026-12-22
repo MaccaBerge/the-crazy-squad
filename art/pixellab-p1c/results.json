@@ -1,0 +1,42 @@
+{
+  "palette_name": "The Crazy Squad",
+  "items": {
+    "T2b": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "pixellab_id": "71be65f6-8f8b-4006-9a29-3f3366fd94aa",
+      "files": ["T2b_river_meadow.png", "T2b_river_meadow.metadata.json"],
+      "lower_base_tile_id": "20df8b13-a778-40fa-aced-a8571f741615",
+      "lower": "clear turquoise river water, lighter shallow water near the edge, a few small light ripple lines",
+      "upper_base_tile_id": "b4f5d145-2835-4a00-98c6-d69b78c9fd28",
+      "upper": "dense lush meadow grass seen from above like a continuous carpet, many short overlapping grass blades in tufts, warm yellow-green and olive tones",
+      "transition": "low muddy earth bank with small stones and wet dark soil, a thin line of white foam on the water",
+      "transition_size": 0.25,
+      "generations_used": 15,
+      "attempts": 1
+    },
+    "E1b": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "pixellab_id": "fdbf9b73-3ce8-4581-90ea-0365040f85d3",
+      "files": ["E1b_cliff_meadow.png", "E1b_cliff_meadow.metadata.json"],
+      "lower_base_tile_id": "b4f5d145-2835-4a00-98c6-d69b78c9fd28",
+      "lower": "dense lush meadow grass seen from above like a continuous carpet, many short overlapping grass blades in tufts, warm yellow-green and olive tones",
+      "upper": "raised plateau of the same dense warm meadow grass carpet, many short overlapping tufts in yellow-green and olive, slightly lighter and sunnier than the ground below",
+      "transition": "one-tile-tall cliff face of packed brown earth and purple-grey rocks, roots and hanging grass at the top lip, darker at the bottom",
+      "transition_size": 1.0,
+      "plateau_base_tile_id": "f5313358-e726-45b9-b1a4-16056e4b2721",
+      "generations_used": 15,
+      "attempts": 1,
+      "note": "the plateau came out a darker, flatter green than the meadow below, not lighter as asked; lower grass is pixel-identical to the meadow tile"
+    }
+  }
+}

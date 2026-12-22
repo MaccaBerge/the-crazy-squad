@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { addMeadow } from './meadow';
 import { COLLISION_LAYERS, DEPTH, TILESETS, TILE_LAYERS, type TileLayerName } from './constants';
 
 /** Queue a map and every tileset image for loading. Call from a scene's preload(). */
@@ -10,6 +11,9 @@ export function preloadMap(scene: Phaser.Scene, key: string) {
 /** Build the tile layers of a loaded map, set their depths and collision, and size the world to the map. */
 export function loadMap(scene: Phaser.Scene, key: string) {
   const map = scene.add.tilemap(key);
+  // A small map may leave part of the viewport uncovered. Use its Tiled backdrop there.
+  const backdrop = scene.cache.tilemap.get(key).data.backgroundcolor;
+  if (backdrop) scene.cameras.main.setBackgroundColor(backdrop);
   // Texture key = tileset name in Tiled (see TILESETS).
   const tilesets = map.tilesets.map((t) => map.addTilesetImage(t.name, t.name)!);
 
@@ -20,6 +24,8 @@ export function loadMap(scene: Phaser.Scene, key: string) {
     if (COLLISION_LAYERS.includes(name)) layer.setCollisionByProperty({ collides: true });
     layers[name] = layer;
   }
+
+  addMeadow(scene, map, layers.Ground);
 
   scene.physics.world.setBounds(0, 0, map.widthInPixels, map.heightInPixels);
   scene.cameras.main.setBounds(0, 0, map.widthInPixels, map.heightInPixels);

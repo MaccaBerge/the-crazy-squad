@@ -1,0 +1,23 @@
+{
+  "palette_name": "The Crazy Squad",
+  "items": {
+    "T3": {
+      "tool": "create_topdown_tileset",
+      "mode": "pro",
+      "view": "low top-down",
+      "tile_size": 16,
+      "raggedness": 0.5,
+      "transition_size": 0.25,
+      "palette": "The Crazy Squad (62 colours, full list passed as palette)",
+      "pixellab_id": "c0098cda-6361-4f81-83a9-29d6b06c43a3",
+      "files": ["T3_meadow_dirt.png", "T3_meadow_dirt.metadata.json"],
+      "lower_base_tile_id": "3c807bff-29b3-4a34-8343-963b0b713993",
+      "lower": "calm pale sandy dirt ground",
+      "upper": "dense lush meadow grass seen from above like a continuous carpet, many short overlapping grass blades in tufts, warm yellow-green and olive tones with lighter sunlit blade tips and darker shade between tufts, no single repeated motif, no flowers, no outlines, seamless",
+      "transition": "ragged edge of short grass blades spilling over the dirt",
+      "meadow_base_tile_id": "b4f5d145-2835-4a00-98c6-d69b78c9fd28",
+      "credits_used": "15 generations (subscription), $0 credits",
+      "attempts": 1
+    }
+  }
+}

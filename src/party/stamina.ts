@@ -16,7 +16,11 @@ export class Stamina {
   private restLeft = 0;
   private exhaustedLeft = 0;
 
-  constructor(private readonly tuning: StaminaTuning) {}
+  /** `capacity`: how big this character's bar is (a stat multiplier). 1.25 sprints 25% longer and pays 25% less of the bar for a move; refilling a bar takes the same time. */
+  constructor(
+    private readonly tuning: StaminaTuning,
+    private readonly capacity = 1,
+  ) {}
 
   /** Just ran dry: physically spent for `exhaustTime`, walking slower. */
   get exhausted() {
@@ -42,7 +46,7 @@ export class Stamina {
 
   /** Use up `amount` of the bar at once (a move that costs stamina), like a burst of sprinting: refilling waits again. */
   spend(amount: number) {
-    this.value = Math.max(0, this.value - amount);
+    this.value = Math.max(0, this.value - amount / this.capacity);
     this.restLeft = this.tuning.regenDelay;
     if (this.value === 0) this.empty();
   }
@@ -52,7 +56,7 @@ export class Stamina {
     const t = this.tuning;
     this.exhaustedLeft = Math.max(0, this.exhaustedLeft - dt);
     if (sprinting && this.canSprint) {
-      this.value = Math.max(0, this.value - dt / t.drainTime);
+      this.value = Math.max(0, this.value - dt / (t.drainTime * this.capacity));
       this.restLeft = t.regenDelay;
       if (this.value === 0) [this.winded, this.exhaustedLeft] = [true, t.exhaustTime];
       return true;
