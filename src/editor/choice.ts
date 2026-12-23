@@ -58,6 +58,22 @@ export function copyAll(d: D, on: Choice, frame: P, by: P = [6, 4]): { change: D
   for (const k of KINDS) all[k].forEach((o, i) => { if (!on.has(`${k}:${i}`)) return; if (next[k].length >= MOST[k]) return void left++; made.add(`${k}:${next[k].length}`), (next[k] as unknown[]).push(structuredClone(o)); });
   return { change: fields(shift(next, made, by, frame), d), on: made, left };
 }
+/** Some of them, to put on another picture, and where the foot was. */
+export interface Clip extends All { foot: P }
+export function liftAll(d: D, on: Choice, foot: P): Clip {
+  const all = allIn(d), of = <T,>(k: Kind, list: readonly T[]) => structuredClone(list.filter((_, i) => on.has(`${k}:${i}`)));
+  return { solid: of('solid', all.solid), lights: of('lights', all.lights), effects: of('effects', all.effects), foot: [...foot] };
+}
+/** Puts them on this picture, as far from its foot as they were from the other. A little beside, where the same is there already. */
+export function layAll(d: D, clip: Clip, foot: P, frame: P): { change: D; on: Set<Item>; left: number } {
+  const all = allIn(d), next = { solid: [...all.solid], lights: [...all.lights], effects: [...all.effects] }, made = new Set<Item>(), seen = new Set(KINDS.flatMap((k) => all[k].map((o) => JSON.stringify(o))));
+  let left = 0, same = false;
+  const put = (o: Solid | Glow | Effect) => (!Array.isArray(o) && 'at' in o ? { ...o, at: [between(Math.round(o.at[0] - clip.foot[0] + foot[0]), 0, frame[0] - 1), between(Math.round(o.at[1] - clip.foot[1] + foot[1]), 0, frame[1] - 1)] } : structuredClone(o));
+  for (const k of KINDS) for (const o of clip[k]) { if (next[k].length >= MOST[k]) { left++; continue; } const now = put(o); same ||= seen.has(JSON.stringify(now)); made.add(`${k}:${next[k].length}`), (next[k] as unknown[]).push(now); }
+  return { change: fields(same ? shift(next, made, [6, 4], frame) : next, d), on: made, left };
+}
+/** What is in it, as if it was chosen. */
+export const inClip = (c: Clip): Choice => new Set(KINDS.flatMap((k) => c[k].map((_, i): Item => `${k}:${i}`)));
 /** "2 shapes and 1 light". */
 export function saying(on: Choice): string {
   const names = { solid: 'shape', lights: 'light', effects: 'effect' }, parts = KINDS.flatMap((k) => { const n = [...on].filter((i) => i.startsWith(k)).length; return n ? [`${n} ${names[k]}${n > 1 ? 's' : ''}`] : []; });

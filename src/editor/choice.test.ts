@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readCard, type Card } from '../library/card';
-import { caught, copyAll, itemsIn, moveAll, removeAll, saying, type Item } from './choice';
+import { caught, copyAll, layAll, liftAll, itemsIn, moveAll, removeAll, saying, type Item } from './choice';
 
 const { card } = readCard({ format: 1, id: 'hut', name: 'Hut', group: 'building', frame: [100, 100], foot: [50, 80], cover: true, solid: [[-1, -1, 0, 0], { round: [1, 1, 2, 2] }], lights: [{ at: [40, 20] }, { at: [90, 20] }], effects: [{ kind: 'smoke', at: [50, 5] }] });
 const d = card as Card, frame = d.frame, foot = d.foot, on = (...all: Item[]) => new Set(all), right = (c: Partial<Card>) => expect(readCard({ ...d, ...c }).wrong).toEqual([]);
@@ -42,6 +42,13 @@ describe('several things at once on a picture', () => {
     expect(b.solid).toEqual([...d.solid!, [0, -1, 1, 0]]);
     expect(b.lights!.map((l) => l.at)).toEqual([[40, 20], [90, 20], [56, 28]]);
     right(b);
+  });
+  it('goes to another picture, as far from the foot as it was', () => {
+    const clip = liftAll(d, on('solid:0', 'lights:0'), [50, 30]), to = layAll({ blocks: [0, 0] }, clip, [20, 40], [64, 64]);
+    expect(to.on).toEqual(on('solid:0', 'lights:0'));
+    expect(to.change.solid).toEqual([d.solid![0]]);
+    expect(to.change.lights![0].at).toEqual([d.lights![0].at[0] - 30, d.lights![0].at[1] + 10]);
+    expect(layAll(d, clip, [50, 30], frame).change.lights!.at(-1)!.at).not.toEqual(d.lights![0].at); // on the same one: beside it
   });
   it('says what is chosen', () => {
     expect([saying(on('solid:0')), saying(on('solid:0', 'solid:1', 'lights:0')), saying(on('solid:0', 'lights:0', 'effects:0'))]).toEqual(['1 shape', '2 shapes and 1 light', '1 shape, 1 light and 1 effect']);

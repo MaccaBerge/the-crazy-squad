@@ -16,6 +16,7 @@ import { isPlant, LOOKS, newPainterly, placeId, readLevel, writeLevel, type Leve
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
+import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, type Moved } from './group';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
 import { Overview } from './overview';
@@ -84,7 +85,7 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels, { tags } = saved;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], edited, refused);
-  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, plants: startPlants(), nature: startNature(), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -125,7 +126,16 @@ function run(art: Art) {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing) typed(), closePops(), void artBox.bring(files); });
 
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), showPanel(), redraw());
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), showPanel(), redraw());
+  /** Several things are only chosen in Select, and while they are there. */
+  function keepGroup() { if (!o.group.size) return; const all = new Set(doc.level.things); if (picked || o.mode !== 'select' || o.copying.stamp || o.copying.area || [...o.group].some((t) => !all.has(t))) o.group = new Set(); }
+  /** Undo makes every thing anew. Those that were chosen stay it, as long as nothing came or went. */
+  function sameGroup(change: () => void) {
+    const was = doc.level.things, on = [...o.group].map((t) => was.indexOf(t));
+    change();
+    const { things } = doc.level;
+    o.group = new Set(things.length === was.length && on.every((i) => i >= 0 && things[i].kind === was[i].kind) ? on.map((i) => things[i]) : []);
+  }
   const showPanel = () => panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : '');
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
   const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
@@ -288,7 +298,7 @@ function run(art: Art) {
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   }
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };
-  function travel(step: 'undo' | 'redo') { if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; doc[step](); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); }
+  function travel(step: 'undo' | 'redo') { if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; sameGroup(() => doc[step]()); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); }
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
@@ -362,7 +372,7 @@ function run(art: Art) {
   let watched = 0; // when the day began that is being watched
   const hourNow = (now: number) => (o.watching ? (doc.whole.light.time + (now - watched) / 1000) % 24 : undefined);
   /** The signs of placed light and air, which the game doesn't show. */
-  const signs = () => o.mode === 'effects' || o.mode === 'erase' || isAir(picked?.kind);
+  const signs = () => o.mode === 'effects' || o.mode === 'erase' || isAir(picked?.kind) || (o.mode === 'select' && (choosing || drag?.kind === 'band' || [...o.group].some((t) => isAir(t.kind))));
   /** Light is being worked on, so it shows, whatever View says. */
   const lit = () => dusk || o.side === 'level' || o.mode === 'effects' || (o.mode === 'build' && isLight(o.thing)) || (!!picked && isPlaced(picked.kind));
   function render(now: number) {
@@ -454,6 +464,8 @@ function run(art: Art) {
     }
     const on = target(), round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => by.draw(ctx, list, t, `${drawn}`, origin, cam.scale, cam.dpr, colour, tint);
     if (picked) { if (!round(chosen, picked, GOLD, 0)) outline(origin, picked, '#ffd75e', '', 2); rings(origin, picked); }
+    if (o.group.size) ring(origin, round);
+    if (drag?.kind === 'band' && drag.far) square(origin, drag.from, drag.to);
     if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
     // The two that matter most stay findable, also behind a tree.
     for (const t of things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
@@ -468,7 +480,7 @@ function run(art: Art) {
       if (a || !hover) return;
     }
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
-    if (!hover || on || drag?.kind === 'move' || o.side === 'level') return;
+    if (!hover || on || drag?.kind === 'move' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
     else if (nature()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
@@ -481,6 +493,26 @@ function run(art: Art) {
     }
     else if (o.mode === 'erase') { const v = victim(); outline(origin, hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
+  }
+
+  /** The line round each of those that are chosen. A great many get a ring at their foot instead, which is quicker to draw. */
+  let lines = new Map<Thing, Outline>();
+  function ring(origin: Vec, round: (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => boolean) {
+    const old = lines;
+    lines = new Map();
+    for (const t of o.group) {
+      const by = old.get(t) ?? new Outline();
+      if (o.group.size <= 60 && (lines.set(t, by), round(by, t, GOLD, 0))) continue;
+      const f = footOf(t), p = project(f.x, f.y, surfaceZ(doc.level.grid, f.x, f.y));
+      ctx.beginPath(), ctx.ellipse(origin.x + p.x * cam.scale, origin.y + p.y * cam.scale, 7 * cam.scale, 3.5 * cam.scale, 0, 0, 7);
+      for (const [colour, width] of [['#241520', 4], ['#ffd75e', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
+    }
+  }
+  function square(origin: Vec, a: Vec, b: Vec) {
+    const s = cam.scale;
+    ctx.beginPath(), ctx.rect(origin.x + Math.min(a.x, b.x) * s, origin.y + Math.min(a.y, b.y) * s, Math.abs(a.x - b.x) * s, Math.abs(a.y - b.y) * s);
+    (ctx.fillStyle = '#ffffff1f'), ctx.fill();
+    for (const [colour, width] of [['#241520', 3], ['#fff', 1]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
   }
 
   /** What nobody walks through of a plant, a stone or a log. */
@@ -612,6 +644,8 @@ function run(art: Art) {
     | { kind: 'pull'; cells: Cell[]; from: number[]; y: number; steps: number; moved: boolean; lower: boolean }
     | { kind: 'move'; thing: Thing; start: Vec; moved: boolean; grab?: Vec }
     | { kind: 'area'; from: Cell }
+    | { kind: 'band'; from: Vec; to: Vec; at: Vec; far: boolean; before: Thing[] } // the square, in px of the level
+    | { kind: 'group'; all: Moved[]; lead: Thing; start: Vec; moved: boolean; grab?: Vec; copy: boolean; in: boolean; /** Shift has been down since the press, for the copy. */ shift: boolean; why?: string }
     | { kind: 'done' };
   /** The tile a thing stands on, when only its picture reaches past the edge of the level. */
   const foot = (at: Vec): Hover | undefined => { const t = o.mode === 'select' ? under(at) : undefined; return t && { x: t.x, y: t.y, corner: { x: t.x, y: t.y }, off: { x: 0, y: 0 } }; };
@@ -726,6 +760,51 @@ function run(art: Art) {
     }
   }
   const dab = (h: Hover) => nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? paintSoil(doc.level, reach(h), o.ground, dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []) : paintRiver(doc.level, reach(h), o.soak)) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
+  // ---------- several things at once ----------
+  let choosing = false; // ⌘ or Ctrl is held in Select: the pointer chooses
+  const slip = { x: 0, y: 0 }; // how far the pointer has run ahead of what it drags, with ⌥ held
+  /** Chooses these. One alone is picked, as if it was clicked. */
+  function gather(all: Iterable<Thing>) {
+    const them = [...new Set(all)];
+    delete o.copying.area, (o.side = undefined);
+    (picked = them.length === 1 ? them[0] : undefined), (o.group = new Set(them.length > 1 ? them : []));
+    refresh();
+  }
+  const chosenNow = () => (o.group.size ? [...o.group] : picked ? [picked] : []);
+  /** What can be seen, and so be chosen. */
+  const seen = () => new Set(list().flatMap((i) => (i.thing && (!i.mark || signs() || !painterly()) ? [i.thing] : [])));
+  function groupAct(what: string): boolean {
+    if (what === 'group-none') return gather([]), true;
+    if (what === 'group-less') return doc.edit((l) => { for (const t of o.group) remove(l, t); }), gather([]), true;
+    if (what !== 'group-copy') return false;
+    let made: Thing[] = [];
+    doc.edit((l) => { made = copyBeside(l, o.group); if (made.length) (o.group = new Set(made)), made.forEach(settle); });
+    if (!doc.frozen) refresh();
+    if (!made.length) $('hint').textContent = 'There is no room beside them for a copy.';
+    return true;
+  }
+  /** Takes hold of these. `copy`: of copies of them, which come into the level where there is room. */
+  function carryAll(all: Iterable<Thing>, lead: Thing, at: Vec, copy: boolean) {
+    const from = [...all].filter((t) => !copy || canCopy(t)), them = asMoved(copy ? copiesOf(doc.level, from) : from);
+    drag = { kind: 'group', all: them, lead: them[from.indexOf(lead)].was, start: at, moved: false, grab: isLoose(lead.kind) ? held(lead, at) : undefined, copy, in: !copy, shift: copy };
+    doc.begin();
+  }
+  function moveAllTo(at: Vec) {
+    if (drag?.kind !== 'group') return;
+    drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
+    const { lead, grab } = drag, to = grab ? pick({ x: at.x - grab.x, y: at.y - grab.y }) : hover;
+    if (!drag.moved || !to) return;
+    const was = spotOf(lead), by = grab ? { x: (to.x + 0.5) * TILE + to.off.x - was.x, y: (to.y + 0.5) * TILE + to.off.y - was.y } : { x: (to.x - lead.x) * TILE, y: (to.y - lead.y) * TILE };
+    if ((drag.why = moveGroup(doc.level, drag.all, by, drag.copy))) return;
+    if (!drag.in) { const made = drag.all.map(({ t }) => t); (drag.in = true), doc.level.things.push(...made); (picked = made.length === 1 ? made[0] : undefined), (o.group = new Set(made.length > 1 ? made : [])); }
+    doc.touch();
+  }
+  /** The pointer says what a press does here. */
+  function sayPointer() {
+    if (space) return;
+    const t = !drag && o.mode === 'select' && !choosing && centred && mouse ? target() : undefined;
+    view.style.cursor = drag ? (drag.kind === 'group' && drag.copy ? 'copy' : '') : o.mode === 'select' && choosing ? 'crosshair' : t && canCopy(t) ? 'copy' : '';
+  }
   function press(e: PointerEvent, h: Hover) {
     const at = { x: e.clientX, y: e.clientY }, height = tileAt(doc.level.grid, h.x, h.y)!.h;
     if (o.aim && picked) {
@@ -741,6 +820,13 @@ function run(art: Art) {
     if (all && o.copying.stamp) return putStamp(o.copying.stamp);
     const on = under(at), mine = on && (setter(on) === o.mode || own(on));
     if (all) delete o.copying.area;
+    if (on && (all || mine) && (o.group.has(on) || (e.shiftKey && canCopy(on)))) {
+      const them = o.group.has(on) ? o.group : [on];
+      if (!o.group.has(on)) picked = on;
+      (o.side = undefined), carryAll(them, on, at, e.shiftKey && canCopy(on));
+      return refresh();
+    }
+    if (o.group.size) o.group = new Set();
     if (all && !on && !indoors()) return (picked = undefined), (drag = { kind: 'area', from: { x: h.x, y: h.y } }), refresh();
     if (all || mine || (arms(o.mode) && !o.armed)) {
       if (on) o.side = undefined; // its settings take the place of what is wrong
@@ -788,7 +874,8 @@ function run(art: Art) {
       if (steps !== drag.steps) (drag.steps = steps), pull(steps);
     } else if (drag.kind === 'area') {
       if (hover) o.copying.area = between(drag.from, hover);
-    } else if (drag.kind === 'move') {
+    } else if (drag.kind === 'group') moveAllTo(at);
+    else if (drag.kind === 'move') {
       drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
       // What stands free of the grid is held where it was grabbed, so it can be moved a little. Anything else goes to the pointer's tile.
       const to = drag.grab ? pick({ x: at.x - drag.grab.x, y: at.y - drag.grab.y }) : hover;
@@ -816,6 +903,15 @@ function run(art: Art) {
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
     const placed = drag?.kind === 'move' && !!drag.grab; // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
+    if (drag?.kind === 'band') {
+      const { far, before, at } = drag, t = far ? undefined : under(at);
+      if (!far && t) gather(before.includes(t) ? before.filter((b) => b !== t) : [...before, t]);
+      else if (far) gather(o.group);
+    }
+    if (drag?.kind === 'group' && drag.moved && drag.in) {
+      const them = drag.all.map(({ t }) => t);
+      if (them.length <= 60) them.forEach(settle);
+    }
     // A click without a drag lets the area go.
     if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
     drag = undefined;
@@ -823,7 +919,7 @@ function run(art: Art) {
     if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || placed) refresh();
     redraw();
   }
-  function cancel() { typed(); doc.cancel(); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
+  function cancel() { typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
     if (o.mode === 'snow') return (o.snow = tile.snow ?? 0), refresh();
@@ -854,14 +950,16 @@ function run(art: Art) {
     if (drag) return;
     (mouse = at), (touching = e.pointerType === 'touch');
     (centred = e.shiftKey), (hover = pick(at) ?? foot(at));
-    if (e.button || space || !hover) drag = { kind: 'pan', last: at };
+    (slip.x = 0), (slip.y = 0);
+    if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
+    else if (e.button || space || !hover) drag = { kind: 'pan', last: at };
     else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || placing())) eyedrop(at, hover);
     else press(e, hover);
-    chip();
+    chip(), sayPointer();
     redraw();
   });
   view.addEventListener('pointermove', (e) => {
-    const at = { x: e.clientX, y: e.clientY };
+    let at = { x: e.clientX, y: e.clientY };
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, at);
     redraw();
     if (pinch) {
@@ -873,22 +971,35 @@ function run(art: Art) {
       if (step !== pinch.step) zoom(step - pinch.step, now), (pinch.step = step);
       return cam.keepIn(doc.level.grid);
     }
+    const before = mouse ?? at;
     (mouse = at), (touching = e.pointerType === 'touch');
     if (drag?.kind === 'pan') return cam.pan(at.x - drag.last.x, at.y - drag.last.y), cam.keepIn(doc.level.grid), void (drag.last = at);
-    centred = e.shiftKey;
+    if (drag?.kind === 'band') {
+      drag.far ||= Math.hypot(at.x - drag.at.x, at.y - drag.at.y) > 5;
+      if (drag.far) (drag.to = cam.toLevel(at)), (picked = undefined), (o.group = new Set([...(e.shiftKey ? drag.before : []), ...caughtIn(doc.level, seen(), drag.from, drag.to)]));
+      return;
+    }
+    if (drag?.kind === 'move' || drag?.kind === 'group') {
+      // With ⌥ it goes at a quarter of the pointer's speed, so every px can be hit from far away too.
+      if (e.altKey) (slip.x += (at.x - before.x) * 0.75), (slip.y += (at.y - before.y) * 0.75);
+      at = { x: at.x - slip.x, y: at.y - slip.y };
+    }
+    if (drag?.kind === 'group' && !e.shiftKey) drag.shift = false;
+    centred = e.shiftKey && !(drag?.kind === 'group' && drag.shift);
+    if (!drag) choosing = o.mode === 'select' && (e.metaKey || e.ctrlKey);
     if (drag?.kind !== 'pull') hover = pick(at) ?? (drag ? undefined : foot(at));
     moveTo(at, e.clientY);
-    chip();
+    chip(), sayPointer();
   });
   // Shift shows its place on the grid at once, also while the pointer rests.
-  for (const type of ['keydown', 'keyup'] as const) addEventListener(type, (e) => { if (e.key === 'Shift' && mouse && hover && !drag) (centred = type === 'keydown'), (hover = pick(mouse) ?? hover), chip(), redraw(); });
+  for (const type of ['keydown', 'keyup'] as const) addEventListener(type, (e) => { if (e.key === 'Shift' && mouse && hover && !drag) (centred = type === 'keydown'), (hover = pick(mouse) ?? hover), chip(), sayPointer(), redraw(); else if ((e.key === 'Meta' || e.key === 'Control') && !drag && !playing && o.mode === 'select') (choosing = type === 'keydown'), sayPointer(), redraw(); });
   const lift = (e: PointerEvent) => {
     fingers.delete(e.pointerId);
     if (pinch) { if (!fingers.size) pinch = undefined; return; }
     if (e.type === 'pointercancel') cancel();
     else if (drag) release();
     if (e.pointerType === 'touch') hover = mouse = undefined;
-    chip();
+    chip(), sayPointer();
   };
   view.addEventListener('pointerup', lift);
   view.addEventListener('pointercancel', lift);
@@ -916,9 +1027,10 @@ function run(art: Art) {
     const ask = o.aim && !drag && hover ? cant(hover) : '';
     const s = o.copying.stamp, a = o.mode === 'select' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
     const stop = ways && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
-    const text = mouse && hover ? no || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
+    const jam = drag?.kind === 'group' ? drag.why : undefined;
+    const text = mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
     c.hidden = !text;
-    c.className = no || stuck ? 'no' : '';
+    c.className = no || jam || stuck ? 'no' : '';
     c.textContent = text || '';
     if (text && mouse) (c.style.left = `${Math.min(mouse.x + 18, innerWidth - c.offsetWidth - 8)}px`), (c.style.top = `${Math.max(8, mouse.y - 36)}px`);
   }
@@ -974,6 +1086,7 @@ function run(art: Art) {
     if (held && picked && isDogKind(picked.kind)) doc.begin(), enemyAct(doc.level, picked, what, v); // the sight slider: one undo, once it is let go
     if (held) return redraw();
     if (o.mode === 'snow') snowAct(doc, o, what, v);
+    if (o.group.size && groupAct(what)) return;
     if (o.mode === 'select' && !picked && what !== 'settled') { if (!copyAct(what, v)) refresh(), chip(); return; }
     if (picked && setter(picked) && settingClick(picked, what, v)) return;
     if (what === 'settled') doc.commit();
@@ -1417,7 +1530,7 @@ function run(art: Art) {
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
     plant: () => (nature() && o.nature.cells.size ? act('nat-plant', '') : false),
-    duplicate: () => { if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: removePicked,
+    duplicate: () => { if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: () => { if (o.group.size) groupAct('group-less'); else removePicked(); },
     copy: () => copying() && !!o.copying.area && copyAct('take', ''), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveNow, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
@@ -1434,21 +1547,27 @@ function run(art: Art) {
       if (DO[does]() !== false) e.preventDefault();
       return;
     }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && o.mode === 'select' && !o.side && !drag) return e.preventDefault(), gather(seen());
     if (e.metaKey || e.ctrlKey) return;
     // These always do the same, so there is a way out and a way round whatever was chosen.
     const move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
-    else if (move && picked && isLoose(picked.kind)) e.preventDefault(), act('nudge', `${-move[0]},${-move[1]}`);
+    else if (move && !drag && o.group.size) {
+      const all = asMoved(o.group), k = (all.every(({ was }) => isLoose(was.kind)) ? 1 : TILE) * (e.shiftKey ? 5 : 1), [x, y] = [-move[0] * k, -move[1] * k];
+      e.preventDefault(), doc.edit((l) => { const why = moveGroup(l, all, { x: x + y, y: y - x }); if (why) $('hint').textContent = `They can't go further. ${why}.`; }), refresh();
+    }
+    else if (move && picked && isLoose(picked.kind)) { const k = e.shiftKey ? 5 : 1; e.preventDefault(), act('nudge', `${-move[0] * k},${-move[1] * k}`); }
     else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
     else if (e.key !== 'Escape') return;
     else if (!drag && popped()) closePops();
     else if (!drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
     else if (copying() && !drag) hold(undefined);
+    else if (o.group.size && !drag) gather([]);
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
     else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), (o.armed = false)), refresh();
   });
   addEventListener('keyup', (e) => { if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
-  addEventListener('blur', () => { (space = false), (view.style.cursor = ''); });
+  addEventListener('blur', () => { (space = choosing = false), (view.style.cursor = ''), redraw(); });
   // A clicked button hands the keyboard back to the level, so Space and the shortcuts keep working.
   document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement) b.blur(); });
 

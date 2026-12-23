@@ -7,7 +7,8 @@ import type { Level } from '../world/levelFile';
 import { carry, forEach, partsOf, type PartOf } from '../library/carry';
 import { FAR, HEARD, MOST, solidFields, tidyAction, usualGlow, usualGrowth, type Action, type EffectKind, type Glow } from '../library/extras';
 import { frameOf, isBox, isDrawn, isRound, POINTS, type Box, type Solid } from '../library/shapes';
-import { caught, copyAll, itemsIn, moveAll, removeAll, saying, type Item, type Kind } from './choice';
+import { snapShape, snapSpot } from './snap';
+import { caught, copyAll, inClip, itemsIn, layAll, liftAll, moveAll, removeAll, saying, type Clip, type Item, type Kind } from './choice';
 import { asPoints, canLose, cursorOf, dragged, fitTo, gripAt, made, rounded, shifted, without, type Ready } from './shapeTool';
 import { casts } from '../world/painterly/parts';
 import type { Material } from '../world/painterly/materials';
@@ -71,6 +72,8 @@ export class ArtDialog {
   /** Several chosen at once, by key or id, and the change that waits for them. */
   private chosen?: Set<string>;
   private bulk: Record<string, unknown> = {};
+  /** Shapes, lights and effects that were copied, to put on any picture. */
+  private clip?: Clip;
   private copied?: { card: Card; on: Set<PartOf> };
   private hears?: Loop;
   private said = '';
@@ -112,7 +115,7 @@ export class ArtDialog {
   /** Opens it where it was. */
   back() {
     if (!this.root.open) this.root.showModal();
-    this.scene ??= new ArtScene(this.part('.artscene'), this.art, { down: (p) => this.grab(p), twice: (p) => this.twice(p), move: (p) => this.held?.move(p), up: () => { const { held } = this; (this.held = undefined), held?.up?.(); if (held) void this.settle(); }, key: (...how) => this.nudge(...how), over: (p) => this.cursor(p) });
+    this.scene ??= new ArtScene(this.part('.artscene'), this.art, { down: (p) => this.grab(p), twice: (p) => this.twice(p), move: (p) => this.held?.move(p), up: () => { const { held } = this; (this.held = undefined), (this.scene!.guides = undefined), held?.up?.(); if (held) void this.settle(); }, key: (...how) => this.nudge(...how), over: (p) => this.cursor(p) });
     if (localStorage.getItem(VIEW) === 'level') this.scene.turn(false);
     this.scene.start();
     void this.draw();
@@ -212,7 +215,8 @@ export class ArtDialog {
       const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.opened, on: this.open_, picks: this.picks, point: this.point, sketch: this.scene?.sketch, plain: this.scene?.plain ?? true, looks: this.looks(d), others: this.others(d), hears: this.hears };
       box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
-      ${this.group.size ? `<div class="artgroup"><b>${saying(this.group)} chosen</b><p>Drag one of them, or use the arrow keys, to move them all. Shift and drag makes copies.</p><div class="row"><button class="wide" data-do="group-copy">Duplicate</button><button class="wide" data-do="group-less">Remove</button><button class="wide" data-do="group-none">Let go</button></div></div>` : ''}
+      ${this.group.size ? `<div class="artgroup"><b>${saying(this.group)} chosen</b><p>Drag one of them, or use the arrow keys, to move them all. Shift and drag makes copies.</p><div class="row"><button class="wide" data-do="group-copy">Duplicate</button><button class="wide" data-do="group-less">Remove</button><button class="wide" data-do="group-none">Let go</button></div><button class="wide" data-do="lift" title="${this.on.tip('Copy, to paste on another one', 'copy')}">Copy to another one</button></div>` : ''}
+      ${this.clip && (n || may) ? `<button class="wide" data-do="lay" title="${this.on.tip('Paste', 'paste')}">Paste ${saying(inClip(this.clip))}</button>` : ''}
       <div class="artparts">${sections(shown)}</div>
       ${(n || may) && this.copied && this.copied.card.id !== d.id ? pasting(this.copied.card, partsOf(this.copied.card), this.copied.on) : this.card ? '<button class="wide" data-do="copy">Copy these settings</button>' : ''}
       <div class="artdo">${n ? `${may ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button>` : '<p>Someone who may approve new art has to add it to the library.</p>'}<button class="wide" data-do="drop">Leave it out</button>`
@@ -359,7 +363,8 @@ export class ArtDialog {
       if (!this.spots.length) return false;
       if (i >= 0) scene.pick = this.pick = i;
       if (i >= 0 && p.even) return this.carry(p, new Set([`${this.open_ as Kind}:${i}` as const])), true;
-      const { pick } = this, to = (q: Held) => this.live(this.put(pick, [foot[0] + q.x, foot[1] + q.y]));
+      const { pick } = this, [l, t, r, b] = scene.shows, rest = this.spots.filter((_, k) => k !== pick).map((s) => s.at), lines = { x: [Math.round((l + r) / 2), foot[0], ...rest.map((s) => s[0])], y: [Math.round((t + b) / 2), foot[1], ...rest.map((s) => s[1])] };
+      const to = (q: Held) => { const s = snapSpot([foot[0] + q.x, foot[1] + q.y], lines, q.fine ? -1 : 0.6 * q.near); (scene.guides = { px: s.px }), this.live(this.put(pick, s.at)); };
       if (i < 0) to(p);
       return (this.held = { move: to }), true;
     }
@@ -375,14 +380,14 @@ export class ArtDialog {
       const twin = g.on === 'body' && p.even;
       if (twin && all.length >= MOST.solid) return this.full(), true;
       const from = twin ? [...all, structuredClone(all[g.i])] : all, pick = twin ? all.length : this.pick, pace = (q: Held) => (q.fine ? 'fine' : q.even && !twin ? 'even' : undefined);
-      const to = (q: Held) => { if (twin) scene.pick = this.pick = pick; this.live({ ...solidFields(from.map((o, k) => (k === pick ? dragged(o, g, p.tile, q.tile, pace(q)) : o))), lies: false }); };
+      const to = (q: Held) => { if (twin) scene.pick = this.pick = pick; const now = dragged(from[pick], g, p.tile, q.tile, pace(q)), s = pace(q) ? undefined : snapShape(now, g, from.filter((_, k) => k !== pick), 0.6 * q.near); (scene.guides = s && { tile: s.tile }), this.live({ ...solidFields(from.map((o, k) => (k === pick ? s?.s ?? now : o))), lies: false }); };
       if (g.on === 'line') to(p);
       let far = false; // a click that shakes a little is still a click
       return (this.held = { move: (q) => { if ((far ||= Math.hypot(q.x - p.x, q.y - p.y) > p.near / 4)) to(q); } }), true;
     }
     if (this.open_ !== 'basics') return false;
     // Plain, the picture stays and the cross is dragged. In a level the ground stays, and the picture is dragged over it.
-    if (scene.plain) { if (Math.hypot(p.x, p.y) > 1.5 * p.near) return false; return (this.held = { move: (q) => this.live(stand(d, foot, onto([foot[0] + q.on[0] - p.on[0], foot[1] + q.on[1] - p.on[1]], frame))) }), true; }
+    if (scene.plain) { if (Math.hypot(p.x, p.y) > 1.5 * p.near) return false; const [l, , r] = scene.shows; return (this.held = { move: (q) => { const s = snapSpot([foot[0] + q.on[0] - p.on[0], foot[1] + q.on[1] - p.on[1]], { x: [Math.round((l + r) / 2)], y: [] }, q.fine ? -1 : 0.6 * q.near); (scene.guides = { px: s.px }), this.live(stand(d, foot, onto(s.at, frame))); } }), true; }
     return (this.held = { move: (q) => this.live({ foot: onto([foot[0] - q.x + p.x, foot[1] - q.y + p.y], frame) }) }), true;
   }
   /** What of all kinds is under the pointer: a light or an effect first, as they are small. */
@@ -550,7 +555,9 @@ export class ArtDialog {
       if (what === 'group-all') this.gather(itemsIn(this.now ?? {}));
       if (what === 'group-none') this.gather([]);
       if (what === 'group-less') await this.change(removeAll(this.now ?? {}, this.group));
-      if (what === 'group-copy' && scene.size) { const { change, on, left } = copyAll(this.now ?? {}, this.group, scene.size); if (on.size) await this.change(change), (this.group = on); if (left) this.said = `There was no room for ${left} of them.`; }
+      if (what === 'lift') { const on = new Set(this.group.size ? this.group : this.current); if (on.size) (this.clip = liftAll(this.now ?? {}, on, scene.stands)), (this.copied = undefined), (this.said = `Copied ${saying(on)}. Open another one and paste.`); }
+      if (what === 'lay' && this.clip && scene.size) { const { change, on, left } = layAll(this.now ?? {}, this.clip, scene.stands, scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
+      if (what === 'group-copy' && scene.size) { const { change, on, left } = copyAll(this.now ?? {}, this.group.size ? this.group : new Set(this.current), scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
       if (FORMS.includes(what)) await this.form_(what, v);
       if (what === 'view') localStorage.setItem(VIEW, v), scene.turn(v === 'plain');
       if (what === 'backdrop') scene.backdrop = v as Backdrop;
@@ -565,7 +572,7 @@ export class ArtDialog {
       if (what === 'join' || what === 'split') await this.join(what === 'join');
       if (what === 'grows' && this.card) await this.change({ grows: this.card.grows ? undefined : usualGrowth() });
       if (what === 'ground-on' && this.card?.grows) { const { grows } = this.card, on = grows.on.includes(v as Material) ? grows.on.filter((m) => m !== v) : [...grows.on, v as Material]; await this.change({ grows: on.length ? { ...grows, on } : undefined }); }
-      if (what === 'copy' && this.card) { const card = structuredClone(this.card); (this.copied = { card, on: new Set(partsOf(card).filter((p) => p !== 'kind')) }), (this.said = 'Copied. Open another one, or choose several, to use them there.'); }
+      if (what === 'copy' && this.card) { this.clip = undefined; const card = structuredClone(this.card); (this.copied = { card, on: new Set(partsOf(card).filter((p) => p !== 'kind')) }), (this.said = 'Copied. Open another one, or choose several, to use them there.'); }
       if (what === 'uncopy') this.copied = undefined;
       if (what === 'take' && this.copied && !this.copied.on.delete(v as PartOf)) this.copied.on.add(v as PartOf);
       if (what === 'paste' && this.copied) { this.said = ''; const { card, on } = this.copied, c = n ? showable(n) : e?.card; if (this.chosen) await this.all((o) => carry(card, [...on], o)); else if (c) await this.change(carry(card, [...on], c)); if (this.tab === 'new' || !this.chosen) this.said = this.said || 'They have those settings now.'; }
@@ -668,8 +675,8 @@ export class ArtDialog {
     }
     if (does === 'find') { void this.seek(); return true; }
     if (typing) return false; // copying and pasting words
-    if (does === 'copy') return !getSelection()?.toString() && !this.chosen && press('copy');
-    if (does === 'paste') return press('paste');
+    if (does === 'copy') { if (getSelection()?.toString() || this.chosen) return false; return this.group.size || (inside && this.current.length) ? (void this.click('lift', ''), true) : press('copy'); }
+    if (does === 'paste') return this.clip && this.may && !this.chosen ? (void this.click('lay', ''), true) : press('paste');
     if (this.group.size && !typing) {
       if (e.key === 'Escape') return void this.click('group-none', ''), true;
       if (does === 'remove' || does === 'duplicate') return void this.click(does === 'remove' ? 'group-less' : 'group-copy', ''), true;
@@ -680,6 +687,7 @@ export class ArtDialog {
       if (does === 'remove' && this.point !== undefined && this.shape && isDrawn(this.shape) && canLose(this.shape)) void this.click('unpoint', '');
       else if (does === 'remove' && (this.shape || this.onSpots)) { if (this.open_ === 'ground' ? this.shape : this.spots.length) void this.click('less', ''); }
       else if (does === 'duplicate' && this.open_ === 'ground' && this.shape && shapesIn(this.now ?? {}).length < MOST.solid) void this.click('again', '');
+      else if (does === 'duplicate' && this.onSpots) void this.click('group-copy', '');
       return true;
     }
     if (does === 'zoom-in' || does === 'zoom-out') return scene?.zoom(does === 'zoom-in' ? 1 : -1), true;
