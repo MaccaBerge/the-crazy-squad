@@ -46,7 +46,7 @@ Everything below was checked in the real editor and the real game in a headless 
 
 - `src/world/painterly/pack.ts` is the only list of the art. Editor and game both read it.
 - `src/world/painterly/stage.ts` draws land, water, plants, light and air with WebGL. The editor gives it a canvas of its own (`painterlyPicture.ts`), the game lets it draw between Phaser's sprites (`painterlyView.ts`), so the two can't drift apart.
-- The Squad 64 colours are laid over the finished picture, characters included (`src/fx/squad64.ts`), before the menus and signs.
+- The Squad 64 colours are laid over the finished picture, characters included (`src/fx/squad64.ts`), before the menus and signs. There is no dither: its mesh came and went over the ground whenever the light or the weather changed. The ground changes colour in broad patches instead.
 - The level file has format 12: `look: "painterly"`, `soil` (a digit per tile corner), `groves` (planted areas), and `keep` (protected ground). Older levels keep their format.
 - The clock, weather and wind are the game's own (`valleyClock.ts`, `levelWeather.ts`, `wind.ts`). Nothing runs twice: a Painterly level never starts the older looks' light and shadows.
 

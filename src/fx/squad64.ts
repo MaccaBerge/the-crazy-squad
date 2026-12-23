@@ -5,7 +5,7 @@ import { squadTable } from '../world/painterly/stage';
 /** Phaser puts pictures into the graphics card with their last row first. */
 const upsideDown = (d: Uint8Array, wide: number) => { const out = new Uint8Array(d.length), n = d.length / wide; for (let y = 0; y < n; y++) out.set(d.subarray(y * wide, (y + 1) * wide), (n - 1 - y) * wide); return out; };
 
-/** The last step of the Painterly Twilight look: every pixel gets the nearest Squad 64 colour, with a dither that lies still on the ground. */
+/** The last step of the Painterly Twilight look: every pixel gets the nearest Squad 64 colour. Where that changes with the light is fixed to the ground. */
 export class Squad64 extends Phaser.Filters.Controller {
   at = { x: 0, y: 0 }; // the level px in the top left corner
   readonly table: Phaser.Renderer.WebGL.Wrappers.WebGLTextureWrapper;

@@ -369,7 +369,7 @@ export class PainterlyView {
       renderer.glWrapper.updateBindingsFramebuffer({ bindings: { framebuffer: dc.framebuffer } } as never, true);
       gl!.viewport(0, 0, dc.width, dc.height);
       if (!this.ready) this.stage.begin(this.view, this.moment), (this.ready = true);
-      if (this.squad) (this.squad.at.x = Math.round(this.view.x)), (this.squad.at.y = Math.round(this.view.y)); // this frame's camera: the dither stays on the ground as it moves
+      if (this.squad) (this.squad.at.x = Math.round(this.view.x)), (this.squad.at.y = Math.round(this.view.y)); // this frame's camera: the patches stay on the ground as it moves
       draw(this.view);
     };
     return e;
