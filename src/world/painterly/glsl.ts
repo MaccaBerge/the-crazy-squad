@@ -1,6 +1,6 @@
 // The shaders of the Painterly Twilight look, as Phases 5J, 5H and 5F describe it. The light falls on the ground only: plants,
 // people and dogs keep their own colours on top of it. The very last step finds the nearest of the Squad 64 colours for every
-// pixel, with a dither that is fixed to the world.
+// pixel, without a dither.
 
 export const ZONES = 24, LAMPS = 16, RINGS = 12;
 
@@ -171,14 +171,27 @@ void main() {
   gl_FragColor = vec4(c.rgb / c.a, (vHigh + 1.0) / 255.0);
 }`;
 
-/** vec3 squad64(vec3 colour, vec2 at): the nearest Squad 64 colour. `at`: whole level px. */
+/**
+ * vec3 squad64(vec3 colour, vec2 at): the nearest Squad 64 colour. `at`: whole level px. Never a dither: as the light moves,
+ * its mesh comes and goes all over the ground. Broad, ragged patches that lie still in the level lean a little to the light or
+ * the dark side instead, so a ground of one colour changes patch by patch and not all at once.
+ */
 export const SQUAD64 = `
-float bayer2(vec2 p) { return p.x < 0.5 ? (p.y < 0.5 ? 0.0 : 3.0) : (p.y < 0.5 ? 2.0 : 1.0); }
-vec3 squad64(vec3 c, vec2 at) {
-  vec2 p = mod(at, 4.0);
-  float order = 4.0 * bayer2(mod(p, 2.0)) + bayer2(floor(p / 2.0));
-  vec3 bin = clamp(floor((c * 255.0 + (order - 7.5) * 0.74) / 8.0), 0.0, 31.0);
+float squadHash(vec2 p) { p = fract(p * vec2(0.1031, 0.1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
+float squadNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(squadHash(i), squadHash(i + vec2(1.0, 0.0)), f.x), mix(squadHash(i + vec2(0.0, 1.0)), squadHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec3 squadNear(vec3 c) {
+  vec3 bin = clamp(floor(c * 255.0 / 8.0), 0.0, 31.0);
   return texture2D(uSquad, vec2((bin.b * 32.0 + bin.r + 0.5) / 1024.0, (bin.g + 0.5) / 32.0)).rgb;
+}
+vec3 squad64(vec3 c, vec2 at) {
+  vec3 own = squadNear(c), off = abs(own - c);
+  if (max(off.r, max(off.g, off.b)) < 0.006) return own; // already one of the 64: plants and people the light leaves alone
+  float lean = 0.8 * squadNoise(at / vec2(52.0, 26.0)) + 0.2 * squadNoise(at / vec2(7.0, 4.0));
+  return squadNear(c + (lean - 0.5) * 11.0 / 255.0);
 }`;
 export const FINAL_VERT = `
 attribute vec2 aPos;
