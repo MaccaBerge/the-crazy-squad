@@ -42,6 +42,9 @@ export interface Item {
   land?: boolean; // a piece of the land. In Painterly Twilight the graphics card draws it by itself
   // Painterly Twilight only (painterlyPicture.ts):
   plant?: Flora;
+  root?: Vec; // its foot in the level
+  from?: number; // px into its picture, when it is one of several columns of it
+  down?: number; // px: how much nearer the ground under that column is
   z?: number; // how high the ground is that it stands on
   casts?: boolean; // a shadow
   mark?: boolean; // only there for whoever builds

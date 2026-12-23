@@ -1,0 +1,36 @@
+---
+type: object
+cluster: world
+universe: live
+status: verified
+verified: 2026-12-23 (new)
+description: Art that is added without code, from the inbox and its checks to the levels it stands in
+entity: src/library/card.ts
+---
+
+# Art library
+
+`src/library/`: a picture and a description for each tree, rock, prop or building. How it works for people, and the rules, are in [its document](../../../docs/art-library.md).
+
+## Why this shape
+
+One description (`card.ts`) and one set of checks (`picture.ts`) serve the editor, the checker that ChatGPT and Codex run, and the importer. In a level an asset is a plant like any other, with the kind `lib:<id>`.
+
+## Connected to
+
+- **joins:** [painterly](painterly.md) (`shelve` puts an asset in `FLORA`), [level-file](level-file.md) (format 15), [level-editor](level-editor.md) (`library.ts`, `artDialog.ts`, `artScene.ts`)
+- **reads:** `public/assets/library/<id>/`, and the browser's database `crazy-squad-art`, which the editor shares with the game it plays (`useMine` in `src/main.ts`)
+
+## If you change this
+
+- **Hits:** the kit people have outside the repo. Run `npm run kit` after changing `card.ts` or `picture.ts`; a test fails until then. Change `public/art-kit/ART-RULES.md` by hand to match.
+- **Hits:** every asset made so far, if a rule gets stricter: `npm test` checks those in the repo, but not those in someone's inbox.
+- **Hits:** levels, if an asset's folder is renamed or removed. Put it away in the editor instead.
+- **Hits:** art people have approved but not sent on, if the database or its stores are renamed.
+- **Hits:** the Mac app's `desktop/art.mjs`, which reads and writes the same files. Apps from before it lack `desktop.art`, and the editor must work without it.
+- **Hits:** what counts as sent lives under `localStorage` key `crazy-squad/art-sent`, and the key to GitHub in `github.key` in the app's folder (`desktop/github.mjs`).
+- **Does not hit:** the older looks. The library is offered in Painterly Twilight only.
+
+## See
+
+- Tests: `src/library/*.test.ts`, `scripts/library.test.mjs`, `desktop/art.test.mjs`, `desktop/github.test.mjs`

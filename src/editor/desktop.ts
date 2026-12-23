@@ -16,6 +16,34 @@ export interface Desktop {
   /** Calls `show` now and whenever it changes. `ready`: a new version is here. `newApp`: it needs a new app first. */
   onUpdate?(show: (state: { ready: boolean; newApp: boolean }) => void): Promise<void>;
   update?(): Promise<void>;
+  /** The art folder: an inbox for new art, and the library. An app from before the art library lacks it. */
+  art?: ArtFolder;
+  /** GitHub. An app from before it lacks this. */
+  github?: {
+    who(): Promise<string | undefined>;
+    /** Opens GitHub in the browser, and returns the code to type there. `onChange` tells how it ended. */
+    connect(client: string): Promise<string>;
+    cancel(): Promise<void>;
+    disconnect(): Promise<void>;
+    /** Puts assets in a pull request. `left`: names of those GitHub has a newer version of. */
+    send(assets: { id: string; name: string; text: string; png: Uint8Array }[]): Promise<{ sent: string[]; left: string[]; number?: number }>;
+    show(number: number): Promise<void>;
+    onChange(show: (state: { who?: string; error?: string }) => void): void;
+  };
+}
+/** A package as it lies in the art folder. `name`: where its files are in there, without .png or .json. */
+export interface ArtParcel { name: string; stem: string; text?: string; png?: Uint8Array<ArrayBuffer> }
+export interface ArtFolder {
+  /** The name of the folder, if one is chosen and there. */
+  folder(): Promise<string | undefined>;
+  choose(): Promise<string | undefined>;
+  read(where: 'inbox' | 'library'): Promise<ArtParcel[]>;
+  /** Puts an asset in the library folder. */
+  keep(id: string, text: string, png: Uint8Array): Promise<void>;
+  /** Moves packages out of the inbox, to the folder "done". Nothing is deleted. */
+  done(names: string[]): Promise<void>;
+  /** Calls `changed` when something in the inbox changes. */
+  watch(changed: () => void): void;
 }
 declare global { interface Window { desktop?: Desktop } }
 

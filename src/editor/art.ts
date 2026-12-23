@@ -18,8 +18,10 @@ import { SOUND_KINDS } from '../world/levelSound';
 import { TALL_COLOURS, type Floor } from '../world/twilight';
 import { loadTwilight, twilit } from './twilightArt';
 import { AIR_KINDS } from '../world/painterly/air';
-import { FLORA_IDS, sheetFile } from '../world/painterly/pack';
-import { paintPoses, poseCut, POSE_SHEET } from '../world/painterly/poses';
+import { isLib, type LibId } from '../library/card';
+import { pictureOf } from '../library/pictures';
+import { FLORA, isFlora, sheetFile } from '../world/painterly/pack';
+import { layOut, paintPoses, poseCut, POSE_SHEET } from '../world/painterly/poses';
 import { paintWater, WATER } from '../world/painterly/river';
 import { paintAir } from './airPanel';
 import { paintSound } from './soundPanel';
@@ -33,12 +35,13 @@ export type Cut = { img: Picture; x: number; y: number; w: number; h: number };
 const ghost = (tree: Picture) => canvas(tree.width, tree.height, (ctx) => { ctx.globalAlpha = 0.45; ctx.drawImage(tree, 0, 0); ctx.globalAlpha = 1; ctx.beginPath(); ctx.rect(0, 0, tree.width / 2, tree.height); ctx.clip(); ctx.drawImage(tree, 0, 0); });
 const wallCard = (top: Picture, ledge: Picture, cracks: Picture) => canvas(64, 64, (ctx) => { for (const [img, h] of [[top, 32], [ledge, 64], [cracks, 64]] as const) ctx.drawImage(img, 0, 0, 64, h, 0, 0, 64, h); });
 
-const load = (path: string) => new Promise<HTMLImageElement>((ok, fail) => {
+const loadFrom = (url: string) => new Promise<HTMLImageElement>((ok, fail) => {
   const img = new Image();
   img.onload = () => ok(img);
-  img.onerror = () => fail(new Error(`Could not load ${path}`));
-  img.src = import.meta.env.BASE_URL + path;
+  img.onerror = () => fail(new Error(`Could not load ${url}`));
+  img.src = url;
 });
+const load = (path: string) => loadFrom(import.meta.env.BASE_URL + path);
 
 function canvas(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
@@ -84,13 +87,25 @@ const sunMark = () => canvas(30, 56, (ctx) => {
 /** The pictures of Phase 5I, with the plants in every bend and the water with a bank on every side. */
 async function loadPainterly() {
   const [a, b, trees, props, details, pass] = await Promise.all((['terrain-0', 'terrain-1', 'trees', 'props', 'details', 'twilight-pass'] as const).map((n) => load(sheetFile(n))));
-  const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees, props, details }));
+  const loaded = new Map<LibId, { url: string; img: HTMLImageElement | undefined }>();
+  /** The pictures of the asset library, in the plants' sheet with the others. Again after each change of the library. `trying`: one that is only being looked at. */
+  async function restock(trying?: { id: LibId; img: CanvasImageSource }) {
+    const ids = [...FLORA.keys()].filter(isLib).filter((id) => id !== trying?.id);
+    await Promise.all(ids.map(async (id) => {
+      const url = pictureOf(id);
+      if (loaded.get(id)?.url !== url) loaded.set(id, { url, img: await loadFrom(url).catch(() => undefined) });
+    }));
+    layOut(trying ? [...[...FLORA.keys()].filter((id) => id !== trying.id), trying.id] : FLORA.keys(), trying?.id);
+    out.poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees, props, details }, (id) => (id === trying?.id ? trying.img : loaded.get(id as LibId)?.img)));
+  }
   const water = canvas(WATER.w, WATER.h, (ctx) => {
     const from = canvas(pass.width, pass.height, (c) => c.drawImage(pass, 0, 0)).getContext('2d')!.getImageData(0, 0, pass.width, pass.height);
     ctx.putImageData(new ImageData(paintWater(from.data), WATER.w, WATER.h), 0, 0);
   });
   const contact: Cut = { img: canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }), x: 0, y: 0, w: 18, h: 6 };
-  return { 'terrain-0': a as Picture, 'terrain-1': b as Picture, 'twilight-pass': pass as Picture, water: water as Picture, poses, contact };
+  const out = { 'terrain-0': a as Picture, 'terrain-1': b as Picture, 'twilight-pass': pass as Picture, water: water as Picture, poses: water as Picture, contact, restock };
+  await restock();
+  return out;
 }
 
 export async function loadArt() {
@@ -171,7 +186,7 @@ export async function loadArt() {
     /** A piece of a room: floor, wall or furniture. */
     room,
     /** What stands for a thing. Dogs and the squad are one idle frame. */
-    thing: Object.fromEntries([
+    thing: new Proxy(Object.fromEntries([
       ['cabin', whole(cabin)],
       ['exit', whole(diamond())],
       ['checkpoint', whole(flag())],
@@ -181,7 +196,6 @@ export async function loadArt() {
       ['sunbeam', whole(sunMark())],
       ...SOUND_KINDS.map((k) => [k, whole(paintSound(k))]),
       ...STORY_KINDS.map((k) => [k, whole(paintStory(k))]),
-      ...FLORA_IDS.map((k) => [k, { img: painterly.poses, ...poseCut(k) }]),
       ...AIR_KINDS.map((k) => [k, whole(paintAir(k))]),
       ['group', whole(paintGroup())],
       ['hidden', whole(ghost(rooted[valleyArt.indexOf('spruce')]))],
@@ -190,7 +204,7 @@ export async function loadArt() {
       ...PICKUP_KINDS.map((k) => [k, whole(paintPickup(k))]),
       ...FURNITURE_KINDS.map((k) => [k, room(furnitureFrame({ kind: k }).frame)]),
       ...DOG_KINDS.map((k, i) => [k, sheet(dogs[i], 32, 32)(1)]), // facing down-right
-    ]) as Record<ThingKind, Cut>,
+    ]) as Record<ThingKind, Cut>, { get: (own, k) => (isFlora(k) ? { img: painterly.poses, ...poseCut(k) } : own[k as ThingKind]) }), // the library's change while the editor runs
   };
 }
 export type Art = Awaited<ReturnType<typeof loadArt>>;

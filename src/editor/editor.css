@@ -164,3 +164,23 @@ body.playing.tuning #side{display:flex;z-index:1;max-height:calc(100% - 88px)}
 .caps{display:flex;gap:8px;align-items:center;justify-content:center;min-height:76px;margin:16px 0;background:var(--back);border-radius:10px;box-shadow:inset 0 0 0 2px var(--line);color:var(--soft)}
 .caps kbd{font:600 20px/1 'Figtree Variable',system-ui,sans-serif;color:var(--ink);background:var(--raise);border-radius:8px;min-width:44px;height:44px;padding:0 12px;display:grid;place-items:center;box-shadow:0 2px 0 #0008}
 @media(max-width:720px){.sets{columns:1}}
+
+/* The art library */
+#top #newart{background:var(--raise);font-weight:600;padding:0 14px}#top #newart:hover{background:var(--line)}
+#artlib{border:0;color:inherit;padding:0;width:min(1240px,calc(100% - 32px));height:min(800px,calc(100% - 32px));max-width:none;max-height:none;margin:auto;overflow:hidden}#artlib::backdrop{background:#0008}
+#artlib[open]{display:grid;grid-template:auto minmax(0,1fr)/250px minmax(0,1fr) 320px}
+#artlib header{grid-column:1/-1;padding:12px 16px 0 20px;border-bottom:1px solid var(--line)}#artlib h2{font-size:18px}#artlib header .tabs{margin:0;border:0;width:280px}#artlib header .tabs button{height:40px}#artlib header p{flex:1;text-align:right;font-size:14px;padding-right:8px}
+.artlist{padding:12px;display:flex;flex-direction:column;gap:10px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;border-right:1px solid var(--line)}.artlist>*{flex:none}
+.artrows{display:flex;flex-direction:column;gap:2px}.artrows button{display:flex;align-items:center;gap:10px;text-align:left;padding:6px 8px;min-height:52px;font-weight:500;line-height:1.25}.artrows button:focus-visible{outline-offset:-2px}.artrows button[aria-pressed=true]{background:var(--raise)}
+.artrows canvas{width:40px;height:40px;object-fit:contain;image-rendering:pixelated;flex:none}.artrows span{overflow-wrap:anywhere}.artrows small{display:block;font-size:13px;font-weight:400;color:var(--soft)}.artrows small.no{color:#ffb3a3}.artrows small.look{color:#ffcf87}.artrows small.ok{color:#a9dd8a}
+.artmore{display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:6px}.artmore p,.artcard p{font-size:14px}
+.artmid{display:flex;flex-direction:column;background:var(--back)}.artscene{flex:1;position:relative;overflow:hidden;cursor:grab;touch-action:none}.artscene:active{cursor:grabbing}.artscene:focus-visible{outline-offset:-3px}.artscene canvas{position:absolute;left:0;top:0;transform-origin:0 0;image-rendering:pixelated;pointer-events:none}.artscene canvas:last-child{width:100%;height:100%}
+.artmid.empty>*{visibility:hidden}.artview{display:flex;flex-wrap:wrap;gap:8px;padding:10px;background:var(--panel);border-top:1px solid var(--line)}.artview .seg{flex:1}.artview .seg button{padding:0 8px;white-space:nowrap}
+.artcard{padding:14px 16px;display:flex;flex-direction:column;gap:10px;overflow:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent;border-left:1px solid var(--line)}.artcard>*{flex:none}
+.artcard .field{grid-template-columns:84px 1fr}.artcard .field b{font-weight:500;color:var(--soft);overflow-wrap:anywhere}.artcard .field>div{display:flex;align-items:center;gap:6px}.artcard .field i{font-style:normal;color:var(--soft)}.artcard .switch{font-weight:500;min-height:36px}
+.artwrong{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;font-size:14px}.artwrong li{border-radius:8px;padding:8px 10px;line-height:1.35;background:#4a3a22;color:#ffe2ad}.artwrong li.no{background:#4d2a24;color:#ffd0c5}.artwrong .wide{width:100%;margin-top:8px;background:#ffffff24;color:inherit;min-height:38px}
+.artdo{display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:6px}.arthow{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--soft)}.arthow b{color:var(--ink);font-weight:600}
+@media(max-width:1000px){#artlib[open]{grid-template:auto minmax(0,1fr) minmax(0,1.1fr)/170px minmax(0,1fr)}.artlist{grid-row:2/4}.artcard{border-top:1px solid var(--line)}}
+@media(max-width:560px){#artlib[open]{grid-template:auto 150px minmax(0,1fr) minmax(0,1.1fr)/minmax(0,1fr)}.artlist{grid-row:auto;border:0}#artlib header p{display:none}}
+.artcode{font-size:26px;letter-spacing:2px;text-align:center;padding:8px;user-select:all;background:var(--back);border-radius:8px}
+.artmore.stuck{position:sticky;bottom:-12px;margin:auto -12px -12px;padding:10px 12px 12px;background:var(--panel);border-top:1px solid var(--line)}

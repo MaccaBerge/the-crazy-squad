@@ -1,0 +1,115 @@
+// The description that comes with every new picture, and what the game makes of it. The rules for whoever draws are in
+// public/art-kit/ART-RULES.md; check.ts looks at the picture itself. No Phaser and no screen: the checker outside the app uses it too.
+
+import type { Flora, FloraCategory } from '../world/painterly/pack';
+
+export const GROUPS = ['tree', 'bush', 'plant', 'stone', 'wood', 'prop', 'building'] as const;
+export type Group = (typeof GROUPS)[number];
+export type LibId = `lib:${string}`;
+
+export interface Card {
+  format: 1;
+  id: string; // for ever: levels know the asset by it
+  name: string;
+  group: Group;
+  frame: [number, number]; // px of one picture
+  frames: number; // more than one: the pictures lie side by side and play in a loop
+  speed: number; // pictures a second
+  foot: [number, number]; // px from the top left corner to the middle of where it stands on the ground
+  blocks: [number, number]; // tiles nobody walks through, round the foot: towards the lower right, and towards the lower left
+  cover: boolean; // stops shots and sight
+  lies: boolean; // flat on the ground: whoever walks there walks on it
+  on: 'land' | 'water';
+  sways: boolean; // the wind and feet bend it
+  mirror: boolean; // may be flipped
+  words: string[]; // more words to find it by
+  made?: { by?: string; with?: string; note?: string };
+  // The app keeps these:
+  rev: number; // goes up each time it is approved again
+  retired: boolean; // no longer offered; levels that have it keep it
+  shows?: number[]; // left, top, right and bottom of what is drawn in the picture
+}
+
+const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+export const isLib = (k: unknown): k is LibId => typeof k === 'string' && k.startsWith('lib:') && k.length <= 52 && SLUG.test(k.slice(4));
+export const libId = (id: string): LibId => `lib:${id}`;
+export const LIMITS = { frame: [4, 256], blocks: [0, 8], frames: [1, 32], speed: [1, 24], name: 40, id: 48, words: 12 } as const;
+
+const FIELDS = ['format', 'id', 'name', 'group', 'frame', 'frames', 'speed', 'foot', 'blocks', 'cover', 'lies', 'on', 'sways', 'mirror', 'words', 'made', 'rev', 'retired', 'shows'];
+/** Leaves, needles and stalks move by themselves unless the description says no. */
+export const growing = (g: Group) => g === 'tree' || g === 'bush' || g === 'plant';
+
+/** Reads a description. What is wrong with it comes in words that say how to put it right; a card comes only when nothing is. */
+export function readCard(data: unknown): { card?: Card; wrong: string[] } {
+  const wrong: string[] = [], d = data as Record<string, unknown>;
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return { wrong: ['The description is not an object like the one in the rules.'] };
+  const no = (text: string) => void wrong.push(text);
+  const pair = (k: string, [lo, hi]: readonly [number, number], whole: boolean, what: string) => {
+    const v = d[k];
+    const ok = Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n) && n >= lo && n <= hi && (!whole || Number.isInteger(n)));
+    if (!ok) no(`"${k}" must be ${what}, two ${whole ? 'whole ' : ''}numbers from ${lo} to ${hi}.`);
+    return ok ? ([...v] as [number, number]) : ([0, 0] as [number, number]);
+  };
+  const yes = (k: string, usual: boolean) => { if (d[k] !== undefined && typeof d[k] !== 'boolean') no(`"${k}" must be true or false.`); return d[k] === undefined ? usual : d[k] === true; };
+  const number = (k: string, [lo, hi]: readonly [number, number], usual: number) => {
+    const v = d[k] ?? usual;
+    if (!Number.isInteger(v) || (v as number) < lo || (v as number) > hi) no(`"${k}" must be a whole number from ${lo} to ${hi}.`);
+    return v as number;
+  };
+  if (d.format !== 1) no('"format" must be 1.');
+  for (const k of Object.keys(d)) if (!FIELDS.includes(k)) no(`"${k.slice(0, 30)}" is not something a description has. Check the spelling, or take it out.`);
+  const id = typeof d.id === 'string' ? d.id : '';
+  if (!SLUG.test(id) || id.length > LIMITS.id) no(`"id" must be small letters, numbers and single dashes, like "old-oak", at most ${LIMITS.id} long.`);
+  const name = typeof d.name === 'string' ? d.name.trim() : '';
+  if (!name || name.length > LIMITS.name || /[<>&"|\n]/.test(name)) no(`"name" must be 1 to ${LIMITS.name} letters, without < > & | or quotation marks.`);
+  if (!GROUPS.includes(d.group as Group)) no(`"group" must be one of: ${GROUPS.join(', ')}.`);
+  const group = d.group as Group, frame = pair('frame', LIMITS.frame, true, 'the width and height of one picture in px');
+  const foot = pair('foot', [0, LIMITS.frame[1]], true, 'the point in the picture where it stands'), blocks = pair('blocks', LIMITS.blocks, false, 'how many tiles nobody walks through');
+  if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(', ')}, outside a picture of ${frame.join(' × ')} px.`);
+  const lies = yes('lies', false), sways = yes('sways', growing(group) && !lies), frames = number('frames', LIMITS.frames, 1);
+  if (lies && (blocks[0] || blocks[1])) no('"lies" is true, so the squad walks on it. Then "blocks" must be [0, 0].');
+  if (!blocks[0] !== !blocks[1]) no('"blocks" must have two numbers above 0, or be [0, 0].');
+  if (frames > 1 && d.sways === true) no('It can sway or play pictures, not both. Take out "sways" or "frames".');
+  if (d.on !== undefined && d.on !== 'land' && d.on !== 'water') no('"on" must be "land" or "water".');
+  const words = d.words ?? [];
+  if (!Array.isArray(words) || words.length > LIMITS.words || !words.every((w) => typeof w === 'string' && /^[\p{L}\d -]{1,24}$/u.test(w))) no(`"words" must be a list of at most ${LIMITS.words} short words.`);
+  const made = d.made as Card['made'];
+  if (made !== undefined && (!made || typeof made !== 'object' || Array.isArray(made) || Object.entries(made).some(([k, v]) => !['by', 'with', 'note'].includes(k) || typeof v !== 'string' || v.length > 400))) no('"made" can only have "by", "with" and "note", each a short text.');
+  const cover = yes('cover', false), mirror = yes('mirror', true), retired = yes('retired', false), speed = number('speed', LIMITS.speed, 8), rev = number('rev', [0, 1e6], 0);
+  const shows = Array.isArray(d.shows) && d.shows.length === 4 && d.shows.every((n) => Number.isInteger(n) && n >= 0 && n <= LIMITS.frame[1]) ? (d.shows as number[]) : undefined;
+  if (cover && !blocks[0]) no('"cover" is true, but "blocks" is [0, 0]. What stops shots has to be solid.');
+  if (wrong.length) return { wrong };
+  return { wrong, card: { format: 1, id, name, group, frame, frames, speed, foot, blocks, cover, lies, on: d.on === 'water' ? 'water' : 'land', sways: sways && frames === 1, mirror, words: words as string[], ...(made ? { made } : {}), rev, retired, ...(shows ? { shows } : {}) } };
+}
+
+/** The description as a file: what is as usual is left out, and the order never changes. */
+export function cardText(c: Card): string {
+  const file = {
+    format: 1, id: c.id, name: c.name, group: c.group, frame: c.frame, ...(c.frames > 1 ? { frames: c.frames, speed: c.speed } : {}), foot: c.foot, blocks: c.blocks,
+    ...(c.cover ? { cover: true } : {}), ...(c.lies ? { lies: true } : {}), ...(c.on === 'water' ? { on: 'water' } : {}), ...(c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {}), ...(c.mirror ? {} : { mirror: false }),
+    ...(c.words.length ? { words: c.words } : {}), ...(c.made ? { made: c.made } : {}), ...(c.rev ? { rev: c.rev } : {}), ...(c.retired ? { retired: true } : {}), ...(c.shows ? { shows: c.shows } : {}),
+  };
+  return JSON.stringify(file, null, 2).replace(/\[\n\s+([^\]{}]*?)\n\s+\]/g, (_, inside: string) => `[${inside.replace(/\n\s+/g, ' ')}]`) + '\n';
+}
+
+const R = 5; // px: what the game's trunks measure
+/** The middles of the circles that fill the ground it stands on, in world px from the foot. */
+export function circles([w, h]: readonly number[]): number[][] {
+  if (!w || !h) return [];
+  const along = (tiles: number) => { const free = Math.max(0, tiles * 16 / 2 - R), n = Math.ceil(2 * free / 9) + 1; return n < 2 ? [0] : Array.from({ length: n }, (_, i) => Math.round((2 * i / (n - 1) - 1) * free * 10) / 10); };
+  return along(w).flatMap((x) => along(h).map((y) => [x, y]));
+}
+
+const CATEGORY: Record<Group, FloraCategory> = { tree: 'tree', bush: 'understory', plant: 'detail', stone: 'stone', wood: 'deadwood', prop: 'prop', building: 'building' };
+const LOW = 14; // px: shorter than this, and whoever walks there is drawn over it
+
+/** As the game and the editor know it. */
+export function toFlora(c: Card): Flora {
+  const bounds = c.shows ?? [0, 0, ...c.frame];
+  const tall = Math.max(0, c.foot[1] - bounds[1]), low = c.lies || (!c.blocks[0] && tall <= LOW);
+  return {
+    id: libId(c.id), category: CATEGORY[c.group], sheet: 'library', w: c.frame[0], h: c.frame[1], sx: 0, sy: 0, anchor: c.foot, bounds,
+    layer: low ? 'ground' : 'standing', collision: circles(c.blocks), height: c.cover ? Math.max(16, Math.min(64, tall)) : c.blocks[0] ? Math.min(10, tall) : 0,
+    fade: !low && tall > 24, canopy: c.group === 'tree', wind: c.sways, card: c,
+  };
+}

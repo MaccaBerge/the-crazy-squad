@@ -1,0 +1,618 @@
+// Made by "npm run kit" in the game's code. Change it there, not here.
+import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import zlib from "node:zlib";
+// art/png.mjs
+/** Decodes an 8-bit PNG (RGBA, RGB, grey or paletted; no interlacing) to { w, h, px: RGBA bytes }. */
+function decode(buf) {
+	let p = 8, w, h, type, plte, trns;
+	const idat = [];
+	while (p < buf.length) {
+		const len = buf.readUInt32BE(p), t = buf.toString("ascii", p + 4, p + 8), d = buf.subarray(p + 8, p + 8 + len);
+		if (t === "IHDR") {
+			[w, h, type] = [
+				d.readUInt32BE(0),
+				d.readUInt32BE(4),
+				d[9]
+			];
+			if (d[8] !== 8 || d[12]) throw new Error(`unsupported PNG: bit depth ${d[8]}, interlace ${d[12]}`);
+		}
+		if (t === "PLTE") plte = d;
+		if (t === "tRNS") trns = d;
+		if (t === "IDAT") idat.push(d);
+		p += 12 + len;
+	}
+	const bpp = {
+		0: 1,
+		2: 3,
+		3: 1,
+		4: 2,
+		6: 4
+	}[type], stride = w * bpp;
+	const raw = zlib.inflateSync(Buffer.concat(idat)), px = new Uint8Array(w * h * 4);
+	let prev = new Uint8Array(stride);
+	for (let y = 0; y < h; y++) {
+		const f = raw[y * (stride + 1)], cur = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+		for (let i = 0; i < stride; i++) {
+			const a = i >= bpp ? cur[i - bpp] : 0, b = prev[i], c = i >= bpp ? prev[i - bpp] : 0;
+			const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+			cur[i] += [
+				0,
+				a,
+				b,
+				a + b >> 1,
+				pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+			][f];
+		}
+		for (let x = 0; x < w; x++) {
+			const o = (y * w + x) * 4, s = x * bpp;
+			if (type === 6) px.set(cur.subarray(s, s + 4), o);
+			else if (type === 2) px.set([...cur.subarray(s, s + 3), 255], o);
+			else if (type === 3) px.set([...plte.subarray(cur[s] * 3, cur[s] * 3 + 3), trns && cur[s] < trns.length ? trns[cur[s]] : 255], o);
+			else px.set([
+				cur[s],
+				cur[s],
+				cur[s],
+				type === 4 ? cur[s + 1] : 255
+			], o);
+		}
+		prev = cur;
+	}
+	return {
+		w,
+		h,
+		px
+	};
+}
+// src/library/card.ts
+var GROUPS = [
+	"tree",
+	"bush",
+	"plant",
+	"stone",
+	"wood",
+	"prop",
+	"building"
+];
+var SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+var LIMITS = {
+	frame: [4, 256],
+	blocks: [0, 8],
+	frames: [1, 32],
+	speed: [1, 24],
+	name: 40,
+	id: 48,
+	words: 12
+};
+var FIELDS = [
+	"format",
+	"id",
+	"name",
+	"group",
+	"frame",
+	"frames",
+	"speed",
+	"foot",
+	"blocks",
+	"cover",
+	"lies",
+	"on",
+	"sways",
+	"mirror",
+	"words",
+	"made",
+	"rev",
+	"retired",
+	"shows"
+];
+/** Leaves, needles and stalks move by themselves unless the description says no. */
+var growing = (g) => g === "tree" || g === "bush" || g === "plant";
+/** Reads a description. What is wrong with it comes in words that say how to put it right; a card comes only when nothing is. */
+function readCard(data) {
+	const wrong = [], d = data;
+	if (!d || typeof d !== "object" || Array.isArray(d)) return { wrong: ["The description is not an object like the one in the rules."] };
+	const no = (text) => void wrong.push(text);
+	const pair = (k, [lo, hi], whole, what) => {
+		const v = d[k];
+		const ok = Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === "number" && Number.isFinite(n) && n >= lo && n <= hi && (!whole || Number.isInteger(n)));
+		if (!ok) no(`"${k}" must be ${what}, two ${whole ? "whole " : ""}numbers from ${lo} to ${hi}.`);
+		return ok ? [...v] : [0, 0];
+	};
+	const yes = (k, usual) => {
+		if (d[k] !== void 0 && typeof d[k] !== "boolean") no(`"${k}" must be true or false.`);
+		return d[k] === void 0 ? usual : d[k] === true;
+	};
+	const number = (k, [lo, hi], usual) => {
+		const v = d[k] ?? usual;
+		if (!Number.isInteger(v) || v < lo || v > hi) no(`"${k}" must be a whole number from ${lo} to ${hi}.`);
+		return v;
+	};
+	if (d.format !== 1) no("\"format\" must be 1.");
+	for (const k of Object.keys(d)) if (!FIELDS.includes(k)) no(`"${k.slice(0, 30)}" is not something a description has. Check the spelling, or take it out.`);
+	const id = typeof d.id === "string" ? d.id : "";
+	if (!SLUG.test(id) || id.length > LIMITS.id) no(`"id" must be small letters, numbers and single dashes, like "old-oak", at most ${LIMITS.id} long.`);
+	const name = typeof d.name === "string" ? d.name.trim() : "";
+	if (!name || name.length > LIMITS.name || /[<>&"|\n]/.test(name)) no(`"name" must be 1 to ${LIMITS.name} letters, without < > & | or quotation marks.`);
+	if (!GROUPS.includes(d.group)) no(`"group" must be one of: ${GROUPS.join(", ")}.`);
+	const group = d.group, frame = pair("frame", LIMITS.frame, true, "the width and height of one picture in px");
+	const foot = pair("foot", [0, LIMITS.frame[1]], true, "the point in the picture where it stands"), blocks = pair("blocks", LIMITS.blocks, false, "how many tiles nobody walks through");
+	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
+	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
+	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
+	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
+	if (frames > 1 && d.sways === true) no("It can sway or play pictures, not both. Take out \"sways\" or \"frames\".");
+	if (d.on !== void 0 && d.on !== "land" && d.on !== "water") no("\"on\" must be \"land\" or \"water\".");
+	const words = d.words ?? [];
+	if (!Array.isArray(words) || words.length > LIMITS.words || !words.every((w) => typeof w === "string" && /^[\p{L}\d -]{1,24}$/u.test(w))) no(`"words" must be a list of at most ${LIMITS.words} short words.`);
+	const made = d.made;
+	if (made !== void 0 && (!made || typeof made !== "object" || Array.isArray(made) || Object.entries(made).some(([k, v]) => ![
+		"by",
+		"with",
+		"note"
+	].includes(k) || typeof v !== "string" || v.length > 400))) no("\"made\" can only have \"by\", \"with\" and \"note\", each a short text.");
+	const cover = yes("cover", false), mirror = yes("mirror", true), retired = yes("retired", false), speed = number("speed", LIMITS.speed, 8), rev = number("rev", [0, 1e6], 0);
+	const shows = Array.isArray(d.shows) && d.shows.length === 4 && d.shows.every((n) => Number.isInteger(n) && n >= 0 && n <= LIMITS.frame[1]) ? d.shows : void 0;
+	if (cover && !blocks[0]) no("\"cover\" is true, but \"blocks\" is [0, 0]. What stops shots has to be solid.");
+	if (wrong.length) return { wrong };
+	return {
+		wrong,
+		card: {
+			format: 1,
+			id,
+			name,
+			group,
+			frame,
+			frames,
+			speed,
+			foot,
+			blocks,
+			cover,
+			lies,
+			on: d.on === "water" ? "water" : "land",
+			sways: sways && frames === 1,
+			mirror,
+			words,
+			...made ? { made } : {},
+			rev,
+			retired,
+			...shows ? { shows } : {}
+		}
+	};
+}
+/** The description as a file: what is as usual is left out, and the order never changes. */
+function cardText(c) {
+	const file = {
+		format: 1,
+		id: c.id,
+		name: c.name,
+		group: c.group,
+		frame: c.frame,
+		...c.frames > 1 ? {
+			frames: c.frames,
+			speed: c.speed
+		} : {},
+		foot: c.foot,
+		blocks: c.blocks,
+		...c.cover ? { cover: true } : {},
+		...c.lies ? { lies: true } : {},
+		...c.on === "water" ? { on: "water" } : {},
+		...c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {},
+		...c.mirror ? {} : { mirror: false },
+		...c.words.length ? { words: c.words } : {},
+		...c.made ? { made: c.made } : {},
+		...c.rev ? { rev: c.rev } : {},
+		...c.retired ? { retired: true } : {},
+		...c.shows ? { shows: c.shows } : {}
+	};
+	return JSON.stringify(file, null, 2).replace(/\[\n\s+([^\]{}]*?)\n\s+\]/g, (_, inside) => `[${inside.replace(/\n\s+/g, " ")}]`) + "\n";
+}
+// src/library/picture.ts
+var COLOURS = Object.values({
+	"Ink & armour": [
+		"#050219",
+		"#150F23",
+		"#231437",
+		"#321D45",
+		"#432E52",
+		"#665174",
+		"#9B81A9",
+		"#E2D8ED"
+	],
+	Clearing: [
+		"#0D1034",
+		"#1E2250",
+		"#2C366A",
+		"#3F4781",
+		"#5C639E",
+		"#7882BB",
+		"#9DACD2",
+		"#CDC9E2"
+	],
+	"Pines & moon": [
+		"#03102E",
+		"#082A4E",
+		"#0C4972",
+		"#13638D",
+		"#228BAA",
+		"#4CB6CF",
+		"#6FE8F3",
+		"#B9FAFE"
+	],
+	"Bark & timber": [
+		"#1D0A22",
+		"#3F1B2E",
+		"#612D3B",
+		"#8B3E47",
+		"#AA5752",
+		"#CE6F5F",
+		"#ED9872",
+		"#FCD1A2"
+	],
+	Lanterns: [
+		"#53213E",
+		"#933333",
+		"#CB4D28",
+		"#EB7427",
+		"#FC9831",
+		"#FCC549",
+		"#FEEE80",
+		"#FBFCE0"
+	],
+	"Speed & warning": [
+		"#410725",
+		"#710628",
+		"#9B0D29",
+		"#C71125",
+		"#F12525",
+		"#FE554D",
+		"#FF8C7F",
+		"#FFDCCD"
+	],
+	Shadowpaw: [
+		"#280C3A",
+		"#42174D",
+		"#64256E",
+		"#903196",
+		"#BD4CCB",
+		"#E072ED",
+		"#FBAEFD",
+		"#FEF4FB"
+	],
+	"Ice & tech": [
+		"#11194D",
+		"#212C74",
+		"#2B419F",
+		"#425DBF",
+		"#577FF4",
+		"#5AB4F9",
+		"#90DAFE",
+		"#F8FFFF"
+	]
+}).flat().map((c) => parseInt(c.slice(1), 16));
+var KNOWN = new Set(COLOURS);
+var hex = (n) => `#${n.toString(16).padStart(6, "0")}`;
+function nearest(rgb) {
+	let best = Infinity, on = COLOURS[0];
+	for (const c of COLOURS) {
+		const d = ((c >> 16) - (rgb >> 16)) ** 2 + 1.4 * ((c >> 8 & 255) - (rgb >> 8 & 255)) ** 2 + ((c & 255) - (rgb & 255)) ** 2;
+		if (d < best) best = d, on = c;
+	}
+	return on;
+}
+/** Left, top, right and bottom of what shows, over all pictures of a loop. Right and bottom lie just past the last pixel. */
+function boundsOf({ w, h, px }, wide = w) {
+	let l = wide, t = h, r = 0, b = 0;
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (px[(y * w + x) * 4 + 3]) {
+		const i = x % wide;
+		l = Math.min(l, i), r = Math.max(r, i + 1), t = Math.min(t, y), b = Math.max(b, y + 1);
+	}
+	return r ? [
+		l,
+		t,
+		r,
+		b
+	] : [
+		0,
+		0,
+		0,
+		0
+	];
+}
+/** The same picture in the 64 colours, with every pixel there or not there. */
+function matchColours(p) {
+	const px = new Uint8Array(p.px.length), seen = /* @__PURE__ */ new Map();
+	for (let k = 0; k < px.length; k += 4) {
+		if (p.px[k + 3] < 128) continue;
+		const rgb = p.px[k] << 16 | p.px[k + 1] << 8 | p.px[k + 2];
+		let c = seen.get(rgb);
+		if (c === void 0) seen.set(rgb, c = nearest(rgb));
+		px[k] = c >> 16, px[k + 1] = c >> 8 & 255, px[k + 2] = c & 255, px[k + 3] = 255;
+	}
+	return {
+		w: p.w,
+		h: p.h,
+		px
+	};
+}
+/** A number for a picture: the same for the same pixels. */
+function markOf({ w, h, px }, mirrored = false) {
+	let a = w * 65599 + h, b = 2166136261;
+	for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+		const k = (y * w + (mirrored ? w - 1 - x : x)) * 4, v = px[k + 3] ? (px[k] << 16 | px[k + 1] << 8 | px[k + 2]) + 1 : 0;
+		a = Math.imul(a ^ v, 16777619), b = Math.imul(b + v, 2654435761) ^ b >>> 13;
+	}
+	return `${(a >>> 0).toString(36)}-${(b >>> 0).toString(36)}`;
+}
+/** How large the squares are that a picture is drawn with, when it was blown up. 1 when it was not. */
+function blownUp({ w, h, px }) {
+	const at = (x, y) => {
+		const k = (y * w + x) * 4;
+		return px[k + 3] ? px[k] << 16 | px[k + 1] << 8 | px[k + 2] : -1;
+	};
+	for (const n of [
+		8,
+		6,
+		5,
+		4,
+		3,
+		2
+	]) if (Math.min(w, h) >= n * 4) for (let ox = 0; ox < n; ox++) for (let oy = 0; oy < n; oy++) {
+		let same = true;
+		for (let y = 0; y < h && same; y++) for (let x = 0; x < w && same; x++) {
+			const u = Math.max(0, x - (x - ox + n) % n), v = Math.max(0, y - (y - oy + n) % n);
+			if (at(x, y) !== at(u, v)) same = false;
+		}
+		if (same) return n;
+	}
+	return 1;
+}
+/** Is the lower edge that of a tile seen from the side? Then a piece of ground was drawn along with it. */
+function onPlate({ w, h, px }, [l, , r], wide) {
+	const low = [];
+	for (let x = l; x < Math.min(r, wide); x++) {
+		let y = h - 1;
+		while (y >= 0 && !px[(y * w + x) * 4 + 3]) y--;
+		low.push(y);
+	}
+	const deepest = Math.max(...low), mid = low.reduce((s, y, i) => y === deepest ? [s[0] + i, s[1] + 1] : s, [0, 0]), middle = mid[0] / mid[1];
+	let run = 0;
+	for (const side of [-1, 1]) {
+		let most = 0;
+		for (let from = 0; from <= 8; from++) for (const fall of [
+			.38,
+			.44,
+			.5
+		]) {
+			const at = (k) => low[Math.round(middle) + side * (from + k)], first = at(0);
+			let n = 0;
+			while (at(n) !== void 0 && Math.abs(at(n) - (first - n * fall)) <= 1.3) n++;
+			most = Math.max(most, n);
+		}
+		if (most < 14) return false;
+		run += most;
+	}
+	return run >= 30;
+}
+/** Bits that touch nothing else, smaller than `most` px. Looked for in the first picture. */
+function specks({ w, h, px }, wide, most) {
+	const seen = new Uint8Array(w * h);
+	let n = 0;
+	for (let i = 0; i < w * h; i++) {
+		if (seen[i] || i % w >= wide || !px[i * 4 + 3]) continue;
+		const part = [i];
+		seen[i] = 1;
+		for (const k of part) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+			const x = k % w + dx, y = Math.floor(k / w) + dy, o = y * w + x;
+			if (x >= 0 && y >= 0 && x < wide && y < h && !seen[o] && px[o * 4 + 3]) seen[o] = 1, part.push(o);
+		}
+		if (part.length <= most) n++;
+	}
+	return n;
+}
+/** How tall things of a group are, in px over the foot. The squad is about 26. */
+var TALL = {
+	tree: [30, 150],
+	bush: [10, 60],
+	plant: [3, 56],
+	stone: [4, 90],
+	wood: [4, 90],
+	prop: [2, 90],
+	building: [30, 230]
+};
+/** What is right and wrong with a picture. `card`: its description, when that can be read. */
+function look(p, card) {
+	const out = [], stop = (text, fix) => out.push({
+		text,
+		stops: true,
+		...fix ? { fix } : {}
+	}), note = (text) => out.push({
+		text,
+		stops: false
+	});
+	const { w, h, px } = p, wide = card?.frame[0] ?? w, bounds = boundsOf(p, wide), [l, t, r, b] = bounds;
+	if (!r) return stop("The picture is empty."), out;
+	if (card && (w !== card.frame[0] * card.frames || h !== card.frame[1])) {
+		stop(card.frames > 1 ? `The picture is ${w} × ${h} px. ${card.frames} pictures of ${card.frame.join(" × ")} side by side make ${card.frame[0] * card.frames} × ${card.frame[1]}.` : `The picture is ${w} × ${h} px, but the description says ${card.frame.join(" × ")}.`);
+		return out;
+	}
+	let half = 0, there = 0;
+	const strange = /* @__PURE__ */ new Map();
+	for (let k = 0; k < px.length; k += 4) {
+		const a = px[k + 3];
+		if (!a) continue;
+		there++;
+		if (a < 255) half++;
+		const rgb = px[k] << 16 | px[k + 1] << 8 | px[k + 2];
+		if (!KNOWN.has(rgb)) strange.set(rgb, (strange.get(rgb) ?? 0) + 1);
+	}
+	if (there === w * h) stop("The background is not see-through. Everything round the drawing must be empty.");
+	else if (strange.size || half) {
+		const [first] = [...strange].sort((x, y) => y[1] - x[1])[0] ?? [0];
+		if (strange.size) stop(`${strange.size} ${strange.size === 1 ? "colour is" : "colours are"} not in the Squad 64 palette${strange.size ? `, such as ${hex(first)}. The nearest one there is ${hex(nearest(first))}` : ""}.`, "colours");
+		if (half) stop(`${half} pixels are half see-through. A pixel is either there or not.`, "colours");
+	}
+	const size = blownUp(p);
+	if (size > 1) stop(`It is drawn in squares of ${size} × ${size} px. Save it at its real size, ${Math.round(w / size)} × ${Math.round(h / size)} px, where one pixel is one pixel.`);
+	if (!card) return out;
+	const [fx, fy] = card.foot, [bx, by] = card.blocks, deep = (bx + by) * 4;
+	if (fy > b + 2) stop(`The foot is ${fy - b} px under the drawing, so it would float. The lowest pixel is on row ${b - 1}.`);
+	else if (!card.lies && b - 1 - fy > Math.max(12, deep + 14)) stop(`The drawing goes ${b - 1 - fy} px below its foot, so it would sink into the ground. The foot is the middle of where it stands, about row ${Math.max(0, b - 1 - Math.round(deep || 4))}.`);
+	if (fx < l || fx >= r) stop(`The foot is beside the drawing. The drawing goes from column ${l} to ${r - 1}, and the foot is at ${fx}.`);
+	const edges = [
+		[l === 0, "left"],
+		[t === 0, "top"],
+		[r === wide, "right"],
+		[b === h, "bottom"]
+	].flatMap(([on, name]) => on ? [name] : []);
+	if (edges.length) note(`It touches the ${edges.join(", ").replace(/, (?=[a-z]+$)/, " and ")} edge. Is something cut off?`);
+	const tall = fy - t, [least, most] = TALL[card.group];
+	if (!card.lies && (tall < least || tall > most)) note(`It stands ${tall} px tall. Most of these are ${least} to ${most}, and the squad is about 26.`);
+	if (growing(card.group) && onPlate(p, bounds, wide)) note("A piece of ground seems to be drawn under it. It shows as a plate on other ground.");
+	const loose = specks(p, wide, 3);
+	if (loose) note(`${loose === 1 ? "A stray speck hangs" : `${loose} stray specks hang`} beside the drawing.`);
+	if (bx * 16 + by * 16 > r - l + 24) note(`It blocks ${bx} × ${by} tiles, ${Math.round((bx + by) * 16)} px across, but the drawing is only ${r - l} px wide.`);
+	if (b - t > 200 || r - l > 220) note("It is very big. It will hide a lot of the level.");
+	if (card.frames > 1) {
+		if (new Set(Array.from({ length: card.frames }, (_, i) => markOf(cutFrame(p, i, wide)))).size === 1) stop("All its pictures are the same, so nothing moves. Take out \"frames\", or draw the others.");
+	}
+	return out;
+}
+function cutFrame({ w, h, px }, i, wide) {
+	const out = new Uint8Array(wide * h * 4);
+	for (let y = 0; y < h; y++) out.set(px.subarray((y * w + i * wide) * 4, (y * w + (i + 1) * wide) * 4), y * wide * 4);
+	return {
+		w: wide,
+		h,
+		px: out
+	};
+}
+/** Everything about one package: the description, the picture and how they go together. */
+function inspect(stem, text, picture, others = []) {
+	const out = [], stop = (t) => out.push({
+		text: t,
+		stops: true
+	});
+	let card;
+	if (text === void 0) stop("It has no description yet.");
+	else {
+		let data;
+		try {
+			data = JSON.parse(text);
+		} catch (e) {
+			stop(`The description can't be read as JSON. ${e.message}`);
+		}
+		if (data !== void 0) {
+			const read = readCard(data);
+			card = read.card;
+			read.wrong.forEach(stop);
+		}
+	}
+	if (card && card.id !== stem) stop(`The files are called "${stem}", but the id is "${card.id}". They must be the same.`);
+	if (!picture) return stop("There is no picture that can be read."), {
+		card,
+		remarks: out
+	};
+	out.push(...look(picture, card));
+	const mark = markOf(picture), twin = others.find((o) => o.id !== stem && o.mark === mark), turned = twin ? void 0 : others.find((o) => o.id !== stem && o.mirrored === mark);
+	if (twin) out.push({
+		text: `It is the same picture as “${twin.name}”.`,
+		stops: true
+	});
+	if (turned) out.push({
+		text: `It is “${turned.name}” the other way round. The editor can flip things, so one is enough.`,
+		stops: false
+	});
+	return {
+		card,
+		remarks: out
+	};
+}
+/** What to send back to whoever drew it. */
+function report(all) {
+	const bad = all.filter((a) => a.remarks.length);
+	return bad.length ? ["Please put these right and send them again, picture and description together. The rules are in ART-RULES.md.", ...bad.map((a) => [`${a.stem}:`, ...a.remarks.map((r) => `- ${r.stops ? "" : "Look at: "}${r.text}`)].join("\n"))].join("\n\n") : "Everything is right.";
+}
+// art/kit/check-art.mjs
+/** Every package in a folder: a picture and a description with the same name, however deep they lie. */
+function packagesIn(folder) {
+	const found = /* @__PURE__ */ new Map();
+	const walk = (dir, deep) => {
+		for (const e of readdirSync(dir, { withFileTypes: true })) {
+			if (e.name.startsWith(".") || e.name.startsWith("_") || e.isSymbolicLink()) continue;
+			if (e.isDirectory()) {
+				if (deep < 4) walk(join(dir, e.name), deep + 1);
+				continue;
+			}
+			const m = /^(.+)\.(png|json)$/i.exec(e.name);
+			if (!m) continue;
+			const key = join(dir, m[1]), it = found.get(key) ?? {
+				stem: m[1],
+				folder: dir
+			};
+			it[m[2].toLowerCase()] = join(dir, e.name);
+			found.set(key, it);
+		}
+	};
+	walk(folder, 0);
+	return [...found.values()].sort((a, b) => a.stem.localeCompare(b.stem));
+}
+/** Reads and checks packages, with an eye on what the library already has. */
+function check(folder, library) {
+	const others = [], read = (p) => {
+		try {
+			return p.png ? decode(readFileSync(p.png)) : void 0;
+		} catch {
+			return;
+		}
+	};
+	if (library && existsSync(library)) for (const p of packagesIn(library)) {
+		const px = read(p);
+		if (px) others.push({
+			id: p.stem,
+			name: p.stem,
+			mark: markOf(px),
+			mirrored: markOf(px, true)
+		});
+	}
+	const seen = /* @__PURE__ */ new Set();
+	return packagesIn(folder).map((p) => {
+		const px = read(p), { card, remarks } = inspect(p.stem, p.json ? readFileSync(p.json, "utf8") : void 0, px, others);
+		if (seen.has(p.stem)) remarks.push({
+			text: "Two packages have this name.",
+			stops: true
+		});
+		seen.add(p.stem);
+		if (px && !others.some((o) => o.id === p.stem)) others.push({
+			id: p.stem,
+			name: card?.name ?? p.stem,
+			mark: markOf(px),
+			mirrored: markOf(px, true)
+		});
+		return {
+			...p,
+			card,
+			remarks,
+			px
+		};
+	});
+}
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+	const here = dirname(realpathSync(process.argv[1])), folders = process.argv.slice(2).length ? process.argv.slice(2) : [join(here, "inbox")];
+	let all = [];
+	for (const f of folders) {
+		if (!existsSync(f) || !statSync(f).isDirectory()) {
+			console.error(`There is no folder ${f}.`);
+			process.exit(2);
+		}
+		all = all.concat(check(f, join(here, "library")));
+	}
+	if (!all.length) {
+		console.log(`Nothing to check in ${folders.map((f) => basename(f)).join(", ")}.`);
+		process.exit(0);
+	}
+	const bad = all.filter((a) => a.remarks.some((r) => r.stops)).length;
+	console.log(`${report(all)}\n\n${all.length - bad} of ${all.length} can go into the library.`);
+	process.exit(bad ? 1 : 0);
+}
+export { boundsOf, cardText, check, decode, inspect, markOf, matchColours, packagesIn, readCard, report };

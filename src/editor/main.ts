@@ -60,8 +60,12 @@ import { drawWay, stopAt, tipOf } from './wayView';
 import { check, checkPanel, drawCheck, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
-import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, offered, PLACEABLE, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
+import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { KeysDialog } from './keysDialog';
+import { ArtDialog } from './artDialog';
+import { Library } from './library';
+import { libId } from '../library/card';
+import { useMine } from '../library/mine';
 import { pressed, whose, type Command } from './shortcuts';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 
@@ -93,6 +97,22 @@ function run(art: Art) {
     if (dusk && o.mode === 'snow') setMode('ground');
   }
   const keys = new KeysDialog($<HTMLDialogElement>('prefs'), $<HTMLDialogElement>('press'), localStorage, nameKeys);
+  // ---------- the art library ----------
+  const library = new Library(() => { newArt(), artBox.refresh(); }, window.desktop?.art);
+  const artBox = new ArtDialog($<HTMLDialogElement>('artlib'), art, library, {
+    async changed() { await art.painterly.restock(), (drawn = wayOf = -1), (ghost = undefined), lookOver(), refresh(); },
+    uses: (id) => levels.reduce((n, l) => n + l.things.filter((t) => t.kind === libId(id)).length, 0),
+    place: (id) => (doc.whole.look === 'painterly' && !indoors() ? inHand(libId(id)) : ($('hint').textContent = 'The art library is for levels in the Twilight look.')),
+    closed() { void art.painterly.restock().then(() => { (drawn = -1), refresh(); }), view.focus(); },
+  }, window.desktop?.github);
+  /** Says that art waits, until someone has looked at it. */
+  function newArt() { const n = library.inbox.length; ($('newart').hidden = !n), ($('newart').textContent = n === 1 ? '1 new asset' : `${n} new assets`); }
+  function openArt(id?: string) { if (drag) cancel(); typed(), closePops(), artBox.show(id); }
+  $('newart').onclick = () => openArt();
+  // Art dropped anywhere on the editor goes to the inbox.
+  addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing) typed(), closePops(), void artBox.bring(files); });
+
   const refresh = () => (fitLook(), arrive(), follows(), lightShown(), showPanel(), redraw());
   const showPanel = () => panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : '');
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
@@ -816,6 +836,7 @@ function run(art: Art) {
     if (what === 'tab') return setTab(v);
     const lamp = picked && isPlaced(picked.kind) ? picked : undefined, voice = picked && isSound(picked.kind) ? picked : undefined;
     if (picked && isPlant(picked.kind)) lookAct(doc, picked, what, v);
+    if (picked && what === 'art-card') return openArt(picked.kind.slice(4));
     if (picked && isFlora(picked.kind)) floraAct(doc, picked, what);
     if (picked && what === 'nudge') nudge(picked, v);
     if (what === 'soak') o.soak = !o.soak;
@@ -986,7 +1007,7 @@ function run(art: Art) {
     if (mode !== 'select' && !(picked && (setter(picked) === mode || own(picked)))) picked = undefined;
     if (mode === 'single' || mode === 'build' || mode === 'effects') {
       // Each of these has something in the hand at once.
-      const fits = (k: Options['thing']) => homeOf(k) === mode && offered(k, indoors(), look), first = (['lantern', 'air-beam', 'sunbeam', 'twilight-spruce', 'spruce', ...PLACEABLE] as const).find(fits);
+      const fits = (k: Options['thing']) => homeOf(k) === mode && offered(k, indoors(), look), first = (['lantern', 'air-beam', 'sunbeam', 'twilight-spruce', 'spruce', ...placeables()] as const).find(fits);
       if (!fits(o.thing) && first) o.thing = first;
       if (mode === 'single') o.category = CATALOGUE[o.thing].category;
     }
@@ -1079,6 +1100,7 @@ function run(art: Art) {
       ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
       ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
       <div class="row"><button class="wide" data-m="file">Open file</button><button class="wide" data-m="sample">Open sample</button></div>
+      <button class="wide" data-m="art">Art library</button>
       ${unopened.length ? `<h3>From the game</h3>${unopened.map((f) => `<button class="lv" data-m="game" data-v="${f}">${f.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())}</button>`).join('')}` : ''}
       ${levels.length > 1 ? `<button class="wide danger" data-m="remove">${removing ? 'Really delete it? This can\'t be undone' : 'Delete this level'}</button>` : ''}
       <input id="file" type="file" accept=".json,application/json" hidden>`;
@@ -1115,6 +1137,7 @@ function run(art: Art) {
     const { m, v } = b.dataset;
     if (m !== 'remove') removing = false;
     if (m === 'open') show(+v!);
+    if (m === 'art') return openArt();
     if (m === 'sizes') sizing = true;
     if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!));
     if (m === 'game') try { add(await gameLevel(v!)); } catch (err) { said = (err as Error).message; }
@@ -1155,6 +1178,7 @@ function run(art: Art) {
   function goThere({ to }: Entry) {
     closePops(), typed(), (picked = undefined);
     if (to.editor) return openPrefs();
+    if (to.art) return openArt();
     if (to.checks) return showWay(true);
     if (to.settings) return (o.settings = to.settings), openSide('level');
     if (to.thing) return inHand(to.thing);
@@ -1266,7 +1290,7 @@ function run(art: Art) {
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
-    if (keys.shown) return;
+    if (keys.shown || artBox.open) return;
     if ((e.target as Element).matches?.('input, textarea, select')) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops()));
     const name = pressed(e), does = name && whose(name, keys.changes);
     if (does) {
@@ -1297,7 +1321,7 @@ function run(art: Art) {
   function frame(now: number) {
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
-    if (!playing && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
+    if (!playing && !artBox.open && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     requestAnimationFrame(frame);
   }
   title();
@@ -1323,10 +1347,11 @@ function run(art: Art) {
   // Drawn at once: a covered window gets no animation frames, and the app would take that for an editor that never started.
   render(performance.now());
   void window.desktop?.started?.();
+  void library.start().catch((e: Error) => console.error('The art library could not start:', e));
   if (import.meta.env.DEV) Object.assign(window, { editor: { doc, cam, options: o } }); // for poking at it from the console
 }
 
-loadArt().then(run).catch((e: Error) => {
+useMine().then(loadArt).then(run).catch((e: Error) => {
   console.error(e);
   $('loading').textContent = `The editor could not open. ${e.message}`;
 });

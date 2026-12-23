@@ -29,30 +29,29 @@ import type { AirSpot } from './painterly/air';
 import { Drops, fallMist } from './painterly/drops';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from './painterly/moment';
 import { layered } from './painterly/layers';
-import { flora, INK, type Flora, type FloraId } from './painterly/pack';
-import { placed, trunksOf, type Planted } from './painterly/place';
+import { flora, FLORA_IDS, INK, type Flora, type FloraId } from './painterly/pack';
+import { casts, put, SMALL } from './painterly/parts';
+import { trunksOf, type Planted } from './painterly/place';
 import { basinsOf, type Basins } from './painterly/puddles';
-import { paintPoses, poseCut, POSES, POSE_PAD, POSE_SHEET, windPose, yields, type PoseCut } from './painterly/poses';
+import { layOut, loopStep, paintPoses, poseCut, POSE_SHEET, windPose, yields } from './painterly/poses';
 import { airAt } from './painterly/sky';
 import { FLAT, landOf } from './painterly/slabs';
 import { Stage, type Moment, type Quad, type View } from './painterly/stage';
 
 const FADED = 0.4; // what hides the active character goes this see-through
-const STANDING = 10, KEY_SCALE = 1e-6, SMALL = -1e6; // as in IsoView; small plants lie just over flat ground
+const STANDING = 10, KEY_SCALE = 1e-6; // as in IsoView; small plants lie just over flat ground
 const LOW = 5; // depth of those small plants; what lies on flat ground has depth 1
 const SWAY = 0.12; // s between two looks at the wind
 
 /** How deep a sort key of the land is in Phaser's display list. */
 const depthOfKey = (k: number) => (k === FLAT ? 0 : k < SMALL / 2 ? LOW + (k - SMALL) * KEY_SCALE : STANDING + k * KEY_SCALE);
-const keyOfDepth = (d: number) => (d < LOW ? SMALL * 2 : d < STANDING - 1 ? SMALL + (d - LOW) / KEY_SCALE : (d - STANDING) / KEY_SCALE);
+const keyOfDepth = (d: number) => (d < LOW - 1 ? SMALL * 2 : d < STANDING - 1 ? SMALL + (d - LOW) / KEY_SCALE : (d - STANDING) / KEY_SCALE);
 
-interface Sprig { a: Flora; key: number; root: Vec & { z: number }; quad: Quad; flip: boolean; pose: number; wind: number; push: number; v: number; target: number; box: { left: number; top: number; right: number; bottom: number }; under?: ReadonlySet<number> }
+interface Sprig { a: Flora; key: number; root: Vec & { z: number }; quad: Quad; from: number; to: number; down: number; flip: boolean; pose: number; wind: number; push: number; v: number; target: number; box: { left: number; top: number; right: number; bottom: number }; under?: ReadonlySet<number> }
 type Body = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
 type Rect = { left: number; top: number; right: number; bottom: number };
 const meets = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-const cuts = new Map<FloraId, PoseCut[]>();
-const cutsOf = (id: FloraId) => { let c = cuts.get(id); if (!c) cuts.set(id, (c = Array.from({ length: 2 * POSES + 1 }, (_, i) => poseCut(id, i - POSES)))); return c; };
 const halved = (from: HTMLCanvasElement) => { const c = document.createElement('canvas'), ctx = c.getContext('2d')!; (c.width = from.width / 2), (c.height = from.height / 2), (ctx.imageSmoothingEnabled = false), ctx.drawImage(from, 0, 0, c.width, c.height); return c; };
 
 export class PainterlyView {
@@ -109,6 +108,7 @@ export class PainterlyView {
     this.origin = { x: h * TILE, y: top };
     this.size = { w: (w + h) * TILE, h: (w + h) * TILE / 2 + top + 16 };
     scene.cameras.main.setBackgroundColor(INK).setBounds(0, 0, this.size.w, this.size.h);
+    layOut([...FLORA_IDS, ...(level.flora ?? []).map((f) => f.kind)]);
     this.textures();
     const secrets = level.secrets ?? [];
     for (const f of level.flora ?? []) this.plant(f.kind, f), this.trunks.push(...trunksOf(grid, f.kind, f));
@@ -122,7 +122,7 @@ export class PainterlyView {
       this.lamps.push({ ...project(x, y, z), z, kind: l.kind, look: l.look });
       this.trunks.push({ x, y, z });
     }
-    layered(this.sprigs.map(({ a, key, quad: { x, y }, root: { z }, flip }) => ({ a, key, x, y, z, flip }))).forEach((key, i) => { this.sprigs[i].key = key; });
+    layered(this.sprigs.map(({ a, key, quad: { x, y, w: wide, ox }, root: { z }, flip, down }) => ({ a, key, x, y, z, flip, down, span: [x - ox, x - ox + wide] as const }))).forEach((key, i) => { this.sprigs[i].key = key; });
     this.sprigs.sort((a, b) => a.key - b.key);
     for (const s of this.sprigs) { if (!yields(s.a)) continue; const k = Math.floor(s.root.y / TILE) * w + Math.floor(s.root.x / TILE), on = this.byTile.get(k); if (on) on.push(s); else this.byTile.set(k, [s]); }
     this.drops = new Drops(grid);
@@ -163,7 +163,7 @@ export class PainterlyView {
     const canvas = (w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), paint(c.getContext('2d')!); return c; };
     this.outside(() => {
       this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': picture('twilight-pass') });
-      this.poses = this.stage.texture(canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') })));
+      this.poses = this.stage.texture(canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, (id) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; })));
       this.contact = this.stage.texture(canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }));
       this.cracks = this.stage.texture(halved(paintCracks()));
     });
@@ -171,16 +171,19 @@ export class PainterlyView {
   private land() { this.basins = basinsOf(this.grid, this.blocks); this.outside(() => { this.stage.setLand(landOf(this.grid, findFalls(this.grid), this.blocks)), this.stage.setBasins(this.basins, this.grid); for (const [id, a] of this.faded) this.stage.fade(id, a); }); }
 
   private plant(id: FloraId, t: Planted, under?: ReadonlySet<number>) {
-    const a = flora(id), p = placed(a, t), z = surfaceZ(this.grid, p.x, p.y), at = project(p.x, p.y, z), c = poseCut(id), flip = !!t.flip, high = tileAt(this.grid, t.x, t.y)?.h ?? 0;
-    const key = a.layer !== 'ground' ? sortKey(p.x, p.y, z) : high ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + 0.5 + (p.x + p.y) * 1e-6 : SMALL + p.x + p.y;
-    const ox = a.anchor[0] + POSE_PAD, x = Math.round(at.x), y = Math.round(at.y), [l, up, r, down] = a.bounds, left = x + (flip ? a.anchor[0] - r : l - a.anchor[0]);
-    const quad: Quad = { tex: this.poses, u0: c.x / POSE_SHEET.w, v0: c.y / POSE_SHEET.h, u1: (c.x + c.w) / POSE_SHEET.w, v1: (c.y + c.h) / POSE_SHEET.h, w: c.w, h: c.h, ox: flip ? c.w - ox : ox, oy: a.anchor[1], x, y, z, flip, alpha: 1 };
-    this.sprigs.push({ a, key, root: { x: p.x, y: p.y, z }, quad, flip, pose: 0, wind: 0, push: 0, v: 0, target: 0, under, box: { left, right: left + r - l, top: y + up - a.anchor[1], bottom: y + down - a.anchor[1] } });
+    const a = flora(id), { x, y, z, root, parts } = put(this.grid, a, t), flip = !!t.flip, [l, up, r, down] = a.bounds, left = x + (flip ? a.anchor[0] - r : l - a.anchor[0]);
+    const box = { left, right: left + r - l, top: y + up - a.anchor[1], bottom: y + down - a.anchor[1] };
+    for (const { key, from, to, ox, down } of parts) {
+      const s: Sprig = { a, key, root: { ...root, z }, from, to, down, flip, pose: NaN, wind: 0, push: 0, v: 0, target: 0, under, box, quad: { tex: this.poses, u0: 0, v0: 0, u1: 0, v1: 0, w: to - from, h: a.h, ox, oy: a.anchor[1], x, y, z, flip, alpha: 1 } };
+      this.bend(s, 0);
+      this.sprigs.push(s);
+    }
   }
+  /** Shows it bent so far, or at that step of its loop. */
   private bend(s: Sprig, pose: number) {
     if (pose === s.pose) return;
-    const c = cutsOf(s.a.id)[(s.pose = pose) + POSES], q = s.quad;
-    (q.u0 = c.x / POSE_SHEET.w), (q.v0 = c.y / POSE_SHEET.h), (q.u1 = (c.x + c.w) / POSE_SHEET.w), (q.v1 = (c.y + c.h) / POSE_SHEET.h);
+    const c = poseCut(s.a.id, (s.pose = pose)), q = s.quad;
+    (q.u0 = (c.x + s.from) / POSE_SHEET.w), (q.v0 = c.y / POSE_SHEET.h), (q.u1 = (c.x + s.to) / POSE_SHEET.w), (q.v1 = (c.y + c.h) / POSE_SHEET.h);
   }
 
   // ---------- secrets ----------
@@ -265,9 +268,11 @@ export class PainterlyView {
     const { grid, pos, origin } = this, b = this.sprite.getBounds(), s = { left: b.left - origin.x, right: b.right - origin.x, top: b.top - origin.y, bottom: b.bottom - origin.y }, me = sortKey(pos.x, pos.y, surfaceZ(grid, pos.x, pos.y));
     const k = 1 - Math.exp(-8 * dt), tx = Math.floor(pos.x / TILE), ty = Math.floor(pos.y / TILE), tile = ty * grid.w + tx;
     const next = (now: number, to: number) => (Math.abs(to - now) < 0.004 ? to : now + (to - now) * k);
+    const hiding = new Set<Rect>(); // the parts of a long thing fade together
+    for (const o of this.sprigs) if (o.a.fade && o.key > me && o.box.top < s.top + 4 && meets(o.box, s) && o.quad.x - o.quad.ox < s.right && o.quad.x - o.quad.ox + o.quad.w > s.left) hiding.add(o.box);
     for (const o of this.sprigs) {
       if (!o.a.fade && !o.under) continue;
-      const to = o.under?.has(tile) || (o.key > me && o.box.top < s.top + 4 && meets(o.box, s)) ? FADED : 1, now = o.quad.alpha!;
+      const to = o.under?.has(tile) || hiding.has(o.box) ? FADED : 1, now = o.quad.alpha!;
       if (now !== to) o.quad.alpha = next(now, to);
     }
     // The land: only what is a few tiles in front can hide anyone.
@@ -336,8 +341,8 @@ export class PainterlyView {
   /** Plants give way to feet and blades, and sway in the wind. */
   private makeGrass(): PainterlyView['grass'] {
     const wade = (pos: Vec, z: number) => this.drops.wade(pos, z, this.basins, this.moment.pool);
-    const { grid, byTile, awake } = this, reachOf = (n: number) => Math.floor(n / TILE);
-    const show = (s: Sprig) => this.bend(s, Math.max(-POSES, Math.min(POSES, s.wind + Math.round(s.push))));
+    const { grid, byTile, awake } = this, loops = this.sprigs.filter((s) => (s.a.card?.frames ?? 1) > 1), reachOf = (n: number) => Math.floor(n / TILE);
+    const show = (s: Sprig) => this.bend(s, s.wind + Math.round(s.push));
     return {
       disturb(pos, width, strength, swing, facing) {
         const feet = { ...pos, z: surfaceZ(grid, pos.x, pos.y) }, reach = Math.max(AURA * (width / 2 + 4), swing?.radius ?? 0);
@@ -351,6 +356,7 @@ export class PainterlyView {
       },
       step: (dt, wind) => {
         this.time += dt;
+        for (const s of loops) this.bend(s, loopStep(s.a, this.time, s.root));
         if (wind && this.time >= this.nextSway) {
           this.nextSway = this.time + SWAY;
           const blow = windFrame(this.time, wind), v = this.seen(60);
@@ -413,7 +419,7 @@ export class PainterlyView {
       if (s.box.right < v.x || s.box.left > v.x + v.w || s.box.bottom < v.y || s.box.top > v.y + v.h) continue;
       while (e < extra.length && extra[e].key < s.key) list.push(extra[e].q), keys.push(extra[e++].key);
       list.push(s.quad), keys.push(s.key);
-      if (s.a.canopy) this.casting.push(s.quad);
+      if (casts(s.a)) this.casting.push(s.quad);
       if (s.a.layer !== 'ground') this.mirrored.push(s.quad);
     }
     while (e < extra.length) list.push(extra[e].q), keys.push(extra[e++].key);

@@ -32,7 +32,7 @@ import type { MixName } from './grow';
 import { readPlant, type PlantColour } from '../world/plants';
 import { isTree } from '../world/valleyNature';
 import { snowPanel } from './snowPanel';
-import { CATALOGUE, inCategory, nameFor, PLANT_CATEGORIES, type Category, type Mode } from './tools';
+import { CATALOGUE, inCategory, nameFor, BUILD_CATEGORIES, PLANT_CATEGORIES, type Category, type Mode } from './tools';
 import { card, fold, folded, heading, moved, seg, tabs, toggle } from './widgets';
 
 export interface Options {
@@ -141,7 +141,7 @@ export class Panel {
   private build(o: Options, l: Level) {
     const { look } = l, inside = !!l.room, build = this.cards(o, l, inCategory('Build', inside, look));
     return inside ? `<h2>Build</h2><section><h3>Furniture</h3>${this.cards(o, l, inCategory('Furniture', true))}</section><section><h3>Lamps</h3>${build}</section>`
-      : `<h2>Build</h2>${build}<p>Click a lamp in the level to change its colour and reach.${look === 'painterly' ? ` ${MISSING.cabin}` : ''}</p>`;
+      : `<h2>Build</h2>${build}<p>Click a lamp in the level to change its colour and reach.${look === 'painterly' ? ` ${MISSING.cabin}` : ''}</p>${BUILD_CATEGORIES.map((c) => { const kinds = inCategory(c, false, look); return kinds.length ? `<section><h3>${c}</h3>${this.cards(o, l, kinds)}</section>` : ''; }).join('')}`;
   }
 
   private effects(o: Options, l: Level) {
@@ -156,7 +156,7 @@ export class Panel {
   private select(o: Options, l: Level) {
     if (!l.room && (o.copying.stamp || o.copying.area)) return areaPanel(o.copying, l, o.stamps);
     const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
-    return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>plants</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>${savedAreas(o.stamps)}`}`;
+    return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>${l.look === 'painterly' ? 'plants and props' : 'plants'}</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>${savedAreas(o.stamps)}`}`;
   }
 
   /** The settings of the thing that is picked, whichever tool picked it. */
@@ -174,7 +174,7 @@ export class Panel {
   }
 
   private draw(c: HTMLCanvasElement, o: Options, look: Look) {
-    const [act, v, colour] = c.dataset.art!.split(':'), a = this.art, ctx = () => c.getContext('2d')!;
+    const [act, v, colour] = c.dataset.art!.replace(':lib:', ':lib|').split(':').map((s) => s.replace('lib|', 'lib:')), a = this.art, ctx = () => c.getContext('2d')!;
     const put = (cut: Cut, x = 0, y = 0) => ctx().drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, x, y, cut.w, cut.h);
     const size = (w: number, h: number, shown: number) => { c.width = w; c.height = h; c.style.height = `${shown}px`; };
     if (act === 'stamp') {

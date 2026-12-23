@@ -1,15 +1,16 @@
 // What the tools do to a level. Pure functions on the data, so every rule is tested without a screen (edit.test.ts).
 
 import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
-import { CABIN, footprint, isPlant, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
+import { CABIN, footprint, isPlant, isWide, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { isTree } from '../world/valleyNature';
 import { hasOffset, isLoose, offOf, onTile, sharesTile, spotOf } from '../world/offGrid';
 import { TILE } from '../world/constants';
-import { solidOn } from '../world/way';
+import { footOf, solidOn } from '../world/way';
 import { isSound } from '../world/levelSound';
 import { isAir } from '../world/painterly/air';
-import { flora, isDetail, isFlora, isMaterial, type Material } from '../world/painterly/pack';
+import { flora, floats, isDetail, isFlora, isMaterial, type FloraId, type Material } from '../world/painterly/pack';
+import { placed } from '../world/painterly/place';
 import { layAt } from '../world/painterly/soil';
 import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
@@ -108,7 +109,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
       for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.piece; }
       continue;
     }
-    const on = l.things.filter((o) => !isAir(o.kind) && !isSound(o.kind) && (o.kind === 'crossing') !== (ground === 'water') && footprint(o).some(([a, b]) => a === x && b === y));
+    const on = l.things.filter((o) => !isAir(o.kind) && !isSound(o.kind) && (o.kind === 'crossing' || floats(o.kind)) !== (ground === 'water') && footprint(o).some(([a, b]) => a === x && b === y));
     if (on.some((o) => o.kind === 'start' || o.kind === 'cabin')) continue;
     if (on.length) l.things = l.things.filter((o) => !on.includes(o));
     g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow && ground !== 'water' ? { snow: t.snow } : {}) };
@@ -187,11 +188,16 @@ function clash(a: Thing, b: Thing): string | undefined {
   const p = spotOf(a), q = spotOf(b), close = Math.hypot(p.x - q.x, p.y - q.y) < APART;
   if (a.kind === b.kind && isLoose(a.kind) && close) return 'There is one here already';
   if (isThin(a.kind) || isThin(b.kind) || (isDetail(b.kind) && !isDetail(a.kind))) return; // grass and pebbles make room for whatever is bigger
-  const here = 'Something is already here', free = (t: Thing) => isLoose(t.kind) && t.kind !== 'cabin';
+  const here = 'Something is already here';
+  if (isWide(a.kind) && isWide(b.kind)) return solid(a).some((m) => solid(b).some((n) => Math.hypot(m.x - n.x, m.y - n.y) < 8)) ? here : undefined; // big things may stand wall to wall
+  if (isWide(a.kind) !== isWide(b.kind)) { const [wide, t] = isWide(a.kind) ? [a, b] : [b, a]; if (isLoose(t.kind) && t.kind !== 'cabin') { const at = footOf(t); return solid(wide).some((m) => Math.hypot(m.x - at.x, m.y - at.y) < 7) ? here : undefined; } }
+  const free = (t: Thing) => isLoose(t.kind) && t.kind !== 'cabin';
   if (free(a) && free(b)) return close || (!sharesTile(a.kind) && !sharesTile(b.kind) && a.x === b.x && a.y === b.y) ? here : undefined; // what is picked up or opened is known by its tile
   for (const [home, t] of [[a, b], [b, a]]) if (home.kind === 'cabin' && free(t)) return within(home, t) ? here : undefined;
   return footprint(a).some(([i, j]) => footprint(b).some(([x, y]) => i === x && j === y)) ? here : undefined;
 }
+/** The middles of what is solid about something from the library. */
+const solid = (t: Thing) => placed(flora(t.kind as FloraId), t).blockers;
 /** Does it stand inside the walls of a cabin? */
 function within(home: Thing, t: Thing) {
   const c = spotOf(home), p = spotOf(t), x = p.x - c.x + TILE / 2, y = p.y - c.y + TILE / 2;
@@ -209,12 +215,12 @@ export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?
   const taken = () => l.things.some((o) => !isThin(o.kind) && !isDetail(o.kind) && footprint(o).some(([a, b]) => a === x && b === y)) ? 'Something is already here' : undefined;
   if (kind === 'bridge') return t.water ? taken() : 'Bridges go on water';
   if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken() ? undefined : 'Stairs go at the foot of a one-step cliff';
-  const thing: Thing = { kind, x, y };
+  const thing: Thing = { kind, x, y, ...(moving?.flip ? { flip: true } : {}) }, afloat = floats(kind);
   stand(thing, off);
   if (kind === 'crossing' && !t.water) return 'Ice paths go on water';
   if (kind !== 'crossing' && !isAir(kind) && !isSound(kind)) for (const [a, b] of footprint(thing)) {
     const n = tileAt(g, a, b);
-    if (!n || (n.h !== t.h && !isDetail(kind)) || n.ramp || wet(g, a, b)) return kind === 'cabin' ? `The cabin needs ${CABIN} × ${CABIN} level, dry tiles` : 'Needs dry, level ground';
+    if (afloat ? !n?.water : !n || (n.h !== t.h && !isDetail(kind)) || n.ramp || wet(g, a, b)) return afloat ? 'Goes on water' : kind === 'cabin' ? `The cabin needs ${CABIN} × ${CABIN} level, dry tiles` : 'Needs dry, level ground';
   }
   for (const o of l.things) { const no = o !== moving && clash(thing, o); if (no) return no; }
 }
@@ -237,7 +243,7 @@ export const ONLY_ONE: readonly Placeable[] = ['start', 'mat'];
 /** Small plants and pebbles make room for what now stands on them. */
 export function makeRoom(l: Level, t: Thing) {
   if (isThin(t.kind) || isDetail(t.kind)) return;
-  const p = spotOf(t), gone = (o: Thing) => { if (o === t || !isDetail(o.kind)) return false; const q = spotOf(o); return t.kind === 'cabin' ? within(t, o) : isLoose(t.kind) ? Math.hypot(p.x - q.x, p.y - q.y) < 5 : o.x === t.x && o.y === t.y; };
+  const p = spotOf(t), gone = (o: Thing) => { if (o === t || !isDetail(o.kind)) return false; const q = spotOf(o); return t.kind === 'cabin' ? within(t, o) : isWide(t.kind) ? solid(t).some((m) => Math.hypot(m.x - q.x, m.y - q.y) < 7) : isLoose(t.kind) ? Math.hypot(p.x - q.x, p.y - q.y) < 5 : o.x === t.x && o.y === t.y; };
   if (l.things.some(gone)) l.things = l.things.filter((o) => !gone(o));
 }
 

@@ -20,7 +20,9 @@
     "appId": "no.crazysquad.editor",
     "files": [
       "main.mjs",
+      "art.mjs",
       "files.mjs",
+      "github.mjs",
       "check.mjs",
       "updates.mjs",
       "preload.cjs"

@@ -14,7 +14,7 @@ export function placed(a: Flora, t: Planted): Vec & { blockers: Vec[] } {
   return { x, y, blockers: a.collision.map(([p, q]) => ({ x: x + (t.flip ? q : p), y: y + (t.flip ? p : q) })) };
 }
 /** The foot's px from the left of the picture, as it is drawn. */
-export const originX = (a: Flora, flip?: boolean) => (flip ? a.size - a.anchor[0] : a.anchor[0]);
+export const originX = (a: Flora, flip?: boolean) => (flip ? a.w - a.anchor[0] : a.anchor[0]);
 
 const R = 5;
 /** The tiles those circles touch. */

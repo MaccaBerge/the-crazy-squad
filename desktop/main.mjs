@@ -1,11 +1,13 @@
 // The Mac app: one window round the level editor. The built game and editor travel inside it, so Play works offline.
 // Files are handled in files.mjs; the page reaches them only through preload.cjs.
 
-import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
-import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, shell } from 'electron';
+import { doneArt, keepArt, packages, prepare, watchInbox } from './art.mjs';
 import { check, checkHome } from './check.mjs';
+import { CODE_PAGE, github, REPO } from './github.mjs';
 import { RELEASE, updates } from './updates.mjs';
 import { ICLOUD_FOLDER, readIf, shareLevel, siteFile, workFiles, writeSafely } from './files.mjs';
 
@@ -71,6 +73,51 @@ async function chooseFolder() {
   });
   if (folder) writeSafely(settingsFile(), JSON.stringify({ ...settings(), folder }));
   return folder;
+}
+
+/** The art folder, once it is chosen (art.mjs). */
+function artFolder() {
+  const { artFolder: folder } = settings();
+  return typeof folder === 'string' && existsSync(folder) ? folder : undefined;
+}
+let unwatch;
+/** Puts the newest rules in the art folder, and tells the page when its inbox changes. */
+function openArt() {
+  const folder = artFolder();
+  unwatch?.(), (unwatch = undefined);
+  if (!folder) return;
+  try { prepare(folder, join(sites.site, 'art-kit')); } catch (e) { console.warn(`The art folder: ${e.message}`); }
+  unwatch = watchInbox(folder, () => win?.webContents.send('art'));
+  return basename(folder);
+}
+async function chooseArt() {
+  const { filePaths: [folder] } = await dialog.showOpenDialog(win, {
+    message: 'Choose the folder ChatGPT and Codex save art in', buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'],
+  });
+  if (folder) writeSafely(settingsFile(), JSON.stringify({ ...settings(), artFolder: folder }));
+  return folder ? openArt() : undefined;
+}
+const inArt = (work) => (...args) => { const folder = artFolder(); if (!folder) throw new Error('The art folder is not there.'); return work(folder, ...args); };
+
+/** GitHub (github.mjs). Its key is locked with the Mac's own keychain, and the page never gets to see it. */
+const keyFile = () => join(app.getPath('userData'), 'github.key');
+const hub = github({
+  fetch: trial ? (...a) => pretend.github(...a) : (...a) => net.fetch(...a),
+  store: {
+    get: async () => { const locked = readIf(keyFile()); return locked ? (await safeStorage.decryptStringAsync(Buffer.from(locked, 'base64'))).result : null; },
+    async set(text) {
+      if (text === undefined) return rmSync(keyFile(), { force: true });
+      if (!await safeStorage.isAsyncEncryptionAvailable()) throw new Error('This computer can\'t keep the key safe, so it was not saved.');
+      writeSafely(keyFile(), (await safeStorage.encryptStringAsync(text)).toString('base64'));
+    },
+  },
+});
+const tellHub = (state) => win?.webContents.send('github', state);
+async function connect(client) {
+  const { code, done } = await hub.connect(String(client));
+  done.then((who) => { if (who) tellHub({ who }), win?.focus(); }, (e) => tellHub({ error: e.message }));
+  if (!trial) shell.openExternal(CODE_PAGE);
+  return code;
 }
 
 /** Answers the editor page itself, and nobody else: not a frame, not another address. */
@@ -141,6 +188,19 @@ else {
       const { filePaths: [file] } = await dialog.showOpenDialog(win, { defaultPath: levelFolder(), filters: [{ name: 'Levels', extensions: ['json'] }], properties: ['openFile'] });
       return file ? readFile(file, 'utf8') : undefined;
     });
+
+    answer('art:folder', 'handle', openArt);
+    answer('art:choose', 'handle', chooseArt);
+    answer('art:read', 'handle', inArt(packages));
+    answer('art:keep', 'handle', inArt((folder, id, text, png) => keepArt(folder, String(id), String(text), png)));
+    answer('art:done', 'handle', inArt((folder, names) => doneArt(folder, names.map(String))));
+
+    answer('github:who', 'handle', hub.who);
+    answer('github:connect', 'handle', connect);
+    answer('github:cancel', 'handle', hub.cancel);
+    answer('github:disconnect', 'handle', hub.disconnect);
+    answer('github:send', 'handle', hub.send);
+    answer('github:show', 'handle', (number) => { if (Number.isInteger(number)) return shell.openExternal(`https://github.com/${REPO}/pull/${number}`); });
 
     answer('update:state', 'handle', offer);
     answer('update:use', 'handle', update);

@@ -1,0 +1,141 @@
+# How to make art for The Crazy Squad
+
+These are the rules for every new picture in the game. Follow them exactly: the game checks each picture by itself, and what does not fit is sent back.
+
+They cover trees, bushes, small plants, rocks, dead wood, props and buildings. They do not cover ground tiles, cliffs or water yet, nor things the squad walks up on or across, such as bridges, piers, stairs and ramps. Do not send those as assets.
+
+## What to deliver
+
+One asset is **one folder with two files**, and all three have the same name:
+
+```
+old-oak/
+  old-oak.png     the picture
+  old-oak.json    the description
+```
+
+- **On Marcus' computer (Codex):** put the folder in `inbox/` in the art folder. Then run `node check-art.mjs` there, put right what it says, and run it again until it says that all can go into the library. To check only one, run `node check-art.mjs inbox/old-oak`. Lines that start with "Look at" do not stop an asset, but look at each and put it right if it is a real mistake. Never change `library/` or `done/`.
+- **In a browser (ChatGPT):** put all the folders in one ZIP file and give it to Marcus. He drags it onto the level editor.
+
+Send only finished assets. Leave out contact sheets, previews, sketches and copies.
+
+## The picture
+
+1. **PNG at its real size.** One pixel in the file is one pixel in the game. Never enlarge it.
+2. **See-through background.** A pixel is either fully there or fully gone. No soft edges, no glow, no half see-through pixels.
+3. **Only the 64 colours below.** Nothing in between.
+4. **Isometric view.** The ground is diamonds of 32 × 16 px, seen from above at an angle. Everything must stand in that same view.
+5. **Pixel art.** Clean clusters, no blur, no noise, no smooth gradients. Keep one style over the whole set.
+6. **No ground under it.** No grass plate, soil patch, tile or pedestal. The asset must fit on grass, trail and rock alike. A few tufts or roots right at the foot are fine.
+7. **No shadow on the ground.** The game casts it, and it moves with the sun. Shading on the thing itself is right.
+8. **Even light from above.** The game adds evening light, moonlight and lantern light. Do not paint a glow round a lamp.
+9. **One thing per picture**, with at least 1 empty pixel on every side. No text or labels round it.
+10. **No mirrored copies.** The editor can flip everything.
+11. **At most 256 × 256 px**, and no larger than the drawing needs.
+
+### How big things are
+
+One character is about 26 px tall. Heights are measured from the foot up.
+
+| Group | Usual height |
+|---|---|
+| `tree` | 50 to 110 px |
+| `bush` | 14 to 40 px |
+| `plant` (grass, ferns, flowers, mushrooms) | 5 to 20 px |
+| `stone` | 6 to 50 px |
+| `wood` (logs, stumps, roots) | 8 to 40 px |
+| `prop` (crates, signs, tents, lamps, tools) | 8 to 50 px |
+| `building` | 60 to 160 px |
+
+## The description
+
+Copy this and fill it in. It is plain JSON, so no comments.
+
+```json
+{
+  "format": 1,
+  "id": "old-oak",
+  "name": "Old oak",
+  "group": "tree",
+  "frame": [96, 96],
+  "foot": [47, 87],
+  "blocks": [0.6, 0.6],
+  "words": ["oak", "leaves"],
+  "made": { "by": "ChatGPT" }
+}
+```
+
+| Field | What it says |
+|---|---|
+| `format` | Always `1`. |
+| `id` | The name of the folder and both files. Small letters, numbers and single dashes. **It is for ever**: levels know the asset by it. Use the same id only to redraw the same thing. |
+| `name` | What people see. At most 40 letters. |
+| `group` | `tree`, `bush`, `plant`, `stone`, `wood`, `prop` or `building`. |
+| `frame` | Width and height of the picture in px. With moving pictures: of one of them. |
+| `foot` | `[x, y]` in px from the top left corner: **the middle of the spot where it stands on the ground.** For a tree that is the middle of the trunk's base, not the lowest root. For a crate it is the middle of its bottom. |
+| `blocks` | How much ground nobody can walk through, in tiles, with its middle at `foot`. See below. |
+| `words` | Optional. Other words to find it by. |
+| `made` | Optional. `by`, `with` and `note`, as short texts. |
+
+Leave these out unless they are needed:
+
+| Field | When |
+|---|---|
+| `"cover": true` | It is big and solid enough to stop shots and sight: a thick trunk, a boulder, a hut. |
+| `"lies": true` | It is flat on the ground and the squad walks on it: a rug, leaves, a plank. `blocks` must be `[0, 0]`. |
+| `"on": "water"` | It belongs on water, such as a lily pad or a boat. |
+| `"sways": false` | Trees, bushes and plants bend in the wind by themselves. Say false for one that should stand still, such as a cactus. Say true for something else that should bend. |
+| `"mirror": false` | It would look wrong flipped, for example because there is writing on it. |
+| `"frames": 6, "speed": 8` | It moves in a loop. See below. |
+
+### Blocks
+
+One tile is a diamond of 32 × 16 px. The first number goes **down to the right**, the second **down to the left**. Count only what touches the ground, never the crown or the roof.
+
+| Thing | `blocks` |
+|---|---|
+| grass, fern, flower, small bush to walk through | `[0, 0]` |
+| trunk, post, sign | `[0.6, 0.6]` |
+| crate, barrel, boulder on one tile | `[0.9, 0.9]` |
+| log that lies down to the right, two tiles long | `[2, 0.6]` |
+| the same log the other way | `[0.6, 2]` |
+| tent of two by two tiles | `[2, 2]` |
+
+What blocks `[a, b]` tiles covers a diamond that is (a + b) × 16 px wide and (a + b) × 8 px high in the picture, with `foot` in the middle. Check that the drawing really stands on that diamond.
+
+### Things that move
+
+Draw every picture of the loop in the same size and put them side by side in one PNG, from left to right, without gaps. `frame` is the size of one, `frames` how many there are (at most 32) and `speed` how many are shown a second. The foot stays on the same pixel all the time. The last picture must lead back to the first.
+
+Do not draw wind in trees and plants. The game does that.
+
+## Making a set
+
+When asked for several of one kind, such as "five forest bushes":
+
+- Make them different in shape and not only in colour, so that they do not look like copies side by side.
+- Give each its own id that says what it is: `bramble-bush`, `low-holly`. Never `bush-1`, `bush-2`.
+- Keep their size and level of detail alike.
+
+## The 64 colours
+
+| Family | From dark to light |
+|---|---|
+| Ink & armour | `#050219` `#150F23` `#231437` `#321D45` `#432E52` `#665174` `#9B81A9` `#E2D8ED` |
+| Clearing | `#0D1034` `#1E2250` `#2C366A` `#3F4781` `#5C639E` `#7882BB` `#9DACD2` `#CDC9E2` |
+| Pines & moon | `#03102E` `#082A4E` `#0C4972` `#13638D` `#228BAA` `#4CB6CF` `#6FE8F3` `#B9FAFE` |
+| Bark & timber | `#1D0A22` `#3F1B2E` `#612D3B` `#8B3E47` `#AA5752` `#CE6F5F` `#ED9872` `#FCD1A2` |
+| Lanterns | `#53213E` `#933333` `#CB4D28` `#EB7427` `#FC9831` `#FCC549` `#FEEE80` `#FBFCE0` |
+| Speed & warning | `#410725` `#710628` `#9B0D29` `#C71125` `#F12525` `#FE554D` `#FF8C7F` `#FFDCCD` |
+| Shadowpaw | `#280C3A` `#42174D` `#64256E` `#903196` `#BD4CCB` `#E072ED` `#FBAEFD` `#FEF4FB` |
+| Ice & tech | `#11194D` `#212C74` `#2B419F` `#425DBF` `#577FF4` `#5AB4F9` `#90DAFE` `#F8FFFF` |
+
+## Before you send it
+
+- [ ] The folder, the picture, the description and `id` have the same name.
+- [ ] The background is empty, and no pixel is half see-through.
+- [ ] Every colour is one of the 64.
+- [ ] There is no ground and no shadow under it.
+- [ ] `frame` is the exact size of the picture, or of one picture in a loop.
+- [ ] `foot` is the middle of where it stands, and `blocks` covers only what touches the ground.
+- [ ] Nothing is cut off at an edge, and there are no loose pixels.

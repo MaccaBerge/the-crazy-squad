@@ -1,6 +1,7 @@
 // The Painterly Twilight art, Phase 5I: every sheet, frame and plant there is, under names that stay the same. The game and
 // the level editor both take their pictures from here, so neither can draw something the other doesn't know. No Phaser.
 
+import { isLib, readCard, toFlora, type Card, type LibId } from '../../library/card';
 import squad from './squad-64.json';
 import vegetation from './vegetation.json';
 
@@ -42,13 +43,15 @@ export const FLORA_IDS = [
   'twilight-grass-tuft', 'twilight-grass-clump', 'twilight-reeds', 'twilight-arching-fern', 'twilight-curled-fern', 'twilight-maple-leaves', 'twilight-oak-leaf', 'twilight-pebbles',
   'twilight-flat-slate', 'twilight-moss-stone', 'twilight-twig', 'twilight-toadstools', 'twilight-wildflowers', 'twilight-herb', 'twilight-pinecone', 'twilight-branch',
 ] as const;
-export type FloraId = (typeof FLORA_IDS)[number];
-export type FloraCategory = 'tree' | 'understory' | 'sapling' | 'stone' | 'deadwood' | 'detail';
+/** One of these, or something from the asset library (src/library). */
+export type FloraId = (typeof FLORA_IDS)[number] | LibId;
+export type FloraCategory = 'tree' | 'understory' | 'sapling' | 'stone' | 'deadwood' | 'detail' | 'prop' | 'building';
 export interface Flora {
   id: FloraId;
   category: FloraCategory;
-  sheet: 'trees' | 'props' | 'details';
-  size: number; // px, square
+  sheet: 'trees' | 'props' | 'details' | 'library'; // library: a file of its own
+  w: number; // px of the picture
+  h: number;
   sx: number;
   sy: number;
   anchor: number[]; // the foot, in the picture
@@ -59,10 +62,28 @@ export interface Flora {
   fade: boolean; // turns see-through when the squad's active member is behind it
   canopy: boolean; // has a crown: casts a long shadow
   wind: boolean;
+  card?: Card; // what the asset library knows of it
 }
-export const FLORA = new Map((vegetation.assets as Flora[]).map((a) => [a.id, a]));
-export const isFlora = (k: unknown): k is FloraId => FLORA.has(k as FloraId);
-export const flora = (id: FloraId) => FLORA.get(id)!;
+type Own = Omit<Flora, 'w' | 'h' | 'card'> & { size: number };
+export const FLORA = new Map((vegetation.assets as Own[]).map(({ size, ...a }): [FloraId, Flora] => [a.id, { ...a, w: size, h: size }]));
+
+/** Takes an asset into use, or the newer one of the same name. */
+export function shelve(card: Card) { const a = toFlora(card); FLORA.set(a.id, a); return a; }
+for (const c of Object.values(import.meta.glob('/public/assets/library/*/*.json', { eager: true, import: 'default' }))) { const { card } = readCard(c); if (card) shelve(card); }
+
+/** Something of the library that this version has not got: a box with a question mark, so the level still opens and keeps it. */
+const unknown = new Map<FloraId, Flora>();
+function standIn(id: FloraId): Flora {
+  let a = unknown.get(id);
+  if (!a) unknown.set(id, (a = { id, category: 'prop', sheet: 'library', w: 24, h: 28, sx: 0, sy: 0, anchor: [12, 21], bounds: [0, 0, 24, 28], layer: 'standing', collision: [[0, 0]], height: 0, fade: false, canopy: false, wind: false }));
+  return a;
+}
+export const isFlora = (k: unknown): k is FloraId => FLORA.has(k as FloraId) || isLib(k);
+export const flora = (id: FloraId): Flora => FLORA.get(id) ?? standIn(id);
+/** In the library, but not in this version of the game. */
+export const isUnknown = (k: unknown): boolean => isLib(k) && !FLORA.has(k);
+/** Stands on water. */
+export const floats = (k: unknown): boolean => isLib(k) && FLORA.get(k)?.card?.on === 'water';
 /** Nobody walks through it. */
 export const isSolidFlora = (k: unknown): k is FloraId => isFlora(k) && flora(k).collision.length > 0;
 /** So small that something else may stand on its tile. */

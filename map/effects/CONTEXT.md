@@ -35,6 +35,7 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | the inside of a building, furniture, or doors | [rooms](../objects/world/rooms.md), [level-file](../objects/world/level-file.md), [iso](../objects/world/iso.md), [level-editor](../objects/world/level-editor.md) |
 | the twilight look: its ground, plants or colours | [iso](../objects/world/iso.md), [plants](../objects/world/plants.md), [level-file](../objects/world/level-file.md) |
 | the Painterly Twilight look: its art, light, air, planted areas or speed | [painterly](../objects/world/painterly.md), [level-file](../objects/world/level-file.md), [level-editor](../objects/world/level-editor.md) |
+| the art library: its checks, its inbox, or art that is in it | [art-library](../objects/world/art-library.md), [painterly](../objects/world/painterly.md), [level-editor](../objects/world/level-editor.md) |
 | snow, or art that snow lies on | [snow](../objects/world/snow.md), [level-file](../objects/world/level-file.md) |
 | scenes, puzzles or gates in an isometric level | [story](../objects/world/story.md), [cutscenes](../objects/look/cutscenes.md), [puzzles](../objects/play/puzzles.md), [level-file](../objects/world/level-file.md) |
 | checkpoints | [zones](../objects/world/zones.md), [restart-from-checkpoint](../processes/restart-from-checkpoint.md) |
