@@ -23,7 +23,7 @@ so collision and AI stay square-grid maths and height is data.
 - `project`, `unproject`: world to screen and back
 - `screenToWorldDir`, `worldToScreenDir`: input and facing
 - `sortKey`: draw order for everything standing
-- `passable`, `surfaceZ`, `fitsFeet`, `moveFeet`, `alignCrossing`: walking on heights; stairs side by side are one wide flight
+- `passable`, `surfaceZ`, `fitsFeet`, `moveFeet`, `glideFeet`, `alignCrossing`: walking on heights; the squad walks with `glideFeet` (along the edge of what is in the way), dogs and pushes with `moveFeet`; stairs side by side are one wide flight
 - `stairPace`: slows a step on stairs so it is as long on screen as on the ground. Squad and dogs walk by it; lunges, dashes and knockback don't, so their reach in the world holds
 
 ## Connected to
