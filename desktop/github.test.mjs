@@ -110,3 +110,30 @@ test('nothing but assets can be sent, and nothing at all without signing in', as
   answers['GET /pulls?state=open&base=main&head=MaccaBerge:art%2Fmaccaberge'] = json({}, 403);
   await expect(hub.send([box('red-box')])).rejects.toThrow('Read and write');
 });
+const LEVELS = 'public/assets/levels', mill = (more) => ({ file: 'old-mill', name: 'Old Mill', text: '{"things":[]}\n', ...more });
+test('a level goes in a pull request of its own, with the art it needs', async () => {
+  await signIn(), (asked = []);
+  answers['GET /pulls?state=open&base=main&head=MaccaBerge:levels%2Fmaccaberge'] = json([]);
+  expect(await hub.put(mill({ art: [box('old-oak')] }))).toEqual({ number: 7 });
+  expect(writes().map((a) => a.at)).toEqual(['POST /git/refs', 'POST /graphql', 'POST /pulls']);
+  const { input } = writes()[1].sent.variables;
+  expect(input.branch.branchName).toBe('levels/maccaberge');
+  expect(input.fileChanges.additions.map((f) => f.path)).toEqual([`${SHELF}/old-oak/old-oak.png`, `${SHELF}/old-oak/old-oak.json`, `${LEVELS}/old-mill.json`]);
+  expect(writes()[2].sent).toMatchObject({ title: 'Add the level Old Mill', head: 'levels/maccaberge' });
+});
+test('a level the game has already is not sent again', async () => {
+  await signIn(), (asked = []);
+  answers['GET /pulls?state=open&base=main&head=MaccaBerge:levels%2Fmaccaberge'] = json([]);
+  answers['GET /git/trees/main1?recursive=1'] = { tree: [{ path: `${LEVELS}/old-mill.json`, sha: 'm' }] };
+  answers['GET /git/blobs/m'] = { content: Buffer.from(mill().text).toString('base64') };
+  expect(await hub.put(mill())).toEqual({ number: undefined });
+  expect(writes()).toEqual([]);
+  await hub.put(mill({ text: '{"things":[1]}' }));
+  expect(writes()[2].sent.title).toBe('Change the level Old Mill');
+});
+test('a level can\'t be put anywhere else', async () => {
+  await signIn(), (asked = []);
+  for (const bad of [{ file: '../../src/main' }, { file: 'a/b' }, { file: '' }, { file: undefined }, { text: '{}' }, { text: 'x' }, { art: [box('../x')] }]) await expect(hub.put(mill(bad))).rejects.toThrow();
+  await expect(hub.put()).rejects.toThrow('not a level');
+  expect(asked).toEqual([]);
+});

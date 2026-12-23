@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('desktop', {
     cancel: () => later('github:cancel'),
     disconnect: () => later('github:disconnect'),
     send: (assets) => later('github:send', assets),
+    put: (level) => later('github:put', level),
     show: (number) => later('github:show', number),
     /** Calls `show` with { who } or { error } when signing in ends. */
     onChange: (show) => { ipcRenderer.on('github', (_event, state) => show(state)); },

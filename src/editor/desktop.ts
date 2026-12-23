@@ -30,6 +30,8 @@ export interface Desktop {
     disconnect(): Promise<void>;
     /** Puts assets in a pull request. `left`: names of those GitHub has a newer version of. */
     send(assets: { id: string; name: string; text: string; png: Uint8Array }[]): Promise<{ sent: string[]; left: string[]; number?: number }>;
+    /** Puts a level in a pull request, with the art it needs. `number`: none when the game has it all already. An app from before this lacks it. */
+    put?(level: { file: string; name: string; text: string; art: { id: string; name: string; text: string; png: Uint8Array }[] }): Promise<{ number?: number }>;
     show(number: number): Promise<void>;
     onChange(show: (state: { who?: string; error?: string }) => void): void;
   };

@@ -4,7 +4,7 @@ cluster: world
 universe: live
 status: verified
 verified: 2026-12-23 (new)
-description: Levels shared between Macs, who may do what, and the service that holds them
+description: Levels and approved art shared between Macs, the way to approve a level, who may do what, and the service that holds them
 entity: server/project.ts
 ---
 
@@ -15,6 +15,7 @@ entity: server/project.ts
 ## Connected to
 
 - **joins:** [level-editor](level-editor.md) (`main.ts` holds the levels, and beside each a `Tag`), [level-file](level-file.md) (levels travel as its text)
+- **joins:** the [art library](art-library.md) (`Library.mine` and `take`, through `ArtShelf` in `sync.ts`)
 - **uses:** the GitHub sign-in of the [art library](art-library.md) (`hub.token()` in `desktop/main.mjs`) for the admin
 
 ## If you change this
@@ -26,8 +27,10 @@ entity: server/project.ts
 - **Hits:** the data that is there, if a table changes: `CREATE TABLE IF NOT EXISTS` does not change one. Add the change in the constructor of `Project`.
 - **Hits:** `server/*.ts` runs in Node as it is (`npm run service`, tests), so no TypeScript that needs translating, such as `constructor(private x)`.
 - **Hits:** the key is in `project.key` in the app's folder, and the tags under `shared` in `Work/levels.json`.
-- **Does not hit:** the game.
+- **Hits:** an approval belongs to a version (`reviews` in `server/project.ts`). Whatever writes a level goes through `next`, which takes it away.
+- **Hits:** `put` in `desktop/github.mjs` is missing in apps up to build 665. The editor says so.
+- **Does not hit:** the game, until a pull request from "Put in the game" is merged.
 
 ## See
 
-- Tests: `server/project.test.mjs` (the rules), `server/together.test.mjs` (two editors and the service), `desktop/project.test.mjs`
+- Tests: `server/project.test.mjs` (the rules), `server/together.test.mjs` (two editors and the service), `src/editor/review.test.ts` (who sees what), `desktop/project.test.mjs`

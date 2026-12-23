@@ -195,6 +195,16 @@ export class Library {
     if (done.length) await this.drop(done);
     return cards;
   }
+  /** Takes in one that was approved on another computer, as it is. */
+  async take(id: string, text: string, png: Uint8Array<ArrayBuffer>) {
+    const { card, wrong } = readCard(JSON.parse(text));
+    if (!card || card.id !== id || !(await decode(png))) throw new Error(wrong[0] ?? 'It is not whole.');
+    if (this.folder) await this.art!.keep(id, text, png);
+    await keep({ id, text, png });
+    use(card, png);
+  }
+  /** What was approved, and is not in the game yet. */
+  mine = async () => (await keptAll()).flatMap(({ id, text, png }) => { const { card } = readCard(JSON.parse(text)); return card && isAhead(card) ? [{ id, rev: card.rev, text, png }] : []; });
   /** Changes one that is in the library already. Its id never changes. */
   async change(id: string, change: Partial<Card>): Promise<string | undefined> {
     const old = this.cardOf(id);

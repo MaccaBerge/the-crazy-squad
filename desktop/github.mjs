@@ -1,9 +1,9 @@
-// Sends approved art to GitHub: signs in with a code typed in the browser, and puts the art in a pull request. It can do
-// nothing else there: the page gives it assets, never paths or addresses. No Electron, so it is tested.
+// Sends approved art and levels to GitHub: signs in with a code typed in the browser, and puts them in a pull request. It can
+// do nothing else there: the page gives it assets and levels, never paths or addresses. No Electron, so it is tested.
 // How it signs in: docs.github.com, "Using the device flow to generate a user access token".
 
 export const REPO = 'MaccaBerge/the-crazy-squad';
-const SITE = 'https://github.com', API = `https://api.github.com/repos/${REPO}`, SHELF = 'public/assets/library';
+const SITE = 'https://github.com', API = `https://api.github.com/repos/${REPO}`, SHELF = 'public/assets/library', LEVELS = 'public/assets/levels';
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/, MOST = 300, SOON = 5 * 60_000;
 export const CODE_PAGE = `${SITE}/login/device`;
 
@@ -27,7 +27,7 @@ export function github({ store, fetch, now = Date.now, sleep = (ms) => new Promi
   /** A key that works now. One that is about to run out is changed for a new one, once, however many ask. */
   async function key() {
     const k = await read();
-    if (!k) throw new Error('Connect to GitHub first.');
+    if (!k) throw new Error('Connect to GitHub first, in the art library.');
     if (!k.until || k.until - now() > SOON) return k;
     if (!k.refresh) throw await signedOut();
     return refreshing ??= form('/login/oauth/access_token', { client_id: k.client, grant_type: 'refresh_token', refresh_token: k.refresh })
@@ -41,6 +41,45 @@ export function github({ store, fetch, now = Date.now, sleep = (ms) => new Promi
     if (r.status === 403 || r.status === 404) throw new Error('GitHub did not let the app in. Check that it is installed on the-crazy-squad, with "Read and write" for Contents and Pull requests.');
     if (!r.ok) throw new Error(`GitHub said no (${r.status}): ${(await r.json().catch(() => ({}))).message ?? 'without a reason'}`);
     return r.status === 204 ? undefined : r.json();
+  }
+
+  // ---------- pull requests ----------
+  const isArt = (assets) => { for (const a of assets) if (!ID.test(a.id) || a.id.length > 48 || JSON.parse(a.text).id !== a.id) throw new Error('One of them has an id that can\'t be used.'); };
+  const read64 = async (sha) => Buffer.from((await call(`/git/blobs/${sha}`)).content, 'base64').toString();
+  /** This person's branch for one kind of thing, and what is on it. It is only ever this app's. Once its pull request is closed, the next one starts from main again. */
+  async function branch(kind) {
+    const name = `${kind}/${(await key()).who.toLowerCase()}`, [open] = await call(`/pulls?state=open&base=main&head=${REPO.split('/')[0]}:${encodeURIComponent(name)}`);
+    const head = open ? open.head.sha : (await call('/git/ref/heads/main')).object.sha;
+    return { name, open, head, has: new Map((await call(`/git/trees/${head}?recursive=1`)).tree.map((f) => [f.path, f.sha])) };
+  }
+  /** Which of the assets are new there, and their files. An older version never replaces a newer one. */
+  async function artFor(assets, { has }) {
+    const files = [], fresh = [], sent = [], left = [];
+    for (const a of assets) {
+      const at = `${SHELF}/${a.id}/${a.id}`, old = has.get(`${at}.json`);
+      if (old) {
+        const text = await read64(old);
+        if (text === a.text) { sent.push(a.id); continue; } // it is there already
+        if ((JSON.parse(text).rev ?? 0) >= (JSON.parse(a.text).rev ?? 0)) { left.push(String(a.name)); continue; }
+      }
+      files.push({ path: `${at}.png`, contents: Buffer.from(a.png).toString('base64') }, { path: `${at}.json`, contents: Buffer.from(a.text).toString('base64') });
+      sent.push(a.id), fresh.push(a);
+    }
+    return { files, fresh, sent, left };
+  }
+  /** All the files in one go: one request a picture would run into GitHub's limit of what may be written in a minute. Returns the pull request's number. */
+  async function push({ name, open, head }, additions, title, body) {
+    if (!additions.length) return open?.number;
+    if (!open) {
+      if (await call(`/git/ref/heads/${name}`, { missing: true })) await call(`/git/refs/heads/${name}`, { method: 'PATCH', body: { sha: head, force: true } });
+      else await call('/git/refs', { method: 'POST', body: { ref: `refs/heads/${name}`, sha: head } });
+    }
+    const { errors } = await call('https://api.github.com/graphql', { method: 'POST', body: {
+      query: 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }',
+      variables: { input: { branch: { repositoryNameWithOwner: REPO, branchName: name }, expectedHeadOid: head, message: { headline: title }, fileChanges: { additions } } },
+    } });
+    if (errors?.length) throw new Error(`GitHub said no: ${errors[0].message}`);
+    return (open ?? await call('/pulls', { method: 'POST', body: { title, head: name, base: 'main', body } })).number;
   }
 
   return {
@@ -82,36 +121,18 @@ export function github({ store, fetch, now = Date.now, sleep = (ms) => new Promi
     /** Puts assets in a pull request: a new one, or the one that is open already. `assets`: [{ id, name, text, png }]. */
     async send(assets) {
       if (!Array.isArray(assets) || !assets.length || assets.length > MOST) throw new Error(`Send between 1 and ${MOST} at a time.`);
-      for (const a of assets) if (!ID.test(a.id) || a.id.length > 48 || JSON.parse(a.text).id !== a.id) throw new Error('One of them has an id that can\'t be used.');
-      const { who } = await key(), branch = `art/${who.toLowerCase()}`, owner = REPO.split('/')[0];
-      const [open] = await call(`/pulls?state=open&base=main&head=${owner}:${encodeURIComponent(branch)}`);
-      // The branch is only ever this app's. Once its pull request is closed, the next one starts from main again.
-      const head = open ? open.head.sha : (await call('/git/ref/heads/main')).object.sha, all = (await call(`/git/trees/${head}?recursive=1`)).tree, has = new Map(all.map((f) => [f.path, f.sha]));
-      const additions = [], fresh = [], sent = [], left = [];
-      for (const a of assets) {
-        const at = `${SHELF}/${a.id}/${a.id}`, old = has.get(`${at}.json`);
-        if (old) {
-          const text = Buffer.from((await call(`/git/blobs/${old}`)).content, 'base64').toString();
-          if (text === a.text) { sent.push(a.id); continue; } // it is there already
-          if ((JSON.parse(text).rev ?? 0) >= (JSON.parse(a.text).rev ?? 0)) { left.push(String(a.name)); continue; }
-        }
-        additions.push({ path: `${at}.png`, contents: Buffer.from(a.png).toString('base64') }, { path: `${at}.json`, contents: Buffer.from(a.text).toString('base64') });
-        sent.push(a.id), fresh.push(a);
-      }
-      if (!fresh.length) return { sent, left, number: open?.number };
-      const title = `Add ${fresh.length === 1 ? String(fresh[0].name) : `${fresh.length} pieces of art`} to the art library`;
-      if (!open) {
-        if (await call(`/git/ref/heads/${branch}`, { missing: true })) await call(`/git/refs/heads/${branch}`, { method: 'PATCH', body: { sha: head, force: true } });
-        else await call('/git/refs', { method: 'POST', body: { ref: `refs/heads/${branch}`, sha: head } });
-      }
-      // All the files in one go. One request a picture would run into GitHub's limit of what may be written in a minute.
-      const { errors } = await call('https://api.github.com/graphql', { method: 'POST', body: {
-        query: 'mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }',
-        variables: { input: { branch: { repositoryNameWithOwner: REPO, branchName: branch }, expectedHeadOid: head, message: { headline: title }, fileChanges: { additions } } },
-      } });
-      if (errors?.length) throw new Error(`GitHub said no: ${errors[0].message}`);
-      const pull = open ?? await call('/pulls', { method: 'POST', body: { title, head: branch, base: 'main', body: 'Art approved in the level editor, and sent from it. The tests here check the rules again. More in docs/art-library.md.' } });
-      return { sent, left, number: pull.number };
+      isArt(assets);
+      const on = await branch('art'), { files, sent, left, fresh } = await artFor(assets, on), title = `Add ${fresh.length === 1 ? String(fresh[0].name) : `${fresh.length} pieces of art`} to the art library`;
+      return { sent, left, number: await push(on, files, title, 'Art approved in the level editor, and sent from it. The tests here check the rules again. More in docs/art-library.md.') };
+    },
+    /** Puts a level in a pull request, with the art it needs. `level`: { file, name, text, art }, where `file` is its name without .json. */
+    async put({ file, name, text, art = [] } = {}) {
+      if (typeof file !== 'string' || !ID.test(file) || file.length > 80 || typeof text !== 'string' || text.length > 2_000_000 || !Array.isArray(JSON.parse(text)?.things)) throw new Error('That is not a level for the game.');
+      if (!Array.isArray(art) || art.length > MOST) throw new Error('That is too much art at once.');
+      isArt(art);
+      const on = await branch('levels'), path = `${LEVELS}/${file}.json`, old = on.has.get(path), { files } = await artFor(art, on);
+      if (!old || await read64(old) !== text) files.push({ path, contents: Buffer.from(text).toString('base64') });
+      return { number: await push(on, files, `${old ? 'Change' : 'Add'} the level ${String(name)}`, 'A level approved in the level editor, and put in the game from it. More in docs/shared-project.md.') };
     },
   };
 }

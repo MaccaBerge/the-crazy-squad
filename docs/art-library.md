@@ -14,7 +14,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | ChatGPT in a browser gives a ZIP, or someone has a drawing of their own | dragged onto the editor, or "Open files" |
 | Checked | the moment it comes in. The words are written so they can be pasted back: "Copy what to fix" |
 | Seen in a real scene, and adjusted | Art library in the level menu, or "5 new assets" at the top |
-| Approved | "Add to library". Usable in levels on that computer at once |
+| Approved | "Add to library". Usable in levels at once: on that computer, and for everyone in the [shared project](shared-project.md) |
 | Sent | "Send to GitHub" in the Mac app puts it in a pull request, in `public/assets/library/<id>/` |
 | In the game for everyone | once that is merged, the usual update takes it to every app |
 | Without the Mac app | `npm run library` brings it from the art folder into the same place |
