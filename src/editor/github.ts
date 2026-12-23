@@ -5,7 +5,7 @@ import type { Card } from '../library/card';
 import type { Desktop } from './desktop';
 
 /** The app's Client ID on GitHub: Settings, Developer settings, GitHub Apps, Crazy Squad Editor. Not a secret. */
-export const CLIENT = '';
+export const CLIENT = 'Iv23lis94gjkdMz7Qs0Q';
 const SENT = 'crazy-squad/art-sent'; // { id: the version that was sent }
 
 export class Hub {
