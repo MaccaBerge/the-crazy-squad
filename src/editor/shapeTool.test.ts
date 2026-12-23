@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readCard } from '../library/card';
-import type { Box, Drawn, Solid } from '../library/shapes';
-import { asPoints, cursorOf, dragged, fitTo, gripAt, made, READY, rounded, shifted, without, type Ready } from './shapeTool';
+import { circlesIn, outlineOf, type Box, type Drawn, type Solid } from '../library/shapes';
+import { asPoints, boxRound, cursorOf, dragged, fitTo, gripAt, made, READY, rounded, shifted, turnedBy, without, type Ready } from './shapeTool';
 
 const box: Box = [-1, -1, 1, 1], area: Drawn = { points: [[-1, -1], [1, -1], [1, 1], [-1, 1]] };
 describe('working on shapes', () => {
@@ -56,5 +56,38 @@ describe('working on shapes', () => {
     const { round } = fitTo({ w, h, px }, w, [20, 33]) as { round: Box };
     expect(round[2] - round[0]).toBeCloseTo(0.5, 0);
     expect(Math.abs(round[0] + round[2])).toBeLessThan(0.3);
+  });
+});
+
+describe('turning', () => {
+  const near = 5, block: Box = [-1, -0.5, 1, 0.5];
+  const middle = (s: Solid) => { const all = outlineOf(s); return [0, 1].map((k) => all.reduce((n, p) => n + p[k], 0) / all.length); };
+  it('has a handle on the box that turns it, in steps', () => {
+    const { handle } = boxRound(block, near), g = gripAt([block], 0, handle, near)!;
+    expect(g).toEqual({ on: 'turn', i: 0 });
+    const right = [-handle[1], handle[0]] as const; // a quarter further round
+    expect(dragged(block, g, handle, right)).toEqual({ block, turn: 90 });
+    expect(dragged({ block, turn: 7 }, g, handle, handle)).toEqual({ block, turn: 5 });
+    expect(dragged({ block, turn: 7 }, g, handle, handle, 'fine')).toEqual({ block, turn: 7 });
+    expect(turnedBy({ block, turn: 45 }, -45)).toEqual(block);
+    expect(turnedBy({ round: block }, 30)).toEqual({ round: block, turn: 30 });
+  });
+  it('turns a drawn one round its middle and keeps it drawn', () => {
+    const s: Drawn = { points: [[0, 0], [2, 0], [2, 1], [0, 1]] }, t = turnedBy(s, 90) as Drawn;
+    expect(t.points).toEqual([[1.5, -0.5], [1.5, 1.5], [0.5, 1.5], [0.5, -0.5]]);
+  });
+  it('keeps the other side in place when a turned one is made larger', () => {
+    const s: Solid = { block, turn: 30 }, was = outlineOf(s), { sides } = boxRound(s, near), out = [sides[2][0] + Math.cos(Math.PI / 6), sides[2][1] + Math.sin(Math.PI / 6)] as const;
+    const now = dragged(s, { on: 'side', i: 0, k: 2 }, sides[2], out), edge = outlineOf(now);
+    for (const i of [0, 3]) for (const k of [0, 1]) expect(edge[i][k]).toBeCloseTo(was[i][k], 1);
+    expect(Math.hypot(edge[1][0] - edge[0][0], edge[1][1] - edge[0][1])).toBeCloseTo(3, 1);
+  });
+  it('is known to the game and to the file', () => {
+    const s: Solid = { block, turn: 90 }, all = circlesIn(s);
+    expect(Math.max(...all.map((p) => p[1]))).toBeGreaterThan(Math.max(...all.map((p) => p[0])));
+    expect(middle(shifted(s, [1, 1]))[0]).toBeCloseTo(1);
+    const card = { format: 1, id: 'a', name: 'A', group: 'prop', frame: [32, 32], foot: [16, 30], cover: true, solid: [s, { round: [0, 0, 1, 1], turn: -20 }] };
+    expect(readCard(card)).toMatchObject({ wrong: [], card: { solid: card.solid } });
+    expect(readCard({ ...card, solid: [{ block, turn: 400 }] }).wrong).toHaveLength(1);
   });
 });

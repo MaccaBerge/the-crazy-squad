@@ -35,6 +35,7 @@ export interface Item {
   scale: number;
   depth: number;
   flip?: boolean;
+  turn?: number; // degrees round its anchor, with the clock
   upsideDown?: boolean;
   alpha?: number;
   thing?: Thing; // what it belongs to
@@ -181,12 +182,14 @@ export function drawItems(ctx: CanvasRenderingContext2D, items: Item[], origin: 
   ctx.imageSmoothingEnabled = scale < 2;
   for (const i of items) {
     const k = i.scale * scale, w = i.cut.w * k, h = i.cut.h * k, X = origin.x + i.x * scale, Y = origin.y + i.y * scale;
-    if (X + w < 0 || X - w > width || Y + h < 0 || Y - h > height) continue;
+    const far = i.turn ? w + h : 0;
+    if (X + w + far < 0 || X - w - far > width || Y + h + far < 0 || Y - h - far > height) continue;
     const cut = i.frame?.(tick) ?? i.cut, s = i.thing ? squash(i.thing) : 1;
     ctx.globalAlpha = i.alpha ?? 1;
-    if (i.flip || i.upsideDown || s !== 1) {
+    if (i.flip || i.turn || i.upsideDown || s !== 1) {
       ctx.save();
       ctx.translate(X, Y);
+      if (i.turn) ctx.rotate((i.turn * Math.PI) / 180);
       if (i.upsideDown) ctx.translate(0, h);
       ctx.scale(i.flip ? -1 : 1, i.upsideDown ? -1 : s);
       ctx.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, -i.ox * k, -i.oy * k, w, h);

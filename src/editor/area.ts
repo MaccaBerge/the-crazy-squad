@@ -1,6 +1,7 @@
 // Copying a whole area: a camp, a riverbank, a piece of forest. What is copied is a small level of its own, so whatever a
 // level can hold is copied, saved and read like a level. No screen, so every rule has a test (area.test.ts).
 
+import { readTurn } from '../world/painterly/turn';
 import { tileAt, type IsoGrid } from '../world/iso';
 import { footprint, isPlant, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
 import { writePlant } from '../world/plants';
@@ -59,7 +60,7 @@ export function mirrored(s: Stamp): Stamp {
     if (dy) t.dx = dy;
     if (t.plant?.x || t.plant?.y) t.plant = writePlant({ ...t.plant, x: t.plant.y, y: t.plant.x });
     relink(t, (id) => id, swap);
-    if (isPlant(t.kind) || isFlora(t.kind) || t.kind === 'gate' || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; }
+    if (isPlant(t.kind) || isFlora(t.kind) || t.kind === 'gate' || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; if (t.turn) t.turn = readTurn(-t.turn); }
   }
   return { ...s, grid, things };
 }

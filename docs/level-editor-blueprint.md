@@ -82,6 +82,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Sky tab, a picked lamp's options, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on the canvas |
 | `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and its options in Select |
+| `src/world/painterly/turn.ts` | turned pictures: where each part of them and what they block ends up |
 | `src/editor/group.ts` | several things at once: which a square goes round, moving and copying them |
 | `src/world/way.ts` | where the squad can walk, and what is in its way: the check behind Checks, and on levels that ship |
 | `src/editor/wayView.ts` | the way, drawn over the level |
@@ -152,7 +153,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -266,6 +267,7 @@ The same keys as in the art library:
 - **⌘C and ⌘X take what is picked**, and ⌘V puts it down as often as you like, without the ground between, in this level or another. ⌘X removes it.
 - **⌥ while dragging** moves at a quarter of the pointer's speed, so every px can be hit from far away too. Shift with the arrow keys takes five steps.
 - **Shift lines up with the grid** while placing, and once a drag has begun.
+- **The box round what is picked has a round handle that turns it** round its foot: plants, stones and all from the art library. Steps of 5°, ⌥ 1°, Shift 45°, and a double-click sets it straight. What it blocks, its lights, effects, shadow and what it goes in front of turn along with the picture (`src/world/painterly/turn.ts`). Flipping a turned one mirrors it as it is seen. Only one at a time. The handle goes to another side of the box when there is no room over it.
 
 ## Copying an area
 

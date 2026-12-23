@@ -4,6 +4,7 @@
 
 import type { Flora } from './pack';
 import { POSE_PAD } from './poses';
+import { boxOf, framed } from './turn';
 
 export interface Grown {
   a: Flora;
@@ -11,6 +12,7 @@ export interface Grown {
   y: number;
   z: number; // how high the ground is under it
   flip?: boolean;
+  turn?: number;
   span?: readonly [number, number]; // only this part of it, from the left to the right
   down?: number; // px: how much nearer the ground under that part is than its foot
   key: number; // where it comes in the drawing order
@@ -22,9 +24,9 @@ const CELL = 48, OVER = 1e-4; // far less than between two things that stand on 
 /** The drawing order of each, in the order given. Things that stand keep theirs. */
 export function layered(all: readonly Grown[]): number[] {
   const keys = all.map((g) => g.key), cells = new Map<string, Spot[]>();
-  const spots = all.map(({ a, x, y, z, flip, span = [-Infinity, Infinity], down = 0, key }): Spot => {
-    const [l, t, r, b] = a.bounds, left = x + (flip ? a.anchor[0] - r : l - a.anchor[0]);
-    return { key, foot: y + z + down, left: Math.max(span[0], left - POSE_PAD), right: Math.min(span[1], left + r - l + POSE_PAD), top: y + t - a.anchor[1], bottom: y + b - a.anchor[1] };
+  const spots = all.map(({ a, x, y, z, flip, turn, span = [-Infinity, Infinity], down = 0, key }): Spot => {
+    const [l, t, r, b] = boxOf(framed(a, flip), turn);
+    return { key, foot: y + z + down, left: Math.max(span[0], x + l - POSE_PAD), right: Math.min(span[1], x + r + POSE_PAD), top: y + t, bottom: y + b };
   });
   const each = (s: Spot, visit: (cell: string) => void) => {
     for (let i = Math.floor(s.left / CELL); i <= Math.floor(s.right / CELL); i++) for (let j = Math.floor(s.top / CELL); j <= Math.floor(s.bottom / CELL); j++) visit(`${i},${j}`);

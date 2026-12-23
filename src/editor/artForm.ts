@@ -4,7 +4,7 @@
 import { GROUPS, LIMITS, toFlora, type Card, type Group } from '../library/card';
 import { PARTS, type PartOf } from '../library/carry';
 import { AMOUNT, BEND, shapesOf, DEEDS, EFFECTS, FAR, GLOW_RANGES, GROWTH, HITS, MOST, SHADOW, WORDS, type Solid, type Deed, type Effect, type EffectKind, type Glow } from '../library/extras';
-import { boundsIn, frameOf, isDrawn, isRound, outlineOf, WIDE, type Drawn } from '../library/shapes';
+import { boundsIn, frameOf, isDrawn, isRound, outlineOf, turnOf, WIDE, type Drawn } from '../library/shapes';
 import { canLose, made, nameOf, READY, type Ready } from './shapeTool';
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
 import { LOOPS, VOICE_RANGES, type Loop } from '../world/levelSound';
@@ -84,10 +84,11 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pi
       if (s.sketch) return `<p>${s.sketch.wide ? 'Click where the wall goes, point by point. Click the last point again, or press Return, to end it.' : 'Click round the edge, point by point. Click the first point, or press Return, to close it.'} Double-click makes a rounded point. Esc gives up.</p>
         <div class="row"><button class="wide go" data-do="sketched"${s.sketch.points.length < (s.sketch.wide ? 2 : 3) ? ' disabled' : ''}>Done</button><button class="wide" data-do="unsketch">Give up</button></div>`;
       const all = shapesIn(s.d), o = all[s.pick], b = o && !isDrawn(o) ? frameOf(o) : undefined, drawn = o && isDrawn(o) ? o : undefined, point = drawn && s.point !== undefined ? drawn.points[s.point] : undefined, names = all.map(nameOf);
-      return `<p>${!o && all.length ? 'Click a shape in the picture to change it.' : !o ? 'The squad walks through it. Take a ready-made shape, or draw one.' : drawn ? 'Drag the points. A click on the line adds one, and a double-click on a point rounds it.' : 'Drag the corners and the sides, or all of it from the middle.'}</p>${o ? `<p>Shift and drag makes a copy. ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} moves it in finer steps.</p>` : ''}
+      return `<p>${!o && all.length ? 'Click a shape in the picture to change it.' : !o ? 'The squad walks through it. Take a ready-made shape, or draw one.' : drawn ? 'Drag the points. A click on the line adds one, and a double-click on a point rounds it.' : 'Drag the corners and the sides, or all of it from the middle.'} The round handle turns it.</p>${o ? `<p>Shift and drag makes a copy. ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} moves it in finer steps.</p>` : ''}
         ${choose(names.map((n, i) => { const same = names.filter((m) => m === n).length; return same > 1 ? `${n} ${names.slice(0, i + 1).filter((m) => m === n).length}` : n; }), s.pick, 'shape')}
         ${b ? `<div class="field two"><span>Tiles</span><div>${number('wide', round(b[2] - b[0]), 'Tiles towards the lower right', [0.1, 2 * FAR])}<i>×</i>${number('long', round(b[3] - b[1]), 'Tiles towards the lower left', [0.1, 2 * FAR])}</div></div>
         <div class="seg" role="group" aria-label="Form">${[['block', 'Block'], ['round', 'Round']].map(([v, n]) => `<button data-do="form" data-v="${v}" aria-pressed="${(v === 'round') === isRound(o)}">${n}</button>`).join('')}<button data-do="form" data-v="points" aria-pressed="false">Points</button></div>` : ''}
+        ${b ? slider('spin', 'Turned', turnOf(o), [-180, 180], 'turn', 5) : ''}
         ${drawn?.wide ? slider('thick', 'Thickness', drawn.wide, WIDE, 'tiles', 0.1) : ''}
         ${point ? `${sw('bent', '', 'Rounded point', !!point[2])}<button class="wide" data-do="unpoint"${canLose(drawn!) ? '' : ' disabled'}>Remove the point</button>` : ''}
         ${o ? `<div class="row"><button class="wide" data-do="again"${all.length < MOST.solid ? '' : ' disabled'}>Duplicate</button><button class="wide" data-do="less">Remove it</button></div>` : ''}

@@ -268,6 +268,6 @@ export function surveyWay(from: Level): Way {
 export const problems = (l: Level): string[] => surveyWay(l).findings.map((f) => f.text);
 
 /** The tiles that something among these keeps the squad from the middle of. */
-export const solidOn = (things: readonly Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip'>[], w: number, h: number): Set<number> => new Set(solidTiles(things.filter((t) => standsInTheWay(t as Thing)) as Thing[], w, h).on.keys());
+export const solidOn = (things: readonly Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip' | 'turn'>[], w: number, h: number): Set<number> => new Set(solidTiles(things.filter((t) => standsInTheWay(t as Thing)) as Thing[], w, h).on.keys());
 /** Every tile the squad gets to from a start, with `more` standing in the level too. `grid`: the level's, with walls. */
 export const groundReached = (things: Thing[], more: readonly Thing[], grid: IsoGrid, start: Thing) => walk(things, [], { ...grid, tiles: [...grid.tiles] }, start, solidTiles([...things, ...more].filter(standsInTheWay), grid.w, grid.h));

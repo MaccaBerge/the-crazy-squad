@@ -6,13 +6,14 @@ import { usualAir } from './air';
 import { glowAt, nearest } from './moment';
 import type { Flora } from './pack';
 import type { Dot } from './stage';
+import { turned } from './turn';
 
 /** An effect as it stands in a level, in projected px. `ground`: how far below it the foot of the picture is. */
 export interface Placed extends Effect { x: number; y: number; z: number; ground: number; seed: number }
 /** The effects on something whose foot is at (x, y) on screen, on ground of height z. */
-export const effectsOn = (a: Flora, at: { x: number; y: number; z: number }, flip = false): Placed[] => (a.card?.effects ?? []).map((e, i) => {
-  const along = e.at[0] - a.anchor[0], x = Math.round(at.x + (flip ? -along : along)), y = Math.round(at.y + e.at[1] - a.anchor[1]);
-  return { ...e, x, y, z: at.z, ground: Math.max(0, a.anchor[1] - e.at[1]), seed: Math.abs(x * 7 + y * 13 + i * 31) % 997 };
+export const effectsOn = (a: Flora, at: { x: number; y: number; z: number }, flip = false, turn = 0): Placed[] => (a.card?.effects ?? []).map((e, i) => {
+  const side = e.at[0] - a.anchor[0], [along, down] = turned([flip ? -side : side, e.at[1] - a.anchor[1]], turn), x = Math.round(at.x + along), y = Math.round(at.y + down);
+  return { ...e, x, y, z: at.z, ground: Math.max(0, Math.round(-down)), seed: Math.abs(x * 7 + y * 13 + i * 31) % 997 };
 });
 
 const wrap = (n: number) => n - Math.floor(n);

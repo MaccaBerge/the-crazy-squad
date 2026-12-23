@@ -1,5 +1,6 @@
 // The nature brush's options in a Painterly Twilight level, the settings of one plant, and the pictures of the ground.
 
+import { readTurn } from '../world/painterly/turn';
 import type { Level, Thing } from '../world/levelFile';
 import { GROVE_RANGES, PRESET_NAMES, type GrovePreset } from '../world/painterly/groves';
 import { flora, groundCut, looksOf, isFlora, isUnknown, MATERIALS, type FloraId, type Material } from '../world/painterly/pack';
@@ -64,12 +65,17 @@ export function floraPanel(t: Thing): string {
     ${a.card?.action?.does === 'read' ? `<section><h3>What it says</h3><textarea id="florasays" data-act="flora-says" rows="4" maxlength="${WORDS}" placeholder="${esc(a.card.action.text || 'A new line starts a new page.')}" aria-label="What it says">${esc(t.says ?? '')}</textarea><p>The squad reads it with F.${a.card.action.text ? ' Leave it empty, and it says the same as all of them.' : ''}</p></section>` : ''}
     <section><h3>Move it a little</h3><div class="row">${arrow('-1,0', 'Left', 'm14 6-6 6 6 6')}${arrow('1,0', 'Right', 'm10 6 6 6-6 6')}${arrow('0,-1', 'Up', 'm6 14 6-6 6 6')}${arrow('0,1', 'Down', 'm6 10 6 6 6-6')}</div>
       <p>Or use the arrow keys. It can stand anywhere, off the grid too.</p>${off ? '<button class="wide" data-act="flora-middle">Middle of the tile</button>' : ''}</section>
+    <section>${slider('flora-turn', 'Turned', readTurn(t.turn), [-180, 180], 'turn', 5)}<p>Or drag the round handle on its box. ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} turns it in finer steps, Shift by 45°.</p>${t.turn ? '<button class="wide" data-act="flora-straight">Straight</button>' : ''}</section>
     <section>${planted ? `${toggle('flora-lock', 'Locked', !!t.locked)}<p>A locked plant stays when its area is grown again.</p>` : ''}<div class="row"><button class="wide" data-act="flip">Flip</button><button class="wide" data-act="copy">Copy</button></div><button class="wide" data-act="remove">Remove</button></section>`;
 }
+/** Turns it round its foot. It is changed by hand then, so growing its area again leaves it alone. */
+export function turnThing(t: Thing, deg: number) { const to = readTurn(deg); delete t.made; if (to) t.turn = to; else delete t.turn; }
 /** True while something is typed: it is one change, when the typing stops. */
 export function floraAct(doc: LevelDoc, t: Thing, what: string, v = ''): boolean | void {
   if (!isFlora(t.kind)) return;
   if (what === 'flora-says') { doc.begin(); if (v.trim()) t.says = v; else delete t.says; doc.touch(); return true; }
+  if (what === 'flora-turn') { doc.begin(), turnThing(t, +v), doc.touch(); return true; }
+  if (what === 'flora-straight') doc.edit(() => turnThing(t, 0));
   if (what === 'flora-middle') doc.edit(() => stand(t, { x: 0, y: 0 }));
   if (what === 'flora-next') { const all = looksOf(t.kind), next = all[(all.indexOf(t.kind) + 1) % all.length]; doc.edit(() => { t.kind = next; if (flora(next).card?.mirror === false) delete t.flip; }); }
   if (what === 'flora-lock') doc.edit(() => { if (t.locked) delete t.locked; else t.locked = true; });

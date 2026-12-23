@@ -26,6 +26,7 @@ import { Stage, type Moment, type Quad, type View } from '../world/painterly/sta
 import { disguise, riseOf } from '../world/secrets';
 import { windFrame } from '../nature/wind';
 import type { Art, Cut, Picture } from './art';
+import { roundFoot } from '../world/painterly/turn';
 import type { Item } from './picture';
 
 /** Flat ground is under everything, small plants just over it. */
@@ -37,14 +38,14 @@ const slabItem = (s: Slab, art: Art): Item => {
 };
 
 /** One plant, stone or log, or something from the asset library. A long one comes in columns, each with a depth of its own. */
-export function floraItems(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' | 'y' | 'dx' | 'dy' | 'flip'>, thing?: Thing): Item[] {
+export function floraItems(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' | 'y' | 'dx' | 'dy' | 'flip' | 'turn'>, thing?: Thing): Item[] {
   const a = flora(kind), { x, y, z, root, parts } = put(l.grid, a, t), cut = poseCut(kind), foot = a.anchor[0] + POSE_PAD, img = art.painterly.poses;
-  return parts.map(({ key, from, to, down }) => ({ cut: { img, x: cut.x + from, y: cut.y, w: to - from, h: cut.h }, x, y, ox: foot - from, oy: a.anchor[1], scale: 1, depth: key, flip: t.flip, thing, plant: a, z, root, down, from, casts: casts(a) }));
+  return parts.map(({ key, from, to, down }) => ({ cut: { img, x: cut.x + from, y: cut.y, w: to - from, h: cut.h }, x, y, ox: foot - from, oy: a.anchor[1], scale: 1, depth: key, flip: t.flip, turn: t.turn, thing, plant: a, z, root, down, from, casts: casts(a) }));
 }
 
 /** The list back to front, with small plants over what they grow in front of. The items given stay as they are: the editor keeps them. */
 export function inOrder(items: readonly Item[]): Item[] {
-  const plants = items.filter((i) => i.plant), keys = layered(plants.map((i) => { const left = i.x - (i.flip ? i.cut.w - i.ox : i.ox); return { a: i.plant!, x: i.x, y: i.y, z: i.z!, flip: i.flip, down: i.down, span: [left, left + i.cut.w] as const, key: i.depth }; })), up = new Map(plants.map((i, n) => [i, keys[n]]));
+  const plants = items.filter((i) => i.plant), keys = layered(plants.map((i) => { const [l, , r] = roundFoot(i); return { a: i.plant!, x: i.x, y: i.y, z: i.z!, flip: i.flip, turn: i.turn, down: i.down, span: [i.x + l, i.x + r] as const, key: i.depth }; })), up = new Map(plants.map((i, n) => [i, keys[n]]));
   return items.map((i) => { const depth = up.get(i) ?? i.depth; return depth === i.depth ? i : { ...i, depth }; }).sort((a, b) => a.depth - b.depth);
 }
 
@@ -116,7 +117,7 @@ export class PainterlyScreen {
 
   private quad(i: Item, cut: Cut, sy: number): Quad {
     const { img, x, y, w, h } = cut;
-    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, alpha: i.alpha, cast: i.plant?.card?.shadow };
+    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, turn: i.turn, alpha: i.alpha, cast: i.plant?.card?.shadow };
   }
 
   /** Draws the level where a canvas of this size shows it. `key` names the land, so it is only sent to the graphics card when it changed. */
@@ -128,10 +129,10 @@ export class PainterlyScreen {
     const rain = (s.lit && steadyRain(l.weather.rain)) || 0, pool = s.lit ? puddlesIn(l.weather, fullPuddles(rain)) : 0;
     if (pool && this.basins !== this.sent) stage.setBasins(basinsOf(l.grid), l.grid), (this.basins = this.sent);
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
-    const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 140 > view.x && i.x - 140 < view.x + view.w && i.y + 130 > view.y && i.y - 260 < view.y + view.h);
+    const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + (i.turn ? 260 : 140) > view.x && i.x - (i.turn ? 260 : 140) < view.x + view.w && i.y + (i.turn ? 260 : 130) > view.y && i.y - 260 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
-    const lamps = l.things.flatMap((o): Lamp[] => { if (isFlora(o.kind)) return FLORA.get(o.kind)?.card?.lights ? lampsOn(flora(o.kind), put(l.grid, flora(o.kind), o), o.flip) : []; if (!isLight(o.kind)) return []; const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
-    const effects = l.things.flatMap((o) => (isFlora(o.kind) && FLORA.get(o.kind)?.card?.effects ? effectsOn(flora(o.kind), put(l.grid, flora(o.kind), o), o.flip) : [])), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
+    const lamps = l.things.flatMap((o): Lamp[] => { if (isFlora(o.kind)) return FLORA.get(o.kind)?.card?.lights ? lampsOn(flora(o.kind), put(l.grid, flora(o.kind), o), o.flip, o.turn) : []; if (!isLight(o.kind)) return []; const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
+    const effects = l.things.flatMap((o) => (isFlora(o.kind) && FLORA.get(o.kind)?.card?.effects ? effectsOn(flora(o.kind), put(l.grid, flora(o.kind), o), o.flip, o.turn) : [])), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
     const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
     const moment: Moment = { time: t, air, wet: rain ? 1 : 0, rain, pool, blow: windOf(l.weather).windBase, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t) : [], rings: [] };

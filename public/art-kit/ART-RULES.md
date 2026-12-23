@@ -175,7 +175,7 @@ The editor then offers them as one thing, and each one placed gets a look of its
 "solid": [[-1, -1, -0.7, 1], [0.7, -1, 1, 1], [-0.7, -1, 0.7, -0.7]]
 ```
 
-A shape can also be a `round` inside such a block, an area with 3 to 24 `points`, or a wall along `points` that is `wide`, 0.1 to 2 tiles. A 1 after a point rounds the line there. This is a pond with a bent wall behind it:
+A shape can also be a `round` inside such a block, an area with 3 to 24 `points`, or a wall along `points` that is `wide`, 0.1 to 2 tiles. A 1 after a point rounds the line there. A round and a block written as `{ "block": [-1, -0.5, 1, 0.5], "turn": 30 }` can have a `turn`, whole degrees with the clock. This is a pond with a bent wall behind it:
 
 ```json
 "solid": [{ "round": [-1, -1, 1, 1] }, { "points": [[-1.5, 1, 1], [-1.4, -1.4, 1], [1, -1.5, 1]], "wide": 0.3 }]

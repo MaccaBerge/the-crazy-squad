@@ -1,3 +1,4 @@
+import { boxOf, framed } from '../world/painterly/turn';
 import { isoRun, syncGate } from '../world/isoRun';
 import { advanceShot, chestZ, clearRay, elevate } from '../combat/isoShots';
 import { DOG_FEET, IsoNavigation } from '../ai/isoNavigation';
@@ -1351,7 +1352,7 @@ export class LevelScene extends Phaser.Scene {
     if (thing) {
       const a = flora(thing.kind), at = this.iso!.projectFeet(this.actions!.foot(thing));
       this.prompt.setText(`${lastDevice.pad ? 'B' : 'F'} ${this.actions!.can(thing)!.does === 'read' ? 'READ' : 'OPEN'}`).setTint(0xffdf8b)
-        .setPosition(at.x, at.y - Math.min(56, a.anchor[1] - a.bounds[1]) - 10 + (blink ? 0 : -1)).setVisible(true);
+        .setPosition(at.x, at.y - Math.min(56, -boxOf(framed(a, thing.t.flip), thing.t.turn)[1]) - 10 + (blink ? 0 : -1)).setVisible(true);
       shown = true;
     }
     if (!shown || this.work) this.prompt.setVisible(false);

@@ -3,7 +3,7 @@
 // Each part reads and writes its own field. Places on the picture are in px from its top left corner.
 
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
-import { around, boundsIn, FAR, isBox, POINTS, WIDE, type Box, type Drawn, type Point, type Solid } from './shapes';
+import { around, boundsIn, FAR, isBox, POINTS, reframed, WIDE, type Box, type Drawn, type Point, type Solid } from './shapes';
 import { MATERIALS, type Material } from '../world/painterly/materials';
 import { LOOPS, VOICE_RANGES, type Loop, type Voice } from '../world/levelSound';
 
@@ -82,7 +82,10 @@ export function readSolid(data: unknown, no: No): Solid[] | undefined {
     return ok ? (v.map(fine) as Box) : [0, 0, 1, 1];
   };
   return list(data, 'solid', MOST.solid, no, (d, no): Solid => {
-    if ('round' in d) return only(d, ['round'], no), { round: box(d.round, no) };
+    if ('round' in d || 'block' in d) {
+      const k = 'round' in d ? 'round' : 'block', turn = within(d.turn, 'turn', [-180, 180], 0, no), b = box(d[k], no);
+      return only(d, [k, 'turn'], no), reframed(k === 'round' ? { round: b } : b, b, turn);
+    }
     if (!('points' in d)) return box(d, no);
     only(d, ['points', 'wide'], no);
     const { points: all, wide } = d, least = wide === undefined ? 3 : 2, usual: Drawn = { points: [[0, 0], [1, 0], [0, 1]] };

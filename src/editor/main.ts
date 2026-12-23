@@ -28,7 +28,9 @@ import { isPlaced, lampAct, lightAct } from './lightPanel';
 import { isLight } from '../world/lighting';
 import { airAct } from './airPanel';
 import { guardsOf, letGo, natured, startNature } from './nature';
-import { floraAct, natureAct } from './naturePanel';
+import { framed, readTurn, turned } from '../world/painterly/turn';
+import { TURNING } from './shapeTool';
+import { floraAct, natureAct, turnThing } from './naturePanel';
 import { flora, isFlora, isMaterial, isSolidFlora, looksOf } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
@@ -463,7 +465,7 @@ function run(art: Art) {
       });
     }
     const on = target(), round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => by.draw(ctx, list, t, `${drawn}`, origin, cam.scale, cam.dpr, colour, tint);
-    if (picked) { if (!round(chosen, picked, GOLD, 0)) outline(origin, picked, '#ffd75e', '', 2); rings(origin, picked); }
+    if (picked) { if (!round(chosen, picked, GOLD, 0)) outline(origin, picked, '#ffd75e', '', 2); rings(origin, picked), drawTurn(origin, picked); }
     if (o.group.size) ring(origin, round);
     if (drag?.kind === 'band' && drag.far) square(origin, drag.from, drag.to);
     if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
@@ -480,7 +482,7 @@ function run(art: Art) {
       if (a || !hover) return;
     }
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
-    if (!hover || on || drag?.kind === 'move' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
+    if (!hover || on || gripped(mouse) || drag?.kind === 'move' || drag?.kind === 'turn' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
     else if (nature()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
@@ -516,7 +518,7 @@ function run(art: Art) {
   }
 
   /** What nobody walks through of a plant, a stone or a log. */
-  function rings(origin: Vec, t: Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip'>) {
+  function rings(origin: Vec, t: Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip' | 'turn'>) {
     if (!isSolidFlora(t.kind)) return;
     const r = 5 * Math.SQRT2 * cam.scale, z = (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP;
     for (const b of standing(flora(t.kind), t).blockers) {
@@ -646,10 +648,39 @@ function run(art: Art) {
     | { kind: 'area'; from: Cell }
     | { kind: 'band'; from: Vec; to: Vec; at: Vec; far: boolean; before: Thing[] } // the square, in px of the level
     | { kind: 'group'; all: Moved[]; lead: Thing; start: Vec; moved: boolean; grab?: Vec; copy: boolean; in: boolean; /** Shift has been down since the press, for the copy. */ shift: boolean; why?: string }
+    | { kind: 'turn'; thing: Thing; way: Side; from: number; was: number }
     | { kind: 'done' };
   /** The tile a thing stands on, when only its picture reaches past the edge of the level. */
   const foot = (at: Vec): Hover | undefined => { const t = o.mode === 'select' ? under(at) : undefined; return t && { x: t.x, y: t.y, corner: { x: t.x, y: t.y }, off: { x: 0, y: 0 } }; };
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
+
+  // ---------- the box round what is picked, and its handle that turns it ----------
+  type Side = 0 | 1 | 2 | 3; // the top of the picture first, then with the clock
+  /** The box in px of the view, turned as the thing is. The handle is over it, or on another side when there is no room there. */
+  function turnBox(t: Thing, way?: Side) {
+    if (!isFlora(t.kind) || !painterly() || !doc.level.things.includes(t)) return;
+    const f = footOf(t), p = project(f.x, f.y, surfaceZ(doc.level.grid, f.x, f.y)), s = cam.scale, at = { x: cam.origin.x + p.x * s, y: cam.origin.y + p.y * s }, [l, u, r, d] = framed(flora(t.kind), t.flip), room = 4 * cam.dpr, long = 24 * cam.dpr;
+    const box = [l * s - room, u * s - room, r * s + room, d * s + room], x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, on = (q: readonly [number, number]) => { const [a, b] = turned(q, t.turn); return { x: at.x + a, y: at.y + b }; };
+    const ends = ([[[x, box[1]], [x, box[1] - long]], [[box[2], y], [box[2] + long, y]], [[x, box[3]], [x, box[3] + long]], [[box[0], y], [box[0] - long, y]]] as const).map(([a, b]) => ({ stem: on(a), handle: on(b) }));
+    const seen = ({ handle: h }: (typeof ends)[number]) => h.x > 90 * cam.dpr && h.y > 70 * cam.dpr && h.x < cam.w - 300 * cam.dpr && h.y < cam.h - 60 * cam.dpr;
+    const side = way ?? (Math.max(0, ends.findIndex(seen)) as Side);
+    return { at, side, corners: ([[box[0], box[1]], [box[2], box[1]], [box[2], box[3]], [box[0], box[3]]] as const).map(on), ...ends[side] };
+  }
+  const gripped = (at: Vec | undefined) => {
+    if (!at || !picked || o.aim || o.side === 'level' || choosing || space || (drag && drag.kind !== 'turn')) return;
+    const b = turnBox(picked), r = view.getBoundingClientRect(), x = (at.x - r.left) * cam.dpr, y = (at.y - r.top) * cam.dpr;
+    return b && Math.hypot(b.handle.x - x, b.handle.y - y) < (touching ? 20 : 11) * cam.dpr ? b : undefined;
+  };
+  const wayTo = (at: Vec, from: Vec) => { const r = view.getBoundingClientRect(); return (Math.atan2((at.y - r.top) * cam.dpr - from.y, (at.x - r.left) * cam.dpr - from.x) * 180) / Math.PI; };
+  function drawTurn(origin: Vec, t: Thing) {
+    const b = turnBox(t, drag?.kind === 'turn' ? drag.way : undefined), hot = drag?.kind === 'turn' || !!gripped(mouse);
+    if (!b) return;
+    const line = (colour: string, bold: number) => { for (const [c, w] of [['#241520', bold + 2], [colour, bold]] as const) (ctx.strokeStyle = c), (ctx.lineWidth = w * cam.dpr), ctx.stroke(); };
+    ctx.beginPath(), b.corners.forEach((p) => ctx.lineTo(p.x, p.y)), ctx.closePath(), line('#ffffffc0', 1);
+    if (drag && drag.kind !== 'turn') return;
+    ctx.beginPath(), ctx.moveTo(b.stem.x, b.stem.y), ctx.lineTo(b.handle.x, b.handle.y), line(hot ? '#fff' : '#ffd75e', 1.5);
+    for (const [colour, r] of [['#241520', hot ? 9 : 7], [hot ? '#fff' : '#ffd75e', hot ? 7 : 5]] as const) (ctx.fillStyle = colour), ctx.beginPath(), ctx.arc(b.handle.x, b.handle.y, r * cam.dpr, 0, 7), ctx.fill();
+  }
 
   const cornered = () => o.mode === 'ground' && !indoors() && onCorners(o.ground) && (o.auto || o.ground !== 'path');
   const filling = () => o.fill && !indoors();
@@ -670,7 +701,7 @@ function run(art: Art) {
   /** The thing a click here would pick, take away or answer with. */
   function target(): Thing | undefined {
     if (!mouse || o.side === 'level' || drag || carry || space || nature() || o.copying.stamp && o.mode === 'select') return;
-    const t = aimed();
+    const t = gripped(mouse) ? undefined : aimed();
     if (!t) return;
     if (o.aim) return hover && o.aim.what !== 'walk' && o.aim.what !== 'from' && !cant(hover) ? t : undefined;
     if (o.mode === 'erase') return canErase(t) ? t : undefined;
@@ -818,6 +849,7 @@ function run(art: Art) {
   function sayPointer() {
     if (space) return;
     const t = !drag && o.mode === 'select' && !choosing && centred && mouse ? target() : undefined;
+    if (drag?.kind === 'turn' || gripped(mouse)) return void (view.style.cursor = TURNING);
     view.style.cursor = drag ? (drag.kind === 'group' && drag.copy ? 'copy' : '') : o.mode === 'select' && choosing ? 'crosshair' : t && canCopy(t) ? 'copy' : '';
   }
   function press(e: PointerEvent, h: Hover) {
@@ -890,6 +922,7 @@ function run(art: Art) {
     } else if (drag.kind === 'area') {
       if (hover) o.copying.area = between(drag.from, hover);
     } else if (drag.kind === 'group') moveAllTo(at);
+    else if (drag.kind === 'turn') return;
     else if (drag.kind === 'move') {
       drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
       // What stands free of the grid is held where it was grabbed, so it can be moved a little. Anything else goes to the pointer's tile.
@@ -916,7 +949,7 @@ function run(art: Art) {
   }
   function release() {
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
-    const placed = drag?.kind === 'move' && !!drag.grab; // its panel says whether it is off the middle
+    const placed = drag?.kind === 'turn' || (drag?.kind === 'move' && !!drag.grab); // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
     if (drag?.kind === 'pan' && drag.from && (picked || o.group.size) && Math.hypot(drag.last.x - drag.from.x, drag.last.y - drag.from.y) <= 5) typed(), gather([]);
     if (drag?.kind === 'band') {
@@ -967,7 +1000,9 @@ function run(art: Art) {
     (mouse = at), (touching = e.pointerType === 'touch');
     (centred = e.shiftKey), (hover = pick(at) ?? foot(at));
     (slip.x = 0), (slip.y = 0);
-    if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
+    const grip = !e.button && !(e.metaKey || e.ctrlKey) ? gripped(at) : undefined;
+    if (grip && picked) typed(), (drag = { kind: 'turn', thing: picked, way: grip.side, from: wayTo(at, grip.at), was: readTurn(picked.turn) }), doc.begin();
+    else if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
     else if (e.button || space || !hover) drag = { kind: 'pan', last: at, ...(e.button || space || o.side ? {} : { from: at }) };
     else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || placing())) eyedrop(at, hover);
     else press(e, hover);
@@ -1000,6 +1035,11 @@ function run(art: Art) {
       if (e.altKey) (slip.x += (at.x - before.x) * 0.75), (slip.y += (at.y - before.y) * 0.75);
       at = { x: at.x - slip.x, y: at.y - slip.y };
     }
+    if (drag?.kind === 'turn') {
+      const { thing: t, was, from } = drag, step = e.shiftKey ? 45 : e.altKey ? 1 : 5, to = readTurn(Math.round((was + wayTo(at, turnBox(t)!.at) - from) / step) * step);
+      if (to !== readTurn(t.turn)) turnThing(t, to), doc.touch();
+      return chip(), sayPointer();
+    }
     if (drag?.kind === 'group' && !e.shiftKey) drag.shift = false;
     centred = e.shiftKey && !(drag?.kind === 'group' && drag.shift);
     if (!drag) choosing = o.mode === 'select' && (e.metaKey || e.ctrlKey);
@@ -1019,7 +1059,7 @@ function run(art: Art) {
   };
   view.addEventListener('pointerup', lift);
   view.addEventListener('pointercancel', lift);
-  view.addEventListener('dblclick', (e) => { const t = o.mode === 'select' ? under({ x: e.clientX, y: e.clientY }) : undefined; if (t?.kind === 'cabin') goIn(t); });
+  view.addEventListener('dblclick', (e) => { const t = o.mode === 'select' ? under({ x: e.clientX, y: e.clientY }) : undefined; if (t?.kind === 'cabin') return goIn(t); const its = picked; if (its?.turn && gripped({ x: e.clientX, y: e.clientY })) doc.edit(() => turnThing(its, 0)), refresh(); });
   view.addEventListener('pointerleave', () => { if (!drag) (hover = mouse = undefined), chip(), redraw(); });
   view.addEventListener('contextmenu', (e) => e.preventDefault());
   let wheel = 0;
@@ -1044,7 +1084,7 @@ function run(art: Art) {
     const s = o.copying.stamp, a = o.mode === 'select' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
     const stop = ways && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
     const jam = drag?.kind === 'group' ? drag.why : undefined;
-    const text = mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
+    const text = drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
     c.hidden = !text;
     c.className = no || jam || stuck ? 'no' : '';
     c.textContent = text || '';
@@ -1117,7 +1157,7 @@ function run(art: Art) {
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
       const t = picked;
-      if (what === 'flip') doc.edit(() => (delete t.made, t.flip ? delete t.flip : (t.flip = true)));
+      if (what === 'flip') doc.edit(() => (delete t.made, t.flip ? delete t.flip : (t.flip = true), t.turn && turnThing(t, -t.turn)));
       if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
       if (what === 'inside') return goIn(t);
       if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
