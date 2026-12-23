@@ -100,4 +100,30 @@ function crickets() {
   return level(wood(s, calls, 0.35).map((c, i) => c.map((x, k) => x + field[i][k] * 0.05)), -33);
 }
 
-export const NATURE = { river, falls, wind, fire, rain, birds, crickets };
+/** A machine that is on: a low, even note with a slow beat in it. */
+function hum() {
+  const s = 12, one = (seed, off) => { // whole numbers of turns to the loop, so it has no seam
+    const go = swell(s, seed, [1, 2, 3]), tones = [[100, 0.5], [150, 0.16], [200, 0.3], [300, 0.1], [400, 0.05]].flatMap(([f, a]) => [[f, a], [f + (off + 2) / s, a * 0.6]]), src = pink(random(seed)), low = filter('band', 1.2);
+    return seamless(s, (t) => tones.reduce((x, [f, a]) => x + a * Math.sin(TAU * f * t), 0) * (0.75 + 0.25 * go(t)) + low(src(), 700) * 0.12);
+  };
+  return level([one(121, 0), one(122, 1)], -28);
+}
+/** Old wood that gives a little: short runs of ticks that slide in pitch, with a long rest between. */
+function creak() {
+  const s = 26, rnd = random(131), calls = [];
+  for (let i = 0; i < 9; i++) {
+    const at = (i + rnd() * 0.7) * (s / 9), d = 0.35 + rnd() * 0.8, f = 260 + rnd() * 260, up = rnd() < 0.5 ? 1.35 : 0.75, part = ring(d + 0.1), body = filter('band', 7), high = filter('band', 5);
+    let turn = 0;
+    for (let n = 0; n < part.length; n++) { const t = n / RATE, k = Math.min(1, t / d), was = Math.floor(turn); turn += (34 + 60 * k * (up > 1 ? 1 : 0.4) + 14 * Math.sin(k * 9 + i)) / RATE; const tick = Math.floor(turn) > was ? 9 + rnd() * 5 : 0; part[n] = (body(tick, f * (1 + (up - 1) * k)) + 0.5 * high(tick, f * 3.1 * (1 + (up - 1) * k))) * Math.sin(Math.PI * Math.min(1, k)) ** 0.7; }
+    calls.push([part, at, rnd() - 0.5, 0.5 + rnd() * 0.5, 0.25]);
+  }
+  return level(wood(s, calls, 0.25), -30);
+}
+/** Drops that fall into a little water, one at a time, in a place that answers. */
+function drip() {
+  const s = 18, rnd = random(141), calls = [];
+  for (let i = 0; i < 15; i++) { const f = 650 + rnd() * 900, at = (i + rnd() * 0.8) * (s / 15), pan = rnd() - 0.5, loud = 0.4 + rnd() * 0.6; calls.push([bubble(f, 0.03 + rnd() * 0.02, 0.35), at, pan, loud, 0.35]); if (rnd() < 0.5) calls.push([bubble(f * 1.7, 0.012, 0.2), at + 0.07 + rnd() * 0.05, pan, loud * 0.4, 0.4]); }
+  return level(wood(s, calls, 0.6), -32);
+}
+
+export const NATURE = { river, falls, wind, fire, rain, birds, crickets, hum, creak, drip };

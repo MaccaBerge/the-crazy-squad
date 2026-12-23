@@ -13,7 +13,7 @@ import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, write
 import { isAir, readAir, writeAir, type AirKind, type AirLook } from './painterly/air';
 import { readGrove, writeGrove, type Grove, type GroveFile } from './painterly/groves';
 import { isLib } from '../library/card';
-import { flora, isFlora, type FloraId } from './painterly/pack';
+import { FLORA, flora, isFlora, type FloraId } from './painterly/pack';
 import { placed, roam, touched } from './painterly/place';
 import { PAINTERLY_LIGHT } from './painterly/sky';
 import { newSoil, readSoil, writeSoil } from './painterly/soil';
@@ -262,7 +262,11 @@ export function toIsoLevel(from: Level): IsoLevel {
     else if (isDog(t.kind)) dogs.push({ kind: t.kind, tx: t.x, ty: t.y, ...t.dog });
     else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip, ...(t.plant ? { look: t.plant } : {}) });
     else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: at.x, ty: at.y, ...(t.lamp ? { look: t.lamp } : {}) });
-    else if (isFlora(t.kind)) flora.push({ kind: t.kind, x: t.x, y: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, flip: !!t.flip });
+    else if (isFlora(t.kind)) {
+      flora.push({ kind: t.kind, x: t.x, y: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, flip: !!t.flip });
+      const heard = FLORA.get(t.kind)?.card?.sound, at = spotOf(t);
+      if (heard) sounds.push({ ...heard, x: at.x / TILE, y: at.y / TILE });
+    }
     else if (isAir(t.kind)) air.push({ kind: t.kind, tx: t.x, ty: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, look: readAir(t.kind, t.air) });
     else if (t.kind === 'sunbeam') beams.push({ tx: at.x, ty: at.y });
     else if (isSound(t.kind)) sounds.push({ loop: loopOf(t.kind), x: at.x + 0.5, y: at.y + 0.5, ...readVoice(t.kind, t.voice) });

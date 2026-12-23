@@ -108,6 +108,7 @@ function run(art: Art) {
   const artBox = new ArtDialog($<HTMLDialogElement>('artlib'), art, library, {
     async changed() { await artShown(), void shared.approvedArt(); },
     may: () => shared.mayArt,
+    listen: (loop) => { quiet(); if (loop) listen(`loop:${loop}`).catch(console.error); },
     uses: (id) => levels.reduce((n, l) => n + l.things.filter((t) => t.kind === libId(id)).length, 0),
     place: (id) => (doc.whole.look === 'painterly' && !indoors() ? inHand(libId(id)) : ($('hint').textContent = 'The art library is for levels in the Twilight look.')),
     closed() { void art.painterly.restock().then(() => { (drawn = -1), refresh(); }), view.focus(); },

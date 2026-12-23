@@ -10,7 +10,7 @@ import { DEFAULT_SOUND, LOOPS, Soundscape, type Air, type LevelSound, type Loop 
 import { fetchSound, LOOP_FILES } from './sound';
 
 /** How loud each is at its loudest, so they sit under the music and the fighting. */
-const MIX: Record<Loop, number> = { river: 0.45, falls: 0.6, wind: 0.5, fire: 0.8, rain: 0.55, birds: 0.4, crickets: 0.4 };
+const MIX: Record<Loop, number> = { river: 0.45, falls: 0.6, wind: 0.5, fire: 0.8, rain: 0.55, birds: 0.4, crickets: 0.4, hum: 0.3, creak: 0.45, drip: 0.5 };
 const EASE = 2.5; // how fast a sound comes and goes, per second
 const DUCK = 0.35; // what is left while the game is paused
 

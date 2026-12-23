@@ -2,7 +2,7 @@
 // public/art-kit/ART-RULES.md; check.ts looks at the picture itself. No Phaser and no screen: the checker outside the app uses it too.
 
 import type { Flora, FloraCategory } from '../world/painterly/pack';
-import { boxesOf, extent, readLights, readSolid, writeLights, type Box, type Glow } from './extras';
+import { boxesOf, extent, readBend, readCast, readEffects, readHum, readLights, readSolid, writeCast, writeEffects, writeHum, writeLights, type Box, type Cast, type Effect, type Glow, type Hum } from './extras';
 
 export const GROUPS = ['tree', 'bush', 'plant', 'stone', 'wood', 'prop', 'building'] as const;
 export type Group = (typeof GROUPS)[number];
@@ -25,6 +25,10 @@ export interface Card {
   sways: boolean; // the wind and feet bend it
   mirror: boolean; // may be flipped
   lights?: Glow[]; // where it shines
+  effects?: Effect[]; // smoke, sparks, fireflies and drops of water
+  sound?: Hum; // heard near it
+  shadow?: Cast; // when it is not the usual one
+  bend?: number; // per cent: how much it gives in the wind, when that is not as usual
   words: string[]; // more words to find it by
   made?: { by?: string; with?: string; note?: string };
   // The app keeps these:
@@ -38,7 +42,7 @@ export const isLib = (k: unknown): k is LibId => typeof k === 'string' && k.star
 export const libId = (id: string): LibId => `lib:${id}`;
 export const LIMITS = { frame: [4, 256], blocks: [0, 8], frames: [1, 32], speed: [1, 24], name: 40, id: 48, words: 12 } as const;
 
-const FIELDS = ['format', 'id', 'name', 'group', 'frame', 'frames', 'speed', 'foot', 'blocks', 'solid', 'lights', 'cover', 'lies', 'on', 'sways', 'mirror', 'words', 'made', 'rev', 'retired', 'shows'];
+const FIELDS = ['format', 'id', 'name', 'group', 'frame', 'frames', 'speed', 'foot', 'blocks', 'solid', 'lights', 'effects', 'sound', 'shadow', 'bend', 'cover', 'lies', 'on', 'sways', 'mirror', 'words', 'made', 'rev', 'retired', 'shows'];
 /** Leaves, needles and stalks move by themselves unless the description says no. */
 export const growing = (g: Group) => g === 'tree' || g === 'bush' || g === 'plant';
 
@@ -71,7 +75,7 @@ export function readCard(data: unknown): { card?: Card; wrong: string[] } {
   if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(', ')}, outside a picture of ${frame.join(' × ')} px.`);
   const lies = yes('lies', false), sways = yes('sways', growing(group) && !lies), frames = number('frames', LIMITS.frames, 1);
   if (lies && (blocks[0] || blocks[1])) no('"lies" is true, so the squad walks on it. Then "blocks" must be [0, 0].');
-  const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no);
+  const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no);
   if (lies && solid) no('"lies" is true, so the squad walks on it. Take out "solid".');
   if (!blocks[0] !== !blocks[1]) no('"blocks" must have two numbers above 0, or be [0, 0].');
   if (frames > 1 && d.sways === true) no('It can sway or play pictures, not both. Take out "sways" or "frames".');
@@ -84,7 +88,7 @@ export function readCard(data: unknown): { card?: Card; wrong: string[] } {
   const shows = Array.isArray(d.shows) && d.shows.length === 4 && d.shows.every((n) => Number.isInteger(n) && n >= 0 && n <= LIMITS.frame[1]) ? (d.shows as number[]) : undefined;
   if (cover && !blocks[0] && !solid) no('"cover" is true, but "blocks" is [0, 0]. What stops shots has to be solid.');
   if (wrong.length) return { wrong };
-  return { wrong, card: { format: 1, id, name, group, frame, frames, speed, foot, blocks: solid ? extent(solid) : blocks, ...(solid ? { solid } : {}), cover, lies, on: d.on === 'water' ? 'water' : 'land', sways: sways && frames === 1, mirror, ...(lights ? { lights } : {}), words: words as string[], ...(made ? { made } : {}), rev, retired, ...(shows ? { shows } : {}) } };
+  return { wrong, card: { format: 1, id, name, group, frame, frames, speed, foot, blocks: solid ? extent(solid) : blocks, ...(solid ? { solid } : {}), cover, lies, on: d.on === 'water' ? 'water' : 'land', sways: sways && frames === 1, mirror, ...(lights ? { lights } : {}), ...(effects ? { effects } : {}), ...(sound ? { sound } : {}), ...(shadow ? { shadow } : {}), ...(bend ? { bend } : {}), words: words as string[], ...(made ? { made } : {}), rev, retired, ...(shows ? { shows } : {}) } };
 }
 
 /** The description as a file: what is as usual is left out, and the order never changes. */
@@ -92,7 +96,7 @@ export function cardText(c: Card): string {
   const file = {
     format: 1, id: c.id, name: c.name, group: c.group, frame: c.frame, ...(c.frames > 1 ? { frames: c.frames, speed: c.speed } : {}), foot: c.foot, blocks: c.blocks, ...(c.solid ? { solid: c.solid } : {}),
     ...(c.cover ? { cover: true } : {}), ...(c.lies ? { lies: true } : {}), ...(c.on === 'water' ? { on: 'water' } : {}), ...(c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {}), ...(c.mirror ? {} : { mirror: false }),
-    ...(c.lights ? { lights: writeLights(c.lights) } : {}),
+    ...(c.lights ? { lights: writeLights(c.lights) } : {}), ...(c.effects ? { effects: writeEffects(c.effects) } : {}), ...(c.sound ? { sound: writeHum(c.sound) } : {}), ...(c.shadow ? { shadow: writeCast(c.shadow) } : {}), ...(c.bend ? { bend: c.bend } : {}),
     ...(c.words.length ? { words: c.words } : {}), ...(c.made ? { made: c.made } : {}), ...(c.rev ? { rev: c.rev } : {}), ...(c.retired ? { retired: true } : {}), ...(c.shows ? { shows: c.shows } : {}),
   };
   return JSON.stringify(file, null, 2).replace(/\[\n\s+([^\]{}]*?)\n\s+\]/g, (_, inside: string) => `[${inside.replace(/\n\s+/g, ' ')}]`) + '\n';

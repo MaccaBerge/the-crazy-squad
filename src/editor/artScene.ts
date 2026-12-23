@@ -42,7 +42,7 @@ export class ArtScene {
   private fixed?: { s: number; origin: Vec }; // while something is held, the picture stays where it is
   private foot = { x: 0, y: 0 }; // on the canvas
   /** What can be taken hold of now, and which of them is picked. */
-  part: 'ground' | 'lights' | 'none' = 'ground';
+  part: 'ground' | 'lights' | 'effects' | 'none' = 'ground';
   pick = 0;
 
   constructor(private readonly root: HTMLElement, private readonly art: Art, hand: Hand) {
@@ -111,7 +111,7 @@ export class ArtScene {
     const canvas = this.screen?.canvas ?? this.plain;
     canvas.hidden = !l;
     if (!l || !c || !w || !h) return;
-    const [left, top, right, bottom] = c.shows ?? [0, 0, ...c.frame], [bx, by] = this.wide(c), wide = Math.max(right - c.foot[0], c.foot[0] - left, (bx + by) * 8 + 24) * 2 + 24, up = c.foot[1] - top, down = Math.max(bottom - c.foot[1], (bx + by) * 4) + 20;
+    const [left, top, right, bottom] = c.shows ?? [0, 0, ...c.frame], [bx, by] = this.wide(c), wide = Math.max(right - c.foot[0], c.foot[0] - left, (bx + by) * 8 + 24) * 2 + 24, up = Math.max(c.foot[1] - top, ...(c.effects ?? []).filter((e) => e.kind === 'smoke').map((e) => c.foot[1] - e.at[1] + 40)), down = Math.max(bottom - c.foot[1], (bx + by) * 4) + 20;
     const s = (this.scale = this.fixed?.s ?? Math.max(1, Math.min(5 * dpr, Math.floor(Math.min(w / wide, h / (up + down + 24)))))), mid = project((MID + 0.5) * 16, (MID + 0.5) * 16, 0);
     const origin = this.fixed?.origin ?? { x: Math.round(w / 2 - mid.x * s), y: Math.round((h + (up - down) * s) / 2 - mid.y * s) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : t;
     this.placed = { s, origin };
@@ -129,8 +129,9 @@ export class ArtScene {
       ctx.closePath(), line(on || this.part !== 'ground' || boxes.length === 1 ? '#ffd75e' : '#b9975a');
       if (on) for (const [u, v] of corners) (ctx.fillStyle = '#241520'), ctx.fillRect(u - 6 * dpr, v - 6 * dpr, 12 * dpr, 12 * dpr), (ctx.fillStyle = '#ffd75e'), ctx.fillRect(u - 4 * dpr, v - 4 * dpr, 8 * dpr, 8 * dpr);
     });
-    if (this.part !== 'lights') ctx.beginPath(), ctx.moveTo(x - r, y), ctx.lineTo(x + r, y), ctx.moveTo(x, y - r), ctx.lineTo(x, y + r), line();
-    if (this.part === 'lights') c.lights?.forEach((g, i) => {
+    const spots = this.part === 'lights' ? c.lights : this.part === 'effects' ? c.effects : undefined;
+    if (this.part === 'ground' || this.part === 'none') ctx.beginPath(), ctx.moveTo(x - r, y), ctx.lineTo(x + r, y), ctx.moveTo(x, y - r), ctx.lineTo(x, y + r), line();
+    spots?.forEach((g, i) => {
       const u = x + (g.at[0] - c.foot[0]) * s * (this.flip ? -1 : 1), v = y + (g.at[1] - c.foot[1]) * s;
       ctx.beginPath(), ctx.arc(u, v, (i === this.pick ? 9 : 6) * dpr, 0, 7), line(i === this.pick ? '#fff' : '#ffd75e');
     });

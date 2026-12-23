@@ -11,7 +11,7 @@ export type Track = (typeof TRACKS)[number];
 export const isTrack = (k: unknown): k is Track => (TRACKS as readonly unknown[]).includes(k);
 
 /** Loops in src/audio/sounds/nature (art/sounds/nature.mjs). */
-export const LOOPS = ['river', 'falls', 'wind', 'fire', 'rain', 'birds', 'crickets'] as const;
+export const LOOPS = ['river', 'falls', 'wind', 'fire', 'rain', 'birds', 'crickets', 'hum', 'creak', 'drip'] as const;
 export type Loop = (typeof LOOPS)[number];
 
 export interface LevelSound {

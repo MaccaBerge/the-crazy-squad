@@ -45,4 +45,4 @@ export function put(grid: IsoGrid, a: Flora, t: Planted): Put {
 }
 
 /** Throws a shadow on the ground: trees, and posts and lamps and the like. A house would throw one from its middle. */
-export const casts = (a: Flora) => a.canopy || (!!a.card && a.layer !== 'ground' && a.anchor[1] - a.bounds[1] > 16 && Math.max(...a.card.blocks) <= 1.2);
+export const casts = (a: Flora) => (a.card?.shadow ? a.card.shadow.size > 0 : a.canopy || (!!a.card && a.layer !== 'ground' && a.anchor[1] - a.bounds[1] > 16 && Math.max(...a.card.blocks) <= 1.2));
