@@ -33,6 +33,7 @@ One description (`card.ts`, with lights and shapes in `extras.ts`) and one set o
 - **Hits:** what is in front of what (`put` in `parts.ts`), the ground you can stand on and the lamps (`glow.ts`), the effects (`effects.ts`) and what is heard (`levelFile.ts` puts it with the placed sounds), if the shapes or lights in `extras.ts` are read otherwise.
 - **Hits:** what the squad can do (`painterly/actions.ts` has the rules; `LevelScene` finds what is near, `PainterlyView.change` draws it), if `action` is read otherwise. The two share one list of trunks: call `forgetTrunks` after changing it. A checkpoint keeps `Actions.remember()`.
 - **Hits:** "Try it in the game" (`artTrial.ts`), which hands unsaved art to the game through `sessionStorage` (`setTrial`, `useTrial` in `mine.ts`).
+- **Hits:** what blocks (`shapes.ts`): `circlesIn` is all the game knows of a shape (feet, shots, dogs), and `put` in `parts.ts` uses `blocksIn` to know what is in front. A shape object is never changed in place, as its circles are kept.
 - **Hits:** undo in the window (`artHistory.ts`), if there is something new to change there: it must be in the `Snap`, or it can't be undone.
 - **Hits:** the Nature brush (`added` in `groves.ts`), when `grows` is read otherwise. Areas keep what they grew until they are grown again.
 - **Hits:** what the tools offer (`placeables` in `tools.ts`), when `of` is read otherwise: only the first of several looks is on offer.

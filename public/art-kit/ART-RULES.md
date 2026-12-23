@@ -169,11 +169,19 @@ The editor then offers them as one thing, and each one placed gets a look of its
 
 ### Things with room inside
 
-`solid` is a list of up to 8 blocks, each with four corners `[from, from, to, to]` in tiles from `foot`: first down to the right, then down to the left. Leave `blocks` out. This is a tent of two by two tiles that is open towards the lower left:
+`solid` is a list of up to 8 shapes that nobody walks through. Leave `blocks` out. All of it is in tiles from `foot`: first down to the right, then down to the left, from -4 to 4. A block has four corners, `[from, from, to, to]`. This is a tent of two by two tiles that is open towards the lower left:
 
 ```json
 "solid": [[-1, -1, -0.7, 1], [0.7, -1, 1, 1], [-0.7, -1, 0.7, -0.7]]
 ```
+
+A shape can also be a `round` inside such a block, an area with 3 to 24 `points`, or a wall along `points` that is `wide`, 0.1 to 2 tiles. A 1 after a point rounds the line there. This is a pond with a bent wall behind it:
+
+```json
+"solid": [{ "round": [-1, -1, 1, 1] }, { "points": [[-1.5, 1, 1], [-1.4, -1.4, 1], [1, -1.5, 1]], "wide": 0.3 }]
+```
+
+Only use these when a block does not fit. Marcus can draw and change them in the editor.
 
 ### Things that move
 

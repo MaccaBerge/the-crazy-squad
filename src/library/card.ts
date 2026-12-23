@@ -2,7 +2,8 @@
 // public/art-kit/ART-RULES.md; check.ts looks at the picture itself. No Phaser and no screen: the checker outside the app uses it too.
 
 import type { Flora, FloraCategory } from '../world/painterly/pack';
-import { boxesOf, extent, readAction, readBend, readCast, readEffects, readGrowth, readHum, readLights, readSolid, writeAction, writeCast, writeEffects, writeGrowth, writeHum, writeLights, type Action, type Box, type Cast, type Effect, type Glow, type Growth, type Hum } from './extras';
+import { extent, readAction, readBend, readCast, readEffects, readGrowth, readHum, readLights, readSolid, shapesOf, writeAction, writeCast, writeEffects, writeGrowth, writeHum, writeLights, type Action, type Cast, type Effect, type Glow, type Growth, type Hum } from './extras';
+import { circlesIn, type Solid } from './shapes';
 
 export const GROUPS = ['tree', 'bush', 'plant', 'stone', 'wood', 'prop', 'building'] as const;
 export type Group = (typeof GROUPS)[number];
@@ -18,7 +19,7 @@ export interface Card {
   speed: number; // pictures a second
   foot: [number, number]; // px from the top left corner to the middle of where it stands on the ground
   blocks: [number, number]; // tiles nobody walks through, round the foot: towards the lower right, and towards the lower left
-  solid?: Box[]; // that ground as shapes, when it is not one round the foot. `blocks` is then how far they go in all
+  solid?: Solid[]; // that ground as shapes, when it is not one round the foot. `blocks` is then how far they go in all
   cover: boolean; // stops shots and sight
   lies: boolean; // flat on the ground: whoever walks there walks on it
   on: 'land' | 'water';
@@ -106,14 +107,6 @@ export function cardText(c: Card): string {
   return JSON.stringify(file, null, 2).replace(/\[\n\s+([^\]{}]*?)\n\s+\]/g, (_, inside: string) => `[${inside.replace(/\n\s+/g, ' ')}]`) + '\n';
 }
 
-const R = 5; // px: what the game's trunks measure
-/** The middles of the circles that fill the ground it stands on, in world px from the foot. */
-export function circles([w, h]: readonly number[]): number[][] {
-  if (!w || !h) return [];
-  const along = (tiles: number) => { const free = Math.max(0, tiles * 16 / 2 - R), n = Math.ceil(2 * free / 9) + 1; return n < 2 ? [0] : Array.from({ length: n }, (_, i) => Math.round((2 * i / (n - 1) - 1) * free * 10) / 10); };
-  return along(w).flatMap((x) => along(h).map((y) => [x, y]));
-}
-
 const CATEGORY: Record<Group, FloraCategory> = { tree: 'tree', bush: 'understory', plant: 'detail', stone: 'stone', wood: 'deadwood', prop: 'prop', building: 'building' };
 const LOW = 14; // px: shorter than this, and whoever walks there is drawn over it
 
@@ -123,7 +116,7 @@ export function toFlora(c: Card): Flora {
   const tall = Math.max(0, c.foot[1] - bounds[1]), low = c.lies || (!c.blocks[0] && tall <= LOW);
   return {
     id: libId(c.id), category: CATEGORY[c.group], sheet: 'library', w: c.frame[0], h: c.frame[1], sx: 0, sy: 0, anchor: c.foot, bounds,
-    layer: low ? 'ground' : 'standing', collision: boxesOf(c).flatMap((b) => { const x = (b[0] + b[2]) * 8, y = (b[1] + b[3]) * 8; return circles([b[2] - b[0], b[3] - b[1]]).map(([i, j]) => [Math.round((x + i) * 10) / 10 || 0, Math.round((y + j) * 10) / 10 || 0]); }), height: c.cover ? Math.max(16, Math.min(64, tall)) : c.blocks[0] ? Math.min(10, tall) : 0,
+    layer: low ? 'ground' : 'standing', collision: shapesOf(c).flatMap(circlesIn) as [number, number][], height: c.cover ? Math.max(16, Math.min(64, tall)) : c.blocks[0] ? Math.min(10, tall) : 0,
     fade: !low && tall > 24, canopy: c.group === 'tree', wind: c.sways, card: c,
   };
 }

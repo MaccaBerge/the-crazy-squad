@@ -2,7 +2,7 @@
 // on the other asset is put right, so the result is always a description that holds. No screen.
 
 import { LIMITS, type Card } from './card';
-import { boxesOf } from './extras';
+import { shapesOf } from './extras';
 
 /** What can be taken along, a part at a time. */
 export const PARTS = {
@@ -35,7 +35,7 @@ const moved = (at: readonly [number, number], from: Card, to: Pick<Card, 'foot' 
 export function carry(from: Card, parts: readonly PartOf[], to: Pick<Card, 'foot' | 'frame'> & Partial<Card>): Change {
   const out: Change = {}, does = (p: PartOf) => parts.includes(p);
   if (does('kind')) Object.assign(out, { group: from.group, lies: from.lies, sways: from.sways && (to.frames ?? 1) === 1, mirror: from.mirror, on: from.on });
-  if (does('blocks')) Object.assign(out, { blocks: [...from.blocks], solid: from.solid?.map((b) => [...b]), cover: from.cover });
+  if (does('blocks')) Object.assign(out, { blocks: [...from.blocks], solid: structuredClone(from.solid), cover: from.cover });
   if (does('effects')) out.effects = from.effects?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
   if (does('sound')) out.sound = from.sound && { ...from.sound };
   if (does('action')) out.action = from.action && { ...from.action, then: from.action.then === to.id ? undefined : from.action.then };
@@ -52,7 +52,7 @@ export function forEach(change: Change, c: Partial<Card>): Change {
   const out: Change = {};
   for (const [k, v] of Object.entries(change)) {
     if (k === 'words') out.words = [...new Set([...(Array.isArray(c.words) ? c.words : []), ...(v as string[])])].slice(0, LIMITS.words);
-    else if (k === 'cover' || k === 'lies' || k === 'sways' || k === 'mirror') { if (!(k === 'sways' && v && (c.frames ?? 1) > 1)) Object.assign(out, turn(k, v as boolean, !!c.blocks && boxesOf(c as Card).length > 0)); }
+    else if (k === 'cover' || k === 'lies' || k === 'sways' || k === 'mirror') { if (!(k === 'sways' && v && (c.frames ?? 1) > 1)) Object.assign(out, turn(k, v as boolean, !!c.blocks && shapesOf(c as Card).length > 0)); }
     else out[k as keyof Card] = v;
   }
   return out;

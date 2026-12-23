@@ -1,7 +1,8 @@
 // How a plant, a stone or something from the asset library is put on the screen: where, and what it is drawn before and after.
 // The game and the level editor both ask here. No Phaser.
 
-import { boxesOf } from '../../library/extras';
+import { shapesOf } from '../../library/extras';
+import { around, blocksIn } from '../../library/shapes';
 import { TILE } from '../constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../iso';
 import type { Flora } from './pack';
@@ -25,9 +26,9 @@ export function put(grid: IsoGrid, a: Flora, t: Planted): Put {
   const p = placed(a, t), z = surfaceZ(grid, p.x, p.y), at = project(p.x, p.y, z), high = tileAt(grid, t.x, t.y)?.h ?? 0, w = a.w + 2 * POSE_PAD, foot = a.anchor[0] + POSE_PAD;
   const spot = { x: Math.round(at.x), y: Math.round(at.y), z, root: { x: p.x, y: p.y } }, part = (key: number, from = 0, to = w, down = 0): Part => ({ key, from, to, down, ox: t.flip ? to - foot : foot - from });
   if (a.layer === 'ground') return { ...spot, parts: [part(high ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + (a.card?.lies ? 0.4 : 0.5) + (p.x + p.y) * 1e-6 : (a.card?.lies ? LYING : SMALL) + p.x + p.y)] };
-  const boxes = (a.card ? boxesOf(a.card) : []).map(([l, u, r, d]) => (t.flip ? [u, l, d, r] : [l, u, r, d]).map((n) => n * TILE)), [first] = boxes;
-  if (!first || (boxes.length === 1 && Math.abs(first[2] - first[0] - first[3] + first[1]) < LONG * TILE && Math.hypot(first[0] + first[2], first[1] + first[3]) < LONG * TILE)) return { ...spot, parts: [part(sortKey(p.x, p.y, z))] };
-  const parts: Part[] = [];
+  const shapes = a.card ? shapesOf(a.card) : [], [first] = [around(shapes)].map((b) => b.map((n) => n * TILE));
+  if (!shapes.length || (shapes.length === 1 && Math.abs(first[2] - first[0] - first[3] + first[1]) < LONG * TILE && Math.hypot(first[0] + first[2], first[1] + first[3]) < LONG * TILE)) return { ...spot, parts: [part(sortKey(p.x, p.y, z))] };
+  const boxes = shapes.flatMap(blocksIn).map(([l, u, r, d]) => (t.flip ? [u, l, d, r] : [l, u, r, d]).map((n) => n * TILE)), parts: Part[] = [];
   for (let from = foot % SLICE - SLICE; from < w; from += SLICE) {
     const l = Math.max(0, from), r = Math.min(w, from + SLICE);
     if (r <= l) continue;
