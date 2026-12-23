@@ -18,7 +18,7 @@ One description (`card.ts`, with lights and shapes in `extras.ts`) and one set o
 
 ## Connected to
 
-- **joins:** [painterly](painterly.md) (`shelve` puts an asset in `FLORA`), [level-file](level-file.md) (formats 15 and 16), [level-editor](level-editor.md) (`library.ts`, `artDialog.ts`, `artForm.ts`, `artScene.ts`, `artHistory.ts`)
+- **joins:** [painterly](painterly.md) (`shelve` puts an asset in `FLORA`), [level-file](level-file.md) (formats 15 and 16), [level-editor](level-editor.md) (`library.ts`, `artDialog.ts`, `artForm.ts`, `artScene.ts`, `artHistory.ts`, `choice.ts`)
 - **reads:** `public/assets/library/<id>/`, and the browser's database `crazy-squad-art`, which the editor shares with the game it plays (`useMine` in `src/main.ts`)
 
 ## If you change this
