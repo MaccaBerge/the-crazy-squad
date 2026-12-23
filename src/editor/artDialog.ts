@@ -19,8 +19,7 @@ import { isAhead } from '../library/mine';
 import { report, type Pixels } from '../library/picture';
 import { pictureOf } from '../library/pictures';
 import type { Art } from './art';
-import type { Desktop } from './desktop';
-import { Hub } from './github';
+import type { Hub } from './github';
 import { shapesIn, effectsIn, esc, GROUP_NAMES, lightsIn, many, masksIn, pasting, sections, type Flag, type Part, type Shown } from './artForm';
 import { ArtScene, type Backdrop, type Held, type SceneGround, type SceneHour } from './artScene';
 import { alike, ArtHistory, waits, type Place } from './artHistory';
@@ -83,10 +82,9 @@ export class ArtDialog {
   private shown?: string; // what the scene shows now
   private readonly pics = new Map<string, HTMLCanvasElement>();
   private working = false;
-  private readonly hub?: Hub;
 
-  constructor(private readonly root: HTMLDialogElement, private readonly art: Art, private readonly lib: Library, private readonly on: ArtHooks, app?: Desktop['github']) {
-    if (app) this.hub = new Hub(app, (said) => { if (said) this.said = said; this.refresh(); });
+  constructor(private readonly root: HTMLDialogElement, private readonly art: Art, private readonly lib: Library, private readonly on: ArtHooks, private readonly hub?: Hub) {
+    hub?.listen((said) => { if (said && this.root.open) this.said = said; this.refresh(); });
     this.steps = new ArtHistory(() => ({ inbox: new Map(lib.inbox.map((n) => [n.key, waits(n)])), edits: new Map([...this.edits].flatMap(([id, e]) => (e.changed ? [[id, e.card] as const] : []))), shelf: new Map(lib.shelf.map((c) => [c.id, c])), bulk: JSON.stringify(this.bulk) }));
     root.innerHTML = `<header><div class="bar"><h2 id="arttitle">Art library</h2><button class="tiny" data-do="close" aria-label="Close" title="Close">${CROSS}</button></div>
       <div class="bar"><div class="tabs" role="tablist"></div><p role="status"></p><button class="tiny" data-do="back" aria-label="Undo">${BACK}</button><button class="tiny" data-do="forth" aria-label="Redo">${FORTH}</button></div></header><div class="artlist"></div><div class="artmid"><div class="artscene" tabindex="0" aria-label="The picture. Drag in it, or use the arrow keys, to set what is open on the right."></div><div class="artview"></div></div><div class="artcard"></div><input type="file" multiple accept=".png,.json,.zip" hidden>`;

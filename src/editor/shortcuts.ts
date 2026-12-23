@@ -1,17 +1,17 @@
 // The editor's shortcuts: what each one does, its usual keys, and the ones the person chose instead. No screen, so it has tests.
 
-/** What a shortcut does, its group in Editor settings, and its usual keys. main.ts has the doing (`DO`). */
+/** What a shortcut does, its group in Settings, and its usual keys. main.ts has the doing (`DO`). */
 const LIST = {
   'tool-select': ['Select', 'Tools', '1'], 'tool-land': ['Land', 'Tools', '2'], 'tool-nature': ['Nature', 'Tools', '3'], 'tool-build': ['Build', 'Tools', '4'],
   'tool-enemies': ['Enemies', 'Tools', '5'], 'tool-goals': ['Goals', 'Tools', '6'], 'tool-story': ['Story', 'Tools', '7'], 'tool-effects': ['Effects', 'Tools', '8'], 'tool-erase': ['Erase', 'Tools', '9'],
   ground: ['Paint ground', 'Tools', 'g'], height: ['Raise and lower land', 'Tools', 'h'],
   smaller: ['Smaller brush', 'Brush', '['], bigger: ['Bigger brush', 'Brush', ']'], fill: ['Fill on or off', 'Brush', 'f'], auto: ['Automatic edges on or off', 'Brush', 'a'], plant: ['Plant the area you painted', 'Brush', 'Enter'],
-  duplicate: ['Copy it beside itself', "What's picked", 'mod+d'], turn: ['Flip or turn it', "What's picked", 'r'], remove: ['Remove it', "What's picked", 'Backspace', 'Delete'],
+  duplicate: ['Duplicate it', "What's picked", 'mod+d'], turn: ['Flip or turn it', "What's picked", 'r'], remove: ['Remove it', "What's picked", 'Backspace', 'Delete'],
   copy: ['Copy it', "What's picked", 'mod+c'], cut: ['Cut it', "What's picked", 'mod+x'], paste: ['Place what was copied', "What's picked", 'mod+v'],
   undo: ['Undo', 'Level', 'mod+z'], redo: ['Redo', 'Level', 'mod+shift+z'], save: ['Save now', 'Level', 'mod+s'], find: ['Find anything', 'Level', '/', 'mod+k'],
   level: ['Level settings', 'Level', 's'], checks: ['Checks', 'Level', 'w'], play: ['Play from here', 'Level', 'p'], start: ['Play from the start', 'Level', 'shift+p'],
   'zoom-in': ['Zoom in', 'View', '+', '='], 'zoom-out': ['Zoom out', 'View', '-'], fit: ['See the whole level', 'View', '0'],
-  map: ['Level map on or off', 'View', 'm'], grid: ['Tile grid on or off', 'View', '#'], light: ["The level's light on or off", 'View', 'l'], settings: ['Editor settings', 'View', 'mod+,', '?'],
+  map: ['Level map on or off', 'View', 'm'], grid: ['Tile grid on or off', 'View', '#'], light: ["The level's light on or off", 'View', 'l'], settings: ['Settings', 'View', 'mod+,', '?'],
 } as const satisfies Record<string, readonly [name: string, group: string, ...keys: string[]]>;
 
 export type Command = keyof typeof LIST;

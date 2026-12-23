@@ -4,7 +4,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 ## What it should feel like
 
-- A calm, neutral tool. The level has the colour; the only coloured button is Play.
+- A calm, neutral tool. The level has the colour; each window has one green button, for the next step. Here it is Play.
 - Nine tools: Select, Land, Nature, Build, Enemies, Goals, Story, Effects, Erase. The options for the chosen tool are on the right. See "Where things are".
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
@@ -15,11 +15,11 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 | Place | What is there |
 |---|---|
-| Top left | the level menu (files, and the [art library](art-library.md)), Level settings, search, undo and redo. New art says so here |
+| Top left | the level menu (levels only), Share, Level settings, the [art library](art-library.md), undo, redo, search and Settings. A yellow number means something waits there |
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
-| Bottom right | zoom, Fit, View (the level map, the grid, the light), and Editor settings behind the cog |
+| Bottom right | zoom, Fit, and View (the level map, the grid, the light) |
 
 | Tool | Holds |
 |---|---|
@@ -35,7 +35,9 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 Level settings holds what is true for the whole level: Sky, Weather, Sound, and Look for the older looks. Inside a building it is Room settings. The same panel changes the level live in Play.
 
-Editor settings is for the person, not the level: how the editor works on this computer. It holds the shortcuts (⌘, or ?).
+The level menu holds the levels. What can be done with the open one is behind its "…": rename, copy, older versions, save as a file, put away. Share holds the level's way into the game ([shared project](shared-project.md)).
+
+Settings is for the person, not the level. It is one window with three pages: Shortcuts (⌘, or ?), People (who may do what in the shared project), and This Mac (signing in, GitHub, the art folder, updates).
 
 - **Every shortcut is on the list and can be changed**, taken away or given a second one. As in VS Code, a click opens a small box: press the keys, Return uses them, Esc cancels. If another shortcut has them, the box says which before Return moves them. The cross on a key, or Delete, removes it.
 - **A few never change**, so there is always a way out: Esc, Space, Tab, the arrows, and what is held while clicking. Keys that belong to the computer, such as ⌘Q, can't be chosen.
@@ -51,7 +53,15 @@ Rules for anything new:
 - **What is outlined is what a click picks.** The pointer picks by the pixels that are drawn: the thing under it gets a line round its whole shape, and the ground gets its tile only where the ground itself shows. White is pointed at, gold is picked, red goes away with Erase. A gap of one pixel between leaves still counts as the tree. Fingers and Erase also take what stands on the tile, since small things are hard to hit.
 - **A tool looks past plants to what it works on.** With Enemies a dog behind a tree can be picked; with Select the tree in front is.
 - **Everything can be searched for by general words.** "Tree" finds every kind of tree. A new thing needs its words in `src/editor/find.ts`; the types demand them.
-- **A new shortcut goes in `src/editor/shortcuts.ts`**, and what it does in `DO` in `main.ts`. The types demand both, and it is in Editor settings by itself.
+- **A new shortcut goes in `src/editor/shortcuts.ts`**, and what it does in `DO` in `main.ts`. The types demand both, and it is in Settings by itself.
+- **Spacing is 4, 8, 12 or 16.** 4 inside bars, 8 between things that belong together, 12 between boxes, 16 from a box's edge to what is in it. Heights are 40 for buttons, fields and rows, 32 for small ones, 44 in the bars, 56 for tools.
+- **What is rarely used goes behind a "…"** (`MoreMenu` in `chrome.ts`). What can't be undone asks once more there.
+
+### Small windows
+
+Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings, Art library and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
+
+Under 1000 wide or 660 high the tools show only their icons. Under 1000 wide the panels are narrower and the hint sits under the top bar. The app's window can't be smaller than 800 by 600. Under 720 is the layout for a phone.
 
 ## How it is built
 
@@ -77,7 +87,10 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place and which tool has them, and the options panel |
 | `src/editor/find.ts` | the search: general words for every thing, tool and setting |
 | `src/editor/shortcuts.ts` | every shortcut: its usual keys, the chosen ones, and reading what is pressed |
-| `src/editor/keysDialog.ts` | Editor settings: the list of shortcuts, and changing them |
+| `src/editor/chrome.ts` | the bars in small windows, the "…" menus and the tips |
+| `src/editor/levelMenu.ts` | what the level menu and Share show |
+| `src/editor/settingsDialog.ts` | the Settings window, which holds the pages |
+| `src/editor/keysDialog.ts` | its Shortcuts page: finding and changing them |
 | `src/editor/settingsPanel.ts` | Level settings and Room settings |
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Sky tab, a picked lamp's options, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on the canvas |

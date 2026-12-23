@@ -5,7 +5,7 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 ## What it does
 
 - **The admin signs in with GitHub.** Everyone else joins with an invite link that works once, for 7 days. Nobody has a password.
-- **The admin decides** in Shared project, in the level menu: change every level or chosen ones, make new ones, go back to older versions, put levels away, approve levels, approve new art. Everyone in the project can look at every level.
+- **The admin decides** in Settings, People: change every level or chosen ones, make new ones, go back to older versions, put levels away, approve levels, approve new art. Everyone in the project can look at every level.
 - **The service decides, not the app.** The editor only hides what would be refused.
 - **Building needs no button.** A change is saved on the Mac at once and sent a few seconds later. Offline, it waits.
 - **One at a time.** Who has a level open holds it. Others can look, make a copy or take over. After a minute without a word from them it is free.
@@ -15,8 +15,8 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 
 ## From a level to the game
 
-1. Whoever builds it presses **Mark as ready** in the level menu.
-2. Whoever may approve sees "1 level ready" at the top, looks at it, and presses **Approve** or **Ask for changes**, with a note. The note stands over the level until it is marked as ready again.
+1. Whoever builds it opens **Share** and presses **Mark as ready**. Share shows how far the level has come: Building, Ready, Approved, In the game.
+2. Whoever may approve sees a number on Share, which lists the levels that wait for them, looks at it, and presses **Approve** or **Ask for changes**, with a note. The note stands over the level until it is marked as ready again.
 3. The admin presses **Put in the game**. The Mac app makes a pull request (branch `levels/<name on GitHub>`) with the level and the art it uses that the game doesn't have. Nothing is merged by itself.
 
 An approval is for one version: a change to the level takes it away. A level with problems in Checks isn't sent. One that would take the place of a game level it didn't come from asks first. In a browser with `npm run dev`, the level goes straight into `public/assets/levels/`.
@@ -33,7 +33,8 @@ An approval is for one version: a change to the level takes it away. A level wit
 | `src/project/sync.ts` | keeps the levels and the approved art here and there the same |
 | `src/project/link.ts` | how the editor reaches the service |
 | `desktop/project.mjs` | the Mac app's side: it holds the key and adds it to what the page asks |
-| `src/editor/projectDialog.ts` | the window |
+| `src/editor/projectDialog.ts` | People and This Mac in Settings, older versions, and what to change |
+| `src/editor/levelMenu.ts` | what the level menu and Share show |
 | `src/editor/review.ts` | ready, approved and in the game: what each person sees, and what makes a level fit to send |
 | `desktop/github.mjs` | the pull requests |
 | `public/project.json` | where the service is. Empty: there is none, and the editor shows nothing of this |
@@ -48,7 +49,7 @@ An approval is for one version: a change to the level takes it away. A level wit
 - **The code in an invite link is behind the `#`,** so neither the service's log nor a chat app's preview gets it.
 
 - **Of two drawings with the same id, the higher `rev` wins,** and of two with the same, the first to arrive. The service holds art as it is, and each editor checks it when it comes.
-- **The service is told what was sent, not what was merged.** The editor says "sent to the game" for that reason.
+- **The service is told what was sent, not what was merged.** The editor says "Sent" for that reason.
 
 ## Trying it
 
