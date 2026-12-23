@@ -10,7 +10,7 @@ entity: src/world/plants.ts
 
 # Plants
 
-`src/world/plants.ts`: how one plant differs from the usual (size, colour, how far it stands from the middle of its tile), and how much grows by itself (`Wild`). `src/editor/grow.ts` decides what the Plants brush grows where.
+`src/world/plants.ts`: how one plant differs from the usual (size, colour, how far it stands from the middle of its tile), and how much grows by itself (`Wild`). `src/editor/grow.ts` decides what the Nature brush grows where.
 
 ## Why this shape
 

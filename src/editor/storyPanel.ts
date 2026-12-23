@@ -1,7 +1,7 @@
 // The Story tool's options: what can be placed, what is in the level, and the settings of the one that is picked.
 
 import type { Level, Thing } from '../world/levelFile';
-import { gateRow, isDoor, isPuzzle, isStory, JOBS, LINE, numberOf, SIZES, SPEAKERS, STEPS, STORY_KINDS, TITLE, unfinished, WAITS, type Start, type Step } from '../world/story';
+import { gateRow, isDoor, isPuzzle, isStory, JOBS, LINE, numberOf, SIZES, SPEAKERS, STEPS, TITLE, unfinished, WAITS, type Start, type Step, type StoryKind } from '../world/story';
 import { seek } from '../world/rooms';
 import { CATALOGUE } from './tools';
 import { card, seg } from './widgets';
@@ -41,8 +41,9 @@ const small = (act: string, i: number, icon: string, label: string, off = false)
 export function storyPalette(l: Level, armed?: string): string {
   const { things } = l;
   const made = things.filter((t) => t.scene || isPuzzle(t.kind));
-  return `<section><h2>Story</h2><div class="grid">${STORY_KINDS.filter((k) => !l.room || k !== 'crossing').map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div>
-      <p>${armed ? ABOUT[armed] : 'Pick one, then click the level to put it down.'}</p></section>`
+  const cards = (title: string, kinds: readonly StoryKind[]) => `<section><h3>${title}</h3><div class="grid">${kinds.filter((k) => !l.room || k !== 'crossing').map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div></section>`;
+  return `<h2>Story</h2>${cards('Tell something', ['scene'])}${cards('Puzzles', ['hack', 'repair', 'freeze'])}${cards('What they open', ['gate', 'crossing'])}
+      <p>${armed ? ABOUT[armed] : 'Pick one, then click the level to put it down.'}</p>`
     + (made.length ? `<section><h3>${l.room ? 'In this room' : 'In this level'}</h3>${made.map((t) => button('goto', t.id ?? 0, `${esc(nameOf(things, t))}${unfinished(things, t, seek(l)) ? ' <i>not finished</i>' : ''}`, ' style="text-align:left"')).join('')}</section>` : '');
 }
 const ABOUT: Record<string, string> = {

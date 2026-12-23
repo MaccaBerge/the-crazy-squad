@@ -1,4 +1,4 @@
-// The Way button's box: what is wrong with the level, and five ways to look at how it works. The way through it, what
+// The Checks panel: what is wrong with the level, and five ways to look at how it works. The way through it, what
 // blocks feet, what is drawn in front of what, heights, and the dogs' ways to the squad. The rules are world/way.ts and
 // world/checks.ts; the first view is wayView.ts.
 
@@ -12,9 +12,10 @@ import { surveyWay, type Way } from '../world/way';
 import type { Camera } from './camera';
 import type { Item } from './picture';
 import { findingsList } from './wayView';
-import { seg } from './widgets';
+import { esc } from './storyPanel';
+import { heading } from './widgets';
 
-export const VIEWS = { way: 'Way', feet: 'Blocked', order: 'In front', height: 'Heights', dogs: 'Dogs' } as const;
+export const VIEWS = { way: 'Where the squad can walk', feet: 'What blocks feet', order: 'What is in front', height: 'Heights', dogs: 'How the dogs run' } as const;
 export type CheckView = keyof typeof VIEWS;
 const ABOUT: Record<CheckView, string> = {
   way: '', feet: 'Red is where nobody can put their feet. Rings are trunks and stones.', order: 'Everything is drawn in the order of its number, from the dot at its foot. The highest is in front.',
@@ -28,12 +29,15 @@ export function check(l: Level): Checked {
   return { way: { ...way, findings: [...way.findings, ...more], stops: [...way.stops, ...more.flatMap((f) => f.stops)] }, routes, level: l };
 }
 
-export function checkPanel(c: Checked, view: CheckView): string {
-  const { findings } = c.way, art = c.level.look === 'painterly' ? madeDo(c.level.grid) : undefined, turned = art && ([[art.banks, 'river tiles'], [art.falls, 'falls'], [art.bridges, 'bridge tiles'], [art.stairs, 'stairs']] as const).filter(([n]) => n).map(([n, name]) => `${n} ${name}`).join(', ');
-  return `${seg('view', view, Object.entries(VIEWS), 'What to show').replaceAll('data-act', 'data-check')}
-    ${view === 'way' ? '<p><span style="--dot:#7fd05a">The squad gets here</span><span style="--dot:#ffb13d">Never gets here</span><span style="--dot:#ff6a55">Look here</span></p>' : `<p>${ABOUT[view]}</p>`}
-    ${findings.length ? `<ul class="notes">${findingsList(c.way)}</ul>` : '<p>Nothing is wrong, and the squad can walk from the start to the exit.</p>'}
-    ${turned ? `<p class="edited">Uses turned or joined art until there is art of its own: ${turned}.</p>` : ''}`;
+/** Something placed that still needs a word from the builder. */
+export interface Unfinished { text: string; id?: number }
+export function checkPanel(c: Checked, view: CheckView, wrong: readonly Unfinished[]): string {
+  const art = c.level.look === 'painterly' ? madeDo(c.level.grid) : undefined, turned = art && ([[art.banks, 'river tiles'], [art.falls, 'falls'], [art.bridges, 'bridge tiles'], [art.stairs, 'stairs']] as const).filter(([n]) => n).map(([n, name]) => `${n} ${name}`).join(', ');
+  const lines = findingsList(c.way) + wrong.map(({ text, id }) => (id === undefined ? `<li>${esc(text)}</li>` : `<li><button data-act="goto" data-v="${id}"><span>${esc(text)}</span><b>Show</b></button></li>`)).join('');
+  return `${heading('Checks')}${lines ? `<ul class="notes">${lines}</ul>` : '<p class="fine">Nothing is wrong. The squad can walk from the start to the exit.</p>'}
+    <section><h3>Show on the level</h3>${Object.entries(VIEWS).map(([v, name]) => `<button class="wide lv" data-check data-v="${v}" aria-pressed="${v === view}">${name}</button>`).join('')}
+    ${view === 'way' ? '<p class="legend"><span style="--dot:#7fd05a">The squad gets here</span><span style="--dot:#ffb13d">Never gets here</span><span style="--dot:#ff6a55">Look here</span></p>' : `<p>${ABOUT[view]}</p>`}</section>
+    ${turned ? `<p>Uses turned or joined art until there is art of its own: ${turned}.</p>` : ''}`;
 }
 
 const DARK = '#241520', RED = '#ff6a55', HEIGHTS = ['#2b4a8f', '#2f7fb0', '#36a894', '#7fc25a', '#d8c84a', '#eb9a3c', '#e0603f', '#c23a6b'];

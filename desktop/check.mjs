@@ -75,7 +75,7 @@ export async function check(win, home, site) {
     await until('a level lands in the shared folder', () => inShared().length === 1 && water(sharedLevel()) >= 0);
     let wet = water(sharedLevel());
     await click('#lvl');
-    await click('[data-tool=ground]');
+    await click('[data-tool=land]');
     await click('[data-act=ground][data-v=water]');
     await click('[data-act=size][data-v="5"]');
     await paint();

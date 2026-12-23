@@ -13,14 +13,16 @@
   <div>
     <button id="lvl" aria-haspopup="true" aria-expanded="false"><span></span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
     <button id="back" title="Back to the level" hidden><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>Back outside</button>
-    <div id="saved" role="status">Saved</div>
-    <button id="update" hidden></button>
+    <button id="settings" aria-pressed="false" title="Sky, weather and sound for the whole level"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span id="settingsname">Level settings</span></button>
+    <button id="findbtn" aria-label="Find anything" title="Find anything (/)" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg></button>
     <button id="undo" aria-label="Undo" title="Undo (⌘Z)"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
     <button id="redo" aria-label="Redo" title="Redo (⇧⌘Z)"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
+    <div id="saved" role="status">Saved</div>
+    <button id="update" hidden></button>
   </div>
   <div>
-    <button id="from" title="Play from the squad's start point">From start</button>
-    <button id="play" title="Play from the middle of your view (P)"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg><span>Play<em> here</em></span></button>
+    <button id="checks" aria-pressed="false" title="What is wrong, and where the squad can walk (W)"><svg viewBox="0 0 24 24"><path class="ok" d="m5 12.5 4.5 4.5L19 7.5"/><path class="no" d="M12 4 3 19.5h18zM12 10v4.5M12 17v.1"/></svg><span>Checks</span></button>
+    <button id="play" title="Play from the middle of your view (P)"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>Play</button><button id="morebtn" aria-label="Ways to play" title="Ways to play" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
   </div>
 </div>
 
@@ -28,24 +30,26 @@
 <aside id="side" class="box" aria-label="Options for the tool"></aside>
 <div id="hint" class="box"></div>
 <div id="zoom" class="box">
-  <button id="mapbtn" aria-pressed="false" title="Show a map of the whole level (M)">Map</button>
-  <button id="grid" aria-pressed="false" title="Show the tile grid (#)">Grid</button>
-  <button id="waybtn" aria-pressed="false" title="Show where the squad can walk, and what is wrong (W)">Checks</button>
-  <button id="dusk" aria-pressed="false" title="Show the level's light while you build (L)">Light</button>
   <button id="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button><span></span>
   <button id="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg></button>
   <button id="fit" title="See the whole level (0)">Fit</button>
-  <button id="keysbtn" aria-label="Shortcuts" title="Shortcuts (?)" aria-expanded="false">?</button>
+  <button id="viewbtn" title="What to show while you build" aria-expanded="false">View</button>
 </div>
 <div id="map" class="box" hidden><canvas tabindex="-1" role="img" aria-label="Map of the level. Click to go there."></canvas><p><span style="--dot:#fff">Start</span><span style="--dot:#ffd75e">Exit</span><span style="--dot:#ff6a55">Enemies</span></p></div>
-<div id="way" class="box" role="status" hidden></div>
 <div id="menu" class="box pop" hidden></div>
+<div id="plays" class="box pop" hidden><button id="here" class="wide lv">Play from here<i>P</i></button><button id="from" class="wide lv">Play from the start<i>⇧P</i></button></div>
+<div id="views" class="box pop" hidden>
+  <h3>Show while building</h3>
+  <button id="mapbtn" class="switch" role="switch" aria-checked="false" title="M">Level map<b></b></button><button id="grid" class="switch" role="switch" aria-checked="false" title="#">Tile grid<b></b></button><button id="dusk" class="switch" role="switch" aria-checked="false" title="L">The level's light<b></b></button>
+  <button id="keysbtn" class="wide">Shortcuts</button>
+</div>
+<div id="find" class="box pop" hidden><input id="query" type="search" placeholder="Try tree, water or light" aria-label="Find anything" autocomplete="off" spellcheck="false"><div id="hits"></div></div>
 <div id="keys" class="box pop" hidden>
   <h2>Shortcuts</h2>
-  <dl><dt>Two fingers</dt><dd>Move around, pinch to zoom</dd><dt>Space + drag</dt><dd>Move around with a mouse</dd><dt>1 to 9</dt><dd>Pick a tool</dd><dt>[ and ]</dt><dd>Smaller or bigger brush</dd><dt>⌥ click</dt><dd>Use what's under the pointer</dd><dt>⇧ + drag</dt><dd>A plant stays in the middle of a tile</dd><dt>A</dt><dd>Automatic edges on or off</dd><dt>L</dt><dd>The level's light on or off</dd><dt>M</dt><dd>The level map on or off</dd><dt>W</dt><dd>Checks: where the squad can walk, what is wrong</dd><dt>Return</dt><dd>Plant the area you painted</dd><dt>⌘C, ⌘V</dt><dd>Copy the picked area, place it</dd><dt>⌘Z, ⇧⌘Z</dt><dd>Undo, redo</dd><dt>P, Esc</dt><dd>Play, back to building</dd><dt>Arrows</dt><dd>Move around, or nudge the picked plant</dd></dl>
+  <dl><dt>Two fingers</dt><dd>Move around, pinch to zoom</dd><dt>Space + drag</dt><dd>Move around with a mouse</dd><dt>1 to 9</dt><dd>Pick a tool, from the top</dd><dt>[ and ]</dt><dd>Smaller or bigger brush</dd><dt>⌥ click</dt><dd>Use what's under the pointer</dd><dt>/</dt><dd>Find a thing, a tool or a setting</dd><dt>⇧ + drag</dt><dd>A plant stays in the middle of a tile</dd><dt>A</dt><dd>Automatic edges on or off</dd><dt>L</dt><dd>The level's light on or off</dd><dt>M</dt><dd>The level map on or off</dd><dt>W</dt><dd>Checks on or off</dd><dt>Return</dt><dd>Plant the area you painted</dd><dt>⌘C, ⌘V</dt><dd>Copy the picked area, place it</dd><dt>⌘Z, ⇧⌘Z</dt><dd>Undo, redo</dd><dt>P, ⇧P</dt><dd>Play from here, or from the start</dd><dt>Esc</dt><dd>Back to building</dd><dt>Arrows</dt><dd>Move around, or nudge the picked plant</dd></dl>
 </div>
 <div id="chip" hidden></div>
-<div id="playbar" class="box" hidden><span id="playtip"></span><button id="tune" aria-pressed="false">Light, weather and sound</button><button id="stop">Back to building</button></div>
+<div id="playbar" class="box" hidden><span id="playtip"></span><button id="tune" aria-pressed="false">Level settings</button><button id="stop">Back to building</button></div>
 <script type="module" src="/src/editor/main.ts"></script>
   </body>
 </html>

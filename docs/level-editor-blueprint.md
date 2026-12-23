@@ -5,11 +5,42 @@ Our own editor for isometric levels, made so Christian can build a level without
 ## What it should feel like
 
 - A calm, neutral tool. The level has the colour; the only coloured button is Play.
-- Fourteen tools: Move, Ground, Land, Things, Erase, Light, Snow, Story, Weather, Enemies, Secrets, Sound, Copy, Plants. The options for the chosen tool are on the right.
+- Nine tools: Select, Land, Nature, Build, Enemies, Goals, Story, Effects, Erase. The options for the chosen tool are on the right. See "Where things are".
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo.
-- It says why. If something can't go somewhere, the pointer tells you the reason. The level menu says what would stop the squad from finishing.
+- It says why. If something can't go somewhere, the pointer tells you the reason. Checks, beside Play, says what would stop the squad from finishing.
 - Automatic edges are a switch. On: shores and paths finish themselves. Off: you pick the exact piece, and nothing round it changes.
+
+## Where things are
+
+| Place | What is there |
+|---|---|
+| Top left | the level menu (files only), Level settings, search, undo and redo |
+| Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
+| Left | what you put into the level, in the order a level is built |
+| Right | the tool's options, or what is picked. One panel at a time |
+| Bottom right | zoom, Fit, and View: the level map, the grid, the light, the shortcuts |
+
+| Tool | Holds |
+|---|---|
+| Select | change, move or remove what is there. Drag over the ground to copy an area |
+| Land | Ground, Height, and Snow in the older looks. Inside a building: the floor |
+| Nature | Area (a mix of plants), Single (one plant), and Protect, or Wild in the older looks |
+| Build | stairs, bridges, cabins, lamps. Inside a building: furniture |
+| Enemies | dogs and groups |
+| Goals | the start, checkpoints, the exit, treats and secrets |
+| Story | scenes, puzzles, gates |
+| Effects | light and air at one spot, and sounds at one spot |
+| Erase | |
+
+Level settings holds what is true for the whole level: Sky, Weather, Sound, and Look for the older looks. Inside a building it is Room settings. The same panel changes the level live in Play.
+
+Rules for anything new:
+
+- **One home for each thing.** Something for the whole level goes in Level settings, something at one spot goes in a tool.
+- **The everyday settings show, the rest is folded** under "More settings".
+- **One brush row everywhere:** Small, Medium, Large, Fill. Nature has Tiny too.
+- **Everything can be searched for by general words.** "Tree" finds every kind of tree. A new thing needs its words in `src/editor/find.ts`; the types demand them.
 
 ## How it is built
 
@@ -31,17 +62,19 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/store.ts` | where levels are kept, behind the `LevelStore` interface |
 | `src/editor/camera.ts` | panning, whole-pixel zoom, the tile under the pointer |
 | `src/editor/picture.ts`, `art.ts` | draws the level on a canvas with the game's own art |
-| `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place, and the options panel |
-| `src/editor/lightPanel.ts`, `lightPreview.ts` | the Light tool's options and a picked lamp's, and the light on the canvas |
-| `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tool's options, and rain and snow on the canvas |
-| `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and the Copy tool's options |
-| `src/world/way.ts` | where the squad can walk, and what is in its way: the check in the menu, and on levels that ship |
+| `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place and which tool has them, and the options panel |
+| `src/editor/find.ts` | the search: general words for every thing, tool and setting |
+| `src/editor/settingsPanel.ts` | Level settings and Room settings |
+| `src/editor/lightPanel.ts`, `lightPreview.ts` | the Sky tab, a picked lamp's options, and the light on the canvas |
+| `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on the canvas |
+| `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and its options in Select |
+| `src/world/way.ts` | where the squad can walk, and what is in its way: the check behind Checks, and on levels that ship |
 | `src/editor/wayView.ts` | the way, drawn over the level |
 | `src/editor/overview.ts`, `miniature.ts` | the level map in the corner, and a level drawn small |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
 | `src/world/plants.ts` | a plant's size and colour, and how much grows by itself |
-| `src/editor/grow.ts` | what the Plants brush grows where: the ready mixes, clumps, room beside paths, ways kept open |
-| `src/editor/plantPanel.ts` | the Plants tool's options, and a picked plant's |
+| `src/editor/grow.ts` | what the Nature brush grows where: the ready mixes, clumps, room beside paths, ways kept open |
+| `src/editor/plantPanel.ts` | Nature's options in the older looks, and a picked plant's |
 | `src/world/tallGrass.ts` | tall grass: where its tufts stand, how it sways and bends |
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
 | `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
@@ -52,18 +85,18 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/enemyPanel.ts`, `enemyTool.ts` | the Enemies tool's options, what they do to a level, and what an enemy still needs |
 | `src/world/levelSound.ts` | a level's music, the sounds in it, and what is heard where |
 | `src/audio/ambience.ts` | plays the sounds round the squad |
-| `src/editor/soundPanel.ts`, `listen.ts` | the Sound tool's options, a picked sound's, and hearing one while building |
+| `src/editor/soundPanel.ts`, `listen.ts` | the Sound tab, a picked sound's options, and hearing one while building |
 | `art/sounds/` | makes the music and the nature sounds (`npm run sounds`, needs ffmpeg) |
 | `src/world/secrets.ts` | hidden paths, cracked walls and chests: reading, checking, and running them |
 | `src/world/secretArt.ts`, `secretsView.ts` | their pictures, and how they stand in the game |
-| `src/editor/secretPanel.ts` | the Secrets tool's options, and what they do to a level |
+| `src/editor/secretPanel.ts` | the Goals tool's options, and what they do to a level |
 | `src/editor/storyPanel.ts`, `storyTool.ts`, `storyArt.ts` | the Story tool's options, what they do to a level, and its pictures |
 | `src/world/rooms.ts`, `roomsView.ts` | the insides of buildings: floor, walls and furniture, and how they stand in the game |
 | `src/editor/roomArt.ts` | a room and its light on the canvas |
 | `art/rooms.mjs` | paints the floors, walls and furniture |
 | `src/editor/main.ts` | the window: pointer, touch, keyboard, menus, Play |
 
-The editor draws with canvas 2D rather than Phaser: it needs no physics or weather, and starts at once. The hour, the lamps and the sunbeams you placed are shown with the game's own numbers while the Light or the Weather tool is picked, or with the Light button (L). Otherwise you build in plain daylight. Shadows, reflections, mist and fireflies are seen in Play.
+The editor draws with canvas 2D rather than Phaser: it needs no physics or weather, and starts at once. The hour, the lamps and the sunbeams you placed are shown with the game's own numbers while Level settings or Effects is open or a lamp is in hand, or with "The level's light" under View (L). Otherwise you build in plain daylight. Shadows, reflections, mist and fireflies are seen in Play.
 
 ## The Mac app
 
@@ -132,11 +165,11 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 
 - **The hour gives the light, the mood changes it.** Warmth, brightness, haze, shadows, sunbeams and fireflies are laid over whatever the hour brings, so they hold as time passes. At their middle they change nothing.
 - **A ready mood sets all of it in one click:** the hour, the light, the mist and the fireflies. Twilight is the light of the Twilight Clearing and stays at 22:00. The green looks get a cooler light than the twilight look, whose art is cool already, and a ready mood follows when the look is changed. Normal is the light a level has when its file doesn't say. A new level starts with the twilight look and mood. The weather, the look and the lamps placed in the level stay as they are, and one undo takes it back.
-- **Click a lamp with the Light tool to change it.** Colours are a set of seven, so they fit the art. Where two meet, they mix.
+- **Click a lamp to change it.** Colours are a set of seven, so they fit the art. Where two meet, they mix.
 - **Lamps close together share one glow** (`glowShares`), so a camp full of them stays readable instead of turning white.
 - **Thick mist covers, natural mist brightens.** Thick mist drifts over the level in banks at any hour.
 - **Darkening a level brings its lamps up**, whatever the hour.
-- **The twilight look has more ground and more plants.** Deep forest floor, packed earth, rock and wet ground are offered in the Ground tool only there, and so are the oak, the pine and ten smaller things. Another look draws packed earth as a path and leaves the other three out. Water, cliffs, stairs and bridges are the valley's in twilight colours; the cabin keeps its own. The texture belongs to the place and not to the tile, so no grid shows.
+- **The twilight look has more ground and more plants.** Deep forest floor, packed earth, rock and wet ground are offered under Land only there, and so are the oak, the pine and ten smaller things. Another look draws packed earth as a path and leaves the other three out. Water, cliffs, stairs and bridges are the valley's in twilight colours; the cabin keeps its own. The texture belongs to the place and not to the tile, so no grid shows.
 - **Sunbeams at night are moonbeams:** cooler and fainter.
 - **Sunbeams you place take over** from the few that fall by themselves, and always find a gap in the leaves. They lean and fade with the sun.
 - **Weather either comes and goes or lasts.** Lasting rain starts with wet ground.
@@ -163,7 +196,7 @@ Six pieces, placed like anything else. Click one to change it.
 - **Gates side by side open as one**, so a wide gate needs one link.
 - **The camera always comes back.** Nobody has to add a step for it, and it rests a moment on what it came to show.
 - **A longer way takes the camera longer**, so nobody sets speeds.
-- **The panel says what is missing**, such as a gate that nothing opens. The level menu's check walks through gates only when the squad can reach what opens them.
+- **The panel says what is missing**, such as a gate that nothing opens. The check walks through gates only when the squad can reach what opens them.
 - **Puzzles have no sprites yet.** The game and the editor draw the same simple shapes.
 
 Not built: comic panels and walking actors (they need art), and a puzzle for Christian's speed.
@@ -203,12 +236,12 @@ Three pieces, and the cat treats. Pick one and click, or drag to make a path lon
 
 ## Copying an area
 
-Drag over the level with the Copy tool, then click to put the copy down as often as you like, in this level or another. "Save for later" keeps it in the list with a name.
+Drag over empty ground with Select and press Copy (⌘C), then click to put the copy down as often as you like, in this level or another. "Save for later" keeps it in the list with a name.
 
 - **What you see before the click is the result.** The preview is the real level with the copy in it, shores and paths joined.
 - **A copy sits on the land it is put on.** It is raised or lowered as a whole, so a camp from the valley can go on a plateau.
 - **Paths join at its rim.** Everything else in the area is replaced.
-- **A copy stands on its own.** A copied terminal opens the copied gate. A link to something outside the area is let go, and the level menu says what is missing.
+- **A copy stands on its own.** A copied terminal opens the copied gate. A link to something outside the area is let go, and Checks says what is missing.
 - **"Bring the ground" off** puts down only the things, where they fit.
 - **Mirror swaps left and right.** There is no turning, because stairs climb north or west only.
 - **The squad's start is never copied or covered**. A copied cabin brings a copy of its inside.
@@ -218,14 +251,14 @@ Saved areas stay on that Mac. To hand one over, put it in a level and share that
 
 ## The way
 
-W, or the Checks button, shows where the squad can walk. It follows along while the builder paints.
+W, or the Checks button, shows where the squad can walk. It follows along while the builder paints, with any tool, until Checks is closed. The button always shows how many problems there are.
 
 - **Green is where the squad gets, amber is where it never does.** What has no colour is closed: water, cliffs, buildings and shut gates.
 - **A dark circle is the room a trunk, a lamp or a chest takes.** Leaves take none. The squad squeezes past two that touch at a corner, but not between two side by side.
 - **A dashed line is the easiest way from the start to the exit.** If something is in the way, the line goes straight through it, and the place is red with a sign. Point at it to read what would help.
 - **It shows the fewest places that have to be cleared**, so one gap in a row of trees and not every tree.
 - **A gate that stays shut also shows what keeps the squad from its switch.**
-- **"Show" beside a problem goes there**, in the level menu too, and into the building if it is inside one. On a phone the list is only in the menu.
+- **"Show" beside a problem goes there**, and into the building if it is inside one.
 
 It goes by whole tiles, so it can call a gap closed that the thinnest of the squad just fits through.
 
@@ -233,7 +266,7 @@ The same box has four more views: what blocks feet, what is drawn in front of wh
 
 ## The level map
 
-The whole level in the corner, with the start, the exit and the enemies, and a frame round what is on screen. Click or drag on it to go there. M or the Map button turns it off, and it stays the way it was left. Phones don't have room for it.
+The whole level in the corner, with the start, the exit and the enemies, and a frame round what is on screen. Click or drag on it to go there. M, or Level map under View, turns it off, and it stays the way it was left. Phones don't have room for it.
 
 ## Plants
 
@@ -245,15 +278,15 @@ A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then ch
 - **Growing again replaces only what the brush grew there.** What was built by hand stays.
 - **Fill area** plants everything joined to a spot at the same height, up to paths and water. **Clear** takes plants and tall grass away.
 - **Trees never close a way**, unless the builder turns that off. They also keep off paths and leave room beside them.
-- **What it grows is ordinary plants.** Each can be moved, erased, or given its own size and colour with Move.
-- **Plants stand off the middle of their tiles**, so a forest shows no rows. The brush does it by itself, one put down by hand stands where the pointer is, and Move shifts it a little at a time (Shift keeps it in the middle). Two buttons take every plant in a level off the grid, or back on it.
-- **It still belongs to one tile.** A tree moves less than a bush, so there is always room to walk between two tiles side by side. Two trees corner to corner can lean together and close the gap: Way shows that, and neither the brush nor the button does it where a way needs the gap.
+- **What it grows is ordinary plants.** Each can be moved, erased, or given its own size and colour with Select.
+- **Plants stand off the middle of their tiles**, so a forest shows no rows. The brush does it by itself, one put down by hand stands where the pointer is, and Select shifts it a little at a time (Shift keeps it in the middle). Two buttons take every plant in a level off the grid, or back on it.
+- **It still belongs to one tile.** A tree moves less than a bush, so there is always room to walk between two tiles side by side. Two trees corner to corner can lean together and close the gap: Checks shows that, and neither the brush nor the button does it where a way needs the gap.
 - **Wild plants** are the ones that grow by themselves and follow the land. In the twilight look they stand off the grid too. How much grows by water, cliffs, paths and elsewhere can be set, and which kinds. Keep these turns them into ordinary plants.
 - **Colours are painted by code** from the same five pictures, so a new colour needs no new art.
 
 ## Inside a building
 
-Pick a cabin and press Edit the inside, or double-click it with Move. The room opens with the same tools. Back outside returns to the level.
+Pick a cabin and press Edit the inside, or double-click it with Select. The room opens with the same tools. Back outside returns to the level.
 
 - **A building and its inside are one thing.** The inside is kept on the cabin, so moving, copying or removing the cabin takes it along. Nothing has to be linked by hand.
 - **It starts furnished**, as the painted cabin room, in pieces that can be moved.
@@ -275,7 +308,7 @@ In the game the rooms lie on the same grid as the level, far off to the east, wi
 - **Hand-set looks sit on top of the terrain.** They change only the picture. "Make automatic again" removes them all.
 - **Play uses the game in a frame** with the level handed over in `sessionStorage`. The editor can't drift from the game, and stopping always gives a clean slate.
 - **A finished level is in the game at once.** Every file in `public/assets/levels/` is in level select, after the route and always open. One entry in `LEVELS` (`src/levels.ts`) gives it a place on the route instead.
-- **A new feature gets its own key, file and tool.** It reads and writes one optional key from its own file in `src/world/`, and has its own panel file. New tools go after the ones there are, so number keys never change.
+- **A new feature gets its own key, file and tool.** It reads and writes one optional key from its own file in `src/world/`, and has its own panel file. It joins one of the nine tools or Level settings. A tenth tool is the last way out. (Changed 2026-12-23, when fourteen tools became nine and the number keys changed once.)
 - **Lamplight is a tint per corner, not a shader.** Every picture near a lamp is coloured from the sky's light towards warm light, corner by corner (`src/world/lamps.ts`). It works with any art set, needs no normal maps, and costs no extra drawing.
 - **Tall grass is a kind of ground, not a thing.** It is painted with the brush, and trees, dogs and lamps can stand in it. It hides nobody.
 - **Stairs climb north or west only**, as the art and `iso.ts` do.

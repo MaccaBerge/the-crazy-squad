@@ -9,23 +9,29 @@ import type { LevelDoc } from './document';
 import { stand } from './edit';
 import { dropGrove, growAll, letGo, plantGrove, type NatureOptions } from './nature';
 import { CATALOGUE } from './tools';
-import { card, seg, slider, toggle } from './widgets';
+import { fold, heading, seg, slider, toggle } from './widgets';
 
 export const MATERIAL_NAMES: Record<Material, string> = { 'forest-grass': 'Forest grass', 'deep-floor': 'Deep forest', 'packed-earth': 'Packed earth', trail: 'Trail', 'rocky-ground': 'Rocky ground', 'wet-ground': 'Wet ground' };
 const LAYERS = { solids: 'Trees and boulders', shrubs: 'Bushes', details: 'Small plants', keepClear: 'Keep trails clear' } as const;
 
+/** How wide the brush is, or everything joined to the spot. Nature has a wider one than Land. */
+const wide = (n: NatureOptions) => seg('nat-wide', n.how === 'fill' ? 'fill' : n.wide, [...(NATURE_SIZES as [unknown, string][]), ...(n.how === 'less' ? [] : [['fill', 'Fill']] as [string, string][])], 'Brush');
+export const NATURE_SIZES: [number, string][] = [[1, 'Tiny'], [3, 'Small'], [5, 'Medium'], [9, 'Large']];
+const how = (n: NatureOptions) => seg('nat-how', n.how === 'less' ? 'less' : 'brush', [['brush', n.show === 'keep' ? 'Protect' : 'Pick area'], ['less', 'Take away']], 'What the brush does');
+
+/** Ground where nothing is planted. */
+export const keepPanel = (n: NatureOptions) => `<section>${how(n)}<p>Nothing is planted on protected ground, and nothing tall where it would hide it. The start, exits, stairs, bridges and enemies are protected by themselves.</p></section><section><h3>Brush</h3>${wide(n)}</section>`;
+
 export function naturePanel(n: NatureOptions, l: Level): string {
-  const tabs = `<section><h2>Nature brush</h2>${seg('nat-show', n.show, [['plant', 'Plant'], ['keep', 'Protect ground']], 'What to do')}`, how = seg('nat-how', n.how, [['brush', 'Add'], ['fill', 'Fill'], ['less', 'Take away']], 'Area'), wide = n.how === 'fill' ? '' : `<section><h3>Brush size</h3>${seg('nat-wide', n.wide, [[1, 'Tiny'], [3, 'Small'], [5, 'Medium'], [9, 'Large']])}</section>`;
-  if (n.show === 'keep') return `${tabs}${how}<p>Nothing is planted on protected ground, and nothing tall is planted where it would hide it. The start, exits, stairs, bridges and enemies are protected by themselves.</p></section>${wide}`;
   const { look } = n, ready = n.cells.size, groves = l.groves ?? [];
-  return `${tabs}${how}${ready ? '' : '<p>Drag over the level to pick an area. You see what will grow before you plant it.</p>'}</section>
-    ${ready ? `<section class="last"><p>${n.count} plants on ${ready} tiles</p><div class="row"><button class="wide go" data-act="nat-plant">${n.id ? 'Plant again' : 'Plant'}</button><button class="wide" data-act="nat-cancel">Cancel</button></div>${n.id ? '<button class="wide" data-act="nat-drop">Remove this area</button>' : ''}</section>` : ''}
-    ${wide}
-    <section><h3>Kind of place</h3><div class="seg pairs" role="group" aria-label="Kind of place">${PRESET_NAMES.map((p) => `<button data-act="nat-preset" data-v="${p}" aria-pressed="${p === look.preset}">${p}</button>`).join('')}</div></section>
-    <section>${slider('nat-density', 'Density', look.density, GROVE_RANGES.density, 'share')}${slider('nat-cluster', 'In clumps', look.cluster, GROVE_RANGES.cluster, 'share')}
-      <div class="field"><label for="nat-seed">Arrangement</label><input id="nat-seed" type="number" min="0" max="9999" value="${look.seed}" data-act="nat-seed"><button class="wide" data-act="nat-roll">Another</button></div></section>
-    <section>${(Object.keys(LAYERS) as (keyof typeof LAYERS)[]).map((k) => toggle(`nat-${k}`, LAYERS[k], look[k])).join('')}<p>What grows depends on the ground: reeds where it is wet, spruces in deep forest, slate on rock. Plants that stand there already stay.</p></section>
-    ${groves.length ? `<section><h3>Planted areas</h3>${groves.map((g) => `<button class="wide lv" data-act="nat-open" data-v="${g.id}" aria-pressed="${g.id === n.id}">${g.preset}<i>${g.cells.length} tiles</i></button>`).join('')}<button class="wide" data-act="nat-all">Rearrange all of them</button><p>Plants you moved or locked stay where they are.</p></section>` : ''}`;
+  return `${ready ? `<section class="last"><p>${n.count} plants on ${ready} tiles</p><div class="row"><button class="wide go" data-act="nat-plant">${n.id ? 'Plant again' : 'Plant'}</button><button class="wide" data-act="nat-cancel">Cancel</button></div>${n.id ? '<button class="wide" data-act="nat-drop">Remove this area</button>' : ''}</section>` : ''}
+    <section>${how(n)}${ready ? '' : '<p>Drag over the level. You see what will grow before you plant it.</p>'}</section>
+    <section><h3>Brush</h3>${wide(n)}</section>
+    <section><h3>Kind of place</h3><div class="seg pairs" role="group" aria-label="Kind of place">${PRESET_NAMES.map((p) => `<button data-act="nat-preset" data-v="${p}" aria-pressed="${p === look.preset}">${p}</button>`).join('')}</div>${slider('nat-density', 'Density', look.density, GROVE_RANGES.density, 'share')}</section>
+    <div class="folds">${fold('nature', 'More settings', `${slider('nat-cluster', 'In clumps', look.cluster, GROVE_RANGES.cluster, 'share')}
+      <div class="field"><label for="nat-seed">Arrangement</label><input id="nat-seed" type="number" min="0" max="9999" value="${look.seed}" data-act="nat-seed"><button class="wide" data-act="nat-roll">Another</button></div>
+      ${(Object.keys(LAYERS) as (keyof typeof LAYERS)[]).map((k) => toggle(`nat-${k}`, LAYERS[k], look[k])).join('')}<p>What grows depends on the ground: reeds where it is wet, spruces in deep forest, slate on rock. Plants that stand there already stay.</p>`)}
+    ${groves.length ? fold('groves', 'Planted areas', `${groves.map((g) => `<button class="wide lv" data-act="nat-open" data-v="${g.id}" aria-pressed="${g.id === n.id}">${g.preset}<i>${g.cells.length} tiles</i></button>`).join('')}<button class="wide" data-act="nat-all">Rearrange all of them</button><p>Plants you moved or locked stay where they are.</p>`) : ''}</div>`;
 }
 
 /** A click or a drag in it. */
@@ -34,7 +40,7 @@ export function natureAct(doc: LevelDoc, n: NatureOptions, what: string, v: stri
   const key = what.slice(4), { look } = n, l = doc.level;
   if (key === 'show') (n.show = v as NatureOptions['show']), (n.how = 'brush'), letGo(n);
   if (key === 'how') n.how = v as NatureOptions['how'];
-  if (key === 'wide') n.wide = +v;
+  if (key === 'wide') (n.how = v === 'fill' ? 'fill' : n.how === 'fill' ? 'brush' : n.how), (n.wide = +v || n.wide);
   if (key === 'preset') look.preset = v as GrovePreset;
   if (key === 'density' || key === 'cluster') look[key] = +v;
   if (key === 'seed') look.seed = Math.max(0, Math.min(9999, Math.round(+v) || 0));
@@ -51,7 +57,7 @@ export function natureAct(doc: LevelDoc, n: NatureOptions, what: string, v: stri
 /** One plant, stone or log, picked in the level. */
 export function floraPanel(t: Thing): string {
   const a = flora(t.kind as FloraId), off = !!(t.dx || t.dy), arrow = (v: string, name: string, d: string) => `<button class="wide" data-act="flora-nudge" data-v="${v}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`;
-  return `<section><h2>${CATALOGUE[t.kind].name}</h2><div class="pic"><canvas data-art="thing:${t.kind}"></canvas></div>
+  return `<section>${heading(CATALOGUE[t.kind].name)}<div class="pic"><canvas data-art="thing:${t.kind}"></canvas></div>
       <p>${a.collision.length ? 'Nobody walks through the ringed part.' : 'The squad walks through it.'}</p></section>
     <section><h3>Move it a little</h3><div class="row">${arrow('-1,0', 'Left', 'm14 6-6 6 6 6')}${arrow('1,0', 'Right', 'm10 6 6 6-6 6')}${arrow('0,-1', 'Up', 'm6 14 6-6 6 6')}${arrow('0,1', 'Down', 'm6 10 6 6 6-6')}</div>
       <p>Or use the arrow keys. It stays on its tile, up to ${roam(a)} px from the middle.</p>${off ? '<button class="wide" data-act="flora-middle">Middle of the tile</button>' : ''}</section>

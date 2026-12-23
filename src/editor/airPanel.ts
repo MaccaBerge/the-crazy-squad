@@ -21,8 +21,6 @@ export function paintAir(kind: AirKind): HTMLCanvasElement {
   return c;
 }
 
-export const airCards = (now: string) => `<section><h3>Place light and air</h3><div class="grid">${AIR_KINDS.map((k) => card('thing', k, AIR[k].name, k === now)).join('')}</div><p>Click the level to place one, or one that is there to change it.</p></section>`;
-
 const ABOUT: Record<AirKind, string> = {
   'air-beam': 'Leans with the sun and the moon, and drifts a little.', 'air-moon': 'A pool of light on the ground.', 'air-canopy': 'The shade of leaves you never see. It sways.',
   'air-mist': 'Rolls close to the ground.', 'air-depth': 'The ground pales, as if it lay further away.', 'air-flies': 'Out at dusk and at night.',

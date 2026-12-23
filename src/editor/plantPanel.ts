@@ -7,7 +7,8 @@ import { valleyArt, type ValleyArt } from '../world/valleyNature';
 import type { LevelDoc } from './document';
 import { GROWN_COLOURS, keepWild, loosen, MIXES, startGrowth, wildPlants, type GrownColour, type Growth, type MixName, type MixKind } from './grow';
 import { CATALOGUE } from './tools';
-import { card, seg, slider, toggle } from './widgets';
+import { NATURE_SIZES } from './naturePanel';
+import { card, fold, seg, slider, toggle } from './widgets';
 
 export interface PlantOptions {
   show: 'plant' | 'wild';
@@ -38,25 +39,21 @@ type Dial = keyof typeof DIALS;
 const ROOM = [[0, 'None'], [1, 'Some'], [2, 'More'], [3, 'Most']] as [number, string][];
 const PLACE_NAMES: Record<Place, string> = { water: 'By water', cliffs: 'By cliffs', paths: 'By paths', open: 'Elsewhere', meadow: 'Tufts' };
 
-export function plantPanel({ plants: p }: { plants: PlantOptions }, l: Level): string {
-  const tabs = `<section><h2>Plants</h2>${seg('grow-show', p.show, [['plant', 'Plant'], ['wild', 'Wild plants']], 'What to set')}`;
-  if (p.show === 'wild') return tabs + '</section>' + wildPanel(l);
-  const g = p.growth;
-  const brush = `${seg('grow-how', p.how, [['brush', 'Brush'], ['fill', 'Fill area'], ['clear', 'Clear']], 'Plant with')}${HOW[p.how] ? `<p>${HOW[p.how]}</p>` : ''}</section>${p.how === 'fill' ? '' : `<section><h3>Brush size</h3>${seg('grow-wide', p.wide, [[1, 'Tiny'], [3, 'Small'], [5, 'Medium'], [9, 'Large']])}</section>`}`;
-  if (p.how === 'clear') return tabs + brush;
-  return `${tabs}${brush}
-    <section><h3>Start from</h3><div class="grid">${(Object.keys(MIXES) as MixName[]).map((m) => card('mix', m, MIX_NAMES[m], m === p.mix)).join('')}</div></section>
-    ${p.last ? '<section class="last"><p>The outlined area follows the settings below.</p><div class="row"><button class="wide" data-act="grow-shuffle">Shuffle</button><button class="wide" data-act="grow-done">Done</button></div></section>' : ''}
-    <section><h3>How it grows</h3>${(['amount', 'groups', 'tall', 'size', 'vary', 'loose'] as const).map((k) => share(`grow-${k}`, DIALS[k], g[k], k === 'size' ? SIZES : [0, 100])).join('')}</section>
-    <section><h3>Colour</h3>${dots('grow-colour', GROWN_COLOURS, g.colour)}</section>
-    <section><h3>What grows</h3>${valleyArt.map((k) => share(`grow-${k}`, CATALOGUE[k].name, g.mix[k])).join('')}</section>
-    <section><h3>Room beside paths</h3>${seg('grow-clear', g.clear, ROOM, 'Room beside paths')}
-      ${toggle('grow-way', 'Keep every way open', g.way)}<p>${g.way ? 'Trees never close a way through.' : 'Trees may stand so close that nobody gets through.'}</p></section>
-    <section><h3>All plants in this level</h3><div class="row"><button class="wide" data-act="grow-loosen">Off the grid</button><button class="wide" data-act="grow-middle">On the grid</button></div>
-      <p>To change a single plant, pick Move and click it.</p></section>`;
+export function plantPanel({ plants: p }: { plants: PlantOptions }): string {
+  const g = p.growth, dials = (list: readonly Dial[]) => list.map((k) => share(`grow-${k}`, DIALS[k], g[k], k === 'size' ? SIZES : [0, 100])).join(''), clear = p.how === 'clear';
+  return `<section>${seg('grow-how', clear ? 'clear' : 'brush', [['brush', 'Plant'], ['clear', 'Clear']], 'What the brush does')}${HOW[p.how] ? `<p>${HOW[p.how]}</p>` : ''}</section>
+    <section><h3>Brush</h3>${seg('grow-wide', p.how === 'fill' ? 'fill' : p.wide, [...(NATURE_SIZES as [unknown, string][]), ...(clear ? [] : [['fill', 'Fill']] as [string, string][])], 'Brush')}</section>
+    ${clear ? '' : `${p.last ? '<section class="last"><p>The outlined area follows the settings below.</p><div class="row"><button class="wide" data-act="grow-shuffle">Shuffle</button><button class="wide" data-act="grow-done">Done</button></div></section>' : ''}
+    <section><h3>Start from</h3><div class="grid">${(Object.keys(MIXES) as MixName[]).map((m) => card('mix', m, MIX_NAMES[m], m === p.mix)).join('')}</div>${dials(['amount'])}</section>
+    <section><h3>Colour</h3>${dots('grow-colour', GROWN_COLOURS, g.colour)}</section>`}
+    <div class="folds">${clear ? '' : fold('grow', 'More settings', `${dials(['groups', 'tall', 'size', 'vary', 'loose'])}
+      <h3>Room beside paths</h3>${seg('grow-clear', g.clear, ROOM, 'Room beside paths')}
+      ${toggle('grow-way', 'Keep every way open', g.way)}<p>${g.way ? 'Trees never close a way through.' : 'Trees may stand so close that nobody gets through.'}</p>`)
+      + fold('mix', 'What grows', valleyArt.map((k) => share(`grow-${k}`, CATALOGUE[k].name, g.mix[k])).join(''))}
+    ${fold('all', 'All plants in this level', '<div class="row"><button class="wide" data-act="grow-loosen">Off the grid</button><button class="wide" data-act="grow-middle">On the grid</button></div><p>To change a single plant, pick Select and click it.</p>')}</div>`;
 }
 
-function wildPanel(l: Level): string {
+export function wildPanel(l: Level): string {
   const { wild } = l, on = l.scatter;
   return `<section>${toggle('wild-on', 'Wild plants', on)}<p>Ferns, heather and rocks that grow by themselves, and follow along when you change the land.</p></section>`
     + (on ? `<section><h3>How much</h3>${PLACES.filter((p) => p !== 'meadow').map((p) => share(`wild-${p}`, PLACE_NAMES[p], wild[p], AMOUNTS)).join('')}</section>
@@ -77,7 +74,7 @@ export function plantAct(doc: LevelDoc, p: PlantOptions, what: string, v: string
   if (group !== 'grow') return;
   if (key === 'show') p.show = v as PlantOptions['show'];
   if (key === 'how') p.how = v as PlantOptions['how'];
-  if (key === 'wide') p.wide = +v;
+  if (key === 'wide') (p.how = v === 'fill' ? 'fill' : p.how === 'fill' ? 'brush' : p.how), (p.wide = +v || p.wide);
   const plant = (valleyArt as readonly string[]).includes(key) ? (key as MixKind) : undefined, dial = key in DIALS ? (key as Dial) : undefined;
   if (plant || dial) {
     if (plant) g.mix[plant] = +v; else g[dial!] = +v;

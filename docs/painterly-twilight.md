@@ -65,7 +65,7 @@ Marcus has not confirmed these.
 
 ## Missing art, for Codex
 
-Same rules as Phase 5I: Squad 64 colours, 32 × 16 diamonds, one step is 16 px high. Nothing here is replaced by older environment art. "Now" is what a level shows until then; the editor's Checks box counts the turned pieces.
+Same rules as Phase 5I: Squad 64 colours, 32 × 16 diamonds, one step is 16 px high. Nothing here is replaced by older environment art. "Now" is what a level shows until then; Checks in the editor counts the turned pieces.
 
 | Needed | Now |
 |---|---|
