@@ -26,7 +26,9 @@ the short version the code follows.
 `?map=iso` runs the generated terrain from `src/world/isoTestLevel.ts` through `LevelScene`. The projected
 sprite, occlusion and scenery live in `src/world/isoView.ts`. The hidden Arcade body moves in world pixels.
 Each fixed step resolves its displacement in short increments with the active member's rectangular footprint.
-Walking straight into a stair or bridge entrance helps line up the feet. Swaps require room for the new body.
+Walking straight into a stair or bridge entrance helps line up the feet, from a tile away so the path bends gently.
+On stairs everyone walks at the speed they had on the ground as seen on screen (`stairPace`), so slower in the world.
+Stairs next to each other at the same height are one wide flight. Swaps require room for the new body.
 
 Move with WASD or arrows. Shift sprints, 1–4 swap, J or Space attacks, and E uses the active special.
 On a controller use the left stick, LT, LB/RB, A and X respectively. B toggles the projected footprint,

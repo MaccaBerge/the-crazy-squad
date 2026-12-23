@@ -10,7 +10,7 @@ import { chosenLevel } from '../world/chosenLevel';
 import { isPainterly, useLook } from '../world/look';
 import { denseView } from '../view';
 import { isoTestLevel, type IsoLevel } from '../world/isoTestLevel';
-import { alignCrossing, fitsFeet, moveFeet, screenToWorldDir, surfaceZ, worldToScreenDir } from '../world/iso';
+import { alignCrossing, fitsFeet, moveFeet, screenToWorldDir, stairPace, surfaceZ, worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
 import { characterTexture, FRAME, makePlaceholderTextures } from '../art/placeholders';
@@ -730,10 +730,14 @@ export class LevelScene extends Phaser.Scene {
     const from = { x: b.prev.x + b.halfWidth, y: b.prev.y + b.height };
     const dx = b.x - b.prev.x, dy = b.y - b.prev.y;
     const delta = dog || this.swing || this.hurt ? { x: dx, y: dy } : alignCrossing(view.grid, from, dx, dy, body);
-    const p = moveFeet(view.grid, from, delta.x, delta.y, body, view.trunks);
+    let p = moveFeet(view.grid, from, delta.x, delta.y, body, view.trunks), pace = 1;
+    // Walking only: a lunge, a dash or a knockback keeps its reach in the world.
+    if (dog ? dog.walking : !this.swing && !this.hurt) pace = stairPace(view.grid, from, delta, { x: p.x - from.x, y: p.y - from.y });
+    if (pace < 1) p = moveFeet(view.grid, from, delta.x * pace, delta.y * pace, body, view.trunks);
     // The next input step can push into a wall again. Animate only the distance
     // actually covered, including sliding along the wall or into a stair lane.
-    if (!dog) this.travelled.set((p.x - from.x) / dt, (p.y - from.y) / dt);
+    // On stairs it counts as on the ground, so the legs and the camera don't slow down.
+    if (!dog) this.travelled.set((p.x - from.x) / (dt * pace), (p.y - from.y) / (dt * pace));
     if (Math.abs(p.x - from.x) < 1e-6) b.velocity.x = 0;
     if (Math.abs(p.y - from.y) < 1e-6) b.velocity.y = 0;
     b.position.set(p.x - b.halfWidth, p.y - b.height);

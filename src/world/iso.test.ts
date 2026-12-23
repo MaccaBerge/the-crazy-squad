@@ -1,8 +1,9 @@
 import { isoTestLevel } from './isoTestLevel';
 import { SQUAD } from '../characters';
 import { describe, expect, it } from 'vitest';
-import { alignCrossing, fitsFeet, moveFeet, passable, project, screenToWorldDir, sortKey, STEP, surfaceZ, unproject, worldToScreenDir, type IsoGrid, type IsoTile } from './iso';
+import { alignCrossing, fitsFeet, moveFeet, passable, project, screenToWorldDir, sortKey, stairPace, STEP, surfaceZ, unproject, worldToScreenDir, type IsoGrid, type IsoTile } from './iso';
 import { TILE } from './constants';
+import type { Vec } from '../movement';
 
 /** A grid from rows of characters: a digit is a flat tile at that height, ~ water, ^ < > v a ramp up from height 0. */
 function grid(rows: string[]): IsoGrid {
@@ -156,6 +157,63 @@ describe('isometric squad movement', () => {
       }
       expect(surfaceZ(terrain, p.x, p.y)).toBe(x === mid(7) ? 0 : STEP);
     }
+  });
+});
+
+describe('stairs', () => {
+  const body = { w: 12, h: 6 }, step = 1.5;
+  const on = (g: IsoGrid, p: Vec) => project(p.x, p.y, surfaceZ(g, p.x, p.y));
+  const ways = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0], 'up-right': [1, -1], 'up-left': [-1, -1], 'down-right': [1, 1], 'down-left': [-1, 1] };
+  // Levels only have stairs climbing up the screen: north or west.
+  for (const ramp of ['N', 'W'] as const) for (const wide of [false, true]) for (const [name, [x, y]] of Object.entries(ways)) {
+    it(`${name} on ${wide ? 'wide ' : ''}stairs climbing ${ramp} is never faster on screen than on the ground`, () => {
+      const ns = ramp === 'N', mine = (i: number) => wide || (ns ? i % 3 : Math.floor(i / 3)) === 1;
+      const g: IsoGrid = { w: 3, h: 3, tiles: Array.from({ length: 9 }, (_, i) => (mine(i) ? { h: 0, ground: 'stairs', ramp } : { h: 5, ground: 'grass' })) };
+      const start = { x: mid(1), y: mid(1) + body.h / 2 };
+      // From the edge it is pushed against, so the sides of narrow stairs already hold.
+      const len = Math.hypot(x, y), d = screenToWorldDir({ x: (x / len) * step, y: (y / len) * step });
+      let p = start;
+      for (let i = 0; i < 20 && !wide; i++) p = ns ? moveFeet(g, p, d.x, 0, body) : moveFeet(g, p, 0, d.y, body);
+      const got = moveFeet(g, p, d.x, d.y, body), pace = stairPace(g, p, d, { x: got.x - p.x, y: got.y - p.y });
+      const end = moveFeet(g, p, d.x * pace, d.y * pace, body), a = on(g, p), b = on(g, end);
+      const flat = project(d.x, d.y), ground = Math.hypot(flat.x, flat.y), moved = Math.hypot(b.x - a.x, b.y - a.y);
+      const along = Math.abs(ns ? d.y : d.x);
+      expect(moved).toBeLessThan(ground + 0.01);
+      if (along < 1e-6) expect(moved).toBeCloseTo(wide ? ground : 0);
+      else expect(moved).toBeGreaterThan(ground * 0.85);
+    });
+  }
+
+  it('stairs side by side are one wide flight, but not next to stairs of another height or way', () => {
+    const wide = grid(['00', '^^', '00']);
+    expect(passable(wide, 0, 1, 1, 1)).toBe(true);
+    expect(passable(grid(['^v']), 0, 0, 1, 0)).toBe(false);
+    const steps = grid(['^^']);
+    steps.tiles[1].h = 1;
+    expect(passable(steps, 0, 0, 1, 0)).toBe(false);
+  });
+
+  it('walks straight onto wide stairs between its two tiles', () => {
+    const g = grid(['1111', '1^^1', '0000', '0000']);
+    let p: Vec = { x: 2 * TILE, y: mid(3) };
+    for (let i = 0; i < 40; i++) {
+      const d = alignCrossing(g, p, 0, -1, body);
+      expect(d).toEqual({ x: 0, y: -1 });
+      p = moveFeet(g, p, d.x, d.y, body);
+    }
+    expect(surfaceZ(g, p.x, p.y)).toBe(STEP);
+  });
+
+  it('bends toward narrow stairs gently when a little beside them', () => {
+    const g = grid(['111', '1^1', '000', '000']);
+    let p: Vec = { x: mid(1) + 6, y: mid(3) }, most = 0;
+    for (let i = 0; i < 60; i++) {
+      const d = alignCrossing(g, p, 0, -1, body);
+      most = Math.max(most, Math.abs(d.x));
+      p = moveFeet(g, p, d.x, d.y, body);
+    }
+    expect(most).toBeLessThan(0.55); // it was 0.8, right at the foot of the stairs
+    expect(surfaceZ(g, p.x, p.y)).toBe(STEP);
   });
 });
 

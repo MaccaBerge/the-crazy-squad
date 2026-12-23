@@ -90,12 +90,13 @@ export function edgeHeight(t: IsoTile, side: Rise): number | undefined {
   return undefined;
 }
 
-/** Can a character walk from one tile straight into the next one? Only where the shared edge is at the same height. */
+/** Can a character walk from one tile straight into the next one? Only where the shared edge is at the same height: stairs side by side are one wide flight. */
 export function passable(g: IsoGrid, ax: number, ay: number, bx: number, by: number): boolean {
   const a = tileAt(g, ax, ay), b = tileAt(g, bx, by);
   if (!a || !b) return false;
   const side = (Object.keys(SIDES) as Rise[]).find((s) => SIDES[s].x === bx - ax && SIDES[s].y === by - ay);
   if (!side) return false;
+  if (a.ramp && a.ramp === b.ramp && a.h === b.h && side !== a.ramp && side !== OPPOSITE[a.ramp]) return !a.gate && !b.gate && !a.water && !b.water; // wide stairs: no wall down the middle
   const ha = edgeHeight(a, side), hb = edgeHeight(b, OPPOSITE[side]);
   return ha !== undefined && ha === hb;
 }
@@ -117,6 +118,20 @@ export function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: nu
   if (Math.abs(dx) > 1 || Math.abs(dy) > 1) return false;
   if (!dx || !dy) return passable(g, cx, cy, tx, ty);
   return passable(g, cx, cy, tx, cy) && passable(g, tx, cy, tx, ty) && passable(g, cx, cy, cx, ty) && passable(g, cx, ty, tx, ty);
+}
+
+/**
+ * How much of a step to take on stairs, 1 on flat ground. Stairs are longer on screen than the ground they cover (their
+ * height is drawn too), so a full step there looks up to 80% faster. This keeps it as long on screen as the same step on
+ * the ground. `want`: the step as steered; `got`: what the terrain leaves of it, as the sides of the stairs take some.
+ */
+export function stairPace(g: IsoGrid, p: Vec, want: Vec, got: Vec): number {
+  const ramp = tileAt(g, Math.floor(p.x / TILE), Math.floor(p.y / TILE))?.ramp;
+  if (!ramp) return 1;
+  const climb = (got.x * SIDES[ramp].x + got.y * SIDES[ramp].y) * (STEP / TILE);
+  const flat = project(want.x, want.y), stairs = project(got.x, got.y, climb);
+  const len = Math.hypot(stairs.x, stairs.y);
+  return len > 0 ? Math.min(1, Math.hypot(flat.x, flat.y) / len) : 1;
 }
 
 type Feet = { w: number; h: number };
@@ -182,7 +197,7 @@ export function alignCrossing(g: IsoGrid, p: Vec, dx: number, dy: number, body: 
   const sx = horizontal ? Math.sign(dx) : 0, sy = horizontal ? 0 : Math.sign(dy);
   const gap = horizontal ? Math.abs((tx + sx + 0.5) * TILE - cx) - (TILE + body.w) / 2
     : Math.abs((ty + sy + 0.5) * TILE - cy) - (TILE + body.h) / 2;
-  if (gap > 4) return { x: dx, y: dy };
+  if (gap > TILE) return { x: dx, y: dy };
 
   // A foot can overlap a stair even when its centre is just outside the lane.
   for (const lane of [0, -1, 1]) {
@@ -191,12 +206,15 @@ export function alignCrossing(g: IsoGrid, p: Vec, dx: number, dy: number, body: 
     if (Math.abs(offset) > TILE / 2 + 2) continue;
     const next = tileAt(g, x + sx, y + sy);
     const bx = x - (horizontal ? 0 : Math.sign(offset)), by = y - (horizontal ? Math.sign(offset) : 0); // the way beside it that the body overhangs
-    const corner = !!next?.lane && !passable(g, bx, by, bx + sx, by + sy);
-    if (!(next?.ramp || next?.ground === 'bridge' || corner) || !passable(g, x, y, x + sx, y + sy)) continue;
+    const beside = passable(g, bx, by, bx + sx, by + sy) ? tileAt(g, bx + sx, by + sy) : undefined;
+    if (beside && beside.ramp === next?.ramp && beside.ground === next?.ground) continue; // a wide flight or bridge: nothing to line up with
+    if (!(next?.ramp || next?.ground === 'bridge' || (next?.lane && !beside)) || !passable(g, x, y, x + sx, y + sy)) continue;
     const clearance = (TILE - (horizontal ? body.h : body.w)) / 2;
     if (Math.abs(offset - sideways) < clearance) break;
     const speed = Math.hypot(dx, dy);
-    const slide = Math.sign(offset) * Math.min(speed * 0.8, Math.abs(offset));
+    // Aim for the lane from a tile away, so the path bends a little early instead of a lot at the last moment.
+    const over = Math.abs(offset) - clearance + 0.5, turn = Math.min(0.8, over / Math.hypot(over, Math.max(gap, 0)));
+    const slide = Math.sign(offset) * Math.min(speed * turn, Math.abs(offset));
     const advance = Math.sign(forward) * Math.sqrt(speed * speed - slide * slide);
     return horizontal ? { x: advance, y: slide } : { x: slide, y: advance };
   }

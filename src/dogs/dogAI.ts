@@ -104,6 +104,8 @@ export class DogAI {
     this.health = new Health(breed.maxHp);
   }
 
+  /** On its own legs: not lunging, not knocked back. */
+  get walking() { return this.knockT <= 0 && this.brain.state !== 'attack'; }
   get feet(): Vec {
     const b = this.sprite.body;
     return this.iso ? { x: b.center.x, y: b.bottom } : this.sprite;
