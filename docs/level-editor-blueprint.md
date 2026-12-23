@@ -19,7 +19,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
-| Bottom right | zoom, Fit, and View: the level map, the grid, the light, the shortcuts |
+| Bottom right | zoom, Fit, View (the level map, the grid, the light), and Editor settings behind the cog |
 
 | Tool | Holds |
 |---|---|
@@ -35,6 +35,13 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 Level settings holds what is true for the whole level: Sky, Weather, Sound, and Look for the older looks. Inside a building it is Room settings. The same panel changes the level live in Play.
 
+Editor settings is for the person, not the level: how the editor works on this computer. It holds the shortcuts (⌘, or ?).
+
+- **Every shortcut is on the list and can be changed**, taken away or given a second one. Click it and press the new keys. If another shortcut has them, the editor says which and asks before it takes them.
+- **A few never change**, so there is always a way out: Esc, Space, Tab, the arrows, and what is held while clicking. Keys that belong to the computer, such as ⌘Q, can't be chosen.
+- **Tooltips and hints show the keys chosen now.**
+- **Signs go by what is typed, not by where the key is**, so `/` and `[` work on Norwegian and American keyboards alike.
+
 Rules for anything new:
 
 - **One home for each thing.** Something for the whole level goes in Level settings, something at one spot goes in a tool.
@@ -43,6 +50,7 @@ Rules for anything new:
 - **What is outlined is what a click picks.** The pointer picks by the pixels that are drawn: the thing under it gets a line round its whole shape, and the ground gets its tile only where the ground itself shows. White is pointed at, gold is picked, red goes away with Erase. A gap of one pixel between leaves still counts as the tree. Fingers and Erase also take what stands on the tile, since small things are hard to hit.
 - **A tool looks past plants to what it works on.** With Enemies a dog behind a tree can be picked; with Select the tree in front is.
 - **Everything can be searched for by general words.** "Tree" finds every kind of tree. A new thing needs its words in `src/editor/find.ts`; the types demand them.
+- **A new shortcut goes in `src/editor/shortcuts.ts`**, and what it does in `DO` in `main.ts`. The types demand both, and it is in Editor settings by itself.
 
 ## How it is built
 
@@ -67,6 +75,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/picture.ts`, `art.ts` | draws the level on a canvas with the game's own art |
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place and which tool has them, and the options panel |
 | `src/editor/find.ts` | the search: general words for every thing, tool and setting |
+| `src/editor/shortcuts.ts` | every shortcut: its usual keys, the chosen ones, and reading what is pressed |
+| `src/editor/keysDialog.ts` | Editor settings: the list of shortcuts, and changing them |
 | `src/editor/settingsPanel.ts` | Level settings and Room settings |
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Sky tab, a picked lamp's options, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on the canvas |

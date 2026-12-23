@@ -60,6 +60,8 @@ import { check, checkPanel, drawCheck, type Checked, type CheckView, type Unfini
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, offered, PLACEABLE, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
+import { KeysDialog } from './keysDialog';
+import { pressed, whose, type Command } from './shortcuts';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -89,6 +91,7 @@ function run(art: Art) {
     rail();
     if (dusk && o.mode === 'snow') setMode('ground');
   }
+  const keys = new KeysDialog($<HTMLDialogElement>('prefs'), localStorage, nameKeys);
   const refresh = () => (fitLook(), arrive(), follows(), lightShown(), showPanel(), redraw());
   const showPanel = () => panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : '');
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
@@ -913,7 +916,7 @@ function run(art: Art) {
   $('side').addEventListener('focusout', typed);
   function startAim(aim: NonNullable<Options['aim']>) { o.aim = aim; $('hint').textContent = askText(aim); }
   function endAim() { o.aim = undefined; sayHint(); }
-  function sayHint() { $('hint').textContent = o.side === 'level' ? (indoors() ? 'This is for the whole room.' : 'This is for the whole level. Drag to look around.') : hintOf(o.mode, indoors(), doc.whole.look); }
+  function sayHint() { $('hint').textContent = o.side === 'level' ? (indoors() ? 'This is for the whole room.' : 'This is for the whole level. Drag to look around.') : hintOf(o.mode, indoors(), doc.whole.look, keys.first('plant')); }
   /** Brings a thing into view. */
   function look(t: Cell) {
     const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP);
@@ -928,8 +931,16 @@ function run(art: Art) {
   }
   function removePicked() { const t = picked; if (!t || !canErase(t)) return; doc.edit((l) => remove(l, t)); picked = undefined; refresh(); }
 
-  /** A tool keeps its number key inside a building. */
-  function rail() { $('rail').innerHTML = toolsFor(indoors()).map((t) => `${t.group ? '<hr>' : ''}<button data-tool="${t.id}" aria-pressed="${t.id === toolOf(o.mode)}" title="${nameIn(t.id, indoors())} (${TOOLS.indexOf(t) + 1})"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${nameIn(t.id, indoors())}</button>`).join(''); }
+  /** What a button's tooltip says, with its shortcut. */
+  function tip(name: string, c: Command) { const key = keys.first(c); return key ? `${name} (${key})` : name; }
+  /** Shows the shortcuts as they are now, wherever one is named. */
+  function nameKeys() {
+    document.querySelectorAll<HTMLElement>('[data-keys]').forEach((b) => { b.title = tip((b.dataset.title ??= b.title), b.dataset.keys as Command); });
+    document.querySelectorAll<HTMLElement>('[data-shows]').forEach((i) => { i.textContent = keys.first(i.dataset.shows as Command); });
+    rail(), sayHint();
+  }
+  /** A tool keeps its key inside a building. */
+  function rail() { $('rail').innerHTML = toolsFor(indoors()).map((t) => `${t.group ? '<hr>' : ''}<button data-tool="${t.id}" aria-pressed="${t.id === toolOf(o.mode)}" title="${tip(nameIn(t.id, indoors()), `tool-${t.id}`)}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${nameIn(t.id, indoors())}</button>`).join(''); }
   /** What Land and Nature were doing when they were left. */
   const lastMode: { land: Mode; nature: Mode } = { land: 'ground', nature: 'plants' };
   rail();
@@ -1093,8 +1104,8 @@ function run(art: Art) {
     if (m === 'deliver') try { said = await store.deliver(doc.whole); } catch (err) { said = `Not saved. ${(err as Error).message}`; }
     menu();
   });
-  function closePops() { for (const id of ['menu', 'keys', 'plays', 'views', 'find']) $(id).hidden = true; for (const id of ['lvl', 'morebtn', 'viewbtn', 'findbtn']) $(id).setAttribute('aria-expanded', 'false'); }
-  const popped = () => ['menu', 'keys', 'plays', 'views', 'find'].some((id) => !$(id).hidden);
+  function closePops() { for (const id of ['menu', 'plays', 'views', 'find']) $(id).hidden = true; for (const id of ['lvl', 'morebtn', 'viewbtn', 'findbtn']) $(id).setAttribute('aria-expanded', 'false'); }
+  const popped = () => ['menu', 'plays', 'views', 'find'].some((id) => !$(id).hidden);
   function pop(id: string, button: string) {
     const show = $(id).hidden;
     closePops();
@@ -1104,7 +1115,8 @@ function run(art: Art) {
     $(button).setAttribute('aria-expanded', 'true');
   }
   $('lvl').onclick = () => pop('menu', 'lvl');
-  $('keysbtn').onclick = () => pop('keys', 'viewbtn');
+  $('prefsbtn').onclick = openPrefs;
+  function openPrefs() { if (drag) cancel(); typed(), closePops(), keys.open(); }
   $('viewbtn').onclick = () => pop('views', 'viewbtn');
   $('morebtn').onclick = () => pop('plays', 'morebtn');
   $('settings').onclick = () => { closePops(); if (o.side === 'level') openSide(); else openSide('level'); };
@@ -1122,6 +1134,7 @@ function run(art: Art) {
   }
   function goThere({ to }: Entry) {
     closePops(), typed(), (picked = undefined);
+    if (to.editor) return openPrefs();
     if (to.checks) return showWay(true);
     if (to.settings) return (o.settings = to.settings), openSide('level');
     if (to.thing) return inHand(to.thing);
@@ -1203,43 +1216,56 @@ function run(art: Art) {
   $('stop').onclick = stop;
 
   // ---------- keyboard ----------
+  const tool = (id: ToolId) => () => { if (toolsFor(indoors()).some((t) => t.id === id)) pickTool(id); };
+  /** Presses a button in the panel, if it is there now. */
+  const tap = (selector: string) => { const b = $('side').querySelector<HTMLElement>(selector); b?.click(); return !!b; };
+  const step = (now: number, by: number) => [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(now) + by))];
+  function resizeBrush(by: number) {
+    if (o.mode === 'plants') { const n = nature() ? o.nature : o.plants; n.wide = step(n.wide, by); }
+    else (o.fill = false), (o.size = Math.max(1, Math.min(5, o.size + by * 2)));
+    refresh();
+  }
+  function fillOrNot() {
+    const b = $('side').querySelector<HTMLElement>('[data-v=fill]');
+    if (!b) return;
+    if (b.getAttribute('aria-pressed') === 'true') act(b.dataset.act!, `${o.mode === 'plants' ? (nature() ? o.nature : o.plants).wide : o.size}`);
+    else b.click();
+  }
+  /** What each shortcut does. False: nothing now, so the browser may use the keys. */
+  const DO: Record<Command, () => unknown> = {
+    'tool-select': tool('select'), 'tool-land': tool('land'), 'tool-nature': tool('nature'), 'tool-build': tool('build'), 'tool-enemies': tool('enemies'),
+    'tool-goals': tool('goals'), 'tool-story': tool('story'), 'tool-effects': tool('effects'), 'tool-erase': tool('erase'),
+    ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
+    smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
+    plant: () => (nature() && o.nature.cells.size ? act('nat-plant', '') : false),
+    duplicate: () => { if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: removePicked,
+    copy: () => copying() && !!o.copying.area && copyAct('take', ''), paste: () => (clip ? hold(clip) : false),
+    undo: () => travel('undo'), redo: () => travel('redo'), save: saveNow, find: seekOut,
+    level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
+    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), light: () => $('dusk').click(), settings: openPrefs,
+  };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
+    if (keys.shown) return;
     if ((e.target as Element).matches?.('input, textarea, select')) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops()));
-    if (e.metaKey || e.ctrlKey) {
-      if (e.code === 'KeyZ') e.preventDefault(), travel(e.shiftKey ? 'redo' : 'undo');
-      if (e.code === 'KeyS') e.preventDefault(), saveNow();
-      if (e.code === 'KeyK') e.preventDefault(), seekOut();
-      if (e.code === 'KeyC' && copying() && o.copying.area) e.preventDefault(), copyAct('take', '');
-      if (e.code === 'KeyV' && clip) e.preventDefault(), hold(clip);
+    const name = pressed(e), does = name && whose(name, keys.changes);
+    if (does) {
+      if (name === 'Enter' && (e.target as Element).matches?.('button, summary')) return; // it presses that button
+      if (DO[does]() !== false) e.preventDefault();
       return;
     }
-    const nth = TOOLS[+e.key - 1], tool = nth && toolsFor(indoors()).includes(nth) ? nth : undefined, move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (e.metaKey || e.ctrlKey) return;
+    // These always do the same, so there is a way out and a way round whatever was chosen.
+    const move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
-    else if (tool) pickTool(tool.id);
-    else if (nature() && (e.key === '[' || e.key === ']')) (o.nature.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.nature.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
-    else if (nature() && e.key === 'Enter' && o.nature.cells.size) act('nat-plant', '');
     else if (move && picked && isFlora(picked.kind) && canErase(picked)) e.preventDefault(), act('flora-nudge', `${-move[0]},${-move[1]}`);
-    else if (o.mode === 'plants' && (e.key === '[' || e.key === ']')) (o.plants.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.plants.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
-    else if (e.key === '[' || e.key === ']') (o.fill = false), (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
-    else if (e.code === 'KeyA') act('auto', '');
-    else if (e.code === 'KeyL') $('dusk').click();
-    else if (e.code === 'KeyM') $('mapbtn').click();
-    else if (e.code === 'KeyW') $('checks').click();
-    else if (e.code === 'KeyP') play(!e.shiftKey);
-    else if (e.key === '/') e.preventDefault(), seekOut();
-    else if (e.key === '0') fit();
-    else if (e.key === '+' || e.key === '=') zoom(1);
-    else if (e.key === '-') zoom(-1);
-    else if (e.key === '#') $('grid').click();
-    else if (e.key === '?') pop('keys', 'viewbtn');
-    else if (e.key === 'Escape' && !drag && popped()) closePops();
-    else if (e.key === 'Escape' && !drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
-    else if (e.key === 'Escape' && copying() && !drag) hold(undefined);
-    else if (e.key === 'Escape' && nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
-    else if (e.key === 'Escape') closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), (o.armed = false)), refresh();
-    else if (e.key === 'Delete' || e.key === 'Backspace') removePicked();
     else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
+    else if (e.key !== 'Escape') return;
+    else if (!drag && popped()) closePops();
+    else if (!drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
+    else if (copying() && !drag) hold(undefined);
+    else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
+    else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), (o.armed = false)), refresh();
   });
   addEventListener('keyup', (e) => { if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
   addEventListener('blur', () => { (space = false), (view.style.cursor = ''); });
@@ -1256,6 +1282,7 @@ function run(art: Art) {
   }
   title();
   history();
+  nameKeys();
   resize();
   setMode('select');
   lookOver();

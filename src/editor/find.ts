@@ -7,7 +7,7 @@ import { CATALOGUE, homeOf, nameFor, nameIn, offered, PLACEABLE, toolOf, type Ca
 
 export type SettingsTab = 'sky' | 'weather' | 'sound' | 'look';
 /** Where the search leads. */
-export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true }
+export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; editor?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
 
 /** The general words for each kind, on top of its name. */
@@ -66,12 +66,13 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Music', 'song sound track', { settings: 'sound' }],
   ['Nature sounds', 'sound birds crickets water', { settings: 'sound' }],
   ['Look of the level', 'art style valley summer twilight', { settings: 'look' }, 'old'],
+  ['Shortcuts', 'keyboard keys hotkeys controls change view editor settings', { editor: true }],
   ['Problems and the way', 'checks blocked wrong errors route walk heights', { checks: true }],
 ];
 const OUTSIDE = (to: Place) => !!to.settings || to.mode === 'height' || to.mode === 'snow' || to.mode === 'plants';
 
 export function entries(look: Look, indoors: boolean): Entry[] {
-  const place = (to: Place) => (to.checks ? 'Checks' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
+  const place = (to: Place) => (to.editor ? 'Editor settings' : to.checks ? 'Checks' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
   const make = (name: string, words: string, to: Place, kind = ''): Entry => ({ name, kind, words: `${words} ${place(to)}`, where: place(to), to });
   return [
     ...PLACEABLE.filter((k) => offered(k, indoors, look)).map((k) => make(nameFor(k, look), WORDS[k], { mode: homeOf(k), thing: k }, KINDS[CATALOGUE[k].category])),

@@ -3,7 +3,7 @@ type: object
 cluster: world
 universe: live
 status: verified
-verified: 2026-12-23 (nine tools, picking by pixel)
+verified: 2026-12-23 (nine tools, picking by pixel, shortcuts)
 description: The editor for isometric levels, editor.html, and the rules its tools follow
 entity: src/editor/main.ts
 ---
@@ -33,6 +33,7 @@ The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera
 - **Hits:** `started()` at the end of `main.ts` tells the app the editor is up. Without it the app takes the update for broken and goes back.
 - **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. `desktop/check.mjs` tries the built app out (`npm run check` in `desktop/`): it shares, paints, saves, reopens, plays, updates and goes back from a broken update, in a folder of its own. `SQUAD_PICTURES=<folder>` keeps pictures of the game too.
 - **Hits:** the buttons `desktop/check.mjs` clicks, by their `data-` names.
+- **Hits:** chosen shortcuts live under `localStorage` key `crazy-squad/editor-keys`, by the names in `LIST` (`shortcuts.ts`), also in the Mac app. Renaming a shortcut there forgets the keys chosen for it.
 - **Hits:** a new thing to place needs a home in `homeOf` (`tools.ts`) and search words in `WORDS` (`find.ts`).
 - **Does not hit:** the game. It never loads anything from `src/editor/`.
 

@@ -53,7 +53,7 @@ const INSIDE: Partial<Record<Mode, string>> = {
   erase: 'Click or drag over what should go. The floor stays.',
 };
 /** What to do now. Inside a building there is a floor to click, not a level. */
-export const hintOf = (m: Mode, indoors: boolean, look?: Look) => (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? 'Drag to pick an area. Return plants it, Esc lets it go.' : HINTS[m]);
+export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return') => (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? `Drag to pick an area. ${plant || 'The Plant button'} plants it, Esc lets it go.` : HINTS[m]);
 
 /** The Painterly Twilight has more plants than one page holds. */
 export const PLANT_CATEGORIES = ['Trees', 'Bushes', 'Rocks', 'Small'] as const;
