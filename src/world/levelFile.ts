@@ -68,7 +68,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -119,11 +119,12 @@ export function writeLevel(l: Level): LevelFile {
   const fifth = things.some((t) => t.dog || t.group || t.scene?.start === 'beaten');
   const sixth = things.some((t) => isSecret(t.kind) || t.scene?.start === 'treats');
   const seventh = !!sound || things.some((t) => isSound(t.kind));
+  const eleventh = things.some((t) => t.plant?.x || t.plant?.y);
   const tenth = l.look === 'twilight' || !!floor || things.some((t) => isTwilightOnly(t.kind));
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -152,7 +153,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
   if (!(w >= least && w <= most && h >= least && h <= most) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');

@@ -27,8 +27,10 @@ export function cornersOf(g: IsoGrid, x: number, y: number): Corners {
   return [at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)];
 }
 
+/** Which corners of a tile are path or bare ground: 1 or 0 for north, east, south, west. */
+export const bareCorners = (g: IsoGrid, x: number, y: number) => cornersOf(g, x, y).map((m) => +(m > NUMBER.deep));
 /** Is most of this tile bare, so no small plants grow on it? */
-export const isBare = (g: IsoGrid, x: number, y: number) => cornersOf(g, x, y).filter((m) => m > NUMBER.deep).length > 1;
+export const isBare = (g: IsoGrid, x: number, y: number) => bareCorners(g, x, y).filter(Boolean).length > 1;
 
 /** The level file's `floor` key: a letter where one of these kinds lies on a tile's north corner, or nothing when there is none. */
 export function writeFloors(g: IsoGrid): string[] | undefined {

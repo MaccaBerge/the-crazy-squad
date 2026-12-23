@@ -9,18 +9,18 @@ import { headCount, isEnemy } from '../world/enemies';
 import { gateRow, isDoor, isStory } from '../world/story';
 import { DRAFT_KEY } from '../world/draft';
 import { TILE } from '../world/constants';
-import { project, STEP, tileAt } from '../world/iso';
+import { project, STEP, surfaceZ, tileAt } from '../world/iso';
 import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
 import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, newLevel, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
-import { surveyWay, type Finding, type Way } from '../world/way';
+import { footOf, surveyWay, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
 import { Overview } from './overview';
 import { LevelDoc } from './document';
-import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, nearestStand, onCorners, ONLY_ONE, paint, paintFloor, place, remove, sameGround, setHeights, shift, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, nearestStand, onCorners, ONLY_ONE, paint, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { isFloor } from '../world/twilight';
 import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
@@ -166,7 +166,7 @@ function run(art: Art) {
     ctx.fillRect(0, 0, view.width, view.height);
     let shown = next?.items ?? list();
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l)))
-      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
+      shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}), ...(isPlant(o.thing) ? { plant: hover.off } : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     drawItems(ctx, shown, origin, cam.scale, tick, squash(now));
     if (dusk || o.tool === 'light' || o.tool === 'weather' || (l.room && o.tool === 'ground')) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
@@ -357,11 +357,18 @@ function run(art: Art) {
 
   // ---------- what the pointer is on ----------
   type Hover = NonNullable<ReturnType<Camera['pick']>>;
+  let centred = false; // Shift is held: plants stand in the middle of their tile
+  const pick = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return h && centred ? { ...h, off: { x: 0, y: 0 } } : h; };
+  /** From a thing's foot to the pointer, in the window's px. */
+  function held(t: Thing, at: Vec) {
+    const f = footOf(t), p = project(f.x, f.y, surfaceZ(doc.level.grid, f.x, f.y)), c = cam.toLevel(at);
+    return { x: (c.x - p.x) * cam.scale / cam.dpr, y: (c.y - p.y) * cam.scale / cam.dpr };
+  }
   type Drag =
     | { kind: 'pan'; last: Vec }
     | { kind: 'paint' | 'level' | 'place' | 'erase'; last: Vec; height: number }
     | { kind: 'pull'; cells: Cell[]; from: number[]; y: number; steps: number; moved: boolean; lower: boolean }
-    | { kind: 'move'; thing: Thing; start: Vec; moved: boolean }
+    | { kind: 'move'; thing: Thing; start: Vec; moved: boolean; grab?: Vec }
     | { kind: 'area'; from: Cell }
     | { kind: 'done' };
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
@@ -385,8 +392,9 @@ function run(art: Art) {
   }
 
   // ---------- the tools at work ----------
-  function put(h: Cell) {
+  function put(h: Hover) {
     const made = place(doc.level, o.thing, h.x, h.y);
+    if (made && made !== true) stand(made, h.off);
     if (made) doc.touch();
     if (!made || made === true) return;
     settle(made);
@@ -459,7 +467,7 @@ function run(art: Art) {
     if (o.tool === 'move' || mine || (arms(o.tool) && !o.armed)) {
       if (mine) o.armed = false;
       picked = o.tool === 'move' || mine ? on : undefined;
-      drag = picked ? { kind: 'move', thing: picked, start: at, moved: false } : { kind: 'pan', last: at };
+      drag = picked ? { kind: 'move', thing: picked, start: at, moved: false, grab: isPlant(picked.kind) ? held(picked, at) : undefined } : { kind: 'pan', last: at };
       if (picked) doc.begin();
       return refresh();
     }
@@ -498,14 +506,16 @@ function run(art: Art) {
       if (hover) o.copying.area = between(drag.from, hover);
     } else if (drag.kind === 'move') {
       drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
-      if (!drag.moved || !hover || blocked(doc.level, drag.thing.kind, hover.x, hover.y, drag.thing)) return;
-      shift(doc.level, drag.thing, hover.x, hover.y), doc.touch();
+      // A plant is held where it was grabbed, so it can be moved a little. Anything else goes to the pointer's tile.
+      const to = drag.grab ? pick({ x: at.x - drag.grab.x, y: at.y - drag.grab.y }) : hover;
+      if (!drag.moved || !to || blocked(doc.level, drag.thing.kind, to.x, to.y, drag.thing)) return;
+      shift(doc.level, drag.thing, to.x, to.y), stand(drag.thing, to.off), doc.touch();
     } else if ('last' in drag && drag.kind !== 'pan') {
       // Fast strokes skip tiles between two events, so walk the line in between.
       const { last } = drag, n = Math.max(1, Math.ceil(Math.hypot(at.x - last.x, at.y - last.y) * cam.dpr / (5 * cam.scale)));
       let seen = '';
       for (let i = 1; i <= n; i++) {
-        const h = cam.pick(doc.level.grid, { x: last.x + (at.x - last.x) * i / n, y: last.y + (at.y - last.y) * i / n });
+        const h = pick({ x: last.x + (at.x - last.x) * i / n, y: last.y + (at.y - last.y) * i / n });
         const spot = h && (cornered() ? h.corner : h), key = `${spot?.x},${spot?.y}`;
         if (!h || key === seen) continue;
         seen = key;
@@ -520,12 +530,13 @@ function run(art: Art) {
   }
   function release() {
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
+    const placed = drag?.kind === 'move' && !!drag.grab; // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
     // A click without a drag lets the area go.
     if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
     drag = undefined;
     doc.commit();
-    if (o.tool === 'ground' || o.tool === 'snow' || o.tool === 'copy' || o.tool === 'plants') refresh();
+    if (o.tool === 'ground' || o.tool === 'snow' || o.tool === 'copy' || o.tool === 'plants' || placed) refresh();
     redraw();
   }
   function cancel() { typed(); doc.cancel(); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
@@ -562,7 +573,7 @@ function run(art: Art) {
     }
     if (drag) return;
     mouse = at;
-    hover = cam.pick(doc.level.grid, at);
+    (centred = e.shiftKey), (hover = pick(at));
     if (e.button || space || !hover) drag = { kind: 'pan', last: at };
     else if (e.altKey && (o.tool === 'ground' || o.tool === 'snow' || placing())) eyedrop(at, hover);
     else press(e, hover);
@@ -584,7 +595,8 @@ function run(art: Art) {
     }
     mouse = at;
     if (drag?.kind === 'pan') return cam.pan(at.x - drag.last.x, at.y - drag.last.y), cam.keepIn(doc.level.grid), void (drag.last = at);
-    if (drag?.kind !== 'pull') hover = cam.pick(doc.level.grid, at);
+    centred = e.shiftKey;
+    if (drag?.kind !== 'pull') hover = pick(at);
     moveTo(at, e.clientY);
     chip();
   });

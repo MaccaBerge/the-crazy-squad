@@ -5,7 +5,7 @@ import { AMOUNTS, DEFAULT_PLANT, DEFAULT_WILD, hasColour, PLACES, PLANT_COLOURS,
 import type { Level, Thing } from '../world/levelFile';
 import { valleyArt, type ValleyArt } from '../world/valleyNature';
 import type { LevelDoc } from './document';
-import { GROWN_COLOURS, keepWild, MIXES, startGrowth, wildPlants, type GrownColour, type Growth, type MixName, type MixKind } from './grow';
+import { GROWN_COLOURS, keepWild, loosen, MIXES, startGrowth, wildPlants, type GrownColour, type Growth, type MixName, type MixKind } from './grow';
 import { CATALOGUE } from './tools';
 import { card, seg, slider, toggle } from './widgets';
 
@@ -33,7 +33,7 @@ const dots = (act: string, colours: readonly GrownColour[], now: GrownColour) =>
   `<div class="dots" role="group" aria-label="Colour">${colours.map((c) => `<button data-act="${act}" data-v="${c}" aria-pressed="${c === now}" aria-label="${COLOURS[c][0]}" title="${COLOURS[c][0]}" style="--dot:${COLOURS[c][1]}"></button>`).join('')}</div>`;
 const share = (act: string, name: string, value: number, range: readonly [number, number] = [0, 100]) => slider(act, name, value, range, 'share');
 
-const DIALS = { amount: 'Plants', groups: 'In groups', tall: 'Tall grass', size: 'Size', vary: 'Variation' } as const;
+const DIALS = { amount: 'Plants', groups: 'In groups', tall: 'Tall grass', size: 'Size', vary: 'Variation', loose: 'Off the grid' } as const;
 type Dial = keyof typeof DIALS;
 const ROOM = [[0, 'None'], [1, 'Some'], [2, 'More'], [3, 'Most']] as [number, string][];
 const PLACE_NAMES: Record<Place, string> = { water: 'By water', cliffs: 'By cliffs', paths: 'By paths', open: 'Elsewhere', meadow: 'Tufts' };
@@ -47,12 +47,13 @@ export function plantPanel({ plants: p }: { plants: PlantOptions }, l: Level): s
   return `${tabs}${brush}
     <section><h3>Start from</h3><div class="grid">${(Object.keys(MIXES) as MixName[]).map((m) => card('mix', m, MIX_NAMES[m], m === p.mix)).join('')}</div></section>
     ${p.last ? '<section class="last"><p>The outlined area follows the settings below.</p><div class="row"><button class="wide" data-act="grow-shuffle">Shuffle</button><button class="wide" data-act="grow-done">Done</button></div></section>' : ''}
-    <section><h3>How it grows</h3>${(['amount', 'groups', 'tall', 'size', 'vary'] as const).map((k) => share(`grow-${k}`, DIALS[k], g[k], k === 'size' ? SIZES : [0, 100])).join('')}</section>
+    <section><h3>How it grows</h3>${(['amount', 'groups', 'tall', 'size', 'vary', 'loose'] as const).map((k) => share(`grow-${k}`, DIALS[k], g[k], k === 'size' ? SIZES : [0, 100])).join('')}</section>
     <section><h3>Colour</h3>${dots('grow-colour', GROWN_COLOURS, g.colour)}</section>
     <section><h3>What grows</h3>${valleyArt.map((k) => share(`grow-${k}`, CATALOGUE[k].name, g.mix[k])).join('')}</section>
     <section><h3>Room beside paths</h3>${seg('grow-clear', g.clear, ROOM, 'Room beside paths')}
       ${toggle('grow-way', 'Keep every way open', g.way)}<p>${g.way ? 'Trees never close a way through.' : 'Trees may stand so close that nobody gets through.'}</p></section>
-    <section><p>To change a single plant, pick Move and click it.</p></section>`;
+    <section><h3>All plants in this level</h3><div class="row"><button class="wide" data-act="grow-loosen">Off the grid</button><button class="wide" data-act="grow-middle">On the grid</button></div>
+      <p>To change a single plant, pick Move and click it.</p></section>`;
 }
 
 function wildPanel(l: Level): string {
@@ -84,6 +85,8 @@ export function plantAct(doc: LevelDoc, p: PlantOptions, what: string, v: string
     if (p.last) doc.begin(), regrow(), doc.touch();
     return;
   }
+  if (key === 'loosen') return doc.edit((l) => loosen(l, g.loose || 100, ++g.seed));
+  if (key === 'middle') return doc.edit((l) => loosen(l, 0, 0));
   if (key === 'shuffle') g.seed++;
   else if (key === 'colour') g.colour = v as GrownColour;
   else if (key === 'clear') g.clear = +v;
@@ -105,9 +108,10 @@ function wildAct(doc: LevelDoc, key: string, v: string) {
 
 /** The size and colour of one plant, picked in the level. */
 export function plantLook(t: Thing): string {
-  const { size, colour } = readPlant(t.plant);
+  const { size, colour, x, y } = readPlant(t.plant);
   return `<section>${share('plant-size', 'Size', size, SIZES)}${hasColour(t.kind) ? `<h3>${t.kind === 'heather' ? 'Colour of its flowers' : 'Colour'}</h3>${dots('plant-colour', PLANT_COLOURS, colour)}` : ''}
-    ${t.plant ? '<button class="wide" data-act="plant-usual">Back to normal</button>' : ''}</section>`;
+    ${size !== 100 || colour !== 'natural' ? '<button class="wide" data-act="plant-usual">Back to normal</button>' : ''}${x || y ? '<button class="wide" data-act="plant-middle">Middle of the tile</button>' : ''}
+    <p>Drag it to where it should stand. Hold Shift to keep it in the middle of a tile.</p></section>`;
 }
 export function lookAct(doc: LevelDoc, t: Thing, what: string, v: string) {
   const set = (change: Partial<PlantLook>) => {
@@ -117,7 +121,8 @@ export function lookAct(doc: LevelDoc, t: Thing, what: string, v: string) {
   };
   if (what === 'plant-size') doc.begin(), set({ size: +v }), doc.touch();
   if (what === 'plant-colour') doc.edit(() => set({ colour: v as PlantColour }));
-  if (what === 'plant-usual') doc.edit(() => set(DEFAULT_PLANT));
+  if (what === 'plant-usual') doc.edit(() => set({ size: DEFAULT_PLANT.size, colour: DEFAULT_PLANT.colour }));
+  if (what === 'plant-middle') doc.edit(() => set({ x: 0, y: 0 }));
 }
 
 /** What the card of a mix shows: trees on four tiles of ground, lower plants close up on one. By the spot of their foot. */

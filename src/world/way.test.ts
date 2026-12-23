@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
-import { newLevel, readLevel, writeLevel, type Level, type ThingKind } from './levelFile';
+import { newLevel, readLevel, writeLevel, type Level, type Thing, type ThingKind } from './levelFile';
 import { newRoom, NOTHING, ROOM_SIZE } from './rooms';
-import { tileAt } from './iso';
-import { surveyWay, type Stop } from './way';
+import { fitsFeet, tileAt } from './iso';
+import { footOf, squeeze, surveyWay, type Stop } from './way';
 
 const level = (size = 12) => {
   const l = newLevel('x', size);
@@ -111,4 +111,48 @@ test('looking does not change the level', () => {
   surveyWay(l);
   expect(JSON.stringify(writeLevel(l))).toBe(was);
   expect(readLevel(JSON.parse(was))).toEqual(l);
+});
+
+/** Can feet really get from the middle of one tile to the middle of the next, one px at a time? */
+const canWalk = (l: Level, from: number[], to: number[]) => {
+  const trunks = l.things.filter((t) => t.kind === 'spruce').map((t) => ({ ...footOf(t), z: 0 })), at = ([x, y]: number[]) => ({ x: x * 16 + 8, y: y * 16 + 11 });
+  const start = at(from), goal = at(to), seen = new Set<string>(), next = [start];
+  for (const p of next) {
+    if (p.x === goal.x && p.y === goal.y) return true;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+      const q = { x: p.x + dx / 2, y: p.y + dy / 2 }, k = `${q.x},${q.y}`;
+      if (seen.has(k) || Math.min(q.x, q.y) < Math.min(start.x, start.y, goal.x, goal.y) - 9 || Math.max(q.x, q.y) > Math.max(start.x, start.y, goal.x, goal.y) + 9) continue;
+      seen.add(k);
+      if (fitsFeet(l.grid, q, { w: 12, h: 6 }, trunks, p)) next.push(q);
+    }
+  }
+  return false;
+};
+const CORNERS = [-4, 4].flatMap((x) => [-4, 4].map((y) => ({ x, y })));
+const tree = (x: number, y: number, plant = {}): Thing => ({ kind: 'spruce', x, y, plant });
+
+test('trees off the middle never narrow the way between two tiles side by side', () => {
+  for (const plant of CORNERS) {
+    const l = level();
+    for (let n = 3; n < 8; n++) l.things.push(tree(n, 4, plant), tree(n, 6, plant)); // a lane from west to east
+    expect(canWalk(l, [3, 5], [7, 5])).toBe(true);
+    const m = level();
+    for (let n = 3; n < 8; n++) m.things.push(tree(4, n, plant), tree(6, n, plant)); // and one from north to south
+    expect(canWalk(m, [5, 3], [5, 7])).toBe(true);
+  }
+});
+
+test('two trees at a corner may lean together and close the gap, and where the check sees one the game has room', () => {
+  let shut = 0;
+  const both = level(4);
+  both.things = [tree(2, 1), tree(1, 2)];
+  expect([squeeze(both.things[0], both.things[1]), canWalk(both, [1, 1], [2, 2])]).toEqual([true, true]);
+  for (const a of CORNERS) for (const b of CORNERS) {
+    const l = level(4), p = tree(2, 1, a), q = tree(1, 2, b);
+    l.things = [{ kind: 'start', x: 1, y: 1 }, { kind: 'exit', x: 2, y: 2 }, p, q, ...[[0, 1], [0, 2], [0, 0], [1, 0], [2, 0], [3, 0], [3, 1], [3, 2], [3, 3], [2, 3], [1, 3], [0, 3]].map(([x, y]) => tree(x, y))];
+    if (squeeze(p, q)) expect(canWalk(l, [1, 1], [2, 2])).toBe(true); // it is a hair stricter than the game, never looser
+    expect(surveyWay(l).findings.length).toBe(squeeze(p, q) ? 0 : 1);
+    shut += +!squeeze(p, q);
+  }
+  expect(shut).toBeGreaterThan(0);
 });

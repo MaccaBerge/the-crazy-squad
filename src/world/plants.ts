@@ -7,8 +7,12 @@ export type PlantColour = (typeof PLANT_COLOURS)[number];
 export interface PlantLook {
   size: number; // per cent of the usual
   colour: PlantColour;
+  x: number; // how far it stands from the middle of its tile, in world px
+  y: number;
 }
-export const DEFAULT_PLANT: Readonly<PlantLook> = { size: 100, colour: 'natural' };
+export const DEFAULT_PLANT: Readonly<PlantLook> = { size: 100, colour: 'natural', x: 0, y: 0 };
+/** The furthest a plant stands from the middle, so its foot stays on its tile. */
+export const FURTHEST = 7;
 export const SIZES = [50, 160] as const;
 /** Rocks have no leaves to colour. */
 export const hasColour = (kind: string) => kind !== 'granite';
@@ -18,12 +22,13 @@ const clamp = (v: unknown, [lo, hi]: readonly [number, number], usual: number) =
 /** Reads the `plant` key of a thing. Anything missing or odd becomes the usual. */
 export function readPlant(data: unknown): PlantLook {
   const p = (data && typeof data === 'object' ? data : {}) as Partial<PlantLook>;
-  return { size: clamp(p.size, SIZES, DEFAULT_PLANT.size), colour: PLANT_COLOURS.includes(p.colour as PlantColour) ? p.colour! : 'natural' };
+  return { size: clamp(p.size, SIZES, DEFAULT_PLANT.size), colour: PLANT_COLOURS.includes(p.colour as PlantColour) ? p.colour! : 'natural', x: clamp(p.x, [-FURTHEST, FURTHEST], 0) || 0, y: clamp(p.y, [-FURTHEST, FURTHEST], 0) || 0 };
 }
 /** Only what is not as usual, or undefined. */
 export function writePlant(data: unknown): Partial<PlantLook> | undefined {
-  const { size, colour } = readPlant(data);
-  return size === 100 && colour === 'natural' ? undefined : { ...(size === 100 ? {} : { size }), ...(colour === 'natural' ? {} : { colour }) };
+  const { size, colour, x, y } = readPlant(data);
+  const changed = { ...(size === 100 ? {} : { size }), ...(colour === 'natural' ? {} : { colour }), ...(x ? { x } : {}), ...(y ? { y } : {}) };
+  return Object.keys(changed).length ? changed : undefined;
 }
 
 type RGB = readonly [number, number, number];

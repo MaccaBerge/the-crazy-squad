@@ -10,7 +10,7 @@ entity: src/world/plants.ts
 
 # Plants
 
-`src/world/plants.ts`: how one plant differs from the usual (size, colour), and how much grows by itself (`Wild`). `src/editor/grow.ts` decides what the Plants brush grows where.
+`src/world/plants.ts`: how one plant differs from the usual (size, colour, how far it stands from the middle of its tile), and how much grows by itself (`Wild`). `src/editor/grow.ts` decides what the Plants brush grows where.
 
 ## Why this shape
 
@@ -19,7 +19,9 @@ What the brush grows is saved as ordinary things, so the game knows nothing of b
 ## Shape
 
 - `readPlant`, `writePlant`, `readWild`, `writeWild`: from and to the level file. As usual is left out
+- `standsAt`, `offTheMiddle`, `farthest` (`valleyNature.ts`): where on its tile a plant stands, and a place that leans away from water, cliffs and paths. The game, the editor and the check of the way all ask `standsAt`
 - `recolour`: paints a plant's pixels in another colour. The game keeps the result as a texture named `<picture>~<colour>`
+- `loosen` (`grow.ts`): takes every plant in a level off the middle, or back
 - `grow`, `Planting`, `clearPlants`, `keepWild` (`src/editor/grow.ts`): the brush, the area that follows the settings, and wild plants made into things
 - `onlyInView` (`src/world/inView.ts`): takes plants out of view off the display list, so a big forest stays quick
 
@@ -34,7 +36,8 @@ What the brush grows is saved as ordinary things, so the game knows nothing of b
 - **Hits:** every saved level, if the wild plants' rules or seed change: ferns and rocks move.
 - **Hits:** code that looks up a plant by its texture name. Match the part before the first `~`, as `summerPalette.ts` and `valleyWeather.ts` do.
 - **Hits:** `terrainShadows.ts`. With more than `WOOD` trees near the view, still shadows are refreshed in turns.
-- **Does not hit:** where the squad can walk. A trunk blocks the same however big or small its tree is drawn.
+- **Hits:** the way through a level, if `farthest` grows for trees. With 4 px there is always room between two tiles side by side; `way.test.ts` walks it. Corner to corner, `squeeze` in `way.ts` decides.
+- **Does not hit:** where the squad can walk, if only sizes or colours change. A trunk blocks the same however big or small its tree is drawn.
 
 ## See
 
