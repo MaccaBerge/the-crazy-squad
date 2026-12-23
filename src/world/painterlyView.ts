@@ -28,6 +28,7 @@ import { daySeconds, ValleyClock } from './valleyClock';
 import type { AirSpot } from './painterly/air';
 import { Drops, fallMist } from './painterly/drops';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from './painterly/moment';
+import { layered } from './painterly/layers';
 import { flora, INK, type Flora, type FloraId } from './painterly/pack';
 import { placed, trunksOf, type Planted } from './painterly/place';
 import { basinsOf, type Basins } from './painterly/puddles';
@@ -121,6 +122,7 @@ export class PainterlyView {
       this.lamps.push({ ...project(x, y, z), z, kind: l.kind, look: l.look });
       this.trunks.push({ x, y, z });
     }
+    layered(this.sprigs.map(({ a, key, quad: { x, y }, root: { z }, flip }) => ({ a, key, x, y, z, flip }))).forEach((key, i) => { this.sprigs[i].key = key; });
     this.sprigs.sort((a, b) => a.key - b.key);
     for (const s of this.sprigs) { if (!yields(s.a)) continue; const k = Math.floor(s.root.y / TILE) * w + Math.floor(s.root.x / TILE), on = this.byTile.get(k); if (on) on.push(s); else this.byTile.set(k, [s]); }
     this.drops = new Drops(grid);

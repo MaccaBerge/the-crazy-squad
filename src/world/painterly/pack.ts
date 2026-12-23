@@ -53,7 +53,7 @@ export interface Flora {
   sy: number;
   anchor: number[]; // the foot, in the picture
   bounds: number[]; // left, top, right, bottom of what shows
-  layer: string; // 'ground': always under whoever walks there
+  layer: string; // 'ground': always under whoever walks there (layers.ts)
   collision: number[][]; // the middles of 5 px circles nobody walks through, in world px from the foot
   height: number; // how high it blocks sight and shots
   fade: boolean; // turns see-through when the squad's active member is behind it

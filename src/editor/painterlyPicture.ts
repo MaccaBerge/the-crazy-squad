@@ -11,6 +11,7 @@ import { spotOf } from '../world/offGrid';
 import { isLight, type Lamp } from '../world/lighting';
 import { isAir, readAir } from '../world/painterly/air';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
+import { layered } from '../world/painterly/layers';
 import { flora, isFlora, PASS, type FloraId } from '../world/painterly/pack';
 import { placed } from '../world/painterly/place';
 import { poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
@@ -38,6 +39,12 @@ export function floraItem(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' 
   const a = flora(kind), p = placed(a, t), z = surfaceZ(l.grid, p.x, p.y), at = project(p.x, p.y, z), h = tileAt(l.grid, t.x, t.y)?.h ?? 0;
   const low = a.layer === 'ground', depth = !low ? sortKey(p.x, p.y, z) : h ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + 0.5 + (p.x + p.y) * 1e-6 : SMALL + p.x + p.y;
   return { cut: { img: art.painterly.poses, ...poseCut(kind) }, x: Math.round(at.x), y: Math.round(at.y), ox: a.anchor[0] + POSE_PAD, oy: a.anchor[1], scale: 1, depth, flip: t.flip, thing, plant: a, z, casts: a.canopy };
+}
+
+/** The list back to front, with small plants over what they grow in front of. The items given stay as they are: the editor keeps them. */
+export function inOrder(items: readonly Item[]): Item[] {
+  const plants = items.filter((i) => i.plant), keys = layered(plants.map((i) => ({ a: i.plant!, x: i.x, y: i.y, z: i.z!, flip: i.flip, key: i.depth }))), up = new Map(plants.map((i, n) => [i, keys[n]]));
+  return items.map((i) => { const depth = up.get(i) ?? i.depth; return depth === i.depth ? i : { ...i, depth }; }).sort((a, b) => a.depth - b.depth);
 }
 
 /** A cracked wall or a false cliff, in the pictures of the cliffs. */
