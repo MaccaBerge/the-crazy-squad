@@ -1,5 +1,5 @@
 // What a description can say beyond the picture and its foot: ground that is solid in more than one place, where it shines, what
-// rises from it, what it sounds like and how it stands in the sun and the wind.
+// rises from it, what it sounds like, how it stands in the sun and the wind, and what the squad can do with it.
 // Each part reads and writes its own field. Places on the picture are in px from its top left corner.
 
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
@@ -30,6 +30,20 @@ export interface Cast { size: number; turn: number } // per cent of the usual le
 export interface Growth { on: Material[]; often: number; apart: number }
 export const GROWTH = { often: [10, 500], apart: [0, 12] } as const;
 export const usualGrowth = (): Growth => ({ on: ['forest-grass', 'deep-floor'], often: 100, apart: 0 });
+/** What the squad can do with it, and what comes of that. */
+export interface Action {
+  does: Deed;
+  hits: number; // to break it: how many ordinary blows
+  gives?: Gift; // when it breaks, opens or is picked up; once for each one placed
+  then?: string; // the id of the asset it turns into. Without it what breaks or is picked up is gone, and what opens stays as it is
+  text?: string; // to read, for those placed without words of their own
+}
+export const DEEDS = ['break', 'open', 'push', 'read', 'take'] as const;
+export type Deed = (typeof DEEDS)[number];
+/** A dog treat to pick up, health for everyone, or the golden power. */
+export const GIFTS = ['treat', 'health', 'power'] as const;
+export type Gift = (typeof GIFTS)[number];
+export const HITS = [1, 12] as const, WORDS = 400; // letters
 export const MOST = { solid: 8, lights: 4, effects: 6 } as const;
 export const AMOUNT = [20, 300] as const, SHADOW = { size: [0, 200], turn: [-90, 90] } as const, BEND = [25, 250] as const;
 export const HEARD = 6; // tiles, as a campfire
@@ -131,6 +145,25 @@ export function readCast(data: unknown, no: No): Cast | undefined {
 }
 export const writeCast = ({ size, turn }: Cast) => ({ size, ...(turn ? { turn } : {}) });
 export const readBend = (data: unknown, no: No): number | undefined => (data === undefined || data === 100 ? undefined : within(data, 'bend', BEND, 100, no));
+
+// ---------- what the squad can do with it ----------
+
+export function readAction(data: unknown, self: string, no: No): Action | undefined {
+  const d = inside(data, 'action', ['does', 'hits', 'gives', 'then', 'text'], no), say: No = (text) => no(`action: ${text}`);
+  if (!d) return;
+  const { does, gives, then, text } = d;
+  if (!DEEDS.includes(does as Deed)) return say(`"does" must be one of: ${DEEDS.join(', ')}.`), undefined;
+  if (gives !== undefined && !GIFTS.includes(gives as Gift)) say(`"gives" must be one of: ${GIFTS.join(', ')}.`);
+  if (then !== undefined && (typeof then !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(then) || then.length > 48 || then === self)) say('"then" must be the id of another asset, the one it turns into.');
+  if (text !== undefined && (typeof text !== 'string' || text.length > WORDS)) say(`"text" must be at most ${WORDS} letters.`);
+  return tidyAction({ does: does as Deed, hits: within(d.hits, 'hits', HITS, 3, say), gives: gives as Gift, then: then as string, text: typeof text === 'string' ? text : undefined });
+}
+/** Only what counts for what it does. */
+export function tidyAction({ does, hits, gives, then, text }: Action): Action {
+  const turns = does === 'break' || does === 'open' || does === 'take';
+  return { does, hits: does === 'break' ? hits : 3, ...(turns && gives ? { gives } : {}), ...(turns && then ? { then } : {}), ...(does === 'read' && text?.trim() ? { text: text.trim() } : {}) };
+}
+export const writeAction = ({ hits, ...a }: Action) => ({ ...a, ...(hits === 3 ? {} : { hits }) });
 
 // ---------- the Nature brush ----------
 

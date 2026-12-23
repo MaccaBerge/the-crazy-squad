@@ -11,6 +11,7 @@ export const PARTS = {
   lights: { name: 'Light', has: (c: Card) => !!c.lights },
   effects: { name: 'Effects', has: (c: Card) => !!c.effects },
   sound: { name: 'Sound', has: (c: Card) => !!c.sound },
+  action: { name: 'Actions', has: (c: Card) => !!c.action },
   grows: { name: 'Nature brush', has: (c: Card) => !!c.grows },
   air: { name: 'Shadow and wind', has: (c: Card) => !!c.shadow || !!c.bend },
 } as const satisfies Record<string, { name: string; has: (c: Card) => boolean }>;
@@ -37,6 +38,7 @@ export function carry(from: Card, parts: readonly PartOf[], to: Pick<Card, 'foot
   if (does('blocks')) Object.assign(out, { blocks: [...from.blocks], solid: from.solid?.map((b) => [...b]), cover: from.cover });
   if (does('effects')) out.effects = from.effects?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
   if (does('sound')) out.sound = from.sound && { ...from.sound };
+  if (does('action')) out.action = from.action && { ...from.action, then: from.action.then === to.id ? undefined : from.action.then };
   if (does('grows')) out.grows = from.grows && { ...from.grows, on: [...from.grows.on] };
   if (does('air')) Object.assign(out, { shadow: from.shadow && { ...from.shadow }, bend: from.bend });
   if (does('lights')) out.lights = from.lights?.map((g) => ({ ...g, at: moved(g.at, from, to) }));

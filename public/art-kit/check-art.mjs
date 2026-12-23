@@ -143,6 +143,20 @@ var GROWTH = {
 	often: [10, 500],
 	apart: [0, 12]
 };
+var DEEDS = [
+	"break",
+	"open",
+	"push",
+	"read",
+	"take"
+];
+/** A dog treat to pick up, health for everyone, or the golden power. */
+var GIFTS = [
+	"treat",
+	"health",
+	"power"
+];
+var HITS = [1, 12];
 var MOST = {
 	solid: 8,
 	lights: 4,
@@ -310,6 +324,43 @@ var writeCast = ({ size, turn }) => ({
 	...turn ? { turn } : {}
 });
 var readBend = (data, no) => data === void 0 || data === 100 ? void 0 : within(data, "bend", BEND, 100, no);
+function readAction(data, self, no) {
+	const d = inside(data, "action", [
+		"does",
+		"hits",
+		"gives",
+		"then",
+		"text"
+	], no), say = (text) => no(`action: ${text}`);
+	if (!d) return;
+	const { does, gives, then, text } = d;
+	if (!DEEDS.includes(does)) return say(`"does" must be one of: ${DEEDS.join(", ")}.`), void 0;
+	if (gives !== void 0 && !GIFTS.includes(gives)) say(`"gives" must be one of: ${GIFTS.join(", ")}.`);
+	if (then !== void 0 && (typeof then !== "string" || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(then) || then.length > 48 || then === self)) say("\"then\" must be the id of another asset, the one it turns into.");
+	if (text !== void 0 && (typeof text !== "string" || text.length > 400)) say(`"text" must be at most 400 letters.`);
+	return tidyAction({
+		does,
+		hits: within(d.hits, "hits", HITS, 3, say),
+		gives,
+		then,
+		text: typeof text === "string" ? text : void 0
+	});
+}
+/** Only what counts for what it does. */
+function tidyAction({ does, hits, gives, then, text }) {
+	const turns = does === "break" || does === "open" || does === "take";
+	return {
+		does,
+		hits: does === "break" ? hits : 3,
+		...turns && gives ? { gives } : {},
+		...turns && then ? { then } : {},
+		...does === "read" && text?.trim() ? { text: text.trim() } : {}
+	};
+}
+var writeAction = ({ hits, ...a }) => ({
+	...a,
+	...hits === 3 ? {} : { hits }
+});
 function readGrowth(data, no) {
 	const d = inside(data, "grows", [
 		"on",
@@ -366,6 +417,7 @@ var FIELDS = [
 	"sound",
 	"shadow",
 	"bend",
+	"action",
 	"grows",
 	"of",
 	"cover",
@@ -413,7 +465,7 @@ function readCard(data) {
 	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
 	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
 	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
-	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), grows = readGrowth(d.grows, no), of = d.of;
+	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), action = readAction(d.action, id, no), grows = readGrowth(d.grows, no), of = d.of;
 	if (of !== void 0 && (typeof of !== "string" || !SLUG.test(of) || of.length > LIMITS.id || of === id)) no("\"of\" must be the id of another asset, the one this is another look of.");
 	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
 	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
@@ -454,6 +506,7 @@ function readCard(data) {
 			...sound ? { sound } : {},
 			...shadow ? { shadow } : {},
 			...bend ? { bend } : {},
+			...action ? { action } : {},
 			...grows ? { grows } : {},
 			...of ? { of } : {},
 			words,
@@ -489,6 +542,7 @@ function cardText(c) {
 		...c.sound ? { sound: writeHum(c.sound) } : {},
 		...c.shadow ? { shadow: writeCast(c.shadow) } : {},
 		...c.bend ? { bend: c.bend } : {},
+		...c.action ? { action: writeAction(c.action) } : {},
 		...c.grows ? { grows: writeGrowth(c.grows) } : {},
 		...c.of ? { of: c.of } : {},
 		...c.words.length ? { words: c.words } : {},

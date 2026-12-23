@@ -2,7 +2,7 @@
 // still waits in the inbox. In the browser's own database, which the editor and the game it plays share.
 
 import { FLORA, shelve } from '../world/painterly/pack';
-import { libId, readCard, type Card, type LibId } from './card';
+import { cardText, libId, readCard, type Card, type LibId } from './card';
 import type { Parcel } from './intake';
 import { setPicture } from './pictures';
 
@@ -41,6 +41,16 @@ export function use(card: Card, png: Uint8Array<ArrayBuffer>) {
   const id = libId(card.id), old = urls.get(id), url = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
   urls.set(id, url), setPicture(id, url), shelve(card);
   if (old) setTimeout(() => URL.revokeObjectURL(old), 60_000); // it may be loading right now
+}
+
+const TRIAL_KEY = 'crazy-squad/art-trial';
+/** What is tried out in the game right now, saved or not. The game that the editor starts takes it into use over all else. */
+export function setTrial(all?: readonly { card: Card; png: Uint8Array }[]) {
+  if (!all) return sessionStorage.removeItem(TRIAL_KEY);
+  sessionStorage.setItem(TRIAL_KEY, JSON.stringify(all.map(({ card, png }) => ({ card: cardText(card), png: Array.from(png, (b) => String.fromCharCode(b)).join('') }))));
+}
+export function useTrial() {
+  try { for (const { card: text, png } of JSON.parse(sessionStorage.getItem(TRIAL_KEY) ?? '[]') as { card: string; png: string }[]) { const { card } = readCard(JSON.parse(text)); if (card) use(card, Uint8Array.from(png, (c) => c.charCodeAt(0))); } } catch (e) { console.error('The art to try could not be read:', e); }
 }
 
 /** Takes this computer's own art into use, where it is newer than what came with the game. */

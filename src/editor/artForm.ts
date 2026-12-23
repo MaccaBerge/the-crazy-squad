@@ -3,7 +3,7 @@
 
 import { GROUPS, LIMITS, toFlora, type Card, type Group } from '../library/card';
 import { PARTS, type PartOf } from '../library/carry';
-import { AMOUNT, BEND, boxesOf, EFFECTS, FAR, GLOW_RANGES, GROWTH, MOST, SHADOW, type Box, type Effect, type EffectKind, type Glow } from '../library/extras';
+import { AMOUNT, BEND, boxesOf, DEEDS, EFFECTS, FAR, GLOW_RANGES, GROWTH, HITS, MOST, SHADOW, WORDS, type Box, type Deed, type Effect, type EffectKind, type Glow } from '../library/extras';
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
 import { LOOPS, VOICE_RANGES, type Loop } from '../world/levelSound';
 import { casts } from '../world/painterly/parts';
@@ -14,7 +14,8 @@ import { slider } from './widgets';
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const GROUP_NAMES: Record<Group, string> = { tree: 'Tree', bush: 'Bush', plant: 'Small plant', stone: 'Rock', wood: 'Dead wood', prop: 'Prop', building: 'Building' };
-export const PART_NAMES = { basics: 'Basics', ground: 'Blocking', lights: 'Light and shadow', effects: 'Effects and sound' } as const;
+export const PART_NAMES = { basics: 'Basics', ground: 'Blocking', lights: 'Light and shadow', effects: 'Effects and sound', action: 'Actions' } as const;
+export const DEED_NAMES: Record<Deed, string> = { break: 'Break it', open: 'Open it', push: 'Push it', read: 'Read it', take: 'Pick it up' };
 const EFFECT_NAMES: Record<EffectKind, string> = { smoke: 'Smoke', sparks: 'Sparks', flies: 'Fireflies', drips: 'Dripping water' };
 const LOOP_NAMES: Record<Loop, string> = { fire: 'Crackling fire', hum: 'Humming', creak: 'Creaking wood', drip: 'Dripping', river: 'Running water', falls: 'Waterfall', wind: 'Wind', birds: 'Birds', crickets: 'Crickets', rain: 'Rain' };
 export type Part = keyof typeof PART_NAMES;
@@ -31,6 +32,8 @@ export interface Shown {
   pick: number;
   /** All the looks of it, the one the others belong to first, when there are several. */
   looks?: readonly { id: string; name: string }[];
+  /** All that it could turn into. */
+  others?: readonly { id: string; name: string }[];
   hears?: string; // the loop that is being listened to
 }
 
@@ -93,6 +96,22 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => st
         ${all.length < MOST.effects ? `<div class="artadd" role="group" aria-label="Add an effect">${EFFECTS.map((k) => `<button class="wide" data-do="effect" data-v="${k}">+ ${EFFECT_NAMES[k]}</button>`).join('')}</div>` : ''}
         <label class="field artnext"><span>Sound</span><select id="art-loop" data-f="loop"><option value="">None</option>${(Object.keys(LOOP_NAMES) as Loop[]).filter((l) => LOOPS.includes(l)).map((l) => `<option value="${l}"${l === sound?.loop ? ' selected' : ''}>${LOOP_NAMES[l]}</option>`).join('')}</select></label>
         ${sound ? `${slider('far', 'Heard from', sound.reach, VOICE_RANGES.reach, 'tiles', 1)}${slider('loud', 'Loudness', sound.loud, VOICE_RANGES.loud, 'share')}<button class="wide" data-do="listen" aria-pressed="${s.hears === sound.loop}">${s.hears === sound.loop ? 'Stop' : 'Listen'}</button><p>It gets louder as the squad comes closer.</p>` : ''}`;
+    },
+  },
+  action: {
+    sum: ({ d }) => (d.action && DEED_NAMES[d.action.does]) ?? 'None',
+    body: (s) => {
+      const a = s.d.action, turns = a && a.does !== 'push' && a.does !== 'read', pick = (f: string, name: string, now: string, all: readonly (readonly [string, string])[]) => `<label class="field"><span>${name}</span><select id="art-${f}" data-f="${f}">${all.map(([v, n]) => `<option value="${v}"${v === now ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>`;
+      const others = s.others ?? [], lost = a?.then && !others.some((o) => o.id === a.then) ? [[a.then, `${a.then} (not here)`] as const] : [];
+      const how: Record<Deed, string> = {
+        break: 'Every attack counts, and hard ones count for more. Then it flies apart.', open: 'The squad opens it with F. Two assets that turn into each other make a door that opens and shuts.',
+        push: boxesIn(s.d).length ? 'It slides one tile when the squad walks against it, as long as the ground behind it is free and flat.' : 'Give it a shape under “Blocking” first. The squad can only push what it bumps into.',
+        read: 'The squad reads it with F. Click one in a level to write on just that one.', take: 'The squad picks it up by walking to it.',
+      };
+      return `${pick('does', 'Action', a?.does ?? '', [['', 'None'], ...DEEDS.map((k) => [k, DEED_NAMES[k]] as const)])}
+        ${a ? `<p>${how[a.does]}</p>` : ''}${a?.does === 'break' ? slider('hits', 'It takes', a.hits ?? 3, HITS, 'blows', 1) : ''}
+        ${turns ? `${pick('gives', 'It gives', a.gives ?? '', [['', 'Nothing'], ['treat', 'A dog treat'], ['health', 'Health for everyone'], ['power', 'Golden power']])}${pick('then', 'Turns into', a.then ?? '', [['', a.does === 'open' ? 'It stays as it is' : 'Nothing, it is gone'], ...lost, ...others.map((o) => [o.id, o.name] as const)])}` : ''}
+        ${a?.does === 'read' ? `<label class="artsay"><span>What it says</span><textarea id="art-text" data-f="text" rows="4" maxlength="${WORDS}" placeholder="A new line starts a new page.">${esc(a.text ?? '')}</textarea></label>` : ''}`;
     },
   },
 };

@@ -61,9 +61,12 @@ The settings are in sections, and one is open at a time. What is open decides wh
 | Blocking | up to 8 shapes nobody walks through. Their corners are dragged |
 | Light and shadow | up to 4 lights: where, colour, reach, strength, flicker, by day too. The length and the direction of its shadow |
 | Effects and sound | up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
+| Actions | what the squad can do with it: break, open, push, read or pick up. How many blows it takes, what it gives, and which asset it turns into |
 
 - **"Change several at once"** changes those that are ticked. It never touches what they don't have in common until it is set.
 - **Several looks:** "Make them looks of ..." joins those that are ticked. Each stays an asset of its own, with a foot and a shape of its own, and names the first one in `of`. The tools offer the first only, and each one placed gets one of the looks. "Another look" on a placed one takes the next.
+- **"Try it in the game"** walks round it in a small clearing, as it is set now, saved or not. What it turns into comes along. "Back to the library" goes on where you were.
+- **Actions in a level:** a checkpoint remembers what was broken, opened, moved and picked up. Each one gives what it holds once. Two assets that open into each other are a door, and it never shuts on anyone. What is pushed goes one tile over flat, dry, free ground. A sign can say something of its own in each place it stands: click it in the level. Checks counts what the squad can break, open or push as a way through.
 - **"Copy these settings"** takes the kind, the blocking or the light of one asset to another, or to all that are ticked. Places are measured from the foot, so they land alike on pictures of other sizes.
 - **Changes are kept while you look at others** and are marked "Changed, not saved" until they are saved.
 

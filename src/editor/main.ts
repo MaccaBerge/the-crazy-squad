@@ -71,7 +71,7 @@ import { devLink, type Link } from '../project/link';
 import { Shared, type Shelf } from '../project/sync';
 import { Library } from './library';
 import { libId } from '../library/card';
-import { useMine } from '../library/mine';
+import { setTrial, useMine } from '../library/mine';
 import { pressed, whose, type Command } from './shortcuts';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 
@@ -111,6 +111,7 @@ function run(art: Art) {
     listen: (loop) => { quiet(); if (loop) listen(`loop:${loop}`).catch(console.error); },
     uses: (id) => levels.reduce((n, l) => n + l.things.filter((t) => t.kind === libId(id)).length, 0),
     place: (id) => (doc.whole.look === 'painterly' && !indoors() ? inHand(libId(id)) : ($('hint').textContent = 'The art library is for levels in the Twilight look.')),
+    tryOut(level, with_) { if (!playing) quiet(), setTrial(with_), (trying = true), start(writeLevel(level)); },
     closed() { void art.painterly.restock().then(() => { (drawn = -1), refresh(); }), view.focus(); },
   }, window.desktop?.github);
   /** The library is not what it was: the level and the tools show it. */
@@ -956,7 +957,7 @@ function run(art: Art) {
     const lamp = picked && isPlaced(picked.kind) ? picked : undefined, voice = picked && isSound(picked.kind) ? picked : undefined;
     if (picked && isPlant(picked.kind)) lookAct(doc, picked, what, v);
     if (picked && what === 'art-card') return openArt(picked.kind.slice(4));
-    if (picked && isFlora(picked.kind)) floraAct(doc, picked, what);
+    if (picked && isFlora(picked.kind) && floraAct(doc, picked, what, v)) return void (clearTimeout(typing), (typing = setTimeout(typed, 700)));
     if (picked && what === 'nudge') nudge(picked, v);
     if (what === 'soak') o.soak = !o.soak;
     if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
@@ -1340,19 +1341,24 @@ function run(art: Art) {
       if (h) file.things.find((t) => t.kind === 'cabin' && t.x === h.x && t.y === h.y)!.inside!.things.push({ kind: 'start', ...nearestStand(doc.level, middle ?? floor()) });
       else if (middle && start) Object.assign(start, nearestStand(doc.level, middle));
     }
+    setTrial(), start(file, scene ? `&scene=${h ? roomPlace(placeId(h), scene) : placeId(scene)}` : '');
+  }
+  /** Whether it is art that is tried, in a level of its own. */
+  let trying = false;
+  function start(file: LevelFile, more = '') {
     draft = file;
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(file));
     const frame = (playing = document.createElement('iframe'));
     frame.id = 'game';
     frame.title = 'The game';
-    frame.src = `${import.meta.env.BASE_URL}?map=iso&level=draft${scene ? `&scene=${h ? roomPlace(placeId(h), scene) : placeId(scene)}` : ''}`;
+    frame.src = `${import.meta.env.BASE_URL}?map=iso&level=draft${more}`;
     frame.onload = () => {
       frame.contentWindow?.focus();
       frame.contentWindow?.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.stopImmediatePropagation(), stop(); }, true);
     };
     $('playbar').before(frame);
     $('playtip').textContent = 'WASD to walk, J to attack, F to use and read on, 1 to 4 to swap';
-    $('playbar').hidden = false;
+    $('playbar').hidden = false, ($('tune').hidden = trying), ($('stop').textContent = trying ? 'Back to the library' : 'Back to building');
     document.body.classList.add('playing');
   }
   let draft: LevelFile | undefined;
@@ -1381,6 +1387,7 @@ function run(art: Art) {
     document.body.classList.remove('playing');
     view.focus();
     redraw();
+    if (trying) (trying = false), setTrial(), artBox.back();
   }
   $('play').onclick = $('here').onclick = () => play(true);
   $('from').onclick = () => play(false);

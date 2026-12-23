@@ -13,6 +13,7 @@ import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, write
 import { isAir, readAir, writeAir, type AirKind, type AirLook } from './painterly/air';
 import { readGrove, writeGrove, type Grove, type GroveFile } from './painterly/groves';
 import { isLib } from '../library/card';
+import { WORDS } from '../library/extras';
 import { FLORA, flora, isFlora, type FloraId } from './painterly/pack';
 import { placed, roam, touched } from './painterly/place';
 import { PAINTERLY_LIGHT } from './painterly/sky';
@@ -63,6 +64,7 @@ export interface Thing {
   dy?: number;
   // Painterly Twilight only (painterly/):
   made?: number; // the grove that grew it; a plant changed by hand has none
+  says?: string; // what is written on it, when it can be read
   locked?: boolean; // a plant that growing again leaves alone
   air?: Partial<AirLook>; // light or air in one place: what is not as usual about it
   inside?: Level; // a building the squad can go into (rooms.ts); without it, the cabin's painted room
@@ -84,7 +86,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -126,7 +128,7 @@ function ownFields(t: Thing): Partial<Thing> {
   if (!hasOffset(t.kind)) return {};
   const plant = isFlora(t.kind), dx = onTile(t.dx), dy = onTile(t.dy);
   const look = isAir(t.kind) ? writeAir(t.kind, t.air) : undefined;
-  return { ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(plant && Number.isInteger(t.made) ? { made: t.made } : {}), ...(plant && t.locked ? { locked: true } : {}), ...(look ? { air: look } : {}) };
+  return { ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(plant && Number.isInteger(t.made) ? { made: t.made } : {}), ...(plant && t.locked ? { locked: true } : {}), ...(plant && typeof t.says === 'string' && t.says.trim() ? { says: t.says.slice(0, WORDS) } : {}), ...(look ? { air: look } : {}) };
 }
 
 /** A thing with every field checked and in a fixed order. For reading a file and for writing one. */
@@ -161,7 +163,7 @@ export function writeLevel(l: Level): LevelFile {
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -191,7 +193,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
@@ -263,9 +265,9 @@ export function toIsoLevel(from: Level): IsoLevel {
     else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip, ...(t.plant ? { look: t.plant } : {}) });
     else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: at.x, ty: at.y, ...(t.lamp ? { look: t.lamp } : {}) });
     else if (isFlora(t.kind)) {
-      flora.push({ kind: t.kind, x: t.x, y: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, flip: !!t.flip });
+      flora.push({ kind: t.kind, x: t.x, y: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, flip: !!t.flip, ...(t.says ? { says: t.says } : {}) });
       const heard = FLORA.get(t.kind)?.card?.sound, at = spotOf(t);
-      if (heard) sounds.push({ ...heard, x: at.x / TILE, y: at.y / TILE });
+      if (heard) sounds.push({ ...heard, x: at.x / TILE, y: at.y / TILE, of: flora.length - 1 });
     }
     else if (isAir(t.kind)) air.push({ kind: t.kind, tx: t.x, ty: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, look: readAir(t.kind, t.air) });
     else if (t.kind === 'sunbeam') beams.push({ tx: at.x, ty: at.y });
