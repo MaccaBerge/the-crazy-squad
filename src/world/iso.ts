@@ -187,6 +187,50 @@ export function moveFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Fe
   return p;
 }
 
+const rotated = (v: Vec, deg: number): Vec => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }; };
+/** How far beside an edge someone may walk into it and still be helped round it, in px. */
+const ROUND = 6;
+/** Which way to go when something is dead ahead, with how much of the speed, or nothing: then you stand still. */
+function sidestep(u: Vec, len: number, fits: (d: Vec) => boolean): Vec | undefined {
+  const open = [90, -90].map((a) => rotated(u, a)).filter((t) => {
+    for (let n = 1; n <= ROUND; n++) { const at = { x: t.x * n, y: t.y * n }; if (!fits(at)) return false; if (fits({ x: at.x + u.x * 3, y: at.y + u.y * 3 })) return true; }
+    return false;
+  });
+  if (open.length === 1) return { x: open[0].x * 0.6, y: open[0].y * 0.6 }; // it only catches your edge
+  // Up and left together run straight into a face that slopes on screen. What is seen decides: the way along it that is more up and left.
+  const k = { x: (u.x - u.y) * Math.SQRT1_2, y: (u.x + u.y) * Math.SQRT1_2 };
+  let best: Vec | undefined, most = 0.2;
+  for (const side of [1, -1]) for (let a = 85; a <= 130; a += 5) {
+    const t = rotated(u, a * side);
+    const s = worldToScreenDir(t), much = (s.x * k.x + s.y * k.y) / Math.hypot(s.x, s.y), d = { x: t.x * much, y: t.y * much };
+    if (much <= most || !fits({ x: d.x * len, y: d.y * len })) continue;
+    most = much, best = d;
+    break;
+  }
+  return best;
+}
+/** Walking, for the squad: like `moveFeet`, but whoever walks into something at an angle glides along it, whatever its
+ * shape, and slower the more they push into it. Straight into it they stand still. */
+export function glideFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Feet, trunks: readonly Trunk[] = []): Vec {
+  const count = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))), len = Math.hypot(dx, dy) / count, p = { ...from };
+  if (!count) return p;
+  const u = { x: dx / count / len, y: dy / count / len };
+  const fits = (d: Vec) => fitsFeet(g, { x: p.x + d.x, y: p.y + d.y }, body, trunks, p);
+  for (let i = 0; i < count; i++) {
+    let go: Vec | undefined = u, most = 0;
+    if (!fits({ x: u.x * len, y: u.y * len })) {
+      go = undefined;
+      const consider = (d: Vec) => { const much = Math.hypot(d.x, d.y); if (much > most + 1e-6 && fits({ x: d.x * len, y: d.y * len })) most = much, go = d; };
+      consider({ x: u.x, y: 0 }), consider({ x: 0, y: u.y }); // along the grid, exactly
+      for (let a = 5; a < 85; a += 5) for (const s of [a, -a]) { const t = rotated(u, s), much = Math.cos((a * Math.PI) / 180); consider({ x: t.x * much, y: t.y * much }); }
+      if (most < 0.3) go = sidestep(u, len, fits) ?? go;
+      if (!go || !fits({ x: go.x * len, y: go.y * len })) break;
+    }
+    p.x += go.x * len, p.y += go.y * len;
+  }
+  return p;
+}
+
 /** Help a slightly off-centre approach to a narrow entrance. Allow stick drift
  * within 14 degrees of the lane, but leave deliberate diagonal steering alone.
  * The result is still swept against the terrain and never exceeds input speed. */

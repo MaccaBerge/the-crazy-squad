@@ -1,7 +1,7 @@
 import { isoTestLevel } from './isoTestLevel';
 import { SQUAD } from '../characters';
 import { describe, expect, it } from 'vitest';
-import { alignCrossing, fitsFeet, moveFeet, passable, project, screenToWorldDir, sortKey, stairPace, STEP, surfaceZ, unproject, worldToScreenDir, type IsoGrid, type IsoTile } from './iso';
+import { alignCrossing, fitsFeet, glideFeet, moveFeet, passable, project, screenToWorldDir, sortKey, stairPace, STEP, surfaceZ, unproject, worldToScreenDir, type IsoGrid, type IsoTile } from './iso';
 import { TILE } from './constants';
 import type { Vec } from '../movement';
 
@@ -264,4 +264,40 @@ it('the marked route connects the first stairs to the lookout in both directions
       expect(p).toEqual(target);
     }
   }
+});
+
+describe('gliding along what is in the way', () => {
+  const g = grid(Array(12).fill('0'.repeat(12))), body = { w: 8, h: 6 }, at = { x: 96, y: 96, z: 0 }, k = Math.SQRT1_2;
+  const face = Array.from({ length: 13 }, (_, i) => ({ x: 96, y: 72 + i * 4, z: 0 })); // looks down to the right
+  const walk = (trunks: typeof face, from: { x: number; y: number }, u: { x: number; y: number }, n = 30) => {
+    let p = from; const way = [p];
+    for (let i = 0; i < n; i++) { const q = glideFeet(g, p, u.x, u.y, body, trunks); expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeLessThanOrEqual(1.0001); expect(fitsFeet(g, q, body, trunks, p)).toBe(true); way.push((p = q)); }
+    return way;
+  };
+
+  it('walks as always where nothing is in the way', () => expect(glideFeet(g, { x: 20, y: 20 }, 1.5, 0.5, body)).toEqual(moveFeet(g, { x: 20, y: 20 }, 1.5, 0.5, body)));
+  it('glides along a face, slower than in the open', () => {
+    const end = walk(face, { x: 105.1, y: 96 }, { x: -k, y: -k }, 20).at(-1)!;
+    expect(end.x).toBeCloseTo(105.1, 0);
+    expect(96 - end.y).toBeCloseTo(20 * k, 0);
+  });
+  it('with up and left into a face that slopes on screen, it goes left along it', () => {
+    const end = walk(face, { x: 105.1, y: 96 }, { x: -1, y: 0 }, 30).at(-1)!;
+    expect(end.y - 96).toBeGreaterThan(6);
+    expect(end.y - 96).toBeLessThan(15);
+  });
+  it('stands still straight into a face that is level on screen', () => {
+    const level = Array.from({ length: 17 }, (_, i) => ({ x: 96 + (i - 8) * 3, y: 96 - (i - 8) * 3, z: 0 })), way = walk(level, { x: 106, y: 109 }, { x: -k, y: -k }, 60);
+    expect(Math.hypot(way[60].x - way[30].x, way[60].y - way[30].y)).toBeLessThan(1);
+  });
+  it('comes round a trunk without stopping, from any side', () => {
+    for (let d = 0; d < 360; d += 15) for (const off of [-3, 3]) {
+      const a = (d * Math.PI) / 180, u = { x: Math.cos(a), y: Math.sin(a) }, way = walk([at], { x: 96 - u.x * 16 - u.y * off, y: 99 - u.y * 16 + u.x * off }, u, 70), end = way.at(-1)!;
+      expect((end.x - 96) * u.x + (end.y - 99) * u.y, `${d} ${off}`).toBeGreaterThan(10);
+    }
+  });
+  it('stays out of a corner without shaking', () => {
+    const inside = [...face, ...Array.from({ length: 12 }, (_, i) => ({ x: 100 + i * 4, y: 72, z: 0 }))], way = walk(inside, { x: 112, y: 90 }, { x: -k, y: -k }, 60);
+    expect(Math.hypot(way[60].x - way[50].x, way[60].y - way[50].y)).toBeLessThan(0.5);
+  });
 });

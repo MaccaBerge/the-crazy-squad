@@ -89,11 +89,17 @@ export const around = (all: readonly Solid[]): Box => boundsIn(all.flatMap(outli
 // ---------- as the game knows it ----------
 
 const TILE = 16, R = 5; // px: what the game's trunks measure
+const CLOSE = 3; // px between circles along an edge, so that whoever glides along it finds no notches
 /** The middles of the circles that fill a block round the foot, in px. */
-export function circles([w, h]: readonly number[]): number[][] {
+export function circles([w, h]: readonly number[], apart = 9): number[][] {
   if (!w || !h) return [];
-  const along = (tiles: number) => { const free = Math.max(0, tiles * TILE / 2 - R), n = Math.ceil(2 * free / 9) + 1; return n < 2 ? [0] : Array.from({ length: n }, (_, i) => Math.round((2 * i / (n - 1) - 1) * free * 10) / 10); };
+  const along = (tiles: number) => { const free = Math.max(0, tiles * TILE / 2 - R), n = Math.ceil(2 * free / apart) + 1; return n < 2 ? [0] : Array.from({ length: n }, (_, i) => Math.round((2 * i / (n - 1) - 1) * free * 10) / 10); };
   return along(w).flatMap((x) => along(h).map((y) => [x, y]));
+}
+/** The same, and closer together along its sides. */
+function smooth(size: readonly number[]): number[][] {
+  const [fx, fy] = size.map((n) => Math.max(0, n * TILE / 2 - R)), side = ([x, y]: number[], by: number) => Math.abs(x) > fx - by || Math.abs(y) > fy - by;
+  return [...circles(size, CLOSE).filter((p) => side(p, 0.1)), ...circles(size).filter((p) => !side(p, 0.1))];
 }
 /** The same for a wall: rows along its line, close enough that nobody gets between. */
 function along(s: Drawn): number[][] {
@@ -102,7 +108,7 @@ function along(s: Drawn): number[][] {
   for (let i = 1, left = 0; i < line.length; i++) {
     const [a, b] = [line[i - 1], line[i]], long = off(a, b), dir: P = long ? [(b[0] - a[0]) / long, (b[1] - a[1]) / long] : [1, 0];
     let at = left;
-    for (; at < long; at += 6) add([a[0] + dir[0] * at, a[1] + dir[1] * at], dir);
+    for (; at < long; at += CLOSE) add([a[0] + dir[0] * at, a[1] + dir[1] * at], dir);
     left = at - long;
     if (i === line.length - 1) add(b, dir);
   }
@@ -113,8 +119,15 @@ function filled(edge: readonly P[]): number[][] {
   const all = edge.map(([x, y]) => [x * TILE, y * TILE] as const), [l, t, r, b] = boundsIn(all), step = Math.max(2, Math.max(r - l, b - t) / 56), spots: { p: P; deep: number }[] = [], out: P[] = [];
   for (let y = t + step / 2; y < b; y += step) for (let x = l + step / 2; x < r; x += step) if (inside(all, [x, y])) spots.push({ p: [x, y], deep: Math.min(...all.map((a, i) => off(nearestOn(a, all[(i + 1) % all.length], [x, y]), [x, y]))) });
   if (!spots.length) return [[(l + r) / 2, (t + b) / 2]];
-  const free = (p: P, by: number) => out.every((o) => off(o, p) > by), rim = R - 0.6 + step;
-  for (const { p, deep } of spots) if (deep >= R - 0.6 && deep < rim && free(p, 5)) out.push(p); // along the edge first, close together
+  const free = (p: P, by: number) => out.every((o) => off(o, p) > by), rim = R - 0.6 + step, deepAt = (p: P) => Math.min(...all.map((a, i) => off(nearestOn(a, all[(i + 1) % all.length], p), p)));
+  // Along the edge first, close together and all as far in, so the side is smooth.
+  all.forEach((a, i) => {
+    const b = all[(i + 1) % all.length], long = off(a, b);
+    if (long) for (let at = 0; at < long; at += 0.5) for (const s of [1, -1]) {
+      const p: P = [a[0] + (b[0] - a[0]) * at / long - (b[1] - a[1]) / long * R * s, a[1] + (b[1] - a[1]) * at / long + (b[0] - a[0]) / long * R * s];
+      if (free(p, CLOSE - 0.4) && inside(all, p) && deepAt(p) > R - 0.3) out.push(p);
+    }
+  });
   for (const { p, deep } of spots) if (deep >= rim && free(p, 6.5)) out.push(p);
   for (const { p } of spots) if (free(p, R + 2.5)) out.push(spots.reduce((best, o) => (o.deep > best.deep && off(o.p, p) <= R ? o : best), { p, deep: 0 }).p);
   return out.map((p) => [...p]);
@@ -124,7 +137,7 @@ const known = new WeakMap<Solid, number[][]>(); // the shapes are never changed,
 export function circlesIn(s: Solid): number[][] {
   let all = known.get(s);
   if (!all) {
-    if (!isDrawn(s) && !isRound(s)) { const b = frameOf(s), x = (b[0] + b[2]) * TILE / 2, y = (b[1] + b[3]) * TILE / 2; all = circles([b[2] - b[0], b[3] - b[1]]).map(([i, j]) => [...spin([x + i, y + j], [x, y], turnOf(s))]); } else all = isDrawn(s) && s.wide !== undefined ? along(s) : filled(outlineOf(s));
+    if (!isDrawn(s) && !isRound(s)) { const b = frameOf(s), x = (b[0] + b[2]) * TILE / 2, y = (b[1] + b[3]) * TILE / 2; all = smooth([b[2] - b[0], b[3] - b[1]]).map(([i, j]) => [...spin([x + i, y + j], [x, y], turnOf(s))]); } else all = isDrawn(s) && s.wide !== undefined ? along(s) : filled(outlineOf(s));
     known.set(s, (all = all.map((p) => p.map((n) => Math.round(n * 10) / 10 || 0))));
   }
   return all;

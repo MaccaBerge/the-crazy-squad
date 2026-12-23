@@ -106,6 +106,13 @@ Rules:
 
 Arcade separates on the X and Y axes separately, so pushing diagonally into a wall **slides along it**. That's already working in the test map. We keep the behaviour where, while sliding, you move at the speed of the free component, about 71% for a diagonal. If it ever feels bad, the fix is to give the full speed to the free axis when one axis is blocked. That's a few lines in `movement.ts`.
 
+**In isometric levels** the squad glides along whatever is in the way, also what is round or turned (`glideFeet` in `src/world/iso.ts`):
+
+- Pushed into at an angle, they follow the edge, slower the more they push into it.
+- Two keys together, such as up and left, run straight into the faces that slope on screen. They then go slowly along the face, the way that looks most like up and left.
+- One key straight into something: they stand still. If only the edge of the body catches, within 6 px of the way past, they step round it.
+- Dogs, lunges and knockbacks still use `moveFeet`, which only knows the two ways of the grid.
+
 ### Corner assist
 
 The standard top-down trick, seen in classic adventure games: if you walk into a wall and **only the edge of your body** catches a corner, the game nudges you sideways around it instead of stopping you dead.
