@@ -57,12 +57,13 @@ The settings are in sections, and one is open at a time. What is open decides wh
 
 | Section | What it holds |
 |---|---|
-| Basics | name, kind, words, how it behaves, how much it bends in the wind. The picture is dragged onto its foot |
+| Basics | name, kind, words, how it behaves, how much it bends in the wind. The picture is dragged onto its foot. Whether the Nature brush plants it, on what ground, how often and how far apart |
 | Blocking | up to 8 shapes nobody walks through. Their corners are dragged |
 | Light and shadow | up to 4 lights: where, colour, reach, strength, flicker, by day too. The length and the direction of its shadow |
 | Effects and sound | up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
 
 - **"Change several at once"** changes those that are ticked. It never touches what they don't have in common until it is set.
+- **Several looks:** "Make them looks of ..." joins those that are ticked. Each stays an asset of its own, with a foot and a shape of its own, and names the first one in `of`. The tools offer the first only, and each one placed gets one of the looks. "Another look" on a placed one takes the next.
 - **"Copy these settings"** takes the kind, the blocking or the light of one asset to another, or to all that are ticked. Places are measured from the foot, so they land alike on pictures of other sizes.
 - **Changes are kept while you look at others** and are marked "Changed, not saved" until they are saved.
 
@@ -78,4 +79,3 @@ The settings are in sections, and one is open at a time. What is open decides wh
 
 - Ground, cliffs and water. They fit together in sets, which one picture and one description can't say.
 - Things that are walked on or over: bridges, piers, ramps, stepping stones.
-- The nature brush uses the plants from Phase 5I, not the library's.

@@ -3,8 +3,9 @@
 
 import { LIMITS, libId, readCard, toFlora, type Card, type Group } from '../library/card';
 import { carry, forEach, partsOf, type PartOf } from '../library/carry';
-import { FAR, HEARD, solidFields, usualGlow, type Box, type EffectKind, type Glow } from '../library/extras';
+import { FAR, HEARD, solidFields, usualGlow, usualGrowth, type Box, type EffectKind, type Glow } from '../library/extras';
 import { casts } from '../world/painterly/parts';
+import type { Material } from '../world/painterly/materials';
 import type { Loop } from '../world/levelSound';
 import { decode } from '../library/intake';
 import { isAhead } from '../library/mine';
@@ -124,8 +125,8 @@ export class ArtDialog {
         <div class="artrows">${lib.inbox.map((n) => { const stops = n.remarks.filter((r) => r.stops).length, notes = n.remarks.length - stops; return this.row(n.key, String(n.draft.name || n.stem), stops ? 'no' : notes ? 'look' : 'ok', stops ? (stops === 1 ? '1 thing to fix' : `${stops} things to fix`) : notes ? 'Have a look' : 'Ready', n === this.picked); }).join('')}</div>
         <div class="artmore">${lib.inbox.some((n) => n.remarks.length) ? '<button class="wide" data-do="tell">Copy what to fix</button>' : ''}<button class="wide" data-do="files">Open files</button>${this.sources()}</div>`;
     } else {
-      const shelf = lib.shelf.filter((c) => !words || `${c.name} ${c.id} ${c.group} ${GROUP_NAMES[c.group]} ${c.words.join(' ')}`.toLowerCase().includes(words));
-      box.innerHTML = `${this.several(lib.shelf.length)}${lib.shelf.length > 8 ? `<input id="artquery" type="search" placeholder="Find in the library" aria-label="Find in the library" value="${esc(this.query)}">` : ''}<div class="artrows">${shelf.map((c) => this.row(c.id, c.name, this.edits.get(c.id)?.changed ? 'look' : c.retired ? 'off' : isAhead(c) ? 'look' : 'ok', this.edits.get(c.id)?.changed ? 'Changed, not saved' : c.retired ? 'Put away' : isAhead(c) ? (this.hub?.isSent(c) ? 'Sent to GitHub' : 'Not in the game yet') : GROUP_NAMES[c.group], c.id === this.at)).join('') || '<p>Nothing here yet.</p>'}</div>
+      const shelf = this.grouped(lib.shelf).filter((c) => !words || `${c.name} ${c.id} ${c.group} ${GROUP_NAMES[c.group]} ${c.words.join(' ')}`.toLowerCase().includes(words));
+      box.innerHTML = `${this.several(lib.shelf.length)}${lib.shelf.length > 8 ? `<input id="artquery" type="search" placeholder="Find in the library" aria-label="Find in the library" value="${esc(this.query)}">` : ''}<div class="artrows">${shelf.map((c) => this.row(c.id, c.name, this.edits.get(c.id)?.changed ? 'look' : c.retired ? 'off' : isAhead(c) ? 'look' : 'ok', this.edits.get(c.id)?.changed ? 'Changed, not saved' : c.retired ? 'Put away' : isAhead(c) ? (this.hub?.isSent(c) ? 'Sent to GitHub' : 'Not in the game yet') : c.of && lib.cardOf(c.of) ? `A look of ${esc(lib.cardOf(c.of)!.name)}` : GROUP_NAMES[c.group], c.id === this.at, !!c.of && !!lib.cardOf(c.of))).join('') || '<p>Nothing here yet.</p>'}</div>
         <div class="artmore stuck">${this.github()}${lib.ahead.length ? '<button class="wide" data-do="pack">Save the new ones as a ZIP</button>' : ''}</div>`;
       if (focus) { const q = this.part<HTMLInputElement>('#artquery'); q.focus(), q.setSelectionRange(q.value.length, q.value.length); }
     }
@@ -140,7 +141,9 @@ export class ArtDialog {
     const fresh = lib.ahead.filter((c) => !hub.isSent(c)).length;
     return `${fresh ? `<button class="wide go" data-do="send">Send ${fresh} to GitHub</button>` : lib.ahead.length ? '<button class="wide" data-do="send">Send again</button>' : ''}${hub.number ? '<button class="wide" data-do="pull">See it on GitHub</button>' : ''}<button class="wide" data-do="disconnect" title="Connected as ${esc(hub.who)}">Disconnect from GitHub</button>`;
   }
-  private row = (key: string, name: string, state: string, what: string, on: boolean) => `<button data-do="pick" data-v="${esc(key)}" aria-pressed="${this.chosen ? this.chosen.has(key) : on}">${this.chosen ? '<i class="tick"></i>' : ''}<canvas data-pic="${esc(key)}"></canvas><span>${esc(name)}<small class="${state}">${what}</small></span></button>`;
+  private row = (key: string, name: string, state: string, what: string, on: boolean, under = false) => `<button${under ? ' class="under"' : ''} data-do="pick" data-v="${esc(key)}" aria-pressed="${this.chosen ? this.chosen.has(key) : on}">${this.chosen ? '<i class="tick"></i>' : ''}<canvas data-pic="${esc(key)}"></canvas><span>${esc(name)}<small class="${state}">${what}</small></span></button>`;
+  /** By name, with the looks of a thing right after it. */
+  private grouped(all: Card[]) { const head = (c: Card) => (c.of && this.lib.cardOf(c.of)) || c; return [...all].sort((a, b) => head(a).name.localeCompare(head(b).name) || +!!a.of - +!!b.of || a.name.localeCompare(b.name)); }
   /** The way into changing many at once, and out of it. */
   private several = (n: number) => (n < 2 || !this.on.may() ? '' : this.chosen ? '<div class="row"><button class="wide" data-do="every">Choose all</button><button class="wide" data-do="single">Done</button></div>' : '<button class="wide" data-do="several">Change several at once</button>');
   /** What the list shows now, in its order. */
@@ -174,7 +177,7 @@ export class ArtDialog {
     if (this.chosen) box.innerHTML = this.together(this.chosen);
     else if (!d) return void (box.innerHTML = this.tab === 'new' ? `<h3>How new art gets here</h3><ul class="arthow"><li><b>Codex on this computer</b> saves it in the inbox of the art folder${this.lib.canChoose ? '' : ', which the Mac app watches'}.</li><li><b>ChatGPT in a browser</b> gives you a ZIP file. Drag it onto the editor.</li><li><b>Your own drawing:</b> drag the picture onto the editor and fill in the rest here.</li></ul>` : '');
     else {
-      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.open_, pick: this.pick, hears: this.hears };
+      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.open_, pick: this.pick, looks: this.looks(d), hears: this.hears };
       box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
       <div class="artparts">${sections(shown)}</div>
@@ -186,6 +189,11 @@ export class ArtDialog {
     box.scrollTop = scrollTop;
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
   }
+  /** The looks of what this is one of: those in the library, and those that wait. */
+  private looks(d: Partial<Card>) {
+    const all: Partial<Card>[] = this.tab === 'new' ? this.lib.inbox.map((n) => n.draft as Partial<Card>) : this.lib.shelf, id = d.of ?? d.id, head = all.find((c) => c.id === id) ?? this.lib.cardOf(id ?? '');
+    return head ? [head, ...all.filter((c) => c.of === id && !c.retired)].map((c) => ({ id: String(c.id), name: String(c.name) })) : undefined;
+  }
   /** Those that were chosen, with what is known of each. */
   private each(): { n?: New; c: Partial<Card> }[] {
     const has = this.chosen ?? new Set();
@@ -196,8 +204,11 @@ export class ArtDialog {
     const same = (k: Flag | 'water') => (k === 'water' ? ('on' in bulk ? bulk.on === 'water' : one((c) => c.on === 'water')) : k in bulk ? !!bulk[k] : one((c) => (k === 'mirror' ? c.mirror !== false : !!c[k])));
     const waits = Object.keys(bulk).length > 0, set = all.length ? copied && pasting(copied.card, partsOf(copied.card), copied.on) : '', good = all.filter(({ n }) => n && ready(n)).length;
     return `${many(has.size, same, (bulk.group as Group | undefined) ?? one((c) => c.group), ((bulk.words as string[] | undefined) ?? []).join(', '))}${set ?? '<p>To give them the light or the blocking of another one: press Done, open that one, and copy its settings.</p>'}
+      ${all.length > 1 && !waits ? (all.every(({ c }) => (c.of ?? c.id) === (all[0].c.of ?? all[0].c.id)) ? '<button class="wide" data-do="split">Split them into assets of their own</button>' : `<button class="wide" data-do="join">Make them looks of “${esc(this.first(all).name)}”</button><p>For several drawings of one thing. The tools then offer them as one, and pick a look each time.</p>`) : ''}
       ${all.length ? `<div class="artdo">${waits ? `<button class="wide go" data-do="saveall">Change ${all.length}</button><button class="wide" data-do="undoall">Undo</button>` : lib ? `<button class="wide" data-do="awayall">${one((c) => !!c.retired) === true ? 'Offer them again' : 'Put them away'}</button>` : `<button class="wide go" data-do="addall"${good ? '' : ' disabled'}>Add ${good} to the library</button><button class="wide" data-do="dropall">Leave them out</button>`}</div>` : ''}`;
   }
+  /** Of many: the one the others become looks of. */
+  private first(all: { c: Partial<Card> }[]) { return (all.find(({ c }) => this.looks(c)?.[0]?.id === c.id && (this.looks(c)?.length ?? 0) > 1) ?? all.find(({ c }) => !c.of) ?? all[0]).c; }
   private views() {
     const s = this.scene!, seg = (what: string, now: string, all: [string, string][]) => `<div class="seg" role="group">${all.map(([v, name]) => `<button data-do="${what}" data-v="${v}" aria-pressed="${v === now}">${name}</button>`).join('')}</div>`;
     this.part('.artview').innerHTML = `${seg('ground', s.ground, [['forest-grass', 'Grass'], ['trail', 'Trail'], ['rocky-ground', 'Rock']])}${seg('hour', s.hour, [['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']])}${seg('side', s.flip ? 'yes' : 'no', [['no', 'As drawn'], ['yes', 'Flipped']])}`;
@@ -289,6 +300,7 @@ export class ArtDialog {
     if (what === 'amount') this.live({ effects: effectsIn(d).map((e, i) => (i === this.pick ? { ...e, amount: v } : e)) });
     if (d.sound && (what === 'far' || what === 'loud')) this.live({ sound: { ...d.sound, [what === 'far' ? 'reach' : 'loud']: v } });
     if (what === 'long' || what === 'turn') this.live({ shadow: { ...shadow, [what === 'long' ? 'size' : 'turn']: v } });
+    if (this.card?.grows && (what === 'often' || what === 'apart')) this.live({ grows: { ...this.card.grows, [what]: v } });
     if (what === 'bend') this.live({ bend: v });
     if (what === 'reach' || what === 'bright') this.live({ lights: all.map((l, i) => (i === this.pick ? { ...l, [what]: v } : l)) });
     if (done) void this.settle();
@@ -352,6 +364,10 @@ export class ArtDialog {
       if (what === 'light') { const l = lightsIn(this.now ?? {})[this.pick], k = v as 'steady' | 'always'; if (l) await this.setLight({ [k]: !l[k] }); }
       if (what === 'shade' && this.card) await this.change({ shadow: casts(toFlora(this.card)) ? { size: 0, turn: 0 } : { size: 100, turn: 0 } });
       if (what === 'listen') { const loop = this.now?.sound?.loop; if (this.hears || !loop) this.hush(); else (this.hears = loop), this.on.listen(loop); }
+      if (what === 'alone') await this.change({ of: undefined });
+      if (what === 'join' || what === 'split') await this.join(what === 'join');
+      if (what === 'grows' && this.card) await this.change({ grows: this.card.grows ? undefined : usualGrowth() });
+      if (what === 'ground-on' && this.card?.grows) { const { grows } = this.card, on = grows.on.includes(v as Material) ? grows.on.filter((m) => m !== v) : [...grows.on, v as Material]; await this.change({ grows: on.length ? { ...grows, on } : undefined }); }
       if (what === 'copy' && this.card) { const card = structuredClone(this.card); (this.copied = { card, on: new Set(partsOf(card).filter((p) => p !== 'kind')) }), (this.said = 'Copied. Open another one, or choose several, to use them there.'); }
       if (what === 'uncopy') this.copied = undefined;
       if (what === 'take' && this.copied && !this.copied.on.delete(v as PartOf)) this.copied.on.add(v as PartOf);
@@ -403,6 +419,14 @@ export class ArtDialog {
     if (this.chosen) return void (this.bulk[k] = !(k in this.bulk ? this.bulk[k] : this.each().every(({ c }) => is(c))));
     const now = this.card ?? this.now ?? {};
     await this.change(forEach({ [k]: !is(now) }, now));
+  }
+  /** Makes those that are chosen looks of one of them, with the looks they had. Or takes them apart. */
+  private async join(on: boolean) {
+    const all = this.each(), head = this.first(all).id!;
+    if (!on) return this.all(() => ({ of: undefined }));
+    const mine = this.tab === 'new' ? this.lib.inbox.filter((n) => all.some(({ c }) => c.id === n.draft.of)).map((n) => n.key) : this.lib.shelf.filter((c) => all.some((a) => a.c.id === c.of)).map((c) => c.id);
+    for (const k of mine) this.chosen!.add(k);
+    await this.all((c) => ({ of: c.id === head ? undefined : head }));
   }
   private letGo() { (this.chosen = undefined), (this.bulk = {}); }
   /** The same done to all that are chosen. */

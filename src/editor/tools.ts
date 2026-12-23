@@ -2,7 +2,7 @@
 
 import { AIR, AIR_KINDS, isAir, type AirKind } from '../world/painterly/air';
 import { isLib, type LibId } from '../library/card';
-import { flora, FLORA, FLORA_IDS, isFlora, isUnknown, type FloraId } from '../world/painterly/pack';
+import { flora, headOf, FLORA, FLORA_IDS, isFlora, isUnknown, type FloraId } from '../world/painterly/pack';
 import { isIndoors, isPlant, type Look } from '../world/levelFile';
 import { isTwilightOnly } from '../world/valleyNature';
 import { FURNITURE_KINDS } from '../world/rooms';
@@ -136,8 +136,8 @@ const OWN: Record<OwnKind, { name: string; category: Category }> = {
 };
 /** What the editor has by itself. */
 export const PLACEABLE = Object.keys(OWN) as OwnKind[];
-/** That and what is in the asset library now. */
-export const placeables = (): Placeable[] => [...PLACEABLE, ...[...FLORA.keys()].filter((k): k is LibId => isLib(k)).sort((a, b) => CATALOGUE[a].name.localeCompare(CATALOGUE[b].name))];
+/** That and what is in the asset library now. Of what has several looks: the one the others belong to. */
+export const placeables = (): Placeable[] => [...PLACEABLE, ...[...FLORA.keys()].filter((k): k is LibId => isLib(k) && headOf(k) === k).sort((a, b) => CATALOGUE[a].name.localeCompare(CATALOGUE[b].name))];
 const shelved = (k: LibId) => ({ name: FLORA.get(k)?.card?.name ?? `Missing: ${k.slice(4)}`, category: FLORA_KINDS[flora(k).category] as Category });
 /** The name and the home of everything. The library changes while the editor runs, so it is asked each time. */
 export const CATALOGUE = new Proxy(OWN, { get: (own, k) => (isLib(k) ? shelved(k) : own[k as OwnKind]) }) as Record<Placeable, { name: string; category: Category }>;
@@ -149,7 +149,7 @@ export const homeOf = (k: Placeable): Mode => HOME[CATALOGUE[k].category];
 /** What Phase 5I has no picture for, or does in another way. */
 const NOT_PAINTERLY: readonly string[] = ['cabin', 'sunbeam', 'door'];
 /** What there is to place: out in the level, or inside a building. */
-export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley'): boolean => (isLib(k) ? !indoors && look === 'painterly' && !isUnknown(k) && !flora(k).card!.retired : !indoors && (look === 'painterly' ? isPlant(k) || NOT_PAINTERLY.includes(k) : isFlora(k) || isAir(k)) ? false : look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
+export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley'): boolean => (isLib(k) ? !indoors && look === 'painterly' && !isUnknown(k) && !flora(k).card!.retired && !flora(headOf(k)).card?.retired : !indoors && (look === 'painterly' ? isPlant(k) || NOT_PAINTERLY.includes(k) : isFlora(k) || isAir(k)) ? false : look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
 
 export const inCategory = (category: Category, indoors = false, look: Look = 'valley') => placeables().filter((k) => CATALOGUE[k].category === category && offered(k, indoors, look));
 export const nameFor = (k: Placeable, look: Look) => (look === 'twilight' && k === 'heather' ? 'Berry bush' : CATALOGUE[k].name);

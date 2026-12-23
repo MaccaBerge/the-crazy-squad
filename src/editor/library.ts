@@ -127,6 +127,8 @@ export class Library {
     if (n.came && id !== n.stem) n.remarks.push({ text: `The files were called “${n.stem.slice(0, 48)}”. In the library they get the id as their name.`, stops: false });
     if (n.broken !== undefined) n.remarks.push({ text: 'Its description could not be read, so this one is a guess. Look it over.', stops: false });
     if (this.inbox.some((o) => o !== n && o.draft.id === id)) n.remarks.push({ text: 'Another one in the inbox has the same id.', stops: true });
+    const { of } = n.draft;
+    if (typeof of === 'string' && !this.cardOf(of) && !this.inbox.some((o) => o.draft.id === of)) n.remarks.push({ text: `It says that it is another look of “${of.slice(0, 48)}”, which is not here. Until that comes, it is an asset of its own.`, stops: false });
     const there = this.cardOf(id);
     if (there && !n.sure) n.remarks.push({ text: `“${there.name}” in the library has this id. Say below if this is a new drawing of it.`, stops: true, fix: 'same' });
   }

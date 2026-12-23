@@ -92,6 +92,8 @@ Leave these out unless they are needed:
 | `"sound": { "loop": "fire" }` | It is heard when the squad is near. See below. |
 | `"shadow": { "size": 100, "turn": 0 }` | Its shadow is not the usual one. `size` is 0 (none) to 200 per cent, `turn` is -90 to 90 degrees. |
 | `"bend": 150` | It bends more or less in the wind than usual: 25 to 250 per cent. |
+| `"of": "old-oak"` | It is another drawing of the same thing. See "Several looks" below. |
+| `"grows": { "on": ["forest-grass"] }` | The Nature brush plants it. See below. |
 | `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
 
 ### Blocks
@@ -129,6 +131,24 @@ Draw the lamp or the flame as it looks when lit, but no glow round it. Then say 
 Do not draw the smoke or the sparks: the game makes them, and they move. `kind` is `smoke`, `sparks`, `flies` (fireflies, only when it is dark) or `drips`. `at` is where it comes from, in px from the top left corner. `amount` is 20 to 300, where 100 is usual. At most 6 effects.
 
 `loop` is `fire`, `hum`, `creak`, `drip`, `river`, `falls`, `wind`, `rain`, `birds` or `crickets`. `reach` is how many tiles away it is heard, 2 to 24, and `loud` is 10 to 200.
+
+### Several looks
+
+A forest needs more than one drawing of the same tree. Make each look an asset with its own folder, id, frame and foot. One is the first, and the others name it:
+
+```json
+"of": "old-oak"
+```
+
+The editor then offers them as one thing, and each one placed gets a look of its own. All looks of a thing should be about the same size and block about the same ground.
+
+### Things the Nature brush plants
+
+```json
+"grows": { "on": ["forest-grass", "deep-floor"], "often": 100, "apart": 0 }
+```
+
+`on` is the ground it grows on: `forest-grass`, `deep-floor`, `packed-earth`, `trail`, `rocky-ground` or `wet-ground`. `often` is 10 to 500, where 100 is as often as any other plant there. `apart` is how many tiles there are between two of them at least, 0 to 12. Only the first of several looks needs it.
 
 ### Things with room inside
 

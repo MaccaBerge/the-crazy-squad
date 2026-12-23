@@ -104,6 +104,16 @@ var LAMP_COLOURS = {
 		air: 5822560
 	}
 };
+// src/world/painterly/materials.ts
+/** What the ground of a Painterly Twilight level can be, by the digit it has in a level file. */
+var MATERIALS = [
+	"forest-grass",
+	"deep-floor",
+	"packed-earth",
+	"trail",
+	"rocky-ground",
+	"wet-ground"
+];
 // src/world/levelSound.ts
 /** Loops in src/audio/sounds/nature (art/sounds/nature.mjs). */
 var LOOPS = [
@@ -129,6 +139,10 @@ var EFFECTS = [
 	"flies",
 	"drips"
 ];
+var GROWTH = {
+	often: [10, 500],
+	apart: [0, 12]
+};
 var MOST = {
 	solid: 8,
 	lights: 4,
@@ -296,6 +310,26 @@ var writeCast = ({ size, turn }) => ({
 	...turn ? { turn } : {}
 });
 var readBend = (data, no) => data === void 0 || data === 100 ? void 0 : within(data, "bend", BEND, 100, no);
+function readGrowth(data, no) {
+	const d = inside(data, "grows", [
+		"on",
+		"often",
+		"apart"
+	], no);
+	if (!d) return;
+	const { on } = d;
+	if (!Array.isArray(on) || !on.length || !on.every((m) => MATERIALS.includes(m))) no(`grows: "on" must be a list with some of: ${MATERIALS.join(", ")}.`);
+	return {
+		on: MATERIALS.filter((m) => Array.isArray(on) && on.includes(m)),
+		often: within(d.often, "often", GROWTH.often, 100, no),
+		apart: within(d.apart, "apart", GROWTH.apart, 0, no)
+	};
+}
+var writeGrowth = ({ on, often, apart }) => ({
+	on,
+	...often === 100 ? {} : { often },
+	...apart ? { apart } : {}
+});
 // src/library/card.ts
 var GROUPS = [
 	"tree",
@@ -332,6 +366,8 @@ var FIELDS = [
 	"sound",
 	"shadow",
 	"bend",
+	"grows",
+	"of",
 	"cover",
 	"lies",
 	"on",
@@ -377,7 +413,8 @@ function readCard(data) {
 	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
 	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
 	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
-	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no);
+	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), grows = readGrowth(d.grows, no), of = d.of;
+	if (of !== void 0 && (typeof of !== "string" || !SLUG.test(of) || of.length > LIMITS.id || of === id)) no("\"of\" must be the id of another asset, the one this is another look of.");
 	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
 	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
 	if (frames > 1 && d.sways === true) no("It can sway or play pictures, not both. Take out \"sways\" or \"frames\".");
@@ -417,6 +454,8 @@ function readCard(data) {
 			...sound ? { sound } : {},
 			...shadow ? { shadow } : {},
 			...bend ? { bend } : {},
+			...grows ? { grows } : {},
+			...of ? { of } : {},
 			words,
 			...made ? { made } : {},
 			rev,
@@ -450,6 +489,8 @@ function cardText(c) {
 		...c.sound ? { sound: writeHum(c.sound) } : {},
 		...c.shadow ? { shadow: writeCast(c.shadow) } : {},
 		...c.bend ? { bend: c.bend } : {},
+		...c.grows ? { grows: writeGrowth(c.grows) } : {},
+		...c.of ? { of: c.of } : {},
 		...c.words.length ? { words: c.words } : {},
 		...c.made ? { made: c.made } : {},
 		...c.rev ? { rev: c.rev } : {},
