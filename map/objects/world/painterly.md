@@ -1,0 +1,47 @@
+---
+type: object
+cluster: world
+universe: live
+status: verified
+verified: 2026-12-23 (new)
+description: The Painterly Twilight look, drawn by one stage in the editor and the game
+entity: src/world/painterly/stage.ts
+---
+
+# Painterly Twilight
+
+`src/world/painterly/`: the official look. Rules, status, choices, missing art and measurements are in [its document](../../../docs/painterly-twilight.md).
+
+## Why this shape
+
+One WebGL stage draws the land, plants, light and air for both the editor and the game, so what is built is what is played. The older looks don't pass through it, and it takes nothing from them.
+
+## Shape
+
+- `pack.ts`: every sheet, plant and material there is, and the words for what is missing
+- `soil.ts`, `slabs.ts`, `river.ts`: the ground on tile corners, and the land as pictures in order
+- `stage.ts`, `glsl.ts`, `moment.ts`: the drawing, and what it needs to know about one moment
+- `sky.ts`, `presets.json`: the light by the hour, exact at the four approved hours
+- `air.ts`, `drops.ts`: beams, mist and fireflies that are placed; rain and spray
+- `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants
+- `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`
+- `src/editor/painterlyPicture.ts`: the look in the editor, on a canvas behind the tools
+- `src/fx/squad64.ts`: the 64 colours, over the game's picture
+- `convert.ts`: a Painterly copy of an older level
+
+## Connected to
+
+- **joins:** [level-file](level-file.md) (`soil`, `groves`, `keep`), [iso](iso.md) (heights and walking), [level-editor](level-editor.md), [pathfinding](../dogs/pathfinding.md) (plants are trunks)
+
+## If you change this
+
+- **Hits:** both the editor and the game. Look at the same level in each.
+- **Hits:** saved levels, if the order of `MATERIALS` or a plant's id changes.
+- **Hits:** planted areas that grow again, if `scatter` changes. What already stands stays.
+- **Hits:** `LevelScene`, if `PainterlyView` loses something `IsoView` has.
+- **Does not hit:** Valley, Summer and the first Twilight look.
+
+## See
+
+- Tests: `src/world/painterly/painterly.test.ts`, `src/editor/painterly.test.ts`
+- See it at `?map=iso&level=twilight-crossing`

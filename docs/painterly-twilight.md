@@ -27,7 +27,91 @@ The one living document for this work. It holds the rules, what is done, what is
 
 ## Status
 
+Everything below was checked in the real editor and the real game in a headless browser, on 2026-12-23. "By hand" means driven with a mouse or keys by a script and looked at, not played by a person.
+
 | Phase | State | Checked by |
 |---|---|---|
-| 1 | in progress | |
-| 2 to 10 | not started | |
+| 1 Architecture | done | old levels are written exactly as before; format 12 is read back the same; tests |
+| 2 Terrain | done | six materials painted, filled, erased and undone by hand; the picture is laid beside 5J |
+| 3 Vegetation | done | plants placed by hand with rings and previews, nudged, undone; all 36 are inside their sheets and dogs' routes go round trunks, by test |
+| 4 Nature brush | done | preview, plant, grow again, lock, protect, undo; tests that no way is closed |
+| 5 Height, water, structures | done with the art there is | rivers all ways, falls of 1 and 2 steps, stairs and bridges both ways; see the missing art |
+| 6 Lighting | done | four skies side by side in the game, placed air moved and tuned in the editor |
+| 7 Moving world | done | time passes and stops, plants sway and spring back, shadows turn with the sun |
+| 8 Checks | done | faults made on purpose are found and shown |
+| 9 Demo level | done | Twilight Crossing walked start to exit by a script with all four (health loss off), five dogs beaten, no errors |
+| 10 Speed | measured in computer time | **not checked:** frame rate on a real graphics card, in Safari, the in-app browser and the Mac app |
+
+## How it fits together
+
+- `src/world/painterly/pack.ts` is the only list of the art. Editor and game both read it.
+- `src/world/painterly/stage.ts` draws land, water, plants, light and air with WebGL. The editor gives it a canvas of its own (`painterlyPicture.ts`), the game lets it draw between Phaser's sprites (`painterlyView.ts`), so the two can't drift apart.
+- The Squad 64 colours are laid over the finished picture, characters included (`src/fx/squad64.ts`), before the menus and signs.
+- The level file has format 12: `look: "painterly"`, `soil` (a digit per tile corner), `groves` (planted areas), and `keep` (protected ground). Older levels keep their format.
+- The clock, weather and wind are the game's own (`valleyClock.ts`, `levelWeather.ts`, `wind.ts`). Nothing runs twice: a Painterly level never starts the older looks' light and shadows.
+
+## Choices Claude made
+
+Marcus has not confirmed these.
+
+- New levels are Painterly Twilight, at 20:30, with time still and a clear sky.
+- A Painterly level can't be switched to an older look. An older level gets "Make a Painterly Twilight copy", which leaves the original as it is and tells what it left out.
+- Painting ground on water makes it land when the stroke starts on water. Water can give its banks wet ground.
+- One thing stands on a tile. Small plants make room for bigger things.
+- Growing an area again leaves plants that are locked. A plant moved or flipped by hand no longer belongs to its area.
+- The nature brush keeps clear of the start, exits, checkpoints, stairs, bridges, dogs and puzzles, and leaves out trees that would close a way.
+- Both rails of a bridge are drawn. In 5J only one shows.
+- No snow, tall grass or cabins in this look until there is art for them.
+
+## Missing art, for Codex
+
+Same rules as Phase 5I: Squad 64 colours, 32 × 16 diamonds, one step is 16 px high. Nothing here is replaced by older environment art. "Now" is what a level shows until then; the editor's Checks box counts the turned pieces.
+
+| Needed | Now |
+|---|---|
+| Banks for a river running the other way (along x) | the 5I banks, turned |
+| River bends, inner and outer bank corners, river ends | banks joined by code |
+| Rivers one and two tiles wide, ponds and still water | open water with joined banks |
+| Falls facing east; a lip on top and a foot below | the south fall, mirrored; code-drawn mist |
+| Stairs climbing north | the west stairs, mirrored |
+| A bridge running north to south, and bridge ends | the 5I bridge, mirrored |
+| Final natural bank edges | the 5I straight ones |
+| Cabin and other buildings, with insides | can't be placed |
+| Tall grass, snow | can't be painted |
+| Lantern, campfire | shared art, in Squad 64 colours |
+| Terminal, machine, valve, gate | shared code-drawn shapes |
+| Cracked wall, rubble, treat chest | shared code-drawn shapes on 5I cliffs |
+| Treats, power-ups, checkpoint flag, exit marker | shared art |
+
+## Speed
+
+Milliseconds of work on the processor for one frame, median and slowest 5 in 100, headless Chromium. The time on a graphics card is not in it. 60 frames a second leaves 16.7 ms.
+
+**The game**
+
+| Level | Rules | Drawing |
+|---|---|---|
+| 16 × 16 | 0.8 / 1.2 | 0.8 / 1.4 |
+| 32 × 32 | 1.1 / 1.5 | 1.3 / 2.1 |
+| 48 × 48 | 1.0 / 1.7 | 1.3 / 2.4 |
+| 64 × 64 | 1.0 / 1.7 | 1.2 / 2.6 |
+| Twilight Crossing, 40 × 40 | 1.1 / 1.6 | 1.1 / 1.7 |
+| Twilight Clearing, the older look | 8.1 / 11 | 9.1 / 15 |
+
+**The editor**, at 1440 × 900, before and after the browser stopped copying the picture (it now lies behind the tools)
+
+| Level | Standing still, before | after | Painting | Nature brush |
+|---|---|---|---|---|
+| 16 × 16 | 47 / 55 | 0.9 / 1.2 | 1.0 / 3.0 | 1.2 / 2.8 |
+| 32 × 32 | 104 / 113 | 1.4 / 2.0 | 2.9 / 17 | 3.6 / 18 |
+| 48 × 48 | 137 / 153 | 2.2 / 2.7 | 4.8 / 31 | 5.8 / 28 |
+| 64 × 64 | 147 / 188 | 2.4 / 3.7 | 6.4 / 40 | 8.1 / 37 |
+
+The "before" is worse here than on a Mac, because this machine draws without a graphics card. On the biggest levels one frame in twenty takes about two frames' time while painting. Opening Checks on 64 × 64 takes about a tenth of a second, once.
+
+What makes it quick: the land lies on the graphics card and is sent again only when it changes, only what is in view is drawn, drops and fireflies are worked out from the time instead of kept in lists, and shadows are part of the same pass as the light.
+
+## Left to do
+
+- Play Twilight Crossing by hand, and look at the frame rate in Safari, the in-app browser and the Mac app.
+- Lamplight looks pale on the light trail. Tune it when there is a Painterly lantern.

@@ -102,8 +102,8 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles |
-| `name`, `look` | the title, and the art set: `valley`, `summer` or `twilight` |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight |
+| `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
@@ -218,7 +218,7 @@ Saved areas stay on that Mac. To hand one over, put it in a level and share that
 
 ## The way
 
-W, or the Way button, shows where the squad can walk. It follows along while the builder paints.
+W, or the Checks button, shows where the squad can walk. It follows along while the builder paints.
 
 - **Green is where the squad gets, amber is where it never does.** What has no colour is closed: water, cliffs, buildings and shut gates.
 - **A dark circle is the room a trunk, a lamp or a chest takes.** Leaves take none. The squad squeezes past two that touch at a corner, but not between two side by side.
@@ -228,6 +228,8 @@ W, or the Way button, shows where the squad can walk. It follows along while the
 - **"Show" beside a problem goes there**, in the level menu too, and into the building if it is inside one. On a phone the list is only in the menu.
 
 It goes by whole tiles, so it can call a gap closed that the thinnest of the squad just fits through.
+
+The same box has four more views: what blocks feet, what is drawn in front of what, heights, and how each dog runs to the squad. It also finds bridges and stairs that lead nowhere, dogs that can't get out, places nobody reaches, and plants that stand in the way. In a Painterly level it tells which art is turned round because its own is missing.
 
 ## The level map
 

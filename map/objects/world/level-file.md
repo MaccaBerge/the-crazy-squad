@@ -32,6 +32,7 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 - `inside` on a cabin ([rooms](rooms.md)): its room, a small level of its own. `toIsoLevel` and `problems` work on the level and its rooms together
 - `chosenLevel` (`src/world/chosenLevel.ts`): the level in the URL, `&level=<name>` or `&level=draft`
 - `floor` (`src/world/twilight.ts`): the twilight look's kinds of ground, kept on the tiles as `IsoTile.floor`. Earth is a path too
+- `soil`, `groves`, `keep` ([painterly](painterly.md)): ground on tile corners, planted areas and protected ground of a Painterly Twilight level
 - `src/world/look.ts`: which art set is drawn, set by `useLook` when a level opens
 
 ## Connected to
