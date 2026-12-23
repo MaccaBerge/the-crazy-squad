@@ -1,6 +1,7 @@
 // How a plant, a stone or something from the asset library is put on the screen: where, and what it is drawn before and after.
 // The game and the level editor both ask here. No Phaser.
 
+import { boxesOf } from '../../library/extras';
 import { TILE } from '../constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../iso';
 import type { Flora } from './pack';
@@ -17,21 +18,28 @@ const SLICE = 8, LONG = 0.8; // px a slice; tiles longer one way than the other
 
 /**
  * One depth is right for what is about as long as it is wide. A long wall has someone in front of its one end and behind its
- * other at the same time, so it is cut into columns, each as deep as the ground it stands on there.
+ * other at the same time, so it is cut into columns, each as deep as the ground it stands on there. So is
+ * what is solid in several places, such as a tent with an open side.
  */
 export function put(grid: IsoGrid, a: Flora, t: Planted): Put {
   const p = placed(a, t), z = surfaceZ(grid, p.x, p.y), at = project(p.x, p.y, z), high = tileAt(grid, t.x, t.y)?.h ?? 0, w = a.w + 2 * POSE_PAD, foot = a.anchor[0] + POSE_PAD;
   const spot = { x: Math.round(at.x), y: Math.round(at.y), z, root: { x: p.x, y: p.y } }, part = (key: number, from = 0, to = w, down = 0): Part => ({ key, from, to, down, ox: t.flip ? to - foot : foot - from });
   if (a.layer === 'ground') return { ...spot, parts: [part(high ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + (a.card?.lies ? 0.4 : 0.5) + (p.x + p.y) * 1e-6 : (a.card?.lies ? LYING : SMALL) + p.x + p.y)] };
-  const [long, wide] = a.card?.blocks ?? [0, 0];
-  if (Math.abs(long - wide) < LONG) return { ...spot, parts: [part(sortKey(p.x, p.y, z))] };
-  const half = TILE / 2, [i, j] = t.flip ? [wide * half, long * half] : [long * half, wide * half], parts: Part[] = [];
+  const boxes = (a.card ? boxesOf(a.card) : []).map(([l, u, r, d]) => (t.flip ? [u, l, d, r] : [l, u, r, d]).map((n) => n * TILE)), [first] = boxes;
+  if (!first || (boxes.length === 1 && Math.abs(first[2] - first[0] - first[3] + first[1]) < LONG * TILE && Math.hypot(first[0] + first[2], first[1] + first[3]) < LONG * TILE)) return { ...spot, parts: [part(sortKey(p.x, p.y, z))] };
+  const parts: Part[] = [];
   for (let from = foot % SLICE - SLICE; from < w; from += SLICE) {
     const l = Math.max(0, from), r = Math.min(w, from + SLICE);
     if (r <= l) continue;
-    const across = Math.max(-i - j, Math.min(i + j, ((l + r) / 2 - foot) * (t.flip ? -1 : 1))); // x - y on the ground
-    const x = (Math.max(-i, across - j) + Math.min(i, across + j)) / 2;
-    parts.push(part(sortKey(p.x + x, p.y + x - across, z), l, r, x - across / 2));
+    // Where the ground under this column is solid, nearest to whoever looks. Beside all of it: the end that is closest, and of
+    // two as close the one behind, so nobody goes under what is only drawn there.
+    const line = ((l + r) / 2 - foot) * (t.flip ? -1 : 1); // x - y on the ground
+    let best = { off: Infinity, x: 0, y: 0 };
+    for (const [x0, y0, x1, y1] of boxes) {
+      const across = Math.max(x0 - y1, Math.min(x1 - y0, line)), x = (Math.max(x0, across + y0) + Math.min(x1, across + y1)) / 2, off = Math.abs(line - across), y = x - across;
+      if (off < best.off - 0.01 || (off < best.off + 0.01 && (x + y > best.x + best.y) === off < 0.01)) best = { off, x, y };
+    }
+    parts.push(part(sortKey(p.x + best.x, p.y + best.y, z), l, r, (best.x + best.y) / 2));
   }
   return { ...spot, parts };
 }

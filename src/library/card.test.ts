@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cardText, circles, isLib, readCard, toFlora, type Card } from './card';
+import { solidFields } from './extras';
 
 const oak = { format: 1, id: 'old-oak', name: 'Old oak', group: 'tree', frame: [96, 96], foot: [47, 87], blocks: [0.6, 0.6] };
 const wrong = (more: object) => readCard({ ...oak, ...more }).wrong.join(' ');
@@ -49,5 +50,29 @@ describe('what the game makes of it', () => {
     expect(as({ cover: true })).toMatchObject({ id: 'lib:old-oak', layer: 'standing', height: 64, fade: true, canopy: true, wind: true });
     expect(as({ group: 'prop', blocks: [0, 0], lies: true })).toMatchObject({ layer: 'ground', height: 0, fade: false, canopy: false, wind: false });
     expect(as({ group: 'plant', blocks: [0, 0] }, [40, 78, 60, 90])).toMatchObject({ layer: 'ground', wind: true });
+  });
+});
+
+describe('ground that is solid in more than one place, and light', () => {
+  const tent = { solid: [[-2, -2, 2, -1.5], [-2, -1.5, -1.5, 2]] };
+  it('reads them, and works out how far they go', () => {
+    const { card } = readCard({ ...oak, group: 'prop', ...tent, lights: [{ at: [40, 20] }, { at: [1, 1], colour: 'blue', reach: 40, bright: 50, steady: true, always: true }] });
+    expect(card).toMatchObject({ blocks: [4, 4], solid: tent.solid, lights: [{ at: [40, 20], colour: 'amber', reach: 92, bright: 100, steady: false, always: false }, { colour: 'blue', always: true }] });
+    expect(readCard(JSON.parse(cardText(card!))).card).toEqual(card);
+    const all = toFlora(card!).collision;
+    expect(all.some(([x, y]) => x > 0 && y > 0)).toBe(false); // the open part
+    expect(all.length).toBeGreaterThan(6);
+  });
+  it('says what is wrong with them', () => {
+    expect(wrong({ solid: [] })).toContain('Leave it out');
+    expect(wrong({ solid: [[0, 0, -1, 1]] })).toContain('solid, number 1');
+    expect(wrong({ solid: [[0, 0, 9, 1]] })).toContain('from -4 to 4');
+    expect(wrong({ lights: [{ at: [200, 1] }] })).toContain('a point in the picture');
+    expect(wrong({ lights: [{ at: [1, 1], colour: 'gold', size: 3 }] })).toMatch(/"size".*"colour"/);
+  });
+  it('writes one shape round the foot the short way', () => {
+    expect(solidFields([[-1, -0.5, 1, 0.5]])).toEqual({ blocks: [2, 1], solid: undefined });
+    expect(solidFields([[0, -0.5, 2, 0.5]])).toEqual({ blocks: [2, 1], solid: [[0, -0.5, 2, 0.5]] });
+    expect(solidFields([])).toEqual({ blocks: [0, 0], solid: undefined });
   });
 });

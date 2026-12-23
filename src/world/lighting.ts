@@ -170,10 +170,13 @@ export function writeLamp(data: unknown): Partial<LampLook> | undefined {
 }
 
 /** A light where it is drawn: `x`, `y` is its foot on screen, `z` the height of the ground it stands on. */
-export interface Lamp extends Vec { z: number; kind: LightKind; look?: Partial<LampLook> }
+export interface Lamp extends Vec { z: number; kind: LightKind; look?: Partial<LampLook>; own?: OwnLight }
+/** The light of something from the asset library, which has numbers of its own. `always`: by day too. */
+export interface OwnLight { height: number; reach: number; bright: number; steady: boolean; always: boolean; on: number; air: number }
 
 /** A lamp's numbers with its own settings in them. */
-export function lampNumbers({ kind, look }: Pick<Lamp, 'kind' | 'look'>) {
+export function lampNumbers({ kind, look, own }: Pick<Lamp, 'kind' | 'look' | 'own'>) {
+  if (own) return { ...own, glow: own.reach * 0.37 };
   const { colour, reach, bright, steady } = { ...DEFAULT_LAMP, ...look }, usual = LIGHTS[kind];
   return { height: usual.height, reach: usual.reach * reach / 100, glow: usual.glow * Math.sqrt(reach / 100), bright: bright / 100, steady, ...LAMP_COLOURS[colour] };
 }

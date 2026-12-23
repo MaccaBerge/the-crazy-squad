@@ -9,6 +9,9 @@ import { surveyWay } from '../world/way';
 import { blocked, place } from '../editor/edit';
 import { offered } from '../editor/tools';
 import { libId, readCard, type Card } from './card';
+import { lampsOn } from '../world/painterly/glow';
+import { poolsOf } from '../world/painterly/moment';
+import { DEFAULT_LIGHT, type LevelLight } from '../world/lighting';
 
 const card = (id: string, more: Partial<Card> = {}) => { const c = readCard({ format: 1, id, name: id, group: 'prop', frame: [96, 64], foot: [48, 44], blocks: [1, 1], ...more }); expect(c.wrong).toEqual([]); shelve(c.card!); return libId(id); };
 let l: Level, before: Set<unknown>;
@@ -59,4 +62,23 @@ it('what is put away is not offered, and stays in the levels', () => {
   place(l, crate, 6, 6), card('crate', { retired: true });
   expect(offered(crate, false, 'painterly')).toBe(false);
   expect(readLevel(writeLevel(l)).things.some((t) => t.kind === crate)).toBe(true);
+});
+it('someone in the open part of a tent stands in front of its back wall, and behind its front', () => {
+  // Open towards the lower left, with a wall at the back and one on the right.
+  const tent = card('tent', { solid: [[-2, -2, 2, -1.5], [1.5, -1.5, 2, 2]] } as never), a = FLORA.get(tent)!, { parts } = put(l.grid, a, { x: 10, y: 10 } as never), foot = 48 + 5;
+  const at = (x: number, y: number) => { const across = foot + (x - y) * 16, p = parts.find((q) => across >= q.from && across < q.to)!; return sortKey((x + 10.5) * 16, (y + 10.5) * 16, 0) - p.key; };
+  expect(at(-1.5, 0)).toBeGreaterThan(0); // inside: before the back wall
+  expect(at(0, 0.5)).toBeLessThan(0); // inside, with the end of the right wall before it
+  expect(at(0, -2.6)).toBeLessThan(0); // behind the tent
+  expect(surveyWay({ ...l, things: [...l.things, { kind: tent, x: 10, y: 10 }] }).reach(9, 11)).toBe('here');
+  expect(surveyWay({ ...l, things: [...l.things, { kind: tent, x: 10, y: 10 }] }).reach(10, 8)).toBe('closed');
+});
+it('a light hangs where it is on the picture, on the other side when it is flipped', () => {
+  const lamp = FLORA.get(card('lamp', { lights: [{ at: [58, 14] }] } as never))!, at = { x: 100, y: 200, z: 8 };
+  expect(lampsOn(lamp, at)).toMatchObject([{ x: 110, y: 200, z: 8, own: { height: 30 } }]);
+  expect(lampsOn(lamp, at, true)).toMatchObject([{ x: 90 }]);
+  const noon = { ...DEFAULT_LIGHT, lamps: 'dusk' as const }, power = (always: boolean, lamps = noon.lamps as LevelLight['lamps']) => poolsOf([{ ...lampsOn(lamp, at)[0], own: { ...lampsOn(lamp, at)[0].own!, always, steady: true } }], { ...noon, lamps }, 1, 0)[0].power;
+  expect(power(true)).toBeGreaterThan(0.7);
+  expect(power(false)).toBeLessThan(0.1);
+  expect(power(true, 'off')).toBe(0);
 });

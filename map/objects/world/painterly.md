@@ -20,6 +20,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 - `pack.ts`: every sheet, plant and material there is, and the words for what is missing
 - `parts.ts`: where something stands and what it goes in front of, for editor and game
+- `glow.ts`: the lamps that library assets carry
 - `poses.ts`: one sheet with every plant in every bend, and the library's pictures
 - `soil.ts`, `slabs.ts`, `river.ts`: the ground on tile corners, and the land as pictures in order
 - `layers.ts`: small plants under whoever walks, but over the stump or tree they grow in front of

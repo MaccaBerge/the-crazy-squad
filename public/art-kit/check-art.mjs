@@ -65,6 +65,149 @@ function decode(buf) {
 		px
 	};
 }
+// src/nature/weather.ts
+var CLEAR = {
+	fog: 0,
+	fogColor: 16777215,
+	sun: 0,
+	sunDir: 0
+};
+({ ...CLEAR }), { ...CLEAR }, { ...CLEAR }, { ...CLEAR }, { ...CLEAR }, { ...CLEAR };
+/** The colours a lamp can burn in. `on`: what its full light multiplies the art by. `air`: the glow round the flame. */
+var LAMP_COLOURS = {
+	amber: {
+		on: 16767395,
+		air: 16751164
+	},
+	white: {
+		on: 16054015,
+		air: 14674175
+	},
+	red: {
+		on: 16748416,
+		air: 16730680
+	},
+	pink: {
+		on: 16754392,
+		air: 16735412
+	},
+	violet: {
+		on: 13215487,
+		air: 10116351
+	},
+	blue: {
+		on: 9749247,
+		air: 4885759
+	},
+	green: {
+		on: 11137184,
+		air: 5822560
+	}
+};
+// src/library/extras.ts
+var MOST = {
+	solid: 8,
+	lights: 4
+};
+var GLOW_RANGES = {
+	reach: [16, 240],
+	bright: [20, 200]
+};
+var usualGlow = (at) => ({
+	at,
+	colour: "amber",
+	reach: 92,
+	bright: 100,
+	steady: false,
+	always: false
+});
+var isNumber = (n) => typeof n === "number" && Number.isFinite(n);
+var tenth = (n) => Math.round(n * 10) / 10 || 0;
+function list(data, name, most, no, read) {
+	if (data === void 0) return;
+	if (!Array.isArray(data) || !data.length || data.length > most) return no(`"${name}" must be a list of 1 to ${most}. Leave it out when there are none.`), void 0;
+	return data.map((d, i) => read(d && typeof d === "object" ? d : {}, (text) => no(`${name}, number ${i + 1}: ${text}`)));
+}
+/** A spot on the picture. */
+function spot(v, [w, h], no) {
+	const ok = Array.isArray(v) && v.length === 2 && v.every(Number.isInteger) && v[0] >= 0 && v[1] >= 0 && v[0] < w && v[1] < h;
+	if (!ok) no("\"at\" must be a point in the picture, in whole px from its top left corner.");
+	return ok ? [v[0], v[1]] : [0, 0];
+}
+function only(d, known, no) {
+	for (const k of Object.keys(d)) if (!known.includes(k)) no(`"${k.slice(0, 30)}" is not something it has.`);
+}
+function within(v, name, [lo, hi], usual, no) {
+	if (v === void 0) return usual;
+	if (!Number.isInteger(v) || v < lo || v > hi) return no(`"${name}" must be a whole number from ${lo} to ${hi}.`), usual;
+	return v;
+}
+function yes(v, name, no) {
+	if (v !== void 0 && typeof v !== "boolean") no(`"${name}" must be true or false.`);
+	return v === true;
+}
+function readSolid(data, no) {
+	return list(data, "solid", MOST.solid, no, (d, no) => {
+		const v = d, ok = Array.isArray(v) && v.length === 4 && v.every((n) => isNumber(n) && Math.abs(n) <= 4) && v[2] - v[0] >= .0999 && v[3] - v[1] >= .0999;
+		if (!ok) no(`it must be four numbers from -4 to 4: from x, from y, to x, to y, each "to" larger than its "from".`);
+		return ok ? v.map(tenth) : [
+			0,
+			0,
+			1,
+			1
+		];
+	});
+}
+/** How far they go in all, both ways. */
+var extent = (all) => {
+	const [a, b, c, d] = around(all);
+	return [tenth(c - a), tenth(d - b)];
+};
+var around = (all) => all.length ? [
+	0,
+	1,
+	2,
+	3
+].map((i) => (i < 2 ? Math.min : Math.max)(...all.map((b) => b[i]))) : [
+	0,
+	0,
+	0,
+	0
+];
+/** The ground it stands on, as shapes. */
+var boxesOf = ({ blocks: [a, b], solid }) => solid ?? (a && b ? [[
+	-a / 2,
+	-b / 2,
+	a / 2,
+	b / 2
+]] : []);
+function readLights(data, frame, no) {
+	return list(data, "lights", MOST.lights, no, (d, no) => {
+		only(d, [
+			"at",
+			"colour",
+			"reach",
+			"bright",
+			"steady",
+			"always"
+		], no);
+		const u = usualGlow([0, 0]), colour = d.colour ?? u.colour;
+		if (typeof colour !== "string" || !Object.hasOwn(LAMP_COLOURS, colour)) no(`"colour" must be one of: ${Object.keys(LAMP_COLOURS).join(", ")}.`);
+		return {
+			at: spot(d.at, frame, no),
+			colour,
+			reach: within(d.reach, "reach", GLOW_RANGES.reach, u.reach, no),
+			bright: within(d.bright, "bright", GLOW_RANGES.bright, u.bright, no),
+			steady: yes(d.steady, "steady", no),
+			always: yes(d.always, "always", no)
+		};
+	});
+}
+/** Only what is not as usual. */
+function unlike(v, usual) {
+	return Object.fromEntries(Object.entries(v).filter(([k, x]) => k === "at" || x !== usual[k]));
+}
+var writeLights = (all) => all.map((g) => unlike(g, usualGlow(g.at)));
 // src/library/card.ts
 var GROUPS = [
 	"tree",
@@ -95,6 +238,8 @@ var FIELDS = [
 	"speed",
 	"foot",
 	"blocks",
+	"solid",
+	"lights",
 	"cover",
 	"lies",
 	"on",
@@ -136,10 +281,12 @@ function readCard(data) {
 	if (!name || name.length > LIMITS.name || /[<>&"|\n]/.test(name)) no(`"name" must be 1 to ${LIMITS.name} letters, without < > & | or quotation marks.`);
 	if (!GROUPS.includes(d.group)) no(`"group" must be one of: ${GROUPS.join(", ")}.`);
 	const group = d.group, frame = pair("frame", LIMITS.frame, true, "the width and height of one picture in px");
-	const foot = pair("foot", [0, LIMITS.frame[1]], true, "the point in the picture where it stands"), blocks = pair("blocks", LIMITS.blocks, false, "how many tiles nobody walks through");
+	const foot = pair("foot", [0, LIMITS.frame[1]], true, "the point in the picture where it stands"), blocks = d.blocks === void 0 && d.solid !== void 0 ? [0, 0] : pair("blocks", LIMITS.blocks, false, "how many tiles nobody walks through");
 	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
 	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
 	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
+	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no);
+	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
 	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
 	if (frames > 1 && d.sways === true) no("It can sway or play pictures, not both. Take out \"sways\" or \"frames\".");
 	if (d.on !== void 0 && d.on !== "land" && d.on !== "water") no("\"on\" must be \"land\" or \"water\".");
@@ -153,7 +300,7 @@ function readCard(data) {
 	].includes(k) || typeof v !== "string" || v.length > 400))) no("\"made\" can only have \"by\", \"with\" and \"note\", each a short text.");
 	const cover = yes("cover", false), mirror = yes("mirror", true), retired = yes("retired", false), speed = number("speed", LIMITS.speed, 8), rev = number("rev", [0, 1e6], 0);
 	const shows = Array.isArray(d.shows) && d.shows.length === 4 && d.shows.every((n) => Number.isInteger(n) && n >= 0 && n <= LIMITS.frame[1]) ? d.shows : void 0;
-	if (cover && !blocks[0]) no("\"cover\" is true, but \"blocks\" is [0, 0]. What stops shots has to be solid.");
+	if (cover && !blocks[0] && !solid) no("\"cover\" is true, but \"blocks\" is [0, 0]. What stops shots has to be solid.");
 	if (wrong.length) return { wrong };
 	return {
 		wrong,
@@ -166,12 +313,14 @@ function readCard(data) {
 			frames,
 			speed,
 			foot,
-			blocks,
+			blocks: solid ? extent(solid) : blocks,
+			...solid ? { solid } : {},
 			cover,
 			lies,
 			on: d.on === "water" ? "water" : "land",
 			sways: sways && frames === 1,
 			mirror,
+			...lights ? { lights } : {},
 			words,
 			...made ? { made } : {},
 			rev,
@@ -194,11 +343,13 @@ function cardText(c) {
 		} : {},
 		foot: c.foot,
 		blocks: c.blocks,
+		...c.solid ? { solid: c.solid } : {},
 		...c.cover ? { cover: true } : {},
 		...c.lies ? { lies: true } : {},
 		...c.on === "water" ? { on: "water" } : {},
 		...c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {},
 		...c.mirror ? {} : { mirror: false },
+		...c.lights ? { lights: writeLights(c.lights) } : {},
 		...c.words.length ? { words: c.words } : {},
 		...c.made ? { made: c.made } : {},
 		...c.rev ? { rev: c.rev } : {},
@@ -455,7 +606,7 @@ function look(p, card) {
 	const size = blownUp(p);
 	if (size > 1) stop(`It is drawn in squares of ${size} × ${size} px. Save it at its real size, ${Math.round(w / size)} × ${Math.round(h / size)} px, where one pixel is one pixel.`);
 	if (!card) return out;
-	const [fx, fy] = card.foot, [bx, by] = card.blocks, deep = (bx + by) * 4;
+	const [fx, fy] = card.foot, [bx, by] = card.blocks, deep = Math.max(0, ...boxesOf(card).map(([, , x, y]) => (x + y) * 8));
 	if (fy > b + 2) stop(`The foot is ${fy - b} px under the drawing, so it would float. The lowest pixel is on row ${b - 1}.`);
 	else if (!card.lies && b - 1 - fy > Math.max(12, deep + 14)) stop(`The drawing goes ${b - 1 - fy} px below its foot, so it would sink into the ground. The foot is the middle of where it stands, about row ${Math.max(0, b - 1 - Math.round(deep || 4))}.`);
 	if (fx < l || fx >= r) stop(`The foot is beside the drawing. The drawing goes from column ${l} to ${r - 1}, and the foot is at ${fx}.`);
