@@ -44,12 +44,14 @@ export function pressed(e: Press): string | undefined {
 
 const SIGNS: Record<string, string> = { ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓', PageUp: 'Page Up', PageDown: 'Page Down' };
 const MAC: Record<string, string> = { Enter: 'Return', Backspace: '⌫', Delete: '⌦' };
-/** How the keys are written on this kind of computer: ⇧⌘Z, or Ctrl + Shift + Z. */
-export function written(keys: string, mac: boolean): string {
+/** The keys one by one, as this kind of computer writes them. */
+export function caps(keys: string, mac: boolean): string[] {
   const parts = keys.endsWith('+') ? [...keys.slice(0, -1).split('+').filter(Boolean), '+'] : keys.split('+'), last = parts.pop()!;
-  const key = (mac && MAC[last]) || SIGNS[last] || (last.length === 1 ? last.toUpperCase() : last), has = (m: string) => parts.includes(m);
-  return mac ? `${has('alt') ? '⌥' : ''}${has('shift') ? '⇧' : ''}${has('mod') ? '⌘' : ''}${key}` : [has('mod') && 'Ctrl', has('alt') && 'Alt', has('shift') && 'Shift', key].filter(Boolean).join(' + ');
+  const key = (mac && MAC[last]) || SIGNS[last] || (last.length === 1 ? last.toUpperCase() : last), held = (m: string, name: string) => (parts.includes(m) ? [name] : []);
+  return mac ? [...held('alt', '⌥'), ...held('shift', '⇧'), ...held('mod', '⌘'), key] : [...held('mod', 'Ctrl'), ...held('alt', 'Alt'), ...held('shift', 'Shift'), key];
 }
+/** All together: ⇧⌘Z, or Ctrl + Shift + Z. */
+export const written = (keys: string, mac: boolean) => caps(keys, mac).join(mac ? '' : ' + ');
 
 /** Why these keys can't be chosen, or undefined. */
 export function taken(keys: string): string | undefined {

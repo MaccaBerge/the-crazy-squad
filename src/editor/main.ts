@@ -91,7 +91,7 @@ function run(art: Art) {
     rail();
     if (dusk && o.mode === 'snow') setMode('ground');
   }
-  const keys = new KeysDialog($<HTMLDialogElement>('prefs'), localStorage, nameKeys);
+  const keys = new KeysDialog($<HTMLDialogElement>('prefs'), $<HTMLDialogElement>('press'), localStorage, nameKeys);
   const refresh = () => (fitLook(), arrive(), follows(), lightShown(), showPanel(), redraw());
   const showPanel = () => panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : '');
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
