@@ -3,7 +3,8 @@
 // what has happened so far; LevelScene asks it and shows it, painterlyView.ts draws the change. No Phaser.
 
 import { libId } from '../../library/card';
-import { boxesOf, type Action, type Deed, type Gift } from '../../library/extras';
+import { shapesOf, type Action, type Deed, type Gift } from '../../library/extras';
+import { outlineOf } from '../../library/shapes';
 import type { Vec } from '../../movement';
 import { LINE } from '../story';
 import { TILE } from '../constants';
@@ -152,7 +153,7 @@ export interface Piece { x: number; y: number; w: number; h: number; vx: number;
 const STEPS = 5;
 /** Cuts what shows of it in pieces that fly apart from its middle. Each falls on the ground about where it stood. */
 export function piecesOf(a: Flora, luck: () => number = Math.random): Piece[] {
-  const [l, t, r, b] = a.bounds, w = r - l, h = b - t, across = Math.max(2, Math.min(STEPS, Math.round(w / 7))), down = Math.max(2, Math.min(STEPS, Math.round(h / 7))), out: Piece[] = [], deep = a.card ? Math.max(0, ...boxesOf(a.card).map((s) => (s[2] + s[3]) * 4)) : 0;
+  const [l, t, r, b] = a.bounds, w = r - l, h = b - t, across = Math.max(2, Math.min(STEPS, Math.round(w / 7))), down = Math.max(2, Math.min(STEPS, Math.round(h / 7))), out: Piece[] = [], deep = a.card ? Math.max(0, ...shapesOf(a.card).flatMap(outlineOf).map(([x, y]) => (x + y) * 4)) : 0;
   for (let j = 0; j < down; j++) for (let i = 0; i < across; i++) {
     const x = Math.round(l + w * i / across), y = Math.round(t + h * j / down), side = (i + 0.5) / across - 0.5;
     out.push({ x, y, w: Math.round(l + w * (i + 1) / across) - x, h: Math.round(t + h * (j + 1) / down) - y, vx: side * 110 + (luck() - 0.5) * 50, vy: -50 - luck() * 70 - (1 - (j + 0.5) / down) * 30, ground: a.anchor[1] + (luck() - 0.3) * (deep + 4) });

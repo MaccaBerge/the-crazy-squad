@@ -1,11 +1,15 @@
-// A small piece of a level round one asset from the library, drawn as the game draws it: with someone from the squad beside
-// it, on any ground, by day or in the evening. Dragging the picture moves it on the ground it stands on.
+// The picture in the asset library, in one of two ways. Plain: the picture alone on a quiet background with the tiles under
+// it, which stays put while things are set on it. In a level: a small piece of one, drawn as the game draws it, with someone
+// from the squad beside it, on any ground, by day or in the evening. Both can be zoomed and moved round in.
 
 import { project } from '../world/iso';
 import { makeTile, newPainterly, type Level } from '../world/levelFile';
 import { FLORA, MATERIALS, shelve, type Material } from '../world/painterly/pack';
 import { libId, type Card } from '../library/card';
-import { around, boxesOf } from '../library/extras';
+import { around, shapesOf } from '../library/extras';
+import { isDrawn, frameOf, outlineOf, type Drawn, type Solid } from '../library/shapes';
+import { LAMP_COLOURS } from '../world/lighting';
+import { cornersOf, pointsOf, sidesOf, type Grip } from './shapeTool';
 import { boundsOf, type Pixels } from '../library/picture';
 import type { Vec } from '../movement';
 import { PRESETS } from '../world/painterly/sky';
@@ -16,18 +20,29 @@ import { drawItems, picture, type Item } from './picture';
 
 export type SceneGround = Extract<Material, 'forest-grass' | 'trail' | 'rocky-ground'>;
 export type SceneHour = 'day' | 'evening' | 'night';
+export type Backdrop = 'dark' | 'grey' | 'light';
+const BACKDROPS: Record<Backdrop, [string, string, string]> = { dark: ['#1d1e20', '#26282b', '#ffffff1c'], grey: ['#5d6066', '#666a70', '#00000030'], light: ['#d8d9d6', '#e4e5e2', '#00000026'] };
+const ZOOMS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32];
 const SIZE = 18, MID = 9, TILE = 16;
 export const HOURS: Record<SceneHour, number> = { day: 13, evening: PRESETS[2].hour, night: PRESETS[3].hour };
 
-/** Where the pointer is: px from the foot as the picture was drawn, the ground there in tiles from the foot, and how many px still count as a hit. */
-export interface Held { x: number; y: number; tile: [number, number]; near: number }
+/** Where the pointer is: px from the foot as the picture was drawn, the ground there in tiles from the foot, the px of the picture, and how many px still count as a hit. */
+export interface Held { x: number; y: number; tile: [number, number]; on: [number, number]; near: number; /** Shift is held. */ even: boolean }
 /** What the pointer and the arrow keys do in the scene. */
-export interface Hand { down: (p: Held) => void; move: (p: Held) => void; up: () => void; key: (dx: number, dy: number) => void; /** The pointer to show there. */ over: (p: Held) => string }
+export interface Hand { /** False: there is nothing to take there, so the view moves. */ down: (p: Held) => boolean; twice: (p: Held) => void; move: (p: Held) => void; up: () => void; key: (dx: number, dy: number) => void; /** The pointer to show there. */ over: (p: Held) => string }
 
 export class ArtScene {
   ground: SceneGround = 'forest-grass';
   hour: SceneHour = 'evening';
   flip = false;
+  /** The picture alone, to work on. */
+  plain = true;
+  backdrop: Backdrop = 'dark';
+  tiles = true;
+  /** What the pointer is over now, the point that is picked, and what is being drawn point by point. */
+  over?: Grip;
+  point?: number;
+  sketch?: Drawn;
   /** What it is held up against, on the left: the drawing it takes the place of. */
   private beside?: string;
   private card?: Card;
@@ -36,38 +51,92 @@ export class ArtScene {
   private version = 0;
   private running = false;
   private screen?: PainterlyScreen;
-  private readonly over = document.createElement('canvas');
-  private readonly plain = document.createElement('canvas'); // without WebGL
+  private readonly marks = document.createElement('canvas');
+  private readonly page = document.createElement('canvas'); // the plain way, and a level without WebGL
+  private img?: HTMLCanvasElement;
+  private stale = false; // the level is made again when it is looked at
   private scale = 3;
   private placed?: { s: number; origin: Vec };
+  private cam?: { s: number; origin: Vec }; // where it was zoomed or moved to. Without it all of it shows
   private fixed?: { s: number; origin: Vec }; // while something is held, the picture stays where it is
+  private at?: Held; // the pointer
   private foot = { x: 0, y: 0 }; // on the canvas
+  private stood: readonly [number, number] = [0, 0]; // and on the picture, as it was drawn last
   /** What can be taken hold of now, and which of them is picked. */
   part: 'ground' | 'lights' | 'effects' | 'none' = 'ground';
   pick = 0;
 
   constructor(private readonly root: HTMLElement, private readonly art: Art, hand: Hand) {
-    try { this.screen = new PainterlyScreen(art); root.append(this.screen.canvas); } catch { root.append(this.plain); }
-    root.append(this.over);
-    let down = false;
-    const spot = (e: PointerEvent): Held => {
-      const box = root.getBoundingClientRect(), dpr = devicePixelRatio || 1, k = this.scale;
-      const x = ((e.clientX - box.left) * dpr - this.foot.x) / k * (this.flip ? -1 : 1), y = ((e.clientY - box.top) * dpr - this.foot.y) / k;
-      return { x, y, tile: [(y + x / 2) / TILE, (y - x / 2) / TILE], near: 11 * dpr / k };
+    try { this.screen = new PainterlyScreen(art); root.append(this.screen.canvas); } catch { /* the page takes its place */ }
+    root.append(this.page, this.marks);
+    let down: 'hand' | 'view' | undefined, last = { x: 0, y: 0 }, space = false;
+    const px = (e: MouseEvent) => { const box = root.getBoundingClientRect(), dpr = devicePixelRatio || 1; return { x: (e.clientX - box.left) * dpr, y: (e.clientY - box.top) * dpr }; };
+    const spot = (e: MouseEvent): Held => {
+      const k = this.scale, p = px(e), x = (p.x - this.foot.x) / k * (this.flip ? -1 : 1), y = (p.y - this.foot.y) / k;
+      return { x, y, on: [this.stood[0] + x, this.stood[1] + y], tile: [(y + x / 2) / TILE, (y - x / 2) / TILE], near: 10 * (devicePixelRatio || 1) / k, even: e.shiftKey };
     };
-    root.onpointerdown = (e) => { if (!this.card || e.button) return; root.setPointerCapture(e.pointerId), (down = true), (this.fixed = this.placed), hand.down(spot(e)); };
-    root.onpointermove = (e) => { if (down) hand.move(spot(e)); else if (this.card) root.style.cursor = hand.over(spot(e)); };
-    root.onpointerup = root.onpointercancel = () => { if (down) (down = false), (this.fixed = undefined), hand.up(); };
+    const hover = (p: Held) => { root.style.cursor = space ? 'grab' : hand.over(p); };
+    root.onpointerdown = (e) => {
+      if (!this.card || e.button > 1) return;
+      root.setPointerCapture(e.pointerId), (last = px(e));
+      this.fixed = this.placed;
+      down = e.button === 1 || space || !hand.down(spot(e)) ? 'view' : 'hand';
+      if (down === 'view') (this.fixed = undefined), (root.style.cursor = 'grabbing');
+      if (e.button === 1) e.preventDefault();
+    };
+    root.onpointermove = (e) => {
+      this.at = spot(e);
+      if (down === 'hand') hand.move(this.at);
+      else if (down) { const p = px(e); this.pan(p.x - last.x, p.y - last.y), (last = p); } else if (this.card) hover(this.at);
+    };
+    root.onpointerleave = () => { if (!down) (this.at = undefined), (this.over = undefined); };
+    root.onpointerup = root.onpointercancel = (e) => { const was = down; (down = undefined), (this.fixed = undefined); if (was === 'hand') hand.up(); if (was && this.card) hover(spot(e)); };
+    root.ondblclick = (e) => { if (this.card) hand.twice(spot(e)); };
+    // As in the level: two fingers or the wheel move it, and a pinch or ⌘ with the wheel zooms.
+    let wheel = 0;
+    root.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      if (!this.card || down === 'hand') return;
+      const dpr = devicePixelRatio || 1;
+      if (e.ctrlKey || e.metaKey) { if (Math.abs(wheel += e.deltaY) > 12) this.zoom(wheel > 0 ? -1 : 1, px(e)), (wheel = 0); } else this.pan(-(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX) * dpr, -(e.shiftKey && !e.deltaX ? 0 : e.deltaY) * dpr);
+      this.at = spot(e);
+    }, { passive: false });
+    const onSpace = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || !this.running || (e.target as Element).matches?.('input, textarea, select, button')) return;
+      e.preventDefault(), (space = e.type === 'keydown');
+      if (!down) root.style.cursor = space ? 'grab' : this.at ? hand.over(this.at) : '';
+    };
+    addEventListener('keydown', onSpace), addEventListener('keyup', onSpace), addEventListener('blur', () => { space = false; });
     root.onkeydown = (e) => {
       const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
       if (by && this.card) e.preventDefault(), hand.key(by[0] * (this.flip ? -1 : 1), by[1]);
     };
   }
 
+  private pan(dx: number, dy: number) { const p = this.placed; if (p) this.placed = this.cam = { s: p.s, origin: { x: p.origin.x + dx, y: p.origin.y + dy } }; }
+  /** A step closer or further away. What is under the pointer stays there. */
+  zoom(step: 1 | -1, at = { x: this.marks.width / 2, y: this.marks.height / 2 }) {
+    const p = this.placed;
+    if (!p) return;
+    const s = (step > 0 ? ZOOMS.find((z) => z > p.s) : [...ZOOMS].reverse().find((z) => z < p.s)) ?? p.s, k = s / p.s;
+    (this.placed = this.cam = { s, origin: { x: Math.round(at.x - (at.x - p.origin.x) * k), y: Math.round(at.y - (at.y - p.origin.y) * k) } }), (this.scale = s);
+  }
+  /** Shows all of it again. */
+  fit() { this.cam = undefined; }
+  /** Shows all of it if this shape is not in view. */
+  reveal(o: Solid) {
+    const { width: w, height: h } = this.marks, side = this.flip ? -1 : 1;
+    if (outlineOf(o).some(([a, b]) => { const x = this.foot.x + (a - b) * TILE * this.scale * side, y = this.foot.y + (a + b) * TILE / 2 * this.scale; return x < 0 || y < 0 || x > w || y > h; })) this.fit();
+  }
+  /** Between the picture alone and a level. */
+  turn(plain: boolean) { if (this.plain !== plain) (this.plain = plain), this.fit(), this.build(); }
+
   /** Shows it with this description. `pixels`: when the picture or its bends have to be made again. */
-  async show(card: Card | undefined, pixels?: Pixels, beside?: string) {
+  async show(card: Card | undefined, pixels?: Pixels, beside?: string, another = false) {
+    if (another) this.fit();
     this.card = card && { ...card, id: TRYING, ...(pixels ? { shows: boundsOf(pixels, card.frame[0]) } : {}) };
     this.beside = beside;
+    this.img = card && pixels ? canvasOf(pixels) : undefined;
     if (this.card) {
       shelve(this.card);
       if (pixels) await this.art.painterly.restock({ id: libId(TRYING), img: canvasOf(pixels) });
@@ -82,11 +151,13 @@ export class ArtScene {
   move(card: Card) { this.card = { ...card, id: TRYING, shows: this.card?.shows }; shelve(this.card), this.build(); }
 
   /** How much ground it takes to either side of its foot, twice. */
-  private wide(c: Card) { const [l, u, r, d] = around(boxesOf(c)), all = [2 * Math.max(-l, r), 2 * Math.max(-u, d)]; return this.flip ? [all[1], all[0]] : all; }
+  private wide(c: Card) { const [l, u, r, d] = around(shapesOf(c)), all = [2 * Math.max(-l, r), 2 * Math.max(-u, d)]; return this.flip ? [all[1], all[0]] : all; }
 
   build() {
     const c = this.card;
     if (!c) return void (this.level = undefined);
+    if (this.plain) return void (this.stale = true);
+    this.stale = false;
     const l = newPainterly('Scene', SIZE), wet = c.on === 'water', [a, b] = this.wide(c), side = Math.ceil(a / 2) + 1, front = Math.ceil(b / 2);
     l.grid.soil = l.grid.soil!.map(() => MATERIALS.indexOf(this.ground)) as typeof l.grid.soil;
     if (wet) for (let y = 0; y < SIZE; y++) for (let x = 0; x < SIZE; x++) if (Math.abs(x - MID) <= 2 + Math.ceil(a / 2) && Math.abs(y - MID) <= 1 + Math.ceil(b / 2)) l.grid.tiles[y * SIZE + x] = makeTile(0, '~')!;
@@ -102,40 +173,87 @@ export class ArtScene {
   }
 
   start() { if (!this.running) (this.running = true), this.frame(); }
-  stop() { this.running = false; FLORA.delete(libId(TRYING)); (this.card = undefined), (this.level = undefined); }
+  stop() { this.running = false; this.cam = this.over = this.sketch = this.at = undefined; FLORA.delete(libId(TRYING)); (this.card = undefined), (this.level = undefined); }
   private frame = () => { if (!this.running) return; this.draw(performance.now() / 1000), requestAnimationFrame(this.frame); };
 
   private draw(t: number) {
-    const { root, over, level: l, card: c } = this, dpr = devicePixelRatio || 1, w = Math.round(root.clientWidth * dpr), h = Math.round(root.clientHeight * dpr), ctx = over.getContext('2d')!;
-    if (over.width !== w || over.height !== h) (over.width = w), (over.height = h);
+    const { root, marks, page, card: c } = this, dpr = devicePixelRatio || 1, w = Math.round(root.clientWidth * dpr), h = Math.round(root.clientHeight * dpr), ctx = marks.getContext('2d')!;
+    if (marks.width !== w || marks.height !== h) (marks.width = w), (marks.height = h), this.fit();
     ctx.clearRect(0, 0, w, h);
-    const canvas = this.screen?.canvas ?? this.plain;
-    canvas.hidden = !l;
-    if (!l || !c || !w || !h) return;
-    const [left, top, right, bottom] = c.shows ?? [0, 0, ...c.frame], [bx, by] = this.wide(c), wide = Math.max(right - c.foot[0], c.foot[0] - left, (bx + by) * 8 + 24) * 2 + 24, up = Math.max(c.foot[1] - top, ...(c.effects ?? []).filter((e) => e.kind === 'smoke').map((e) => c.foot[1] - e.at[1] + 40)), down = Math.max(bottom - c.foot[1], (bx + by) * 4) + 20;
-    const s = (this.scale = this.fixed?.s ?? Math.max(1, Math.min(5 * dpr, Math.floor(Math.min(w / wide, h / (up + down + 24)))))), mid = project((MID + 0.5) * 16, (MID + 0.5) * 16, 0);
-    const origin = this.fixed?.origin ?? { x: Math.round(w / 2 - mid.x * s), y: Math.round((h + (up - down) * s) / 2 - mid.y * s) }, still = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : t;
+    if (!this.plain && this.stale) this.build();
+    const l = this.plain ? undefined : this.level, lit = !!l && !!this.screen && !this.screen.lost;
+    if (this.screen) this.screen.canvas.hidden = !lit;
+    page.hidden = !c || lit;
+    if (!c || !w || !h || (!this.plain && !l)) return;
+    if (!page.hidden && (page.width !== w || page.height !== h)) (page.width = w), (page.height = h);
+    const [left, top, right, bottom] = c.shows ?? [0, 0, ...c.frame], [bx, by] = this.wide(c), roomy = this.plain ? 12 : 24, still = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : t;
+    const wide = Math.max(right - c.foot[0], c.foot[0] - left, (bx + by) * 8 + roomy) * 2 + roomy, up = Math.max(c.foot[1] - top, ...(c.effects ?? []).filter((e) => e.kind === 'smoke' && !this.plain).map((e) => c.foot[1] - e.at[1] + 40)), down = Math.max(bottom - c.foot[1], (bx + by) * 4) + roomy - 4;
+    const room = this.plain ? Math.min(w / (right - left + 24), h / (Math.max(bottom, c.foot[1] + (bx + by) * 4) - top + 24), w / ((bx + by) * 16 + 24)) : Math.min(5 * dpr, w / wide, h / (up + down + 24));
+    const now = this.fixed ?? this.cam, s = (this.scale = now?.s ?? (ZOOMS.filter((z) => z <= Math.min(room, 16 * dpr)).at(-1) || 1)), mid = project((MID + 0.5) * 16, (MID + 0.5) * 16, 0), side = this.flip ? -1 : 1;
+    // Plain, the origin is the middle of what is drawn, so the picture stays put when its foot moves. In a level it is that of the level.
+    const heart = [(left + right) / 2, (top + bottom) / 2], origin = now?.origin ?? (this.plain ? { x: Math.round(w / 2), y: Math.round(h / 2) } : { x: Math.round(w / 2 - mid.x * s), y: Math.round((h + (up - down) * s) / 2 - mid.y * s) });
     this.placed = { s, origin };
-    if (this.screen && !this.screen.lost) this.screen.draw({ width: w, height: h }, dpr, l, inOrder(this.items), `${this.version}`, origin, s, { lit: true, seconds: still, marks: false, squash: () => 1, still: () => false });
-    else { if (this.plain.width !== w || this.plain.height !== h) (this.plain.width = w), (this.plain.height = h); const p = this.plain.getContext('2d')!; p.clearRect(0, 0, w, h), drawItems(p, this.items, origin, s, 0, () => 1); }
+    if (this.plain && !now) this.cam = this.placed; // what is set on it doesn't move the view
+    const [x, y] = this.plain ? [Math.round(origin.x + (c.foot[0] - heart[0]) * s * side), Math.round(origin.y + (c.foot[1] - heart[1]) * s)] : [origin.x + mid.x * s, origin.y + mid.y * s];
+    (this.foot = { x, y }), (this.stood = c.foot);
+    const at = ([a, b]: readonly [number, number]) => [x + (a - b) * TILE * s * side, y + (a + b) * TILE / 2 * s] as const, on = ([u, v]: readonly [number, number]) => [x + (u - c.foot[0]) * s * side, y + (v - c.foot[1]) * s] as const;
+    if (this.plain) this.alone(page.getContext('2d')!, c, at, on, s, still);
+    else if (lit) this.screen!.draw({ width: w, height: h }, dpr, l!, inOrder(this.items), `${this.version}`, origin, s, { lit: true, seconds: still, marks: false, squash: () => 1, still: () => false });
+    else { const p = page.getContext('2d')!; p.clearRect(0, 0, w, h), drawItems(p, this.items, origin, s, 0, () => 1); }
+
     // Where it stands, what nobody walks through, and what else can be set in the picture.
-    const at = (x: number, y: number) => { const p = project((MID + 0.5) * TILE + (this.flip ? y : x) * TILE, (MID + 0.5) * TILE + (this.flip ? x : y) * TILE, 0); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
-    const line = (colour = '#ffd75e') => { for (const [c, width] of [['#241520', 4], [colour, 2]] as const) (ctx.strokeStyle = c), (ctx.lineWidth = width * dpr), ctx.stroke(); };
-    const boxes = boxesOf(c), [x, y] = at(0, 0), r = 5 * dpr;
-    (this.foot = { x, y });
-    boxes.forEach(([a, b, d, e], i) => {
-      const on = this.part === 'ground' && i === this.pick, corners = [at(a, b), at(d, b), at(d, e), at(a, e)];
-      ctx.beginPath();
-      for (const p of corners) ctx.lineTo(...p);
-      ctx.closePath(), line(on || this.part !== 'ground' || boxes.length === 1 ? '#ffd75e' : '#b9975a');
-      if (on) for (const [u, v] of corners) (ctx.fillStyle = '#241520'), ctx.fillRect(u - 6 * dpr, v - 6 * dpr, 12 * dpr, 12 * dpr), (ctx.fillStyle = '#ffd75e'), ctx.fillRect(u - 4 * dpr, v - 4 * dpr, 8 * dpr, 8 * dpr);
-    });
-    const spots = this.part === 'lights' ? c.lights : this.part === 'effects' ? c.effects : undefined;
-    if (this.part === 'ground' || this.part === 'none') ctx.beginPath(), ctx.moveTo(x - r, y), ctx.lineTo(x + r, y), ctx.moveTo(x, y - r), ctx.lineTo(x, y + r), line();
-    spots?.forEach((g, i) => {
-      const u = x + (g.at[0] - c.foot[0]) * s * (this.flip ? -1 : 1), v = y + (g.at[1] - c.foot[1]) * s;
-      ctx.beginPath(), ctx.arc(u, v, (i === this.pick ? 9 : 6) * dpr, 0, 7), line(i === this.pick ? '#fff' : '#ffd75e');
-    });
+    const line = (colour = '#ffd75e', bold = 2) => { for (const [c, width] of [['#241520', bold + 2], [colour, bold]] as const) (ctx.strokeStyle = c), (ctx.lineWidth = width * dpr), ctx.stroke(); };
+    const path = (all: readonly (readonly [number, number])[], shut = true) => { ctx.beginPath(); for (const p of all) ctx.lineTo(...at(p)); if (shut) ctx.closePath(); };
+    /** A thing to take hold of: square, or a dot where the line is rounded. It grows under the pointer. */
+    const knob = (p: readonly [number, number], hot: boolean, dot = false, picked = false, small = false) => {
+      const [u, v] = at(p), r = (small ? 3 : 4) * dpr + (hot ? 2 * dpr : 0);
+      for (const [colour, k] of [['#241520', r + 2 * dpr], [picked ? '#fff' : hot ? '#ffefb0' : '#ffd75e', r]] as const) { ctx.fillStyle = colour, ctx.beginPath(); if (dot) ctx.arc(u, v, k, 0, 7); else ctx.rect(u - k, v - k, 2 * k, 2 * k); ctx.fill(); }
+    };
+    const shapes = shapesOf(c), ground = this.part === 'ground', { over: hot } = this;
+    const fill = (alpha: string) => { (ctx.fillStyle = `#ffd75e${alpha}`), ctx.fill(); };
+    shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch ? '40' : hot?.i === i ? '38' : '1c'); line(ground && i !== this.pick && shapes.length > 1 ? '#b9975a' : '#ffd75e'); });
+    if (ground && !this.sketch && shapes[this.pick]) this.knobs(shapes[this.pick], knob, hot?.i === this.pick ? hot : undefined);
+    if (ground && this.sketch) {
+      const { points: all } = this.sketch, next = this.at && [...this.at.tile] as [number, number], so: Drawn = { ...this.sketch, points: next ? [...all, next] : all };
+      if (so.points.length > 1) path(outlineOf(so)), fill('30'), line('#fff', 1.5);
+      all.forEach(([a, b, r], i) => knob([a, b], i === this.over?.i, !!r));
+    }
+    const spots = this.part === 'lights' ? c.lights : this.part === 'effects' ? c.effects : undefined, r = 6 * dpr;
+    if (ground || this.part === 'none') ctx.beginPath(), ctx.moveTo(x - r, y), ctx.lineTo(x + r, y), ctx.moveTo(x, y - r), ctx.lineTo(x, y + r), line(ground ? '#fff' : '#ffd75e');
+    if (this.part === 'none' && this.plain) ctx.beginPath(), ctx.arc(x, y, 10 * dpr, 0, 7), line();
+    spots?.forEach((g, i) => { ctx.beginPath(), ctx.arc(...on(g.at), (i === this.pick ? 9 : 6) * dpr, 0, 7), line(i === this.pick ? '#fff' : '#ffd75e'); });
+  }
+  private knobs(o: Solid, knob: (p: readonly [number, number], hot: boolean, dot?: boolean, picked?: boolean, small?: boolean) => void, hot?: Grip) {
+    if (!isDrawn(o)) {
+      const b = frameOf(o);
+      sidesOf(b).forEach((p, k) => knob(p, hot?.on === 'side' && hot.k === k, false, false, true));
+      return cornersOf(b).forEach((p, k) => knob(p, hot?.on === 'corner' && (hot.x === 0) === (k === 0 || k === 3) && (hot.y === 1) === k < 2));
+    }
+    if (hot?.on === 'line') knob(hot.at, false, true, true, true);
+    pointsOf(o).forEach((p, n) => knob(p, hot?.on === 'point' && hot.n === n, !!o.points[n][2], n === this.point));
+  }
+  /** The picture alone, on the tiles it stands on. */
+  private alone(p: CanvasRenderingContext2D, c: Card, at: (t: readonly [number, number]) => readonly [number, number], on: (p: readonly [number, number]) => readonly [number, number], s: number, t: number) {
+    const { width: w, height: h } = p.canvas, [dark, check, thin] = BACKDROPS[this.backdrop], dpr = devicePixelRatio || 1, [fw, fh] = c.frame, side = this.flip ? -1 : 1;
+    (p.fillStyle = dark), p.fillRect(0, 0, w, h);
+    const [u, v] = on([this.flip ? fw : 0, 0]), size = 8 * s; // the frame it is drawn in, in squares of 8 px
+    p.fillStyle = check;
+    for (let y = 0; y * 8 < fh; y++) for (let x = y % 2; x * 8 < fw; x += 2) p.fillRect(u + x * size, v + y * size, Math.min(size, (fw - x * 8) * s), Math.min(size, (fh - y * 8) * s));
+    if (this.tiles) {
+      p.beginPath();
+      for (let i = -FAR_TILES; i <= FAR_TILES; i++) for (const [a, b] of [[[i, -FAR_TILES], [i, FAR_TILES]], [[-FAR_TILES, i], [FAR_TILES, i]]] as const) p.moveTo(...at([a[0] + 0.5, a[1] + 0.5])), p.lineTo(...at([b[0] + 0.5, b[1] + 0.5]));
+      (p.strokeStyle = thin), (p.lineWidth = dpr), p.stroke();
+    }
+    if (this.img) {
+      const i = c.frames > 1 ? Math.floor(t * c.speed) % c.frames : 0, [x, y] = on([0, 0]);
+      p.imageSmoothingEnabled = false;
+      p.setTransform(side, 0, 0, 1, x, y), p.drawImage(this.img, i * fw, 0, fw, fh, 0, 0, fw * s, fh * s), p.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    if (this.part === 'lights') for (const g of c.lights ?? []) {
+      const [x, y] = on(g.at), r = g.reach * s, rgb = LAMP_COLOURS[g.colour].air, glow = p.createRadialGradient(x, y, 0, x, y, r), air = (a: number) => `rgba(${rgb >> 16},${(rgb >> 8) & 255},${rgb & 255},${a})`;
+      glow.addColorStop(0, air(Math.min(0.6, 0.4 * g.bright / 100))), glow.addColorStop(1, air(0)), (p.fillStyle = glow), p.fillRect(x - r, y - r, 2 * r, 2 * r);
+    }
   }
 }
+const FAR_TILES = 6;
 const canvasOf = ({ w, h, px }: Pixels) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0); return c; };

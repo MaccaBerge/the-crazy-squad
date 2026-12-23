@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cardText, circles, isLib, readCard, toFlora, type Card } from './card';
+import { cardText, isLib, readCard, toFlora, type Card } from './card';
 import { solidFields } from './extras';
+import { circles } from './shapes';
 
 const oak = { format: 1, id: 'old-oak', name: 'Old oak', group: 'tree', frame: [96, 96], foot: [47, 87], blocks: [0.6, 0.6] };
 const wrong = (more: object) => readCard({ ...oak, ...more }).wrong.join(' ');

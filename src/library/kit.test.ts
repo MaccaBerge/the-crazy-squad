@@ -24,6 +24,6 @@ it('has rules that say the same as the code', () => {
   const card = JSON.parse(example);
   expect(readCard(card).wrong).toEqual([]);
   const more = [...rules.matchAll(/```json\n("[\s\S]*?)```/g)].map((m) => JSON.parse(`{${m[1]}}`));
-  expect(more.length).toBe(6);
+  expect(more.length).toBe(7);
   for (const m of more) expect(readCard({ ...card, id: 'another', ...m, ...(m.solid ? { blocks: undefined } : {}) }).wrong).toEqual([]);
 });

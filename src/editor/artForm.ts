@@ -3,7 +3,9 @@
 
 import { GROUPS, LIMITS, toFlora, type Card, type Group } from '../library/card';
 import { PARTS, type PartOf } from '../library/carry';
-import { AMOUNT, BEND, boxesOf, DEEDS, EFFECTS, FAR, GLOW_RANGES, GROWTH, HITS, MOST, SHADOW, WORDS, type Box, type Deed, type Effect, type EffectKind, type Glow } from '../library/extras';
+import { AMOUNT, BEND, shapesOf, DEEDS, EFFECTS, FAR, GLOW_RANGES, GROWTH, HITS, MOST, SHADOW, WORDS, type Solid, type Deed, type Effect, type EffectKind, type Glow } from '../library/extras';
+import { boundsIn, frameOf, isDrawn, isRound, outlineOf, WIDE, type Drawn } from '../library/shapes';
+import { canLose, made, nameOf, READY, type Ready } from './shapeTool';
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
 import { LOOPS, VOICE_RANGES, type Loop } from '../world/levelSound';
 import { casts } from '../world/painterly/parts';
@@ -33,6 +35,10 @@ export interface Shown {
   on?: Part;
   /** Which shape, light or effect is set now, in each section. */
   picks: Partial<Record<Part, number>>;
+  /** The point that is picked in a drawn shape, and what is being drawn now. */
+  point?: number;
+  sketch?: Drawn;
+  plain: boolean; // the picture alone, not in a level
   /** All the looks of it, the one the others belong to first, when there are several. */
   looks?: readonly { id: string; name: string }[];
   /** All that it could turn into. */
@@ -50,10 +56,16 @@ const choose = (names: string[], pick: number, what: string) => `${names.length 
 const addOr = (n: number, most: number, what: string) => `<div class="row">${n < most ? `<button class="wide" data-do="more">Add ${n ? 'another' : `a ${what}`}</button>` : ''}${n ? '<button class="wide" data-do="less">Remove it</button>' : ''}</div>`;
 const round = (n: number) => Math.round(n * 10) / 10;
 
-export const boxesIn = (d: Partial<Card>): readonly Box[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? boxesOf({ blocks: d.blocks }) : []);
+export const shapesIn = (d: Partial<Card>): readonly Solid[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? shapesOf({ blocks: d.blocks }) : []);
 export const lightsIn = (d: Partial<Card>): readonly Glow[] => (Array.isArray(d.lights) ? d.lights : []);
 
 export const effectsIn = (d: Partial<Card>): readonly Effect[] => (Array.isArray(d.effects) ? d.effects : []);
+
+/** A ready-made shape as it lies on the ground. */
+function icon(k: Ready) {
+  const all = outlineOf(made(k, [])).map(([x, y]) => [(x - y) * 16, (x + y) * 8] as const), [l, t, r, b] = boundsIn(all), size = Math.max(r - l, (b - t) * 1.6);
+  return `<svg viewBox="${(l + r - size) / 2 - 2} ${(t + b - size * 0.62) / 2 - 2} ${size + 4} ${size * 0.62 + 4}" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M${all.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}Z"/></svg>`;
+}
 
 const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pick: number }) => string }> = {
   basics: {
@@ -64,17 +76,24 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pi
       ${field('words', 'Words', Array.isArray(s.d.words) ? s.d.words.join(', ') : '', 'placeholder="To find it by"')}
       ${(['lies', 'mirror', 'sways'] as const).map((k) => flag(s, k)).join('')}${s.card?.sways ? slider('bend', 'How much', s.card.bend ?? 100, BEND, 'share') : ''}${sw('water', '', 'Floats on water', s.d.on === 'water')}
       ${(s.d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', s.d.speed ?? 8, 'Pictures a second', LIMITS.speed, '1')}</div>` : ''}
-      <p>Drag the picture until its foot is on the cross.</p>${looks(s)}${nature(s)}`,
+      <p>${s.plain ? 'Drag the cross to the middle of where it stands on the ground.' : 'Drag the picture until its foot is on the cross.'}</p>${looks(s)}${nature(s)}`,
   },
   ground: {
-    sum: ({ d }) => { const n = boxesIn(d).length; return n > 1 ? `${n} shapes` : n ? `${(d.blocks ?? [0, 0]).map(round).join(' × ')}` : 'Walked through'; },
+    sum: ({ d }) => { const n = shapesIn(d).length; return n > 1 ? `${n} shapes` : n ? `${(d.blocks ?? [0, 0]).map(round).join(' × ')}` : 'Walked through'; },
     body: (s) => {
-      const all = boxesIn(s.d), b = all[s.pick];
-      return `<p>${b ? 'Nobody walks through the yellow shape. Drag its corners to change it, or drag it from the middle.' : 'The squad walks through it.'}</p>
-        ${choose(all.map((_, i) => `Shape ${i + 1}`), s.pick, 'shape')}
-        ${b ? `<div class="field two"><span>Tiles</span><div>${number('wide', round(b[2] - b[0]), 'Tiles towards the lower right', [0.1, 2 * FAR])}<i>×</i>${number('long', round(b[3] - b[1]), 'Tiles towards the lower left', [0.1, 2 * FAR])}</div></div>` : ''}
-        ${addOr(all.length, MOST.solid, 'shape')}
-        ${flag(s, 'cover')}${all.length > 1 ? '<p>Leave a gap of a tile or more where the squad should get in.</p>' : ''}`;
+      if (s.sketch) return `<p>${s.sketch.wide ? 'Click where the wall goes, point by point. Click the last point again, or press Return, to end it.' : 'Click round the edge, point by point. Click the first point, or press Return, to close it.'} Double-click makes a rounded point. Esc gives up.</p>
+        <div class="row"><button class="wide go" data-do="sketched"${s.sketch.points.length < (s.sketch.wide ? 2 : 3) ? ' disabled' : ''}>Done</button><button class="wide" data-do="unsketch">Give up</button></div>`;
+      const all = shapesIn(s.d), o = all[s.pick], b = o && !isDrawn(o) ? frameOf(o) : undefined, drawn = o && isDrawn(o) ? o : undefined, point = drawn && s.point !== undefined ? drawn.points[s.point] : undefined, names = all.map(nameOf);
+      return `<p>${!o ? 'The squad walks through it. Take a ready-made shape, or draw one.' : drawn ? 'Drag the points. A click on the line adds one, and a double-click on a point rounds it.' : 'Drag the corners and the sides, or all of it from the middle. Shift lines it up with half tiles.'}</p>
+        ${choose(names.map((n, i) => { const same = names.filter((m) => m === n).length; return same > 1 ? `${n} ${names.slice(0, i + 1).filter((m) => m === n).length}` : n; }), s.pick, 'shape')}
+        ${b ? `<div class="field two"><span>Tiles</span><div>${number('wide', round(b[2] - b[0]), 'Tiles towards the lower right', [0.1, 2 * FAR])}<i>×</i>${number('long', round(b[3] - b[1]), 'Tiles towards the lower left', [0.1, 2 * FAR])}</div></div>
+        <div class="seg" role="group" aria-label="Form">${[['block', 'Block'], ['round', 'Round']].map(([v, n]) => `<button data-do="form" data-v="${v}" aria-pressed="${(v === 'round') === isRound(o)}">${n}</button>`).join('')}<button data-do="form" data-v="points" aria-pressed="false">Points</button></div>` : ''}
+        ${drawn?.wide ? slider('thick', 'Thickness', drawn.wide, WIDE, 'tiles', 0.1) : ''}
+        ${point ? `${sw('bent', '', 'Rounded point', !!point[2])}<button class="wide" data-do="unpoint"${canLose(drawn!) ? '' : ' disabled'}>Remove the point</button>` : ''}
+        ${o ? `<div class="row"><button class="wide" data-do="again"${all.length < MOST.solid ? '' : ' disabled'}>Duplicate</button><button class="wide" data-do="less">Remove it</button></div>` : ''}
+        ${all.length < MOST.solid ? `<div class="artnext"></div><div class="artshapes" role="group" aria-label="Add a shape">${(Object.keys(READY) as Ready[]).map((k) => `<button data-do="shape" data-v="${k}" title="${READY[k][0]}">${icon(k)}<span>${READY[k][0]}</span></button>`).join('')}</div>
+        <div class="row"><button class="wide" data-do="sketch" data-v="area">Draw an area</button><button class="wide" data-do="sketch" data-v="wall">Draw a wall</button></div><button class="wide" data-do="fit">Fit it to the drawing</button>` : ''}
+        ${flag(s, 'cover')}${all.length > 1 || drawn?.wide ? '<p>Leave a gap of a tile or more where the squad should get in.</p>' : ''}`;
     },
   },
   lights: {
@@ -108,7 +127,7 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pi
       const others = s.others ?? [], lost = a?.then && !others.some((o) => o.id === a.then) ? [[a.then, `${a.then} (not here)`] as const] : [];
       const how: Record<Deed, string> = {
         break: 'Every attack counts, and hard ones count for more. Then it flies apart.', open: 'The squad opens it with F. Two assets that turn into each other make a door that opens and shuts.',
-        push: boxesIn(s.d).length ? 'It slides one tile when the squad walks against it, as long as the ground behind it is free and flat.' : 'Give it a shape under “Blocking” first. The squad can only push what it bumps into.',
+        push: shapesIn(s.d).length ? 'It slides one tile when the squad walks against it, as long as the ground behind it is free and flat.' : 'Give it a shape under “Blocking” first. The squad can only push what it bumps into.',
         read: 'The squad reads it with F. Click one in a level to write on just that one.', take: 'The squad picks it up by walking to it.',
       };
       return `${pick('does', 'Action', a?.does ?? '', [['', 'None'], ...DEEDS.map((k) => [k, DEED_NAMES[k]] as const)])}

@@ -104,6 +104,75 @@ var LAMP_COLOURS = {
 		air: 5822560
 	}
 };
+// src/library/shapes.ts
+var WIDE = [.1, 2];
+var isBox = (s) => Array.isArray(s);
+var isRound = (s) => "round" in s;
+var spot$1 = (p) => [p[0], p[1]];
+var BEND$1 = 8;
+/** The line through the points, with its bends. */
+function lineOf({ points: all, wide }) {
+	const n = all.length, closed = wide === void 0, out = [], at = (i) => closed ? all[(i + n) % n] : all[Math.max(0, Math.min(n - 1, i))];
+	const unit = (a, b) => {
+		const d = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+		return [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+	};
+	for (let i = 0; i < (closed ? n : n - 1); i++) {
+		const a = at(i), b = at(i + 1), long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+		out.push([a[0], a[1]]);
+		if (!a[2] && !b[2]) continue;
+		const u = unit(a[2] ? spot$1(at(i - 1)) : spot$1(a), spot$1(b)), v = unit(spot$1(a), spot$1(b[2] ? at(i + 2) : b));
+		for (let k = 1; k < BEND$1; k++) {
+			const t = k / BEND$1, t2 = t * t, t3 = t2 * t, h = [
+				2 * t3 - 3 * t2 + 1,
+				(t3 - 2 * t2 + t) * long,
+				3 * t2 - 2 * t3,
+				(t3 - t2) * long
+			];
+			out.push([0, 1].map((c) => h[0] * spot$1(a)[c] + h[1] * u[c] + h[2] * spot$1(b)[c] + h[3] * v[c]));
+		}
+	}
+	if (!closed) out.push([all[n - 1][0], all[n - 1][1]]);
+	return out;
+}
+/** The edge all the way round it. */
+function outlineOf(s) {
+	if (isBox(s)) return [
+		[s[0], s[1]],
+		[s[2], s[1]],
+		[s[2], s[3]],
+		[s[0], s[3]]
+	];
+	if (isRound(s)) {
+		const [a, b, c, d] = s.round;
+		return Array.from({ length: 32 }, (_, i) => [(a + c) / 2 + Math.cos(i * Math.PI / 16) * (c - a) / 2, (b + d) / 2 + Math.sin(i * Math.PI / 16) * (d - b) / 2]);
+	}
+	const line = lineOf(s);
+	if (s.wide === void 0) return line;
+	const half = s.wide / 2, side = (to) => line.map((p, i) => {
+		const dirs = [[line[i - 1], p], [p, line[i + 1]]].flatMap(([a, b]) => {
+			const d = a && b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0;
+			return d ? [[-(b[1] - a[1]) / d, (b[0] - a[0]) / d]] : [];
+		});
+		if (!dirs.length) return [p[0], p[1]];
+		const [x, y] = [0, 1].map((c) => dirs.reduce((sum, d) => sum + d[c], 0) / dirs.length), long = Math.max(.5, Math.hypot(x, y));
+		return [p[0] + to * half * x / (long * long), p[1] + to * half * y / (long * long)];
+	});
+	return [...side(1), ...side(-1).reverse()];
+}
+var boundsIn = (all) => all.length ? [
+	Math.min(...all.map((p) => p[0])),
+	Math.min(...all.map((p) => p[1])),
+	Math.max(...all.map((p) => p[0])),
+	Math.max(...all.map((p) => p[1]))
+] : [
+	0,
+	0,
+	0,
+	0
+];
+/** How far they go from the foot, each way. */
+var around = (all) => boundsIn(all.flatMap(outlineOf));
 // src/world/painterly/materials.ts
 /** What the ground of a Painterly Twilight level can be, by the digit it has in a level file. */
 var MATERIALS = [
@@ -205,36 +274,49 @@ function yes(v, name, no) {
 	if (v !== void 0 && typeof v !== "boolean") no(`"${name}" must be true or false.`);
 	return v === true;
 }
+var isFar = (n) => isNumber(n) && Math.abs(n) <= 4;
+var fine = (n) => Math.round(n * 100) / 100 || 0;
 function readSolid(data, no) {
-	return list(data, "solid", MOST.solid, no, (d, no) => {
-		const v = d, ok = Array.isArray(v) && v.length === 4 && v.every((n) => isNumber(n) && Math.abs(n) <= 4) && v[2] - v[0] >= .0999 && v[3] - v[1] >= .0999;
+	const box = (v, no) => {
+		const ok = Array.isArray(v) && v.length === 4 && v.every(isFar) && v[2] - v[0] >= .0999 && v[3] - v[1] >= .0999;
 		if (!ok) no(`it must be four numbers from -4 to 4: from x, from y, to x, to y, each "to" larger than its "from".`);
-		return ok ? v.map(tenth) : [
+		return ok ? v.map(fine) : [
 			0,
 			0,
 			1,
 			1
 		];
+	};
+	return list(data, "solid", MOST.solid, no, (d, no) => {
+		if ("round" in d) return only(d, ["round"], no), { round: box(d.round, no) };
+		if (!("points" in d)) return box(d, no);
+		only(d, ["points", "wide"], no);
+		const { points: all, wide } = d, least = wide === void 0 ? 3 : 2, usual = { points: [
+			[0, 0],
+			[1, 0],
+			[0, 1]
+		] };
+		if (wide !== void 0 && !(isNumber(wide) && wide >= WIDE[0] && wide <= WIDE[1])) return no(`"wide" must be from ${WIDE[0]} to ${WIDE[1]} tiles.`), usual;
+		if (!Array.isArray(all) || all.length < least || all.length > 24 || !all.every((p) => Array.isArray(p) && (p.length === 2 || p.length === 3 && p[2] === 1) && isFar(p[0]) && isFar(p[1]))) return no(`"points" must be ${least} to 24 points, each two numbers from -4 to 4, and a 1 after them where the line is rounded.`), usual;
+		const out = {
+			points: all.map((p) => [
+				fine(p[0]),
+				fine(p[1]),
+				...p[2] ? [1] : []
+			]),
+			...wide === void 0 ? {} : { wide: tenth(wide) }
+		}, [l, t, r, b] = boundsIn(out.points.map((p) => [p[0], p[1]]));
+		if (wide === void 0 ? r - l < .0999 || b - t < .0999 : Math.max(r - l, b - t) < .0999) return no("its points lie on top of each other."), usual;
+		return out;
 	});
 }
 /** How far they go in all, both ways. */
 var extent = (all) => {
 	const [a, b, c, d] = around(all);
-	return [tenth(c - a), tenth(d - b)];
+	return [c - a, d - b].map((n) => Math.max(.1, Math.min(8, tenth(n))));
 };
-var around = (all) => all.length ? [
-	0,
-	1,
-	2,
-	3
-].map((i) => (i < 2 ? Math.min : Math.max)(...all.map((b) => b[i]))) : [
-	0,
-	0,
-	0,
-	0
-];
 /** The ground it stands on, as shapes. */
-var boxesOf = ({ blocks: [a, b], solid }) => solid ?? (a && b ? [[
+var shapesOf = ({ blocks: [a, b], solid }) => solid ?? (a && b ? [[
 	-a / 2,
 	-b / 2,
 	a / 2,
@@ -801,7 +883,7 @@ function look(p, card) {
 	const size = blownUp(p);
 	if (size > 1) stop(`It is drawn in squares of ${size} × ${size} px. Save it at its real size, ${Math.round(w / size)} × ${Math.round(h / size)} px, where one pixel is one pixel.`);
 	if (!card) return out;
-	const [fx, fy] = card.foot, [bx, by] = card.blocks, deep = Math.max(0, ...boxesOf(card).map(([, , x, y]) => (x + y) * 8));
+	const [fx, fy] = card.foot, [bx, by] = card.blocks, deep = Math.max(0, ...shapesOf(card).flatMap(outlineOf).map(([x, y]) => (x + y) * 8));
 	if (fy > b + 2) stop(`The foot is ${fy - b} px under the drawing, so it would float. The lowest pixel is on row ${b - 1}.`);
 	else if (!card.lies && b - 1 - fy > Math.max(12, deep + 14)) stop(`The drawing goes ${b - 1 - fy} px below its foot, so it would sink into the ground. The foot is the middle of where it stands, about row ${Math.max(0, b - 1 - Math.round(deep || 4))}.`);
 	if (fx < l || fx >= r) stop(`The foot is beside the drawing. The drawing goes from column ${l} to ${r - 1}, and the foot is at ${fx}.`);

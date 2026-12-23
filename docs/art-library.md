@@ -32,6 +32,8 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | `src/editor/library.ts` | the inbox and the library, as the editor works with them |
 | `src/editor/artDialog.ts`, `artScene.ts` | the window, and the scene in it |
 | `src/editor/artHistory.ts` | undo and redo in the window |
+| `src/library/shapes.ts` | the shapes that block, and the circles the game makes of them |
+| `src/editor/shapeTool.ts` | taking hold of a shape and changing it, the ready-made ones |
 | `src/editor/artForm.ts` | the sections of settings on the right of it |
 | `src/world/painterly/effects.ts` | smoke, sparks, fireflies and drops, worked out from the time alone |
 | `src/world/painterly/glow.ts` | the lamps in a level that come from the library |
@@ -58,12 +60,13 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **The editor's shortcuts work here too**, with the keys chosen in Editor settings: undo, redo, save (Save changes), find, remove (leave it out, or put it away), copy and paste (its settings), flip and play (Try it in the game).
 - **Everything that changes an asset can be undone**, and undo leads to where it was done. The steps are the window's own, apart from the level's. Undoing "Add to library" puts the asset away and back in the inbox, as nothing is ever deleted. What came in, what was sent to GitHub and what was copied are no steps.
 
-The settings are in sections, and one is open at a time. What is open decides what the pointer drags in the picture.
+- **Two ways to look at it.** "Picture" shows it alone on a plain background with the tiles under it, and it stays put while things are set on it. "In a level" shows it as the game does. Both are zoomed and moved as the level is: two fingers or the wheel, a pinch, Space and drag, and the editor's zoom keys. The choice is kept on this computer.
+- **The pointer only takes what the section is about.** In Blocking that is the shapes, never the picture. Where there is nothing to take, a drag moves the view. The cursor says which it is.
 
 | Section | What it holds |
 |---|---|
-| Basics | name, kind, words, how it behaves, how much it bends in the wind. The picture is dragged onto its foot. Whether the Nature brush plants it, on what ground, how often and how far apart |
-| Blocking | up to 8 shapes nobody walks through. Their corners are dragged |
+| Basics | name, kind, words, how it behaves, how much it bends in the wind. The cross where it stands is dragged, and drawn shapes and lights stay where they are on the picture (in a level, the picture is dragged). Whether the Nature brush plants it, on what ground, how often and how far apart |
+| Blocking | up to 8 shapes nobody walks through: blocks, rounds, areas and walls, where any point can be rounded. Ready-made ones, drawn point by point, or fitted to the drawing. Corners, sides and points are dragged |
 | Light and shadow | up to 4 lights: where, colour, reach, strength, flicker, by day too. The length and the direction of its shadow |
 | Effects and sound | up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
 | Actions | what the squad can do with it: break, open, push, read or pick up. How many blows it takes, what it gives, and which asset it turns into |

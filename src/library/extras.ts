@@ -3,12 +3,12 @@
 // Each part reads and writes its own field. Places on the picture are in px from its top left corner.
 
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
+import { around, boundsIn, FAR, isBox, POINTS, WIDE, type Box, type Drawn, type Point, type Solid } from './shapes';
 import { MATERIALS, type Material } from '../world/painterly/materials';
 import { LOOPS, VOICE_RANGES, type Loop, type Voice } from '../world/levelSound';
 
+export { around, FAR, type Box, type Solid };
 type No = (text: string) => void;
-/** Ground nobody walks through, in tiles from the foot: x towards the lower right, y towards the lower left. From x, from y, to x, to y. */
-export type Box = [number, number, number, number];
 /** A light on the picture. */
 export interface Glow {
   at: [number, number];
@@ -47,7 +47,6 @@ export const HITS = [1, 12] as const, WORDS = 400; // letters
 export const MOST = { solid: 8, lights: 4, effects: 6 } as const;
 export const AMOUNT = [20, 300] as const, SHADOW = { size: [0, 200], turn: [-90, 90] } as const, BEND = [25, 250] as const;
 export const HEARD = 6; // tiles, as a campfire
-export const FAR = 4; // tiles from the foot
 export const GLOW_RANGES = { reach: [16, 240], bright: [20, 200] } as const;
 export const usualGlow = (at: [number, number]): Glow => ({ at, colour: 'amber', reach: 92, bright: 100, steady: false, always: false });
 
@@ -75,27 +74,38 @@ function yes(v: unknown, name: string, no: No) { if (v !== undefined && typeof v
 
 // ---------- solid ground ----------
 
-export function readSolid(data: unknown, no: No): Box[] | undefined {
-  return list(data, 'solid', MOST.solid, no, (d, no) => {
-    const v = d as unknown as Box, ok = Array.isArray(v) && v.length === 4 && v.every((n) => isNumber(n) && Math.abs(n) <= FAR) && v[2] - v[0] >= 0.0999 && v[3] - v[1] >= 0.0999;
+const isFar = (n: unknown): n is number => isNumber(n) && Math.abs(n) <= FAR, fine = (n: number) => Math.round(n * 100) / 100 || 0;
+export function readSolid(data: unknown, no: No): Solid[] | undefined {
+  const box = (v: unknown, no: No): Box => {
+    const ok = Array.isArray(v) && v.length === 4 && v.every(isFar) && v[2] - v[0] >= 0.0999 && v[3] - v[1] >= 0.0999;
     if (!ok) no(`it must be four numbers from -${FAR} to ${FAR}: from x, from y, to x, to y, each "to" larger than its "from".`);
-    return ok ? (v.map(tenth) as Box) : [0, 0, 1, 1];
+    return ok ? (v.map(fine) as Box) : [0, 0, 1, 1];
+  };
+  return list(data, 'solid', MOST.solid, no, (d, no): Solid => {
+    if ('round' in d) return only(d, ['round'], no), { round: box(d.round, no) };
+    if (!('points' in d)) return box(d, no);
+    only(d, ['points', 'wide'], no);
+    const { points: all, wide } = d, least = wide === undefined ? 3 : 2, usual: Drawn = { points: [[0, 0], [1, 0], [0, 1]] };
+    if (wide !== undefined && !(isNumber(wide) && wide >= WIDE[0] && wide <= WIDE[1])) return no(`"wide" must be from ${WIDE[0]} to ${WIDE[1]} tiles.`), usual;
+    if (!Array.isArray(all) || all.length < least || all.length > POINTS || !all.every((p) => Array.isArray(p) && (p.length === 2 || (p.length === 3 && p[2] === 1)) && isFar(p[0]) && isFar(p[1]))) return no(`"points" must be ${least} to ${POINTS} points, each two numbers from -${FAR} to ${FAR}, and a 1 after them where the line is rounded.`), usual;
+    const out: Drawn = { points: all.map((p) => [fine(p[0]), fine(p[1]), ...(p[2] ? [1] : [])] as Point), ...(wide === undefined ? {} : { wide: tenth(wide) }) }, [l, t, r, b] = boundsIn(out.points.map((p) => [p[0], p[1]] as const));
+    if (wide === undefined ? r - l < 0.0999 || b - t < 0.0999 : Math.max(r - l, b - t) < 0.0999) return no('its points lie on top of each other.'), usual;
+    return out;
   });
 }
 /** How far they go in all, both ways. */
-export const extent = (all: readonly Box[]): [number, number] => {
+export const extent = (all: readonly Solid[]): [number, number] => {
   const [a, b, c, d] = around(all);
-  return [tenth(c - a), tenth(d - b)];
+  return [c - a, d - b].map((n) => Math.max(0.1, Math.min(2 * FAR, tenth(n)))) as [number, number]; // a bend can go a little further than its points
 };
-export const around = (all: readonly Box[]): Box => (all.length ? [0, 1, 2, 3].map((i) => (i < 2 ? Math.min : Math.max)(...all.map((b) => b[i]))) as Box : [0, 0, 0, 0]);
 /** The ground it stands on, as shapes. */
-export const boxesOf = ({ blocks: [a, b], solid }: { blocks: readonly [number, number]; solid?: readonly Box[] }): readonly Box[] => solid ?? (a && b ? [[-a / 2, -b / 2, a / 2, b / 2]] : []);
-/** The two fields that say so. One shape round the foot needs no list. */
-export function solidFields(all: readonly Box[]): { blocks: [number, number]; solid?: Box[] } {
+export const shapesOf = ({ blocks: [a, b], solid }: { blocks: readonly [number, number]; solid?: readonly Solid[] }): readonly Solid[] => solid ?? (a && b ? [[-a / 2, -b / 2, a / 2, b / 2]] : []);
+/** The two fields that say so. One block round the foot needs no list. */
+export function solidFields(all: readonly Solid[]): { blocks: [number, number]; solid?: Solid[] } {
   const [b] = all;
   if (!b) return { blocks: [0, 0], solid: undefined };
-  const plain = all.length === 1 && Math.abs(b[0] + b[2]) < 0.05 && Math.abs(b[1] + b[3]) < 0.05;
-  return { blocks: extent(all), solid: plain ? undefined : all.map((x) => x.map(tenth) as Box) };
+  const plain = all.length === 1 && isBox(b) && Math.abs(b[0] + b[2]) < 0.05 && Math.abs(b[1] + b[3]) < 0.05;
+  return { blocks: extent(all), solid: plain ? undefined : all.map((s) => (isBox(s) ? (s.map(fine) as Box) : s)) };
 }
 
 // ---------- light ----------
