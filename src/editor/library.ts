@@ -26,6 +26,8 @@ export interface New {
   remarks: Remark[];
   sure?: boolean; // whoever builds has seen that it takes the place of an older one
 }
+/** One of the inbox as it was, to put it back. */
+export type Back = Pick<New, 'stem' | 'folder' | 'sure' | 'png' | 'pixels' | 'mark'> & { text: string };
 export const ready = (n: New) => !!n.card && !n.remarks.some((r) => r.stops);
 
 const bytesOf = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error('Its picture could not be found.'); return new Uint8Array(await r.arrayBuffer()); };
@@ -192,13 +194,39 @@ export class Library {
     await keep({ id: card.id, text, png });
     use(card, png);
   }
+  /** Puts what was taken out in the inbox again. What lay in the folder stays in "done" there. Returns the keys that are new. */
+  async giveBack(list: readonly (readonly [string, Back])[]): Promise<Map<string, string>> {
+    const at = Date.now(), keys = new Map(list.map(([key, w], i) => [key, w.folder === undefined ? key : `in:${at + i}:${w.stem}`]));
+    await wait(...list.map(([key, w]) => ({ key: keys.get(key)!, stem: w.stem, text: w.text, png: w.png, at: +keys.get(key)!.split(':')[1] || at })));
+    await this.look();
+    for (const [key, w] of list) { const n = this.inbox.find((o) => o.key === keys.get(key)); if (n) n.sure = w.sure; }
+    for (const n of this.inbox) this.check(n);
+    return keys;
+  }
+  /** Gives those that still wait the description and the picture they had. */
+  async setBack(list: readonly (readonly [string, Back])[]) {
+    const done = list.flatMap(([key, w]) => { const n = this.inbox.find((o) => o.key === key); return n ? [Object.assign(n, { draft: JSON.parse(w.text), sure: w.sure, png: w.png, pixels: w.pixels, mark: w.mark }) as New] : []; });
+    for (const n of this.inbox) this.check(n);
+    if (done.length) await wait(...done.map((n) => this.note(n)));
+  }
+  /** Makes those in the library what they were. One that was not there is put away: nothing is ever deleted. */
+  async restore(list: readonly { id: string; card?: Card; png?: Uint8Array<ArrayBuffer> }[]) {
+    for (const { id, card, png } of list) {
+      const old = this.cardOf(id);
+      if (old) await this.put({ ...(card ?? { ...old, retired: true }), rev: old.rev + 1 }, png ?? await bytesOf(pictureOf(libId(id))));
+    }
+  }
+  /** The drawings that the last ones to come in took the place of. */
+  replaced = new Map<string, Uint8Array<ArrayBuffer>>();
   /** Puts them in the library. Those that aren't ready stay. */
   async add(list: readonly New[]): Promise<Card[]> {
     const done: New[] = [], cards: Card[] = [];
+    this.replaced = new Map();
     for (const n of list) {
       this.check(n); // one that was added just now may have the same id or picture
       if (!ready(n)) continue;
       const card: Card = { ...n.card!, rev: (this.cardOf(n.card!.id)?.rev ?? 0) + 1, retired: false, shows: boundsOf(n.pixels!, n.card!.frame[0]) };
+      if (this.cardOf(card.id)) this.replaced.set(card.id, await bytesOf(pictureOf(libId(card.id))));
       await this.put(card, n.png!);
       done.push(n), cards.push(card);
       this.others.push({ id: card.id, name: card.name, mark: markOf(n.pixels!), mirrored: markOf(n.pixels!, true) });

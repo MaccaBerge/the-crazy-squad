@@ -18,9 +18,12 @@ import type { Desktop } from './desktop';
 import { Hub } from './github';
 import { boxesIn, effectsIn, esc, GROUP_NAMES, lightsIn, many, pasting, sections, type Flag, type Part, type Shown } from './artForm';
 import { ArtScene, type Held, type SceneGround, type SceneHour } from './artScene';
+import { alike, ArtHistory, waits, type Place } from './artHistory';
 import { ready, type Library, type New } from './library';
+import type { Command } from './shortcuts';
 import { moved } from './widgets';
 
+const BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', FORTH = '<svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg>';
 const CROSS = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 
 export interface ArtHooks {
@@ -37,6 +40,8 @@ export interface ArtHooks {
   closed: () => void;
   /** Whether this person may add to the library, and change what is in it. */
   may: () => boolean;
+  /** The name of a button with its shortcut. */
+  tip: (name: string, c: Command) => string;
 }
 
 interface Edit { card: Card; pixels?: Pixels; changed: boolean }
@@ -46,8 +51,15 @@ export class ArtDialog {
   private at?: string; // a key in the inbox, or an id in the library
   /** Those from the library that were opened. What is changed and not saved stays here while others are looked at. */
   private readonly edits = new Map<string, Edit>();
+  /** The sections that are open. They stay open until they are closed. */
+  private readonly opened = new Set<Part>(['basics']);
+  /** The one of them that was used last: the picture shows it, and is dragged for it. */
   private open_?: Part = 'basics';
-  private pick = 0; // the shape or the light that is set now
+  private picks: Partial<Record<Part, number>> = {};
+  /** The shape, the light or the effect that is set now. */
+  private get pick() { return this.picks[this.open_ ?? 'basics'] ?? 0; }
+  private set pick(i: number) { this.picks[this.open_ ?? 'basics'] = i; }
+  private readonly steps: ArtHistory;
   private held?: { move: (p: Held) => void }; // what the pointer drags in the scene
   /** Several chosen at once, by key or id, and the change that waits for them. */
   private chosen?: Set<string>;
@@ -64,8 +76,10 @@ export class ArtDialog {
 
   constructor(private readonly root: HTMLDialogElement, private readonly art: Art, private readonly lib: Library, private readonly on: ArtHooks, app?: Desktop['github']) {
     if (app) this.hub = new Hub(app, (said) => { if (said) this.said = said; this.refresh(); });
+    this.steps = new ArtHistory(() => ({ inbox: new Map(lib.inbox.map((n) => [n.key, waits(n)])), edits: new Map([...this.edits].flatMap(([id, e]) => (e.changed ? [[id, e.card] as const] : []))), shelf: new Map(lib.shelf.map((c) => [c.id, c])), bulk: JSON.stringify(this.bulk) }));
     root.innerHTML = `<header><div class="bar"><h2 id="arttitle">Art library</h2><button class="tiny" data-do="close" aria-label="Close" title="Close">${CROSS}</button></div>
-      <div class="bar"><div class="tabs" role="tablist"></div><p role="status"></p></div></header><div class="artlist"></div><div class="artmid"><div class="artscene" tabindex="0" aria-label="The asset in a level. Drag it, or use the arrow keys, to set what is open on the right."></div><div class="artview"></div></div><div class="artcard"></div><input type="file" multiple accept=".png,.json,.zip" hidden>`;
+      <div class="bar"><div class="tabs" role="tablist"></div><p role="status"></p><button class="tiny" data-do="back" aria-label="Undo">${BACK}</button><button class="tiny" data-do="forth" aria-label="Redo">${FORTH}</button></div></header><div class="artlist"></div><div class="artmid"><div class="artscene" tabindex="0" aria-label="The asset in a level. Drag it, or use the arrow keys, to set what is open on the right."></div><div class="artview"></div></div><div class="artcard"></div><input type="file" multiple accept=".png,.json,.zip" hidden>`;
+    for (const what of ['pointerdown', 'focusin', 'click', 'input', 'change']) root.addEventListener(what, (e) => this.turnTo(e.target as Element), true);
     root.addEventListener('click', (e) => {
       if (e.target === root) return root.close(); // beside it
       const b = (e.target as Element).closest<HTMLElement>('[data-do]');
@@ -83,7 +97,7 @@ export class ArtDialog {
 
   show(id?: string) {
     this.said = '';
-    if (id) (this.tab = 'library'), (this.at = id), (this.pick = 0);
+    if (id) (this.tab = 'library'), (this.at = id), (this.picks = {});
     else this.tab = this.lib.inbox.length || !this.lib.shelf.length ? 'new' : 'library';
     this.back();
   }
@@ -95,7 +109,7 @@ export class ArtDialog {
     void this.draw();
   }
   /** The inbox or the library changed behind it. */
-  refresh() { if (this.root.open) void this.draw(); }
+  refresh() { if (!this.working && !this.held && !this.dirty) this.steps.sync(); if (this.root.open) void this.draw(); }
   async bring(files: File[]) {
     if (!files.length) return;
     if (!this.root.open) this.show();
@@ -119,9 +133,10 @@ export class ArtDialog {
       for (const [id, e] of this.edits) if (id !== card?.id && !e.changed) this.edits.delete(id);
       this.at = card?.id;
     }
-    const many = this.open_ === 'ground' ? boxesIn(this.now ?? {}).length : this.spots.length;
     if (this.hears && this.now?.sound?.loop !== this.hears) this.hush();
-    this.pick = Math.max(0, Math.min(this.pick, many - 1));
+    for (const [p, all] of [['ground', boxesIn], ['lights', lightsIn], ['effects', effectsIn]] as const) this.picks[p] = Math.max(0, Math.min(this.picks[p] ?? 0, all(this.now ?? {}).length - 1));
+    const button = (what: string, name: string, c: Command, can: boolean) => { const b = this.part<HTMLButtonElement>(`[data-do=${what}]`); (b.disabled = !can), (b.title = this.on.tip(name, c)); };
+    button('back', 'Undo', 'undo', this.steps.canUndo), button('forth', 'Redo', 'redo', this.steps.canRedo);
     this.list(), this.form(), this.views();
     await this.stage();
   }
@@ -185,13 +200,13 @@ export class ArtDialog {
     if (this.chosen) box.innerHTML = this.together(this.chosen);
     else if (!d) return void (box.innerHTML = this.tab === 'new' ? `<h3>How new art gets here</h3><ul class="arthow"><li><b>Codex on this computer</b> saves it in the inbox of the art folder${this.lib.canChoose ? '' : ', which the Mac app watches'}.</li><li><b>ChatGPT in a browser</b> gives you a ZIP file. Drag it onto the editor.</li><li><b>Your own drawing:</b> drag the picture onto the editor and fill in the rest here.</li></ul>` : '');
     else {
-      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.open_, pick: this.pick, looks: this.looks(d), others: this.others(d), hears: this.hears };
+      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.opened, on: this.open_, picks: this.picks, looks: this.looks(d), others: this.others(d), hears: this.hears };
       box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
       <div class="artparts">${sections(shown)}</div>
       ${(n || may) && this.copied && this.copied.card.id !== d.id ? pasting(this.copied.card, partsOf(this.copied.card), this.copied.on) : this.card ? '<button class="wide" data-do="copy">Copy these settings</button>' : ''}
       <div class="artdo">${n ? `${may ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button>` : '<p>Someone who may approve new art has to add it to the library.</p>'}<button class="wide" data-do="drop">Leave it out</button>`
-        : `${e!.changed ? `${may ? '<button class="wide go" data-do="save">Save changes</button>' : ''}<button class="wide" data-do="undo">Undo</button>` : this.on.place && !e!.card.retired ? '<button class="wide go" data-do="place">Place it</button>' : ''}${may ? `<button class="wide" data-do="retire">${e!.card.retired ? 'Offer it again' : 'Put it away'}</button>` : ''}${may ? '' : '<p>Only someone who may approve art can change it.</p>'}<p>${uses ? `There ${uses === 1 ? 'is 1' : `are ${uses}`} in your levels${e!.changed ? '. They change too' : ''}. ` : ''}${e!.card.retired ? 'It is not offered any more. Levels that have it keep it.' : !may ? '' : 'Putting it away only takes it out of the tools. Levels keep theirs.'}</p>`}</div>`;
+        : `${e!.changed ? `${may ? '<button class="wide go" data-do="save">Save changes</button>' : ''}<button class="wide" data-do="undo">Drop the changes</button>` : this.on.place && !e!.card.retired ? '<button class="wide go" data-do="place">Place it</button>' : ''}${may ? `<button class="wide" data-do="retire">${e!.card.retired ? 'Offer it again' : 'Put it away'}</button>` : ''}${may ? '' : '<p>Only someone who may approve art can change it.</p>'}<p>${uses ? `There ${uses === 1 ? 'is 1' : `are ${uses}`} in your levels${e!.changed ? '. They change too' : ''}. ` : ''}${e!.card.retired ? 'It is not offered any more. Levels that have it keep it.' : !may ? '' : 'Putting it away only takes it out of the tools. Levels keep theirs.'}</p>`}</div>`;
       if (!n && !may) for (const i of box.querySelectorAll<HTMLInputElement>('.artparts :is(input, select, textarea, .switch, .dots button, .wide)')) i.disabled = true;
     }
     box.scrollTop = scrollTop;
@@ -233,7 +248,7 @@ export class ArtDialog {
     const waits = Object.keys(bulk).length > 0, set = all.length ? copied && pasting(copied.card, partsOf(copied.card), copied.on) : '', good = all.filter(({ n }) => n && ready(n)).length;
     return `${many(has.size, same, (bulk.group as Group | undefined) ?? one((c) => c.group), ((bulk.words as string[] | undefined) ?? []).join(', '))}${set ?? '<p>To give them the light or the blocking of another one: press Done, open that one, and copy its settings.</p>'}
       ${all.length > 1 && !waits ? (all.every(({ c }) => (c.of ?? c.id) === (all[0].c.of ?? all[0].c.id)) ? '<button class="wide" data-do="split">Split them into assets of their own</button>' : `<button class="wide" data-do="join">Make them looks of “${esc(this.first(all).name)}”</button><p>For several drawings of one thing. The tools then offer them as one, and pick a look each time.</p>`) : ''}
-      ${all.length ? `<div class="artdo">${waits ? `<button class="wide go" data-do="saveall">Change ${all.length}</button><button class="wide" data-do="undoall">Undo</button>` : lib ? `<button class="wide" data-do="awayall">${one((c) => !!c.retired) === true ? 'Offer them again' : 'Put them away'}</button>` : `<button class="wide go" data-do="addall"${good ? '' : ' disabled'}>Add ${good} to the library</button><button class="wide" data-do="dropall">Leave them out</button>`}</div>` : ''}`;
+      ${all.length ? `<div class="artdo">${waits ? `<button class="wide go" data-do="saveall">Change ${all.length}</button><button class="wide" data-do="undoall">Drop the changes</button>` : lib ? `<button class="wide" data-do="awayall">${one((c) => !!c.retired) === true ? 'Offer them again' : 'Put them away'}</button>` : `<button class="wide go" data-do="addall"${good ? '' : ' disabled'}>Add ${good} to the library</button><button class="wide" data-do="dropall">Leave them out</button>`}</div>` : ''}`;
   }
   /** Of many: the one the others become looks of. */
   private first(all: { c: Partial<Card> }[]) { return (all.find(({ c }) => this.looks(c)?.[0]?.id === c.id && (this.looks(c)?.length ?? 0) > 1) ?? all.find(({ c }) => !c.of) ?? all[0]).c; }
@@ -241,9 +256,19 @@ export class ArtDialog {
     const s = this.scene!, seg = (what: string, now: string, all: [string, string][]) => `<div class="seg" role="group">${all.map(([v, name]) => `<button data-do="${what}" data-v="${v}" aria-pressed="${v === now}">${name}</button>`).join('')}</div>`;
     this.part('.artview').innerHTML = `${seg('ground', s.ground, [['forest-grass', 'Grass'], ['trail', 'Trail'], ['rocky-ground', 'Rock']])}${seg('hour', s.hour, [['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']])}${seg('side', s.flip ? 'yes' : 'no', [['no', 'As drawn'], ['yes', 'Flipped']])}${this.card && !this.chosen ? '<button class="wide go" data-do="try">Try it in the game</button>' : ''}`;
   }
+  /** The picture shows the section that is used now. */
+  private aim() { (this.scene!.part = !this.open_ || this.open_ === 'basics' || this.open_ === 'action' || this.chosen ? 'none' : this.open_), (this.scene!.pick = this.pick); }
+  /** Something in an open section is used: from now on the picture is dragged for that one. */
+  private turnTo(el: Element) {
+    const p = el.closest?.<HTMLElement>('.artpart > div')?.parentElement?.dataset.part as Part | undefined;
+    if (!p || p === this.open_ || this.held) return;
+    this.open_ = p;
+    for (const s of this.root.querySelectorAll<HTMLElement>('.artpart')) s.classList.toggle('on', s.dataset.part === p);
+    if (this.scene) this.aim();
+  }
   /** The scene shows what is picked, as far as its description can be read. */
   private async stage() {
-    (this.scene!.part = !this.open_ || this.open_ === 'basics' || this.open_ === 'action' || this.chosen ? 'none' : this.open_), (this.scene!.pick = this.pick);
+    this.aim();
     const n = this.picked, e = this.edit, scene = this.scene!;
     if (e && !e.pixels) { const { id } = e.card; e.pixels = await this.pixelsOf(id); if (this.edit !== e) return; }
     const pixels = n ? n.pixels : e?.pixels, card = n ? showable(n) : e?.card, fits = pixels && card && pixels.w >= card.frame[0] && pixels.h >= card.frame[1], beside = n?.sure ? String(n.draft.id) : undefined;
@@ -339,7 +364,8 @@ export class ArtDialog {
     if (this.chosen) {
       const what = f === 'words' ? list() : v;
       if (what.length) this.bulk[f] = what; else delete this.bulk[f];
-      return this.form();
+      if (!this.working) this.steps.mark(this.place, this.place);
+      return void (await this.draw());
     }
     if (f === 'does' || f === 'gives' || f === 'then' || f === 'text') { const a = this.now?.action; return this.change({ action: f === 'does' && !v ? undefined : tidyAction({ hits: 3, does: 'break', ...a, [f]: v || undefined } as Action) }); }
     if (f === 'loop') { this.hush(); return this.change({ sound: v ? { reach: HEARD, loud: 100, ...this.now?.sound, loop: v } : undefined }); }
@@ -354,6 +380,7 @@ export class ArtDialog {
     this.said = '';
     if (n) await this.lib.set(n, what);
     else if (e) { const { card, wrong } = readCard({ ...e.card, ...what }); if (card) (e.card = card), (e.changed = true); else this.said = wrong[0]; }
+    if (!this.working) this.steps.mark(this.place, this.place); // one of a button is marked when the button is done
     await this.draw();
   }
   /** One of a list was added, taken away or picked. */
@@ -382,13 +409,15 @@ export class ArtDialog {
   private async click(what: string, v: string) {
     if (what === 'close') return this.root.close();
     if (this.working) return;
-    const { lib } = this, n = this.picked, e = this.edit, scene = this.scene!;
+    const { lib } = this, n = this.picked, e = this.edit, scene = this.scene!, from = this.place;
     this.working = true;
+    lib.replaced = new Map();
     try {
       this.said = '';
-      if (what === 'tab') (this.tab = v as 'new' | 'library'), (this.at = undefined), (this.pick = 0), this.letGo();
-      if (what === 'pick') { if (this.chosen && !this.chosen.delete(v)) this.chosen.add(v); (this.at = v), (this.pick = 0); }
-      if (what === 'part') { (this.open_ = this.open_ === v ? undefined : (v as Part)), (this.pick = 0); if (v === 'lights' && scene.hour === 'day') (scene.hour = 'evening'), scene.build(); }
+      if (what === 'tab') (this.tab = v as 'new' | 'library'), (this.at = undefined), (this.picks = {}), this.letGo();
+      if (what === 'pick') { if (this.chosen && !this.chosen.delete(v)) this.chosen.add(v); (this.at = v), (this.picks = {}); }
+      if (what === 'part') { const p = v as Part, on = !this.opened.delete(p); if (on) this.opened.add(p), (this.open_ = p); else if (this.open_ === p) this.open_ = [...this.opened].pop(); if (on && v === 'lights' && scene.hour === 'day') (scene.hour = 'evening'), scene.build(); }
+      if (what === 'back' || what === 'forth') await this.travel(what === 'back' ? 'undo' : 'redo');
       if (what === 'try') return void (await this.tryIt());
       if (what === 'nth' || what === 'more' || what === 'less' || what === 'effect') await this.nth(what, v);
       if (what === 'colour') await this.setLight({ colour: v as Glow['colour'] });
@@ -442,9 +471,70 @@ export class ArtDialog {
         if (!no) await this.on.changed();
       }
       if (e && what === 'place' && this.on.place) return this.root.close(), this.on.place(e.card.id);
-    } catch (err) { console.error(err), (this.said = `That did not work. ${(err as Error).message}`); } finally { this.working = false; }
+    } catch (err) { console.error(err), (this.said = `That did not work. ${(err as Error).message}`); } finally { this.working = false; if (what === 'back' || what === 'forth') this.steps.sync(); else this.steps.mark(from, this.place, lib.replaced); }
     await this.draw();
   }
+
+  // ---------- undo, and the other shortcuts ----------
+
+  private get place(): Place { return { tab: this.tab, at: this.at ?? this.picked?.key, chosen: this.chosen && new Set(this.chosen) }; }
+  /** Makes everything what it was before the last thing that was done, or does that again. */
+  private async travel(way: 'undo' | 'redo') {
+    const { lib, steps } = this, back = way === 'undo', next = steps.peek(way);
+    if (!next) return;
+    if (next.shelf.length && !this.on.may()) return void (this.said = 'Only someone who may approve art can change the library.');
+    // Another computer can have changed it since. That is not for undo to take away.
+    const seen = (id: string, there?: Card) => { const c = lib.cardOf(id); return there ? alike(c, there) : !c || c.retired; };
+    if (next.shelf.some(([id, was, is]) => !seen(id, back ? is : was))) return steps.forget(way), void (this.said = 'It was changed on another computer since, so it stays as it is.');
+    const to = <T,>([key, was, is]: readonly [string, T | undefined, T | undefined]) => [key, back ? was : is] as const, step = steps.take(way)!, whole = <T,>(all: (readonly [string, T | undefined])[]) => all.filter((x): x is readonly [string, T] => !!x[1]);
+    if (step.shelf.length) {
+      const drawn = (id: string) => step.inbox.map(([, was]) => was).find((w) => w && (JSON.parse(w.text) as Partial<Card>).id === id)?.png;
+      await lib.restore(step.shelf.map(to).map(([id, card]) => ({ id, card, png: step.pictures.has(id) ? (back ? step.pictures.get(id) : drawn(id)) : undefined })));
+      for (const [id] of step.shelf) this.edits.delete(id);
+    }
+    const inbox = step.inbox.map(to), here = new Set(lib.inbox.map((n) => n.key)), away = lib.inbox.filter((n) => inbox.some(([key, w]) => key === n.key && !w)), fresh = new Set(step.shelf.map(to).flatMap(([id, card]) => (card ? [] : [id])));
+    // What was only put away by this is its older self, so it may come in again without a question.
+    const gone = whole(inbox).filter(([key]) => !here.has(key)).map(([key, w]) => [key, { ...w, sure: w.sure || fresh.has((JSON.parse(w.text) as Partial<Card>).id ?? '') }] as const);
+    if (away.length) await lib.drop(away);
+    await lib.setBack(whole(inbox).filter(([key]) => here.has(key)));
+    if (gone.length) steps.rename(await lib.giveBack(gone));
+    for (const [id, card] of step.edits.map(to)) if (card) this.edits.set(id, { card, changed: true }); else this.edits.delete(id);
+    if (step.bulk) this.bulk = JSON.parse(step.bulk[back ? 0 : 1]);
+    const { tab, at, chosen } = back ? step.from : step.to;
+    if (tab !== this.tab || at !== this.at) this.picks = {};
+    (this.tab = tab), (this.at = at), (this.chosen = chosen && new Set(chosen)), (this.said = back ? 'Undone.' : 'Done again.');
+    if (step.shelf.length) (this.shown = undefined), await this.on.changed();
+  }
+  /** The editor's shortcuts, for what is in this window. True: it took the keys. */
+  key(e: KeyboardEvent, does?: Command): boolean {
+    const el = document.activeElement as HTMLInputElement, typing = el?.matches?.('input:not([type=range]), textarea') && this.root.contains(el), press = (what: string) => { const b = this.root.querySelector<HTMLButtonElement>(`.artdo [data-do=${what}]:not(:disabled), .artview [data-do=${what}], .artcard > [data-do=${what}], .artpaste [data-do=${what}]:not(:disabled)`); if (b) void this.click(what, ''); return !!b; };
+    const with_ = e.metaKey || e.ctrlKey;
+    if (!does || (typing && !with_) || (el?.matches?.('select') && !with_)) return false;
+    if (does === 'undo' || does === 'redo') {
+      if (typing && el.id === 'artquery') return false; // the words to find it by
+      if (typing && el.value !== el.defaultValue) return (el.value = el.defaultValue), true; // what was typed, and not kept yet
+      if (!this.held && !this.dirty) void this.click(does === 'undo' ? 'back' : 'forth', '');
+      return true;
+    }
+    if (does === 'save') {
+      if (typing) el.blur(); // it is kept when it is left
+      if (!press(this.chosen ? 'saveall' : 'save')) (this.said = this.edit?.changed ? 'Only someone who may approve art can change it.' : 'Everything is saved.'), void this.draw();
+      return true;
+    }
+    if (does === 'find') { void this.seek(); return true; }
+    if (typing) return false; // copying and pasting words
+    if (does === 'copy') return !getSelection()?.toString() && !this.chosen && press('copy');
+    if (does === 'paste') return press('paste');
+    if (does === 'remove') return this.chosen ? press(this.tab === 'new' ? 'dropall' : 'awayall') : this.tab === 'new' ? press('drop') : !this.edit?.card.retired && press('retire');
+    if (does === 'turn') return void this.click('side', this.scene?.flip ? 'no' : 'yes'), true;
+    if (does === 'play') return press('try');
+    return false;
+  }
+  private async seek() {
+    if (this.tab !== 'library') await this.click('tab', 'library');
+    this.root.querySelector<HTMLInputElement>('#artquery')?.select();
+  }
+
   private async flag(k: Flag) {
     const is = (c?: Partial<Card>) => (k === 'mirror' ? c?.mirror !== false : !!c?.[k]);
     if (this.chosen) return void (this.bulk[k] = !(k in this.bulk ? this.bulk[k] : this.each().every(({ c }) => is(c))));

@@ -1,4 +1,4 @@
-// What can be set about an asset, in sections of which one is open at a time. Only the words and the buttons: artDialog.ts
+// What can be set about an asset, in sections that open and close one by one. Only the words and the buttons: artDialog.ts
 // does what they ask, and what is picked in the picture is in `Part` and `pick`.
 
 import { GROUPS, LIMITS, toFlora, type Card, type Group } from '../library/card';
@@ -28,8 +28,11 @@ export interface Shown {
   /** With everything filled in, when it is right. */
   card?: Card;
   id?: string; // in the library: it never changes
-  open?: Part;
-  pick: number;
+  open: ReadonlySet<Part>;
+  /** The open section that the picture shows, and is dragged for. */
+  on?: Part;
+  /** Which shape, light or effect is set now, in each section. */
+  picks: Partial<Record<Part, number>>;
   /** All the looks of it, the one the others belong to first, when there are several. */
   looks?: readonly { id: string; name: string }[];
   /** All that it could turn into. */
@@ -52,7 +55,7 @@ export const lightsIn = (d: Partial<Card>): readonly Glow[] => (Array.isArray(d.
 
 export const effectsIn = (d: Partial<Card>): readonly Effect[] => (Array.isArray(d.effects) ? d.effects : []);
 
-const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => string }> = {
+const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pick: number }) => string }> = {
   basics: {
     sum: ({ d }) => (d.group && GROUP_NAMES[d.group]) ?? '',
     body: (s) => `${field('name', 'Name', s.d.name, `maxlength="${LIMITS.name}"`)}
@@ -136,8 +139,8 @@ function shadow(c: Card): string {
 
 /** The sections, with what each says in short. */
 export const sections = (s: Shown) => (Object.keys(PART_NAMES) as Part[]).map((p) => {
-  const on = p === s.open;
-  return `<section class="artpart"><button class="arthead" data-do="part" data-v="${p}" aria-expanded="${on}"><span>${PART_NAMES[p]}</span><i>${esc(SECTIONS[p].sum(s))}</i></button>${on ? `<div>${SECTIONS[p].body(s)}</div>` : ''}</section>`;
+  const on = s.open.has(p);
+  return `<section class="artpart${on && p === s.on ? ' on' : ''}" data-part="${p}"><button class="arthead" data-do="part" data-v="${p}" aria-expanded="${on}"><span>${PART_NAMES[p]}</span><i>${esc(SECTIONS[p].sum(s))}</i></button>${on ? `<div>${SECTIONS[p].body({ ...s, pick: s.picks[p] ?? 0 })}</div>` : ''}</section>`;
 }).join('');
 
 /** Settings that were copied, and which parts of them to take. */

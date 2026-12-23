@@ -31,6 +31,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | `src/library/mine.ts` | what is only on this computer, in the browser's database |
 | `src/editor/library.ts` | the inbox and the library, as the editor works with them |
 | `src/editor/artDialog.ts`, `artScene.ts` | the window, and the scene in it |
+| `src/editor/artHistory.ts` | undo and redo in the window |
 | `src/editor/artForm.ts` | the sections of settings on the right of it |
 | `src/world/painterly/effects.ts` | smoke, sparks, fireflies and drops, worked out from the time alone |
 | `src/world/painterly/glow.ts` | the lamps in a level that come from the library |
@@ -52,6 +53,10 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **Checked three times by the same code:** by whoever draws it (`node check-art.mjs`), by the editor, and by `npm run library`. A test checks what is in the repo.
 
 ## What can be set
+
+- **Sections open and close one by one.** Opening one never closes another. The picture shows the one that was used last (its name is yellow), and is dragged for that one.
+- **The editor's shortcuts work here too**, with the keys chosen in Editor settings: undo, redo, save (Save changes), find, remove (leave it out, or put it away), copy and paste (its settings), flip and play (Try it in the game).
+- **Everything that changes an asset can be undone**, and undo leads to where it was done. The steps are the window's own, apart from the level's. Undoing "Add to library" puts the asset away and back in the inbox, as nothing is ever deleted. What came in, what was sent to GitHub and what was copied are no steps.
 
 The settings are in sections, and one is open at a time. What is open decides what the pointer drags in the picture.
 

@@ -108,6 +108,7 @@ function run(art: Art) {
   const artBox = new ArtDialog($<HTMLDialogElement>('artlib'), art, library, {
     async changed() { await artShown(), void shared.approvedArt(); },
     may: () => shared.mayArt,
+    tip: (name, c) => tip(name, c),
     listen: (loop) => { quiet(); if (loop) listen(`loop:${loop}`).catch(console.error); },
     uses: (id) => levels.reduce((n, l) => n + l.things.filter((t) => t.kind === libId(id)).length, 0),
     place: (id) => (doc.whole.look === 'painterly' && !indoors() ? inHand(libId(id)) : ($('hint').textContent = 'The art library is for levels in the Twilight look.')),
@@ -1424,7 +1425,8 @@ function run(art: Art) {
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
-    if (keys.shown || artBox.open || projectBox.open) return;
+    if (keys.shown || projectBox.open) return;
+    if (artBox.open) { const name = pressed(e); if (artBox.key(e, name ? whose(name, keys.changes) : undefined)) e.preventDefault(); return; }
     if ((e.target as Element).matches?.('input, textarea, select')) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops()));
     const name = pressed(e), does = name && whose(name, keys.changes);
     if (does) {
