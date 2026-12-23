@@ -72,7 +72,7 @@ const landNow = (g: IsoGrid, art: Art) => { const mark = landMark(g); if (kept?.
 export const landItems = (l: Level, art: Art): Item[] => landNow(l.grid, art).items;
 
 /** What the picture is drawn with at one moment. */
-export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number }
+export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean }
 
 /** The editor's own Painterly canvas. */
 export class PainterlyScreen {
@@ -111,7 +111,7 @@ export class PainterlyScreen {
     if (this.land !== key) { const { mark, slabs } = landNow(l.grid, this.art); if (this.sent !== mark) stage.setLand(slabs), (this.sent = mark); this.land = key; }
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 100 > view.x && i.x - 100 < view.x + view.w && i.y + 60 > view.y && i.y - 120 < view.y + view.h);
-    const quads = seen.map((i) => this.quad(i, i.plant?.wind ? { img: i.cut.img, ...poseCut(i.plant.id, windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i)) } : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
+    const quads = seen.map((i) => this.quad(i, i.plant?.wind && !s.still(i.thing) ? { img: i.cut.img, ...poseCut(i.plant.id, windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i)) } : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
     const lamps = l.things.flatMap((o): Lamp[] => { if (!isLight(o.kind)) return []; const x = (o.x + 0.5) * TILE, y = (o.y + 0.5) * TILE, z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
     const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;

@@ -38,7 +38,8 @@ import { drawLight } from './lightPreview';
 import { moodLight, readyMood } from '../world/lighting';
 import { paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
-import { drawItems, picture, thingItems, thingUnder, type Item } from './picture';
+import { drawItems, picture, thingItems, type Item } from './picture';
+import { Outline, thingUnder } from './under';
 import { PainterlyScreen } from './painterlyPicture';
 import { isAir } from '../world/painterly/air';
 import { askText, nameOf } from './storyPanel';
@@ -221,14 +222,14 @@ function run(art: Art) {
   const lit = () => dusk || o.side === 'level' || o.mode === 'effects' || (o.mode === 'build' && isLight(o.thing)) || (!!picked && isPlaced(picked.kind));
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
-    const behind = painterly() && !!screen && !screen.lost;
+    const on = painterly() ? target() : undefined, behind = painterly() && !!screen && !screen.lost;
     if (screen) screen.canvas.hidden = !behind;
     if (behind) ctx.clearRect(0, 0, view.width, view.height);
     else (ctx.fillStyle = '#191a1b'), ctx.fillRect(0, 0, view.width, view.height);
     let shown = next?.items ?? list();
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l)))
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}), ...(isPlant(o.thing) ? { plant: hover.off } : isFlora(o.thing) ? nudge(o.thing, hover.off) : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
-    if (behind) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now) });
+    if (behind) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) });
     else drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.side === 'level' && o.settings === 'weather' && !l.room) drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
@@ -289,6 +290,7 @@ function run(art: Art) {
     ctx.fillText(text, origin.x + p.x * cam.scale, origin.y + (p.y - up) * cam.scale);
   }
 
+  const WHITE = [255, 255, 255] as const, GOLD = [255, 215, 94] as const, RED = [255, 122, 100] as const, pointed = new Outline(), chosen = new Outline();
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
     if (ways && (shown === doc.level || nature())) { const now = wayNow(); if (checking === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else drawCheck(ctx, checked!, checking, list(), origin, cam); }
@@ -302,13 +304,15 @@ function run(art: Art) {
         ctx.fillRect(origin.x + (p.x - 1) * cam.scale, origin.y + (p.y - 1) * cam.scale, 2 * cam.scale, 2 * cam.scale);
       });
     }
+    const on = target(), round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => by.draw(ctx, list, t, `${drawn}`, origin, cam.scale, cam.dpr, colour, tint);
+    if (picked) { if (!round(chosen, picked, GOLD, 0)) outline(origin, picked, '#ffd75e', '', 2); rings(origin, picked); }
+    if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
     // The two that matter most stay findable, also behind a tree.
     for (const t of things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
     if (o.mode === 'story' || setter(picked) === 'story') story(origin);
     if (o.mode === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (o.mode === 'goals' || setter(picked) === 'goals') secrets(origin);
     if (o.mode === 'effects' || isSound(picked?.kind)) sounds(origin);
-    if (picked) outline(origin, picked, '#fff', '#ffffff30', 2), rings(origin, picked);
     if (nature()) natural(origin);
     if (copying()) {
       const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
@@ -316,14 +320,13 @@ function run(art: Art) {
       if (a || !hover) return;
     }
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
-    if (!hover || o.side === 'level') return;
+    if (!hover || on || drag?.kind === 'move' || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
     else if (nature()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (planter()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
-    else if (onOwn()) outline(origin, aimed()!, '#fff', '', 2);
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); if (ok && isFlora(o.thing)) rings(origin, { kind: o.thing, x: hover.x, y: hover.y, ...nudge(o.thing, hover.off) }); }
-    else if (o.mode === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
+    else if (o.mode === 'erase') { const v = victim(); outline(origin, hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
   }
 
@@ -455,6 +458,8 @@ function run(art: Art) {
     | { kind: 'move'; thing: Thing; start: Vec; moved: boolean; grab?: Vec }
     | { kind: 'area'; from: Cell }
     | { kind: 'done' };
+  /** The tile a thing stands on, when only its picture reaches past the edge of the level. */
+  const foot = (at: Vec): Hover | undefined => { const t = o.mode === 'select' ? under(at) : undefined; return t && { x: t.x, y: t.y, corner: { x: t.x, y: t.y }, off: { x: 0, y: 0 } }; };
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
 
   const cornered = () => o.mode === 'ground' && !indoors() && onCorners(o.ground) && (o.auto || o.ground !== 'path');
@@ -465,7 +470,23 @@ function run(art: Art) {
   /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
   const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level));
-  const under = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return thingUnder(signs() || !painterly() ? list() : list().filter((i) => !i.mark), cam.toLevel(at)) ?? (h && thingAt(doc.level, h.x, h.y)); };
+  /** The thing whose picture is at this point. Where the ground shows it is the ground, so there is nothing, except where that would only be hard to hit. */
+  const under = (at: Vec): Thing | undefined => {
+    const drawn = thingUnder(signs() || !painterly() ? list() : list().filter((i) => !i.mark), cam.toLevel(at), !!o.aim || !(o.mode === 'select' || o.mode === 'erase'));
+    if (drawn) return drawn;
+    const h = cam.pick(doc.level.grid, at), there = h && thingAt(doc.level, h.x, h.y), wide = touching || o.mode === 'erase' || (o.aim && o.aim.what !== 'look');
+    return wide || there?.kind === 'exit' ? there : undefined; // the exit is only a line round its tile
+  };
+  let touching = false; // a finger is no fine point
+  /** The thing a click here would pick, take away or answer with. */
+  function target(): Thing | undefined {
+    if (!mouse || o.side === 'level' || drag || carry || space || nature() || o.copying.stamp && o.mode === 'select') return;
+    const t = aimed();
+    if (!t) return;
+    if (o.aim) return hover && o.aim.what !== 'walk' && o.aim.what !== 'from' && !cant(hover) ? t : undefined;
+    if (o.mode === 'erase') return canErase(t) ? t : undefined;
+    return o.mode === 'select' || setter(t) === o.mode || own(t) ? t : undefined;
+  }
   /** The thing under the pointer, for a question the Story or the Enemies tool asked. */
   const aimed = () => (mouse ? under(mouse) : undefined);
   const onOwn = () => !drag && own(aimed());
@@ -676,8 +697,8 @@ function run(art: Art) {
       if (fingers.size > 2) return;
     }
     if (drag) return;
-    mouse = at;
-    (centred = e.shiftKey), (hover = pick(at));
+    (mouse = at), (touching = e.pointerType === 'touch');
+    (centred = e.shiftKey), (hover = pick(at) ?? foot(at));
     if (e.button || space || !hover) drag = { kind: 'pan', last: at };
     else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || placing())) eyedrop(at, hover);
     else press(e, hover);
@@ -697,10 +718,10 @@ function run(art: Art) {
       if (step !== pinch.step) zoom(step - pinch.step, now), (pinch.step = step);
       return cam.keepIn(doc.level.grid);
     }
-    mouse = at;
+    (mouse = at), (touching = e.pointerType === 'touch');
     if (drag?.kind === 'pan') return cam.pan(at.x - drag.last.x, at.y - drag.last.y), cam.keepIn(doc.level.grid), void (drag.last = at);
     centred = e.shiftKey;
-    if (drag?.kind !== 'pull') hover = pick(at);
+    if (drag?.kind !== 'pull') hover = pick(at) ?? (drag ? undefined : foot(at));
     moveTo(at, e.clientY);
     chip();
   });
@@ -727,7 +748,7 @@ function run(art: Art) {
     }
     cam.pan(-e.deltaX, -e.deltaY);
     cam.keepIn(doc.level.grid);
-    if (mouse && !drag) hover = cam.pick(doc.level.grid, mouse);
+    if (mouse && !drag) hover = pick(mouse) ?? foot(mouse);
     redraw();
   }, { passive: false });
 
