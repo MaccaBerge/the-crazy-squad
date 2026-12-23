@@ -115,7 +115,7 @@ export class ArtDialog {
   /** Opens it where it was. */
   back() {
     if (!this.root.open) this.root.showModal();
-    this.scene ??= new ArtScene(this.part('.artscene'), this.art, { down: (p) => this.grab(p), twice: (p) => this.twice(p), move: (p) => this.held?.move(p), up: () => { const { held } = this; (this.held = undefined), (this.scene!.guides = undefined), held?.up?.(); if (held) void this.settle(); }, key: (...how) => this.nudge(...how), over: (p) => this.cursor(p) });
+    this.scene ??= new ArtScene(this.part('.artscene'), this.art, { down: (p) => this.grab(p), twice: (p) => this.twice(p), move: (p) => this.held?.move(p), up: () => { const { held } = this; (this.held = undefined), (this.scene!.guides = undefined), held?.up?.(); if (held) void this.settle(); }, miss: () => this.release(), key: (...how) => this.nudge(...how), over: (p) => this.cursor(p) });
     if (localStorage.getItem(VIEW) === 'level') this.scene.turn(false);
     this.scene.start();
     void this.draw();
@@ -334,7 +334,7 @@ export class ArtDialog {
     if (this.chosen || !this.may) return view;
     if (p.add && !scene.sketch) return 'crosshair';
     if (this.group.has(this.itemAt(p)!)) return p.even ? 'copy' : 'move';
-    if (this.onSpots) return !this.spots.length ? view : this.spotAt(p) >= 0 ? (p.even ? 'copy' : 'move') : 'crosshair';
+    if (this.onSpots) return this.spotAt(p) >= 0 ? (p.even ? 'copy' : 'move') : view;
     if (this.open_ === 'ground') {
       if (scene.sketch) { const ends = this.ending(p); if (ends) scene.over = { on: 'point', i: scene.sketch.wide ? scene.sketch.points.length - 1 : 0, n: 0 }; return ends ? 'pointer' : 'crosshair'; }
       const g = (scene.over = gripAt(shapesIn(this.now ?? {}), this.pick, p.tile, p.near));
@@ -356,16 +356,15 @@ export class ArtDialog {
     if (p.add && !scene.sketch) return this.band(p), true;
     if (this.group.size) {
       if (this.group.has(this.itemAt(p)!)) return this.carry(p, this.group), true;
-      this.gather([]); // a click beside them lets go
+      if (this.itemAt(p)) this.gather([]); // another one is taken instead
     }
     if (this.onSpots) {
       const i = this.spotAt(p);
-      if (!this.spots.length) return false;
-      if (i >= 0) scene.pick = this.pick = i;
-      if (i >= 0 && p.even) return this.carry(p, new Set([`${this.open_ as Kind}:${i}` as const])), true;
+      if (i < 0) return false;
+      if (this.pick !== i) (scene.pick = this.pick = i), this.form();
+      if (p.even) return this.carry(p, new Set([`${this.open_ as Kind}:${i}` as const])), true;
       const { pick } = this, [l, t, r, b] = scene.shows, rest = this.spots.filter((_, k) => k !== pick).map((s) => s.at), lines = { x: [Math.round((l + r) / 2), foot[0], ...rest.map((s) => s[0])], y: [Math.round((t + b) / 2), foot[1], ...rest.map((s) => s[1])] };
       const to = (q: Held) => { const s = snapSpot([foot[0] + q.x, foot[1] + q.y], lines, q.fine ? -1 : 0.6 * q.near); (scene.guides = { px: s.px }), this.live(this.put(pick, s.at)); };
-      if (i < 0) to(p);
       return (this.held = { move: to }), true;
     }
     if (this.open_ === 'ground') {
@@ -408,6 +407,13 @@ export class ArtDialog {
       this.live(moveAll(from, them, by, frame));
       if (copy) scene.group = this.group = them;
     }, up: () => { if (far && copy) this.gather([...them]); } };
+  }
+  /** A click beside everything lets go of what is picked or chosen. */
+  private release() {
+    if (this.chosen || this.scene!.sketch) return;
+    if (this.group.size) return this.gather([]);
+    if (!this.current.length) return;
+    (this.pick = -1), (this.point = undefined), this.aim(), this.form();
   }
   private full() { (this.said = 'There is no room for more of them.'), void this.draw(); }
   /** Draws a square round things to choose them. With Shift they come in addition. A click takes one more, or lets it go. */
@@ -555,6 +561,7 @@ export class ArtDialog {
       if (what === 'group-all') this.gather(itemsIn(this.now ?? {}));
       if (what === 'group-none') this.gather([]);
       if (what === 'group-less') await this.change(removeAll(this.now ?? {}, this.group));
+      if (what === 'cut') { const d = this.now ?? {}, on = new Set(this.group.size ? this.group : this.current); if (on.size && this.may) { (this.clip = liftAll(d, on, scene.stands)), (this.copied = undefined), await this.change(removeAll(d, on)); if (this.open_) this.pick = -1; this.point = undefined; } }
       if (what === 'lift') { const on = new Set(this.group.size ? this.group : this.current); if (on.size) (this.clip = liftAll(this.now ?? {}, on, scene.stands)), (this.copied = undefined), (this.said = `Copied ${saying(on)}. Open another one and paste.`); }
       if (what === 'lay' && this.clip && scene.size) { const { change, on, left } = layAll(this.now ?? {}, this.clip, scene.stands, scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
       if (what === 'group-copy' && scene.size) { const { change, on, left } = copyAll(this.now ?? {}, this.group.size ? this.group : new Set(this.current), scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
@@ -676,6 +683,7 @@ export class ArtDialog {
     if (does === 'find') { void this.seek(); return true; }
     if (typing) return false; // copying and pasting words
     if (does === 'copy') { if (getSelection()?.toString() || this.chosen) return false; return this.group.size || (inside && this.current.length) ? (void this.click('lift', ''), true) : press('copy'); }
+    if (does === 'cut') return !getSelection()?.toString() && this.may && !this.chosen && (this.group.size > 0 || (!!inside && this.current.length > 0)) && (void this.click('cut', ''), true);
     if (does === 'paste') return this.clip && this.may && !this.chosen ? (void this.click('lay', ''), true) : press('paste');
     if (this.group.size && !typing) {
       if (e.key === 'Escape') return void this.click('group-none', ''), true;

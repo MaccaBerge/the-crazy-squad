@@ -262,6 +262,8 @@ The same keys as in the art library:
 - **⌘ (Ctrl on Windows) and a drag in Select** draws a square. What has its foot inside it is chosen. ⌘ and a click takes one more or lets it go, Shift adds a square to what is chosen, ⌘A takes all, Esc lets go. While ⌘ is held the signs of light and air show, so they can be chosen too.
 - **They move, are copied and removed together**, by dragging one of them, the arrow keys, ⌘D and ⌫. They all fit or none of them moves, and a note at the pointer says why. If one of them keeps to the grid, all go by whole tiles.
 - **Shift and drag takes a copy away**, of one thing or of all that is chosen. Copies point at each other where the originals did, and a copied dog walks its round where the copy is. The copy shows as soon as there is room for it.
+- **A click beside everything lets go**, on empty ground or outside the level.
+- **⌘C and ⌘X take what is picked**, and ⌘V puts it down as often as you like, without the ground between, in this level or another. ⌘X removes it.
 - **⌥ while dragging** moves at a quarter of the pointer's speed, so every px can be hit from far away too. Shift with the arrow keys takes five steps.
 - **Shift lines up with the grid** while placing, and once a drag has begun.
 

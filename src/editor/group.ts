@@ -7,6 +7,7 @@ import { project, surfaceZ, tileAt } from '../world/iso';
 import { footprint, isWide, type Level, type Thing } from '../world/levelFile';
 import { isLoose, spotOf } from '../world/offGrid';
 import { relink, twin } from '../world/story';
+import { take, type Stamp } from './area';
 import { footOf } from '../world/way';
 import { blocked, gridSpot, ONLY_ONE, shift, stand } from './edit';
 
@@ -57,6 +58,14 @@ export function moveGroup(l: Level, all: readonly Moved[], by: Vec, along = fals
     if (along) { const now = structuredClone(was); relink(now, (id) => id, (c) => (tileAt(l.grid, c.x + tx, c.y + ty) ? { x: c.x + tx, y: c.y + ty } : undefined)); for (const k of ['dog', 'group', 'scene'] as const) if (now[k]) Object.assign(t, { [k]: now[k] }); }
     shift(l, t, to[i].x, to[i].y), stand(t, to[i].off);
   });
+}
+
+/** These alone, as an area that is ready to be put down again. Undefined when there is nothing to copy among them. */
+export function stampOf(l: Level, all: Iterable<Thing>): Stamp | undefined {
+  const things = [...all].filter(canCopy), tiles = things.flatMap(footprint), xs = tiles.map(([x]) => x), ys = tiles.map(([, y]) => y);
+  if (!things.length) return;
+  const x = Math.min(...xs), y = Math.min(...ys);
+  return take({ ...l, things }, { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 });
 }
 
 /** Copies on the nearest free spot beside them. They are in the level then. */

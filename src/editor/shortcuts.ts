@@ -7,7 +7,7 @@ const LIST = {
   ground: ['Paint ground', 'Tools', 'g'], height: ['Raise and lower land', 'Tools', 'h'],
   smaller: ['Smaller brush', 'Brush', '['], bigger: ['Bigger brush', 'Brush', ']'], fill: ['Fill on or off', 'Brush', 'f'], auto: ['Automatic edges on or off', 'Brush', 'a'], plant: ['Plant the area you painted', 'Brush', 'Enter'],
   duplicate: ['Copy it beside itself', "What's picked", 'mod+d'], turn: ['Flip or turn it', "What's picked", 'r'], remove: ['Remove it', "What's picked", 'Backspace', 'Delete'],
-  copy: ['Copy the picked area', "What's picked", 'mod+c'], paste: ['Place the copied area', "What's picked", 'mod+v'],
+  copy: ['Copy it', "What's picked", 'mod+c'], cut: ['Cut it', "What's picked", 'mod+x'], paste: ['Place what was copied', "What's picked", 'mod+v'],
   undo: ['Undo', 'Level', 'mod+z'], redo: ['Redo', 'Level', 'mod+shift+z'], save: ['Save now', 'Level', 'mod+s'], find: ['Find anything', 'Level', '/', 'mod+k'],
   level: ['Level settings', 'Level', 's'], checks: ['Checks', 'Level', 'w'], play: ['Play from here', 'Level', 'p'], start: ['Play from the start', 'Level', 'shift+p'],
   'zoom-in': ['Zoom in', 'View', '+', '='], 'zoom-out': ['Zoom out', 'View', '-'], fit: ['See the whole level', 'View', '0'],
@@ -57,7 +57,7 @@ export const written = (keys: string, mac: boolean) => caps(keys, mac).join(mac 
 export function taken(keys: string): string | undefined {
   const key = keys.replace(/^(mod\+)?(alt\+)?(shift\+)?(?=.)/, '');
   if (key === 'Escape' || key === 'Space' || key === 'Tab' || key.startsWith('Arrow')) return 'always does the same';
-  if (/^mod\+(alt\+)?(shift\+)?[qwtnhmxar]$/.test(keys)) return 'belongs to the computer';
+  if (/^mod\+(alt\+)?(shift\+)?[qwtnhmar]$/.test(keys)) return 'belongs to the computer';
   return undefined;
 }
 

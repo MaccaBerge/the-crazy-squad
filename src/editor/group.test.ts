@@ -3,7 +3,7 @@ import { project } from '../world/iso';
 import { newLevel, type Level, type Thing } from '../world/levelFile';
 import { spotOf } from '../world/offGrid';
 import { place } from './edit';
-import { asMoved, caughtIn, copiesOf, copyBeside, moveGroup } from './group';
+import { asMoved, caughtIn, copiesOf, copyBeside, moveGroup, stampOf } from './group';
 
 let l: Level; // 16 × 16 grass, the squad starts at 8,8
 beforeEach(() => { l = newLevel('x', 16); });
@@ -64,6 +64,15 @@ test('a copied dog walks its round where the copy is', () => {
   const [copy] = copyBeside(l, [dog]), dx = copy.x - 3, dy = copy.y - 3;
   expect(copy.dog!.walk![0]).toEqual([5 + dx, 3 + dy]);
   expect(dog.dog!.walk).toEqual([[5, 3], [15, 3]]);
+});
+
+test('what is cut can be put down again, without what stood between', () => {
+  const a = put('spruce', 3, 3, { x: 4, y: 0 }), b = put('gate', 6, 5);
+  put('birch', 4, 4);
+  const s = stampOf(l, [a, b])!;
+  expect(s.things.map((t) => [t.kind, t.x, t.y])).toEqual([['spruce', 0, 0], ['gate', 3, 2]]);
+  expect(at(s.things[0])).toEqual([12, 8]);
+  expect(stampOf(l, l.things.filter((t) => t.kind === 'start'))).toBeUndefined();
 });
 
 test('the start is never copied', () => {
