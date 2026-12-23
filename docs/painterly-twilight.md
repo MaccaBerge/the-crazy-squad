@@ -4,7 +4,7 @@ The one living document for this work. It holds the rules, what is done, what is
 
 ## The rules
 
-- **Only Phase 5I art** in a Painterly Twilight level, in the **Squad 64** palette. **Phase 5J** is the picture to match.
+- **Only Phase 5I art, and what is approved into the [art library](art-library.md),** in a Painterly Twilight level, in the **Squad 64** palette. **Phase 5J** is the picture to match.
 - Ground is 32 × 16 px diamonds, characters and dogs keep their 32 × 32 px sprites, one art pixel is one world pixel, never smoothed.
 - Valley, Summer and the first Twilight look stay as they are, for the levels built with them. Nothing of theirs is drawn in a Painterly level.
 - Missing art is flagged, in the editor and in the list below. It is never replaced by older art, and no new art is made without Marcus' word.

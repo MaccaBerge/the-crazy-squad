@@ -20,12 +20,13 @@ const cells = new Map<string, PoseCut>();
 /** The sheet's size. It changes with what lies on it. */
 export const POSE_SHEET = { w: WIDE, h: 0 };
 let on: Flora[] = [];
+const STRANGE: FloraId = 'lib:?'; // the one picture for everything this version has not got
 
 /** Gives each a place, in rows of about one height. The game leaves out what the level hasn't got. `last`: comes after the others, so they lie where they lay without it. */
 export function layOut(ids: Iterable<FloraId> = FLORA.keys(), last?: FloraId) {
   let x = 0, y = 0, row = 0;
   cells.clear();
-  on = [...new Set(ids)].map(flora);
+  on = [...new Set(ids), STRANGE].filter((id) => !isUnknown(id)).map(flora);
   for (const a of [...on].sort((p, q) => +(p.id === last) - +(q.id === last) || q.h - p.h)) for (const p of steps(a)) {
     const w = a.w + 2 * PAD;
     if (x + w > WIDE) (x = 0), (y += row), (row = 0);
@@ -39,7 +40,7 @@ layOut();
 /** Where a plant's picture is, bent `pose` steps to the right (or left, below 0). Of a loop: that step of it. */
 export function poseCut(id: FloraId, pose = 0): PoseCut {
   const a = flora(id), n = a.card?.frames ?? 1, p = a.wind ? Math.max(-POSES, Math.min(POSES, pose)) : ((pose % n) + n) % n;
-  return cells.get(`${id}:${p}`) ?? { x: 0, y: 0, w: a.w + 2 * PAD, h: a.h };
+  return cells.get(`${isUnknown(id) ? STRANGE : id}:${p}`) ?? { x: 0, y: 0, w: a.w + 2 * PAD, h: a.h };
 }
 export const POSE_PAD = PAD;
 
@@ -50,7 +51,7 @@ export function paintPoses(ctx: CanvasRenderingContext2D, from: Record<'trees' |
     const img = a.sheet === 'library' ? library(a.id) : from[a.sheet];
     for (const p of steps(a)) {
       const c = poseCut(a.id, p), foot = a.anchor[1], tall = Math.max(1, foot - a.bounds[1]);
-      if (!img) { if (isUnknown(a.id)) question(ctx, c.x + PAD, c.y); continue; }
+      if (!img) { if (a.id === STRANGE) question(ctx, c.x + PAD, c.y); continue; }
       if (!a.wind) { ctx.drawImage(img, a.sx + p * a.w, a.sy, a.w, a.h, c.x + PAD, c.y, a.w, a.h); continue; }
       for (let y = 0; y < a.h; y++) {
         const up = Math.max(0, foot - y) / tall, dx = Math.round((p / POSES) * bend(a) * up * up);

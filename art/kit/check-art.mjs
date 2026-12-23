@@ -5,9 +5,9 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { decode } from '../png.mjs';
 import { cardText, readCard } from '../../src/library/card.ts';
-import { inspect, markOf, matchColours, report } from '../../src/library/picture.ts';
+import { boundsOf, inspect, markOf, matchColours, report } from '../../src/library/picture.ts';
 
-export { cardText, decode, inspect, markOf, matchColours, readCard, report };
+export { boundsOf, cardText, decode, inspect, markOf, matchColours, readCard, report };
 
 /** Every package in a folder: a picture and a description with the same name, however deep they lie. */
 export function packagesIn(folder) {

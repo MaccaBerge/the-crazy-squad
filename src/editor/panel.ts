@@ -156,7 +156,7 @@ export class Panel {
   private select(o: Options, l: Level) {
     if (!l.room && (o.copying.stamp || o.copying.area)) return areaPanel(o.copying, l, o.stamps);
     const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
-    return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>plants</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>${savedAreas(o.stamps)}`}`;
+    return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>${l.look === 'painterly' ? 'plants and props' : 'plants'}</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>${savedAreas(o.stamps)}`}`;
   }
 
   /** The settings of the thing that is picked, whichever tool picked it. */

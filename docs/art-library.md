@@ -1,0 +1,50 @@
+# The art library
+
+Trees, bushes, rocks, props and buildings that anyone can add without touching code. ChatGPT, Codex or a person makes the art, the editor checks and shows it, Marcus or Christian approves it, and it can be placed in levels at once. For the Painterly Twilight look only.
+
+## What an asset is
+
+Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for both, with an example, are in [ART-RULES.md](../public/art-kit/ART-RULES.md). That is the text ChatGPT and Codex get, and `src/library/card.ts` is the same thing as code. A test keeps the two alike.
+
+## The way in
+
+| Step | Where |
+|---|---|
+| Codex saves in the inbox | `inbox/` in the art folder on the Mac. The Mac app watches it |
+| ChatGPT in a browser gives a ZIP, or someone has a drawing of their own | dragged onto the editor, or "Open files" |
+| Checked | the moment it comes in. The words are written so they can be pasted back: "Copy what to fix" |
+| Seen in a real scene, and adjusted | Art library in the level menu, or "5 new assets" at the top |
+| Approved | "Add to library". Usable in levels on that computer at once |
+| In the game for everyone | `npm run library` brings it from the art folder into `public/assets/library/<id>/`, and the usual update takes it to every app |
+
+## The parts
+
+| File | Job |
+|---|---|
+| `src/library/card.ts` | the description: reading, checking and writing it |
+| `src/library/picture.ts` | the checks of the picture, and the guesses for a drawing without a description |
+| `src/library/intake.ts`, `zip.ts` | finding the packages in what was dropped |
+| `src/library/mine.ts` | what is only on this computer, in the browser's database |
+| `src/editor/library.ts` | the inbox and the library, as the editor works with them |
+| `src/editor/artDialog.ts`, `artScene.ts` | the window, and the scene in it |
+| `src/world/painterly/pack.ts` | the list of all plants and props. The library's are in it as `lib:<id>` |
+| `src/world/painterly/parts.ts` | what goes in front of what. Long things are cut into columns |
+| `desktop/art.mjs` | the art folder: inbox, library, done, and the rules in it |
+| `art/kit/` | `npm run kit` packs the checks and the colours into `public/art-kit/`, for use outside the game |
+| `scripts/importLibrary.mjs` | `npm run library` |
+
+## Rules
+
+- **The id never changes.** Levels name an asset by its id. The name, the picture and all else can change.
+- **A new drawing takes the place of the old one in every level.** The editor shows both side by side and asks first.
+- **Nothing is deleted.** An asset can be put away: it is not offered any more, and levels that have it keep it. What leaves the inbox lies in `done/`.
+- **Something this version has not got shows as a box with a question mark**, and stays in the level. Checks says what is missing.
+- **The highest version number wins.** It goes up at each approval. Two different versions with the same number are refused, not guessed at.
+- **Checked three times by the same code:** by whoever draws it (`node check-art.mjs`), by the editor, and by `npm run library`. A test checks what is in the repo.
+
+## Not in it yet
+
+- Ground, cliffs and water. They fit together in sets, which one picture and one description can't say.
+- Things that are walked on or over: bridges, piers, ramps, stepping stones.
+- Light from a lamp in the library. It is drawn lit, but doesn't light the ground.
+- The nature brush uses the plants from Phase 5I, not the library's.

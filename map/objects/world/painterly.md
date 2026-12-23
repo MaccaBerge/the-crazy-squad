@@ -19,6 +19,8 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 ## Shape
 
 - `pack.ts`: every sheet, plant and material there is, and the words for what is missing
+- `parts.ts`: where something stands and what it goes in front of, for editor and game
+- `poses.ts`: one sheet with every plant in every bend, and the library's pictures
 - `soil.ts`, `slabs.ts`, `river.ts`: the ground on tile corners, and the land as pictures in order
 - `layers.ts`: small plants under whoever walks, but over the stump or tree they grow in front of
 - `stage.ts`, `glsl.ts`, `moment.ts`: the drawing, and what it needs to know about one moment
@@ -33,7 +35,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 ## Connected to
 
-- **joins:** [level-file](level-file.md) (`soil`, `groves`, `keep`), [iso](iso.md) (heights and walking), [level-editor](level-editor.md), [pathfinding](../dogs/pathfinding.md) (plants are trunks)
+- **joins:** [level-file](level-file.md) (`soil`, `groves`, `keep`), [iso](iso.md) (heights and walking), [level-editor](level-editor.md), [art-library](art-library.md) (its assets are in `FLORA`), [pathfinding](../dogs/pathfinding.md) (plants are trunks)
 
 ## If you change this
 

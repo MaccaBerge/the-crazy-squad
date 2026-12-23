@@ -1,7 +1,7 @@
 // The art folder on this computer: "inbox" for new art, "library" for what was approved, "done" for what has left the inbox.
 // ChatGPT's app or Codex works in the same folder, by the rules this puts beside them. No Electron, so it is tested.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, statSync, watch } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { writeSafely } from './files.mjs';
 
@@ -62,6 +62,7 @@ export function doneArt(folder, names, now = new Date()) {
     let as = stem;
     for (let n = 1; files.some((f) => existsSync(join(to, as + f.slice(f.lastIndexOf('.'))))); n++) as = `${stem} ${stamp}${n > 1 ? ` ${n}` : ''}`;
     for (const f of files) renameSync(join(from, f), join(to, as + f.slice(f.lastIndexOf('.'))));
+    if (name.includes('/')) try { rmdirSync(from); } catch { /* there is more in it */ }
   }
 }
 

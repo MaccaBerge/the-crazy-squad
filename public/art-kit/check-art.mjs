@@ -615,4 +615,4 @@ if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[
 	console.log(`${report(all)}\n\n${all.length - bad} of ${all.length} can go into the library.`);
 	process.exit(bad ? 1 : 0);
 }
-export { cardText, check, decode, inspect, markOf, matchColours, packagesIn, readCard, report };
+export { boundsOf, cardText, check, decode, inspect, markOf, matchColours, packagesIn, readCard, report };

@@ -15,7 +15,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 | Place | What is there |
 |---|---|
-| Top left | the level menu (files only), Level settings, search, undo and redo |
+| Top left | the level menu (files, and the [art library](art-library.md)), Level settings, search, undo and redo. New art says so here |
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
@@ -26,7 +26,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Select | change, move or remove what is there. Drag over the ground to copy an area |
 | Land | Ground, Height, and Snow in the older looks. Inside a building: the floor |
 | Nature | Area (a mix of plants), Single (one plant), and Protect, or Wild in the older looks |
-| Build | stairs, bridges, cabins, lamps. Inside a building: furniture |
+| Build | stairs, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
 | Enemies | dogs and groups |
 | Goals | the start, checkpoints, the exit, treats and secrets |
 | Story | scenes, puzzles, gates |
@@ -119,9 +119,10 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 |---|---|
 | `desktop/main.mjs` | the window, the menu, and serving the built site at `squad://editor` |
 | `desktop/files.mjs` | everything that touches files, with tests |
+| `desktop/art.mjs` | the art folder: its inbox, its library and the rules in it, with tests |
 | `desktop/updates.mjs` | fetching a newer editor and game, and going back from a broken one, with tests |
 | `desktop/pack.mjs` | numbers a build and packs it as an update |
-| `desktop/preload.cjs` | what the page may ask for: read and write work in progress, share a level, pick a file, update |
+| `desktop/preload.cjs` | what the page may ask for: read and write work in progress, share a level, pick a file, update, the art folder |
 | `src/editor/desktop.ts` | the app's `LevelStore` |
 | `scripts/importLevels.mjs` | `npm run levels`: checks the shared levels and copies them into the game |
 
@@ -137,7 +138,7 @@ GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the 
 Every merge to main that changes the editor or the game puts a new version on the `editor` release on GitHub (`.github/workflows/editor-update.yml`). The app looks there when it opens and once an hour, and fetches a newer version quietly.
 
 - **Nobody is interrupted.** An Update button appears at the top of the editor. Until it is pressed, or the app is opened again, nothing changes.
-- **An update swaps the editor and game inside the app, not the app round them.** An app without an Apple signature may not replace itself. A change to the round part (`main.mjs`, `files.mjs`, `preload.cjs`) needs a new app: raise `APP` in `updates.mjs` when the new editor depends on it.
+- **An update swaps the editor and game inside the app, not the app round them.** An app without an Apple signature may not replace itself. A change to the round part (`main.mjs`, `files.mjs`, `art.mjs`, `preload.cjs`) needs a new app: raise `APP` in `updates.mjs` when the new editor depends on it.
 - **A damaged download is thrown away.** Its checksum has to match.
 - **A version that doesn't start is dropped.** The app goes back to the one before it by itself, and never tries that one again.
 - **Work in progress is outside the editor**, so an update can't replace it. `Work/levels-before-update.json` keeps a copy from just before.
@@ -148,7 +149,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -162,6 +163,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `tall` | `^` where tall grass grows. Left out when there is none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
 | `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, group, hidden path (`hidden`), cracked wall (`wall`), treat chest (`chest`), and the story pieces below |
+| `kind` | `lib:<id>` as a `kind` is a thing from the [art library](art-library.md). One that is missing stays in the file |
 | `dog` | on a dog: what is not as usual of `sees` (tiles), `walk` (its stops, `[x, y]`) and `round` |
 | `group` | on a group: `who` (how many of each kind), `start` (`walk` or `after`), `size` of its area, `after` (the id it comes after), `from` (where it comes in) |
 | `secret` | what is not as usual of `as` (`birch` or `rock`) and `plain` (no glint) on a hidden path, and of `holds` (`power`) on a chest |

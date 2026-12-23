@@ -41,7 +41,7 @@ function quietLevels(): Plugin {
     name: 'quiet-levels',
     enforce: 'post',
     hotUpdate({ file, modules }) {
-      if (!/\/public\/assets\/levels\/[^/]+\.json$/.test(file)) return;
+      if (!/\/public\/assets\/(levels|library)\/.+\.json$/.test(file)) return;
       for (const m of modules) for (const stale of [m, ...m.importers]) this.environment.moduleGraph.invalidateModule(stale);
       return [];
     },

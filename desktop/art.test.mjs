@@ -38,6 +38,9 @@ test('what leaves the inbox is moved, and nothing is written over', () => {
   expect(readdirSync(join(dir, 'inbox'))).toEqual([]);
   expect(['oak', 'oak 2026-12-23 14.30.05', 'oak 2026-12-23 14.30.05 2'].map((f) => readFileSync(join(dir, 'done', `${f}.png`), 'utf8'))).toEqual(['1', '2', '3']);
   expect(existsSync(join(dir, 'done/nope.png'))).toBe(false);
+  put('inbox/set/fir.png', 'q'), put('inbox/set/note.txt', 'n'), put('inbox/elm/elm.png', 'e');
+  doneArt(dir, ['set/fir', 'elm/elm'], at);
+  expect(readdirSync(join(dir, 'inbox'))).toEqual(['set']); // an empty folder goes, one with something in it stays
 });
 
 test('new art in the inbox is noticed', async () => {
