@@ -58,6 +58,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 
 - **Sections open and close one by one.** Opening one never closes another. The picture shows the one that was used last (its name is yellow), and is dragged for that one.
 - **Several things at once:** hold ⌘ (Ctrl on Windows) and drag a square in the picture. All shapes, lights and effects that are all inside it are chosen, whatever section is open. They are moved, duplicated and removed together. Shift adds to them, ⌘ and a click takes one more or lets it go, ⌘A takes all, Esc lets go. `src/editor/choice.ts` has the rules.
+- **Held while dragging:** Shift on a shape, a light, an effect or all that is chosen drags a copy away. ⌥ (Alt) moves a shape or a point in finer steps, 0.01 tile; lights and effects always go one pixel at a time. Shift on a corner, a side or a point lines it up with half tiles. The arrow keys follow the same idea: ⌥ for less, Shift for five times as much.
 - **The editor's shortcuts work here too**, with the keys chosen in Editor settings: undo, redo, save (Save changes), find, remove (leave it out, or put it away), copy and paste (its settings), flip and play (Try it in the game).
 - **Everything that changes an asset can be undone**, and undo leads to where it was done. The steps are the window's own, apart from the level's. Undoing "Add to library" puts the asset away and back in the inbox, as nothing is ever deleted. What came in, what was sent to GitHub and what was copied are no steps.
 

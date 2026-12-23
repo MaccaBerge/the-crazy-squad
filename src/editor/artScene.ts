@@ -28,9 +28,9 @@ const SIZE = 18, MID = 9, TILE = 16;
 export const HOURS: Record<SceneHour, number> = { day: 13, evening: PRESETS[2].hour, night: PRESETS[3].hour };
 
 /** Where the pointer is: px from the foot as the picture was drawn, the ground there in tiles from the foot, the px of the picture, and how many px still count as a hit. */
-export interface Held { x: number; y: number; tile: [number, number]; on: [number, number]; near: number; /** Shift is held. */ even: boolean; /** ⌘ or Ctrl is held: it chooses. */ add: boolean }
+export interface Held { x: number; y: number; tile: [number, number]; on: [number, number]; near: number; /** Shift is held. */ even: boolean; /** ⌥ or Alt is held: finer steps. */ fine: boolean; /** ⌘ or Ctrl is held: it chooses. */ add: boolean }
 /** What the pointer and the arrow keys do in the scene. */
-export interface Hand { /** False: there is nothing to take there, so the view moves. */ down: (p: Held) => boolean; twice: (p: Held) => void; move: (p: Held) => void; up: () => void; key: (dx: number, dy: number) => void; /** The pointer to show there. */ over: (p: Held) => string }
+export interface Hand { /** False: there is nothing to take there, so the view moves. */ down: (p: Held) => boolean; twice: (p: Held) => void; move: (p: Held) => void; up: () => void; key: (dx: number, dy: number, fine: boolean, far: boolean) => void; /** The pointer to show there. */ over: (p: Held) => string }
 
 export class ArtScene {
   ground: SceneGround = 'forest-grass';
@@ -77,7 +77,7 @@ export class ArtScene {
     const px = (e: MouseEvent) => { const box = root.getBoundingClientRect(), dpr = devicePixelRatio || 1; return { x: (e.clientX - box.left) * dpr, y: (e.clientY - box.top) * dpr }; };
     const spot = (e: MouseEvent): Held => {
       const k = this.scale, p = px(e), x = (p.x - this.foot.x) / k * (this.flip ? -1 : 1), y = (p.y - this.foot.y) / k;
-      return { x, y, on: [this.stood[0] + x, this.stood[1] + y], tile: [(y + x / 2) / TILE, (y - x / 2) / TILE], near: 10 * (devicePixelRatio || 1) / k, even: e.shiftKey, add: e.metaKey || e.ctrlKey };
+      return { x, y, on: [this.stood[0] + x, this.stood[1] + y], tile: [(y + x / 2) / TILE, (y - x / 2) / TILE], near: 10 * (devicePixelRatio || 1) / k, even: e.shiftKey, fine: e.altKey, add: e.metaKey || e.ctrlKey };
     };
     const hover = (p: Held) => { root.style.cursor = space ? 'grab' : hand.over(p); };
     root.onpointerdown = (e) => {
@@ -107,7 +107,7 @@ export class ArtScene {
     }, { passive: false });
     root.oncontextmenu = (e) => e.preventDefault(); // Ctrl and a click is one on a Mac
     const onSpace = (e: KeyboardEvent) => {
-      if ((e.key === 'Meta' || e.key === 'Control') && this.running && this.at && !down) return void (root.style.cursor = hand.over((this.at = { ...this.at, add: e.type === 'keydown' })));
+      if (['Meta', 'Control', 'Shift'].includes(e.key) && this.running && this.at && !down) return void (root.style.cursor = hand.over((this.at = { ...this.at, [e.key === 'Shift' ? 'even' : 'add']: e.type === 'keydown' })));
       if (e.code !== 'Space' || !this.running || (e.target as Element).matches?.('input, textarea, select, button')) return;
       e.preventDefault(), (space = e.type === 'keydown');
       if (!down) root.style.cursor = space ? 'grab' : this.at ? hand.over(this.at) : '';
@@ -115,7 +115,7 @@ export class ArtScene {
     addEventListener('keydown', onSpace), addEventListener('keyup', onSpace), addEventListener('blur', () => { space = false; });
     root.onkeydown = (e) => {
       const by = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-      if (by && this.card) e.preventDefault(), hand.key(by[0] * (this.flip ? -1 : 1), by[1]);
+      if (by && this.card) e.preventDefault(), hand.key(by[0] * (this.flip ? -1 : 1), by[1], e.altKey, e.shiftKey);
     };
   }
 

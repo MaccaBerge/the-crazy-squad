@@ -37,6 +37,12 @@ describe('several things at once on a picture', () => {
     const b = copyAll({ ...d, ...a.change }, on('lights:0', 'effects:0'), frame);
     expect([b.left, [...b.on]]).toEqual([1, ['effects:1']]);
   });
+  it('copies in the same place, to be dragged away from there', () => {
+    const a = copyAll(d, on('solid:0', 'lights:0'), frame, [0, 0]), b = moveAll({ ...d, ...a.change }, a.on, [16, 8], frame);
+    expect(b.solid).toEqual([...d.solid!, [0, -1, 1, 0]]);
+    expect(b.lights!.map((l) => l.at)).toEqual([[40, 20], [90, 20], [56, 28]]);
+    right(b);
+  });
   it('says what is chosen', () => {
     expect([saying(on('solid:0')), saying(on('solid:0', 'solid:1', 'lights:0')), saying(on('solid:0', 'lights:0', 'effects:0'))]).toEqual(['1 shape', '2 shapes and 1 light', '1 shape, 1 light and 1 effect']);
   });
