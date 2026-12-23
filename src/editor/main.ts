@@ -28,7 +28,7 @@ import { isLight } from '../world/lighting';
 import { airAct } from './airPanel';
 import { guardsOf, letGo, natured, startNature } from './nature';
 import { floraAct, natureAct } from './naturePanel';
-import { flora, isFlora, isMaterial, isSolidFlora } from '../world/painterly/pack';
+import { flora, isFlora, isMaterial, isSolidFlora, looksOf } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
 import { painterlyCopy } from '../world/painterly/convert';
@@ -653,6 +653,7 @@ function run(art: Art) {
   function put(h: Hover) {
     const made = place(doc.level, o.thing, h.x, h.y, h.off);
     if (made) doc.touch();
+    if (made && isFlora(o.thing)) { const all = looksOf(o.thing); o.thing = all[Math.floor(Math.random() * all.length)]; } // the next one may look different
     if (!made || made === true) return;
     settle(made);
     const tool = setter(made);

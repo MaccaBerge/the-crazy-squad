@@ -3,6 +3,7 @@
 // Each part reads and writes its own field. Places on the picture are in px from its top left corner.
 
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
+import { MATERIALS, type Material } from '../world/painterly/materials';
 import { LOOPS, VOICE_RANGES, type Loop, type Voice } from '../world/levelSound';
 
 type No = (text: string) => void;
@@ -25,6 +26,10 @@ export type EffectKind = (typeof EFFECTS)[number];
 export interface Hum extends Voice { loop: Loop }
 /** Its shadow. Without this it has the usual one for what it is. */
 export interface Cast { size: number; turn: number } // per cent of the usual length, and degrees away from the sun's own way
+/** How the Nature brush plants it. `often`: per cent of what else grows there. `apart`: tiles between two of them at least. */
+export interface Growth { on: Material[]; often: number; apart: number }
+export const GROWTH = { often: [10, 500], apart: [0, 12] } as const;
+export const usualGrowth = (): Growth => ({ on: ['forest-grass', 'deep-floor'], often: 100, apart: 0 });
 export const MOST = { solid: 8, lights: 4, effects: 6 } as const;
 export const AMOUNT = [20, 300] as const, SHADOW = { size: [0, 200], turn: [-90, 90] } as const, BEND = [25, 250] as const;
 export const HEARD = 6; // tiles, as a campfire
@@ -126,3 +131,14 @@ export function readCast(data: unknown, no: No): Cast | undefined {
 }
 export const writeCast = ({ size, turn }: Cast) => ({ size, ...(turn ? { turn } : {}) });
 export const readBend = (data: unknown, no: No): number | undefined => (data === undefined || data === 100 ? undefined : within(data, 'bend', BEND, 100, no));
+
+// ---------- the Nature brush ----------
+
+export function readGrowth(data: unknown, no: No): Growth | undefined {
+  const d = inside(data, 'grows', ['on', 'often', 'apart'], no);
+  if (!d) return;
+  const { on } = d;
+  if (!Array.isArray(on) || !on.length || !on.every((m) => MATERIALS.includes(m))) no(`grows: "on" must be a list with some of: ${MATERIALS.join(', ')}.`);
+  return { on: MATERIALS.filter((m) => Array.isArray(on) && on.includes(m)), often: within(d.often, 'often', GROWTH.often, 100, no), apart: within(d.apart, 'apart', GROWTH.apart, 0, no) };
+}
+export const writeGrowth = ({ on, often, apart }: Growth) => ({ on, ...(often === 100 ? {} : { often }), ...(apart ? { apart } : {}) });

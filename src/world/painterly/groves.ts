@@ -3,7 +3,7 @@
 // it can be grown again. Rules from Phase 5E. No Phaser.
 
 import { tileAt, type IsoGrid } from '../iso';
-import { FLORA, flora, type FloraId } from './pack';
+import { FLORA, flora, floats, headOf, looksOf, MATERIALS, type FloraId } from './pack';
 import { originX, placed, touched, type Planted } from './place';
 import { materialOf } from './soil';
 
@@ -21,6 +21,25 @@ const RULES: readonly [number, string, string, string][] = [
   [0.37, 'reeds reeds moss-stone herb arching-fern curled-fern', 'fern blueberry', ''],
 ];
 const POOLS = RULES.map(([, ...lists]) => lists.map((s) => (s ? s.split(' ').map((n) => `twilight-${n}` as FloraId) : [])));
+
+/** What the asset library adds to the pools: by material, then details, shrubs and solid things, each with how much it weighs. */
+function added(): { id: FloraId; weight: number }[][][] {
+  const out: { id: FloraId; weight: number }[][][] = MATERIALS.map(() => [[], [], []]);
+  for (const a of FLORA.values()) {
+    const grows = a.card?.grows;
+    if (!grows || a.card!.retired || floats(a.id) || headOf(a.id) !== a.id) continue;
+    for (const m of grows.on) out[MATERIALS.indexOf(m)][a.collision.length ? 2 : a.category === 'detail' ? 0 : 1].push({ id: a.id, weight: grows.often / 100 });
+  }
+  return out;
+}
+/** One of a pool, by a number from 0 to 1. Those of the library come after the others, so nothing changes without them. */
+function choose(own: readonly FloraId[], more: readonly { id: FloraId; weight: number }[], roll: number): FloraId {
+  let left = roll * more.reduce((n, m) => n + m.weight, own.length);
+  if (left < own.length) return own[Math.floor(left)];
+  left -= own.length;
+  for (const m of more) if ((left -= m.weight) < 0) return m.id;
+  return more[more.length - 1].id;
+}
 
 export interface GroveLook {
   preset: GrovePreset;
@@ -76,13 +95,13 @@ export interface Around {
 /** What grows on a grid with these settings: the same for the same number. One thing a tile, trees first. */
 export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, around: Around): Sprout[] {
   const { w, h } = g, { seed, solids, shrubs, details, keepClear } = look, density = look.density / 100, cluster = look.cluster / 100, weight = PRESETS[look.preset];
-  const occupied = new Set([...around.taken, ...around.guarded]), selected = new Set(cells), items: Sprout[] = [], roots: { X: number; Y: number; r: number; tree: boolean }[] = [];
+  const occupied = new Set([...around.taken, ...around.guarded]), selected = new Set(cells), items: Sprout[] = [], roots: { X: number; Y: number; r: number; tree: boolean; of: FloraId; at: Planted }[] = [], more = added();
   const size = (id: FloraId) => { const a = flora(id); return a.category === 'detail' ? 4 : a.canopy ? 24 : 13; };
   const reserve = (t: Planted & { kind: FloraId }) => {
     const a = flora(t.kind), p = placed(a, t);
     occupied.add(t.y * w + t.x);
     for (const b of touched(p.blockers)) occupied.add(b.y * w + b.x);
-    roots.push({ X: p.x - p.y, Y: (p.x + p.y) / 2, r: size(t.kind), tree: a.canopy });
+    roots.push({ X: p.x - p.y, Y: (p.x + p.y) / 2, r: size(t.kind), tree: a.canopy, of: headOf(t.kind), at: t });
   };
   around.standing.forEach(reserve);
   const trees = roots.filter((p) => p.tree), candidates: { k: number; priority: number; t: Sprout }[] = [];
@@ -93,15 +112,18 @@ export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, ar
     const near = trees.some((p) => Math.hypot(p.X - X, p.Y - Y) < 32);
     const noise = random(x >> 2, y >> 2, seed) + random((x + 2) >> 2, (y + 1) >> 2, seed + 11) - 1;
     if (roll(0) >= RULES[m][0] * weight[m] * density * Math.max(0.12, 1 + cluster * noise * 1.6) * (edge ? 1.3 : 1) * (near ? 1.35 : 1)) continue;
-    const k = solids && !clear && !edge && !near && POOLS[m][2].length && roll(1) < 0.15 ? 2 : shrubs && !clear && !near && POOLS[m][1].length && roll(2) < 0.28 ? 1 : 0;
+    const k = solids && !clear && !edge && !near && POOLS[m][2].length + more[m][2].length && roll(1) < 0.15 ? 2 : shrubs && !clear && !near && POOLS[m][1].length + more[m][1].length && roll(2) < 0.28 ? 1 : 0;
     if (!k && !details) continue;
-    const pool = POOLS[m][k], off = (n: number) => (k ? 0 : 2 * Math.floor(roll(n) * 5) - 4);
-    candidates.push({ k, priority: roll(6), t: { kind: pool[Math.floor(roll(3) * pool.length)], x, y, dx: off(4), dy: off(5), flip: roll(7) < 0.5 } });
+    if (!POOLS[m][k].length && !more[m][k].length) continue;
+    const kind = choose(POOLS[m][k], more[m][k], roll(3)), looks = looksOf(kind), off = (n: number) => (k ? 0 : 2 * Math.floor(roll(n) * 5) - 4);
+    candidates.push({ k, priority: roll(6), t: { kind: looks[Math.floor(roll(8) * looks.length)], x, y, dx: off(4), dy: off(5), flip: roll(7) < 0.5 && flora(kind).card?.mirror !== false } });
   }
   const guards = [...around.guarded].map((c) => ({ x: 16 * (c % w - Math.floor(c / w)), y: 8 * (c % w + Math.floor(c / w) + 1) }));
   for (const { t } of candidates.sort((a, b) => b.k - a.k || b.priority - a.priority)) {
     const a = FLORA.get(t.kind)!, p = placed(a, t), X = p.x - p.y, Y = (p.x + p.y) / 2, r = size(t.kind), high = tileAt(g, t.x, t.y)!.h;
     if (roots.some((q) => Math.hypot(q.X - X, q.Y - Y) < (q.r + r) * (q.r === 4 || r === 4 ? 0.65 : 1))) continue;
+    const of = headOf(t.kind), apart = flora(of).card?.grows?.apart ?? 0;
+    if (apart && roots.some((q) => q.of === of && Math.hypot(q.at.x - t.x, q.at.y - t.y) < apart)) continue;
     if ([t, ...touched(p.blockers)].some(({ x, y }) => x < 0 || y < 0 || x >= w || y >= h || occupied.has(y * w + x) || !selected.has(y * w + x) || tileAt(g, x, y)!.h !== high || (p.blockers.length > 0 && materialOf(g, x, y).clear))) continue;
     if (a.category !== 'detail') { // nothing that would hide protected ground or whoever stands on it
       const [left, top, right, bottom] = a.bounds, ox = originX(a, t.flip), from = X + (t.flip ? a.w - right : left) - ox, to = X + (t.flip ? a.w - left : right) - ox;

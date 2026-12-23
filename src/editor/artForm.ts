@@ -3,11 +3,13 @@
 
 import { GROUPS, LIMITS, toFlora, type Card, type Group } from '../library/card';
 import { PARTS, type PartOf } from '../library/carry';
-import { AMOUNT, BEND, boxesOf, EFFECTS, FAR, GLOW_RANGES, MOST, SHADOW, type Box, type Effect, type EffectKind, type Glow } from '../library/extras';
+import { AMOUNT, BEND, boxesOf, EFFECTS, FAR, GLOW_RANGES, GROWTH, MOST, SHADOW, type Box, type Effect, type EffectKind, type Glow } from '../library/extras';
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
 import { LOOPS, VOICE_RANGES, type Loop } from '../world/levelSound';
 import { casts } from '../world/painterly/parts';
+import { MATERIALS } from '../world/painterly/materials';
 import { COLOUR_NAMES } from './lightPanel';
+import { MATERIAL_NAMES } from './naturePanel';
 import { slider } from './widgets';
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -27,6 +29,8 @@ export interface Shown {
   id?: string; // in the library: it never changes
   open?: Part;
   pick: number;
+  /** All the looks of it, the one the others belong to first, when there are several. */
+  looks?: readonly { id: string; name: string }[];
   hears?: string; // the loop that is being listened to
 }
 
@@ -54,7 +58,7 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => st
       ${field('words', 'Words', Array.isArray(s.d.words) ? s.d.words.join(', ') : '', 'placeholder="To find it by"')}
       ${(['lies', 'mirror', 'sways'] as const).map((k) => flag(s, k)).join('')}${s.card?.sways ? slider('bend', 'How much', s.card.bend ?? 100, BEND, 'share') : ''}${sw('water', '', 'Floats on water', s.d.on === 'water')}
       ${(s.d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', s.d.speed ?? 8, 'Pictures a second', LIMITS.speed, '1')}</div>` : ''}
-      <p>Drag the picture until its foot is on the cross.</p>`,
+      <p>Drag the picture until its foot is on the cross.</p>${looks(s)}${nature(s)}`,
   },
   ground: {
     sum: ({ d }) => { const n = boxesIn(d).length; return n > 1 ? `${n} shapes` : n ? `${(d.blocks ?? [0, 0]).map(round).join(' × ')}` : 'Walked through'; },
@@ -92,6 +96,19 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => st
     },
   },
 };
+/** The other drawings of the same thing. */
+function looks({ d, looks: all }: Shown): string {
+  if (!all || all.length < 2) return '';
+  const [head] = all;
+  return `<div class="artnext"></div><div class="field"><span>Looks</span><b>${all.length}</b></div><p>${d.of ? `This is another look of “${esc(head.name)}”. The tools offer them as one, and each one placed gets a look of its own.` : 'The tools offer them as one, and each one placed gets a look of its own.'}</p>${d.of ? '<button class="wide" data-do="alone">Make it an asset of its own</button>' : ''}`;
+}
+/** Whether the Nature brush plants it, and how. */
+function nature({ card: c }: Shown): string {
+  if (!c || c.on === 'water') return '';
+  if (c.of) return '';
+  const g = c.grows;
+  return `<div class="artnext">${sw('grows', '', 'Use in the Nature brush', !!g)}</div>${g ? `<div class="seg wrap" role="group" aria-label="Where it grows">${MATERIALS.map((m) => `<button data-do="ground-on" data-v="${m}" aria-pressed="${g.on.includes(m)}">${MATERIAL_NAMES[m]}</button>`).join('')}</div>${slider('often', 'How often', g.often, GROWTH.often, 'share', 10)}${slider('apart', 'Apart', g.apart, GROWTH.apart, 'tiles', 1)}<p>${c.blocks[0] ? 'Turn on “Trees and boulders” under “More settings” in the brush to get it.' : c.group === 'plant' ? 'It comes with “Small plants” in the brush.' : 'It comes with “Bushes” in the brush.'}</p>` : ''}`;
+}
 /** The shadow it throws on the ground. */
 function shadow(c: Card): string {
   const on = casts(toFlora(c)), { size, turn } = c.shadow ?? { size: 100, turn: 0 };

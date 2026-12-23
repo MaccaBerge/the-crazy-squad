@@ -3,7 +3,8 @@
 import { isPlant, type Level, type Look, type Thing } from '../world/levelFile';
 import { isFloor } from '../world/twilight';
 import { isAir } from '../world/painterly/air';
-import { isFlora, isMaterial, MATERIALS, MISSING } from '../world/painterly/pack';
+import { isLib } from '../library/card';
+import { headOf, isFlora, isMaterial, MATERIALS, MISSING } from '../world/painterly/pack';
 import { airPanel } from './airPanel';
 import type { NatureOptions } from './nature';
 import { drawGround, floraPanel, keepPanel, MATERIAL_NAMES, naturePanel } from './naturePanel';
@@ -136,7 +137,7 @@ export class Panel {
     return `<h2>Nature</h2>${tabs('tab', now, [['area', 'Area'], ['single', 'Single'], painterly ? ['keep', 'Protect'] : ['wild', 'Wild']])}${inside}`;
   }
 
-  private cards = (o: Options, l: Level, kinds: Placeable[]) => `<div class="grid">${kinds.map((k) => card('thing', k, nameFor(k, l.look), k === o.thing)).join('')}</div>`;
+  private cards = (o: Options, l: Level, kinds: Placeable[]) => `<div class="grid">${kinds.map((k) => card('thing', k, nameFor(k, l.look), k === o.thing || (isLib(o.thing) && headOf(o.thing) === k))).join('')}</div>`;
 
   private build(o: Options, l: Level) {
     const { look } = l, inside = !!l.room, build = this.cards(o, l, inCategory('Build', inside, look));

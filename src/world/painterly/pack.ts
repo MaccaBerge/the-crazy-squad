@@ -1,7 +1,7 @@
 // The Painterly Twilight art, Phase 5I: every sheet, frame and plant there is, under names that stay the same. The game and
 // the level editor both take their pictures from here, so neither can draw something the other doesn't know. No Phaser.
 
-import { isLib, readCard, toFlora, type Card, type LibId } from '../../library/card';
+import { isLib, libId, readCard, toFlora, type Card, type LibId } from '../../library/card';
 import squad from './squad-64.json';
 import vegetation from './vegetation.json';
 
@@ -12,10 +12,7 @@ export const sheetFile = (name: SheetName) => `assets/iso/painterly/${name}.png`
 
 // ---------- the ground ----------
 
-/** What the ground can be, by the digit it has in a level file. */
-export const MATERIALS = ['forest-grass', 'deep-floor', 'packed-earth', 'trail', 'rocky-ground', 'wet-ground'] as const;
-export type Material = (typeof MATERIALS)[number];
-export const isMaterial = (k: unknown): k is Material => MATERIALS.includes(k as Material);
+export { isMaterial, MATERIALS, type Material } from './materials';
 
 /** One of eight finished pictures for a tile, always the same one for the same place. */
 export function variation(x: number, y: number) {
@@ -82,6 +79,13 @@ export const isFlora = (k: unknown): k is FloraId => FLORA.has(k as FloraId) || 
 export const flora = (id: FloraId): Flora => FLORA.get(id) ?? standIn(id);
 /** In the library, but not in this version of the game. */
 export const isUnknown = (k: unknown): boolean => isLib(k) && !FLORA.has(k);
+/** Several drawings can be one thing with several looks: each names the one it belongs to. This is that one. */
+export const headOf = (k: FloraId): FloraId => { const of = FLORA.get(k)?.card?.of; return of && FLORA.has(libId(of)) ? libId(of) : k; };
+/** All the looks of what this is one of, always in the same order. The first is the one the others belong to. */
+export function looksOf(k: FloraId): FloraId[] {
+  const head = headOf(k);
+  return isLib(head) ? [head, ...[...FLORA.values()].filter((a) => a.card?.of && a.id !== head && headOf(a.id) === head && !a.card.retired).map((a) => a.id).sort()] : [head];
+}
 /** Stands on water. */
 export const floats = (k: unknown): boolean => isLib(k) && FLORA.get(k)?.card?.on === 'water';
 /** Nobody walks through it. */
