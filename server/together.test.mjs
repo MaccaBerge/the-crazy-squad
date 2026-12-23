@@ -9,6 +9,7 @@ let now, project, boss;
 beforeEach(async () => { now = 1e12; project = localProject({ now: () => now }); boss = await editor('admin', { token: 'admin-token-0123456789' }); });
 
 const text = (n) => JSON.stringify({ format: 1, n });
+const picture = (n) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, n]);
 async function editor(way, how) {
   let key;
   const e = { levels: [], open: 0, online: true, busy: false, lose: false, during: undefined };
@@ -26,7 +27,16 @@ async function editor(way, how) {
     add(t, tag, name) { e.levels.push({ name: name ?? e.s.list.find((l) => l.id === tag.id).name, ...remake(t) }), e.shelf.tags.push(tag); },
     remove(i) { e.levels.splice(i, 1), e.shelf.tags.splice(i, 1), (e.open = Math.max(0, Math.min(e.open, e.levels.length - 1))); },
   };
-  e.s = new Shared({ ask: send }, e.shelf);
+  e.art = {}, e.game = {}, e.came = 0; // approved here, and in the game: rev and picture by id
+  const card = (id, rev) => JSON.stringify({ id, rev });
+  e.s = new Shared({ ask: send }, e.shelf, {
+    mine: async () => Object.entries(e.art).filter(([id, a]) => a.rev > (e.game[id]?.rev ?? 0)).map(([id, a]) => ({ id, rev: a.rev, text: card(id, a.rev), png: picture(a.n) })),
+    rev: (id) => Math.max(e.art[id]?.rev ?? 0, e.game[id]?.rev ?? 0),
+    async take(id, t, png) { if (png[8] === 99) throw new Error('newer'); e.art[id] = { rev: JSON.parse(t).rev, n: png[8] }; },
+    changed: () => e.came++,
+  });
+  e.arts = async () => { await e.s.now(), await e.s.arts; };
+  e.approve = async (id, rev, n) => { e.art[id] = { rev, n }, await e.s.approvedArt(), await e.s.arts; };
   const { status, body } = await send('POST', way, how);
   expect(status).toBe(200);
   key = body.key;
@@ -174,4 +184,53 @@ test('a stroke or a game is not interrupted, and a level from a newer editor is 
   await boss.s.do('PUT', 'levels/newer-level', { base: 0, name: 'Later', text: '{"format":2}' });
   await c.s.now();
   expect([c.s.unread, Object.keys(c.has())]).toEqual([['Later'], ['Mill', 'Yard']]);
+});
+
+test('ready, notes and approved, and nobody approves what they have not seen', async () => {
+  await mill();
+  const c = await friend(), id = boss.shelf.tags[0].id, at = (e) => e.s.list.find((l) => l.id === id).review?.state;
+  await c.s.now();
+  await c.build(2), await c.s.review(id, 'ready');
+  await boss.s.now();
+  expect(at(boss)).toBe('ready');
+  await c.build(3);
+  await expect(boss.s.review(id, 'approved')).rejects.toThrow('has changed');
+  expect(boss.has().Mill).toBe(3);
+  await boss.s.review(id, 'changes', 'A bridge'), await c.s.now();
+  expect(c.s.listed().review.note).toBe('A bridge');
+  await boss.s.review(id, 'approved');
+  expect(at(boss)).toBe('approved');
+  c.online = false;
+  await expect(c.s.review(id, 'ready')).rejects.toThrow('online');
+});
+
+test('art approved by one is with the other', async () => {
+  const c = await friend();
+  await boss.approve('oak', 1, 1);
+  c.game.elm = { rev: 2, n: 5 };
+  await boss.approve('elm', 1, 1);
+  await c.arts();
+  expect([c.art, c.came]).toEqual([{ oak: { rev: 1, n: 1 } }, 1]); // the game's elm is newer
+  await boss.approve('oak', 2, 7), await c.arts();
+  expect(c.art.oak).toEqual({ rev: 2, n: 7 });
+  await c.arts();
+  expect(c.came).toBe(2);
+});
+
+test('art: who may not add keeps theirs, until they may; the first of two alike wins', async () => {
+  const c = await friend();
+  await c.approve('ash', 1, 3), await boss.arts();
+  expect([c.s.mayArt, boss.art]).toEqual([false, {}]);
+  await boss.s.do('PUT', `people/${c.s.me.id}`, { access: { ...c.s.me.access, art: true } });
+  await c.arts(), await boss.arts();
+  expect(boss.art).toEqual({ ash: { rev: 1, n: 3 } });
+  boss.online = false, await boss.approve('ash', 2, 4), await c.approve('ash', 2, 5);
+  boss.online = true, await boss.arts();
+  expect([boss.art, c.art]).toEqual([{ ash: { rev: 2, n: 5 } }, { ash: { rev: 2, n: 5 } }]);
+});
+
+test('art from a newer editor is left where it is', async () => {
+  const c = await friend();
+  await boss.approve('oak', 1, 99), await boss.approve('elm', 1, 1), await c.arts();
+  expect(c.art).toEqual({ elm: { rev: 1, n: 1 } });
 });

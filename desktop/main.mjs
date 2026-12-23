@@ -228,6 +228,7 @@ else {
     answer('github:cancel', 'handle', hub.cancel);
     answer('github:disconnect', 'handle', hub.disconnect);
     answer('github:send', 'handle', hub.send);
+    answer('github:put', 'handle', hub.put);
     answer('github:show', 'handle', (number) => { if (Number.isInteger(number)) return shell.openExternal(`https://github.com/${REPO}/pull/${number}`); });
 
     answer('update:state', 'handle', offer);

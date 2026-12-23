@@ -10,7 +10,7 @@ import { Hub } from './github';
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const CROSS = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 /** The switches on the People page. Which levels someone may change comes before them. */
-const SWITCHES: [Exclude<keyof Access, 'levels'>, string][] = [['create', 'Make new levels'], ['restore', 'Go back to older versions'], ['away', 'Put levels away']];
+const SWITCHES: [Exclude<keyof Access, 'levels'>, string][] = [['create', 'Make new levels'], ['restore', 'Go back to older versions'], ['away', 'Put levels away'], ['approve', 'Approve levels'], ['art', 'Approve new art']];
 
 const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }), clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 export function when(at: number, now = Date.now()): string {
@@ -30,13 +30,14 @@ export interface ProjectHooks {
 }
 
 export class ProjectDialog {
-  private view: 'home' | 'versions' = 'home';
+  private view: 'home' | 'versions' | 'notes' = 'home';
   private level?: { id: string; name: string };
   private kept?: Kept[];
   private people?: { people: Person[]; invites: Invite[] };
   private made?: { name: string; link: string; until: number };
   private said = '';
   private code = '';
+  private note = ''; // what to change, as it is being written
   private sure = ''; // what the next click on a button really does
   private busy = false;
   private wants = false; // signing in to GitHub, to be admin here
@@ -50,7 +51,7 @@ export class ProjectDialog {
       const b = (e.target as Element).closest<HTMLElement>('[data-do]');
       if (b) void this.act(b.dataset.do!, b.dataset.v ?? '', b.dataset.w ?? '');
     });
-    root.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target as HTMLFormElement; void this.act(f.dataset.form!, f.querySelector('input')!.value); });
+    root.addEventListener('submit', (e) => { e.preventDefault(); const f = e.target as HTMLFormElement; void this.act(f.dataset.form!, f.querySelector<HTMLInputElement | HTMLTextAreaElement>('input, textarea')!.value); });
     root.addEventListener('close', () => { (this.made = undefined), (this.sure = ''), on.closed(); });
   }
   get open() { return this.root.open; }
@@ -61,6 +62,13 @@ export class ProjectDialog {
     this.draw();
     void this.load();
   }
+  /** To write what to change in a level. */
+  ask(level: { id: string; name: string }, note = '') {
+    (this.view = 'notes'), (this.level = level), (this.note = note), (this.said = this.sure = '');
+    if (!this.root.open) this.root.showModal();
+    this.draw();
+    this.root.querySelector('textarea')!.focus();
+  }
   /** An invite link was opened. */
   invited(code: string) {
     if (this.shared.signedIn) return this.show(), (this.said = 'You are in the shared project already.'), this.draw();
@@ -69,10 +77,11 @@ export class ProjectDialog {
     this.root.querySelector<HTMLElement>('.go')?.focus();
   }
   /** Something in the project changed behind it. A field someone types in is left alone. */
-  refresh() { if (this.root.open && !(document.activeElement instanceof HTMLInputElement && this.root.contains(document.activeElement))) this.draw(); }
+  refresh() { if (this.root.open && this.view !== 'notes' && !(document.activeElement instanceof HTMLInputElement && this.root.contains(document.activeElement))) this.draw(); }
 
   private async load() {
     const { shared } = this;
+    if (this.view === 'notes') return this.draw();
     try {
       if (this.level) this.kept = await shared.get<Kept[]>(`levels/${this.level.id}/versions`);
       else if (shared.me?.role === 'admin') this.people = await shared.get('people');
@@ -94,6 +103,7 @@ export class ProjectDialog {
       }
       if (what === 'stop') (this.wants = false), await this.hub?.cancel();
       if (what === 'signout') await this.link.leave(), shared.signedOut(), (this.people = undefined), this.on.changed(false);
+      if (what === 'notes') { this.note = v; if (!v.trim()) throw new Error('Write what to change.'); await shared.review(this.level!.id, 'changes', v.trim()); return this.root.close(); }
       if (what === 'share') this.on.share(+v), await shared.now();
       if (what === 'shareall') { for (const l of this.on.locals()) this.on.share(l.i); await shared.now(); }
       if (what === 'back') await shared.do('POST', `levels/${v}/away`, { away: false });
@@ -128,9 +138,9 @@ export class ProjectDialog {
   private draw() {
     if (!this.root.open) return;
     const box = this.root.querySelector('.project')!, { scrollTop } = this.root, held = (document.activeElement as HTMLElement | null)?.dataset, { shared } = this;
-    this.root.querySelector('h2')!.textContent = this.view === 'versions' ? `Older versions of ${this.level!.name}` : 'Shared project';
+    this.root.querySelector('h2')!.textContent = this.view === 'versions' ? `Older versions of ${this.level!.name}` : this.view === 'notes' ? `What to change in ${this.level!.name}` : 'Shared project';
     this.root.querySelector('p')!.textContent = this.said || (shared.state === 'offline' ? 'The shared project can\'t be reached now. You can go on building: your changes are sent later.' : '');
-    box.innerHTML = this.view === 'versions' ? this.versions() : shared.signedIn ? this.home() : this.door();
+    box.innerHTML = this.view === 'versions' ? this.versions() : this.view === 'notes' ? this.notes() : shared.signedIn ? this.home() : this.door();
     this.root.scrollTop = scrollTop;
     if (held?.do) [...box.querySelectorAll<HTMLElement>('[data-do]')].find((b) => b.dataset.do === held.do && b.dataset.v === held.v && b.dataset.w === held.w)?.focus();
   }
@@ -165,6 +175,7 @@ export class ProjectDialog {
         ${p.role === 'admin' ? '' : this.button('remove', p.id, `Remove ${esc(p.name)}`, 'Really remove? Their levels stay')}</section>`).join('')}`;
   }
 
+  private notes = () => `<form data-form="notes"><textarea aria-label="What to change" rows="5" maxlength="1000">${esc(this.note)}</textarea><button class="wide go">Send</button></form>`;
   private versions(): string {
     const { kept } = this, may = this.shared.me?.access.restore && this.shared.list.find((l) => l.id === this.level!.id)?.mayEdit;
     if (!kept) return '<p>Looking them up…</p>';

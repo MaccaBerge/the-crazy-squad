@@ -68,14 +68,19 @@ export async function check(win, home, site) {
     await click('#from');
     await until('the game plays after an update', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
   };
-  /** Signs in to a pretended GitHub, and sends the art there. */
-  const sending = async () => {
+  /** A pretended GitHub. Returns the paths of the files that are sent there. */
+  const putting = () => {
     const answers = { '/login/device/code': { device_code: 'd', user_code: 'ABCD-1234', expires_in: 60, interval: 1 }, '/login/oauth/access_token': { access_token: 'ghu_check', expires_in: 28800, refresh_token: 'ghr_check' }, '/user': { login: 'checker' }, '/pulls': [], '/git/ref/heads/main': { object: { sha: 'm' } }, '/git/trees/m': { tree: [] }, '/git/refs': {}, '/graphql': { data: {} } }, files = [];
     site.github = async (url, { method, body } = {}) => {
       const path = new URL(url).pathname.replace(/^\/repos\/[^/]+\/[^/]+/, ''), a = method === 'POST' && path === '/pulls' ? { number: 1 } : answers[path];
       if (path === '/graphql') files.push(...JSON.parse(body).variables.input.fileChanges.additions.map((f) => f.path));
       return new Response(JSON.stringify(a ?? {}), { status: a ? 200 : 404 });
     };
+    return files;
+  };
+  /** Signs in there, and sends the art. */
+  const sending = async () => {
+    const files = putting();
     await click('#artlib [data-do=connect]');
     await until('the app is connected to GitHub', () => ask("!!document.querySelector('#artlib [data-do=send]')"));
     if (Buffer.from(readFileSync(join(home, 'github.key'), 'utf8'), 'base64').includes('ghu_check')) throw new Error('The key is not encrypted.');
@@ -101,27 +106,39 @@ export async function check(win, home, site) {
   };
   /** Joins a pretended shared project with an invite, and shares the level that is open. */
   const joining = async () => {
-    const me = { id: 'c', name: 'Checker', role: 'builder', access: { levels: 'all', create: true, restore: true, away: false } }, levels = [];
+    const me = { id: 'c', name: 'Checker', role: 'builder', access: { levels: 'all', create: true, restore: true, away: false, approve: false, art: false } }, levels = [], pine = JSON.stringify({ format: 1, id: 'check-pine', name: 'Check pine', group: 'prop', frame: [24, 30], foot: [12, 24], blocks: [0.6, 0.6], rev: 1 });
+    let sent, png;
     site.project = async (url, { method, headers, body }) => {
-      const path = new URL(url).pathname, sent = body ? JSON.parse(body) : {};
+      const path = new URL(url).pathname, sent_ = body ? JSON.parse(body) : {};
       if (path === '/join') return Response.json({ key: 'project_check', me });
       if (headers.Authorization !== 'Bearer project_check') return Response.json({ error: 'Who?' }, { status: 401 });
-      if (method === 'PUT') levels.push({ id: path.split('/')[2], name: sent.name, version: 1, by: me.name, at: 0, away: false, mayEdit: true });
-      return Response.json(path === '/sync' ? { me, levels, yours: true } : { version: 1 });
+      if (method === 'PUT') levels.push({ id: path.split('/')[2], name: sent_.name, version: 1, by: me.name, at: 0, away: false, mayEdit: true });
+      return Response.json(path === '/sync' ? { me, levels, yours: true, art: 1 } : path === '/art' ? [{ id: 'check-pine', rev: 1, sum: 'x' }] : path === '/art/check-pine' ? { text: pine, png } : path.endsWith('/sent') ? (sent = sent_) : { version: 1 });
     };
+    png = readFileSync(join(home, 'Art/library/check-box/check-box.png')).toString('base64');
     process.env.SQUAD_PROJECT = 'https://project.test';
     page.reload();
     await wait(500);
     await until('the editor opens with a shared project', ready);
     await wait(300);
     await click('#lvl');
+    await click('[data-m=sample]'); // it can be played, so it may go in the game
     await click('[data-m=project]');
     await ask("(() => { const f = document.querySelector('#project form'); f.querySelector('input').value = 'ABCD-2345-WXYZ-6789'; f.requestSubmit(); })()");
     await until('the invite is taken', () => ask("!!document.querySelector('#project [data-do=share]')"));
     if (Buffer.from(readFileSync(join(home, 'project.key'), 'utf8'), 'base64').includes('project_check')) throw new Error('The key is not encrypted.');
-    await click('#project [data-do=share]');
+    await ask("[...document.querySelectorAll('#project [data-do=share]')].at(-1).click()");
     await until('a level is in the shared project', () => levels.length === 1 && JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')).shared?.some((t) => t?.version === 1));
     await click('#project [data-do=close]');
+    await until('art approved elsewhere is here', () => readdirSync(join(home, 'Art/library/check-pine')).length === 2);
+    if (await ask("window.desktop.github.who().then((w) => !w)")) return;
+    // The same person as the admin, with the level approved.
+    const files = putting();
+    (me.role = 'admin'), Object.assign(me.access, { approve: true, art: true }), (levels[0].review = { state: 'approved', version: 1, by: me.name, at: 0 });
+    await ask("dispatchEvent(new Event('online'))");
+    await until('an approved level can be put in the game', () => ask("!!document.querySelector('#held [data-step=put]')"));
+    await click('#held [data-step=put]');
+    await until('the level is on GitHub', () => files.some((f) => f.startsWith('public/assets/levels/')) && sent?.number === 1);
   };
   const ready = () => ask("!document.getElementById('loading') && !!window.desktop");
   try {

@@ -5,12 +5,21 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 ## What it does
 
 - **The admin signs in with GitHub.** Everyone else joins with an invite link that works once, for 7 days. Nobody has a password.
-- **The admin decides** in Shared project, in the level menu: change every level or chosen ones, make new ones, go back to older versions, put levels away. Everyone in the project can look at every level.
+- **The admin decides** in Shared project, in the level menu: change every level or chosen ones, make new ones, go back to older versions, put levels away, approve levels, approve new art. Everyone in the project can look at every level.
 - **The service decides, not the app.** The editor only hides what would be refused.
 - **Building needs no button.** A change is saved on the Mac at once and sent a few seconds later. Offline, it waits.
 - **One at a time.** Who has a level open holds it. Others can look, make a copy or take over. After a minute without a word from them it is free.
 - **Nothing is lost.** If two people changed the same level, the later one to arrive becomes a copy beside it. A level is put away, never deleted. Someone who loses access keeps what they had changed, on their Mac.
 - **Older versions** are one per sitting: what one person does within 10 minutes. Going back adds a version and removes none.
+- **Approved art is everybody's.** What one adds to the [art library](art-library.md) is with the others in half a minute, before it is in the game.
+
+## From a level to the game
+
+1. Whoever builds it presses **Mark as ready** in the level menu.
+2. Whoever may approve sees "1 level ready" at the top, looks at it, and presses **Approve** or **Ask for changes**, with a note. The note stands over the level until it is marked as ready again.
+3. The admin presses **Put in the game**. The Mac app makes a pull request (branch `levels/<name on GitHub>`) with the level and the art it uses that the game doesn't have. Nothing is merged by itself.
+
+An approval is for one version: a change to the level takes it away. A level with problems in Checks isn't sent. One that would take the place of a game level it didn't come from asks first. In a browser with `npm run dev`, the level goes straight into `public/assets/levels/`.
 
 ## The parts
 
@@ -21,10 +30,12 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 | `server/worker.ts`, `wrangler.jsonc` | the service on Cloudflare: one Durable Object with the whole project in it |
 | `server/joinPage.ts` | the page an invite link opens |
 | `server/local.mjs` | the same service on this computer: `npm run service` |
-| `src/project/sync.ts` | keeps the levels here and there the same |
+| `src/project/sync.ts` | keeps the levels and the approved art here and there the same |
 | `src/project/link.ts` | how the editor reaches the service |
 | `desktop/project.mjs` | the Mac app's side: it holds the key and adds it to what the page asks |
 | `src/editor/projectDialog.ts` | the window |
+| `src/editor/review.ts` | ready, approved and in the game: what each person sees, and what makes a level fit to send |
+| `desktop/github.mjs` | the pull requests |
 | `public/project.json` | where the service is. Empty: there is none, and the editor shows nothing of this |
 
 ## Decisions
@@ -35,6 +46,9 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 - **The GitHub key is used once and forgotten.** The service asks GitHub whose it is, and that it comes from our own GitHub App. It can write to the repo, so it is never stored or logged.
 - **A Mac's key is good at one address.** It is kept in the Mac's keychain, the page never sees it, and the service keeps only its hash.
 - **The code in an invite link is behind the `#`,** so neither the service's log nor a chat app's preview gets it.
+
+- **Of two drawings with the same id, the higher `rev` wins,** and of two with the same, the first to arrive. The service holds art as it is, and each editor checks it when it comes.
+- **The service is told what was sent, not what was merged.** The editor says "sent to the game" for that reason.
 
 ## Trying it
 
@@ -52,6 +66,6 @@ If a mistake destroys data, Cloudflare can take the database back to any moment 
 
 ## Not in it yet
 
-- Marking a level as ready, approving it, and putting it in the game from the editor. Until then: `npm run levels`, or a level file.
-- Approved art. Someone else sees a question mark box until the art is in the game.
+- Building the same level at the same time.
+- Art that waits in the inbox is only on the computer it came to.
 - Saved areas stay on the Mac they were made on.

@@ -72,7 +72,7 @@ test('the admin can\'t be changed or removed, and strange access is a no', async
   expect((await boss('PUT', 'people/admin', { access: {} })).status).toBe(404);
   expect((await boss('DELETE', 'people/admin')).status).toBe(404);
   const c = await builder(boss, { levels: 'every', create: 'yes', away: 1 });
-  expect((await c('POST', 'sync', {})).me.access).toEqual({ levels: [], create: false, restore: false, away: false });
+  expect((await c('POST', 'sync', {})).me.access).toEqual({ levels: [], create: false, restore: false, away: false, approve: false, art: false });
 });
 
 test('signing a Mac out, or removing someone, ends it', async () => {
@@ -148,4 +148,58 @@ test('what is not a level is refused', async () => {
   expect((await boss('PUT', 'levels/no', { base: 0, text: text(1) })).status).toBe(400);
   expect((await boss('PUT', `levels/${ID}`, { base: 0, text: JSON.stringify({ format: 1, x: 'x'.repeat(1e6) }) })).status).toBe(413);
   expect(Project).toBeDefined();
+});
+
+test('a level is ready, gets notes, and is approved', async () => {
+  const boss = await admin(), c = await builder(boss), say = (who, state, version, note) => who('POST', `levels/${ID}/review`, { state, version, note });
+  const review = async () => (await c('POST', 'sync', {})).levels[0].review;
+  await put(c, ID, 0, 1);
+  expect((await say(c, 'approved', 1)).status).toBe(403);
+  expect((await say(c, 'changes', 1, 'No')).status).toBe(403);
+  expect((await say(c, 'ready', 1)).status).toBe(200);
+  expect(await review()).toEqual({ state: 'ready', version: 1, by: 'Christian', at: now });
+  expect((await say(boss, 'changes', 1, '  ')).status).toBe(400);
+  expect((await say(boss, 'changes', 1, 'More trees\nby the mill')).status).toBe(200);
+  await put(c, ID, 1, 2);
+  expect(await review()).toMatchObject({ state: 'changes', note: 'More trees\nby the mill', version: 1 });
+  expect((await say(c, 'none', 2)).status).toBe(403); // the notes are not theirs to take away
+  await say(c, 'ready', 2);
+  expect((await say(boss, 'approved', 1)).status).toBe(409);
+  expect((await say(boss, 'approved', 2)).status).toBe(200);
+  expect(await review()).toMatchObject({ state: 'approved', version: 2 });
+  await put(c, ID, 2, 3);
+  expect(await review()).toBeUndefined();
+  expect((await say(boss, 'grand', 3)).status).toBe(400);
+  await boss('PUT', `people/${c.id}`, { access: { levels: [], approve: true } });
+  expect((await say(c, 'ready', 3)).status).toBe(403);
+  expect((await say(c, 'approved', 3)).status).toBe(200);
+});
+
+test('only the admin says what was sent to the game', async () => {
+  const boss = await admin(), c = await builder(boss), sent = { version: 1, file: 'mill', number: 12 };
+  await put(c, ID, 0, 1);
+  expect((await c('POST', `levels/${ID}/sent`, sent)).status).toBe(403);
+  for (const bad of [{ version: 2 }, { file: '../x' }, { number: 'one' }]) expect((await boss('POST', `levels/${ID}/sent`, { ...sent, ...bad })).status).toBe(400);
+  expect((await boss('POST', `levels/${ID}/sent`, sent)).status).toBe(200);
+  await put(c, ID, 1, 2);
+  expect((await c('POST', 'sync', {})).levels[0].sent).toEqual({ ...sent, at: now });
+});
+
+test('approved art: the higher number wins, and only those who may add to it', async () => {
+  const boss = await admin(), c = await builder(boss), card = (rev, id = 'oak') => JSON.stringify({ id, rev }), png = 'iVBORw0KGgoAAAA=';
+  const add = (who, rev, p = png, text = card(rev), id = 'oak') => who('PUT', `art/${id}`, { text, png: p }), turn = async () => (await c('POST', 'sync', {})).art;
+  expect(await turn()).toBe(0);
+  expect((await add(c, 1)).status).toBe(403);
+  for (const [r, p, t, id] of [[1, 'R0lGODlh'], [0], [1, png, '{'], [1, png, card(1, 'elm')], [1, png, card(1, 'Oak'), 'Oak']]) expect((await add(boss, r, p, t, id)).status).toBe(400);
+  expect((await add(boss, 1, `iVBORw0KGgo${'A'.repeat(900_000)}`)).status).toBe(413);
+  expect((await add(boss, 2)).status).toBe(200);
+  expect((await add(boss, 2)).status).toBe(200); // the same once more
+  expect(await turn()).toBe(1);
+  expect((await add(boss, 2, 'iVBORw0KGgoBBBB=')).status).toBe(409);
+  expect((await add(boss, 1)).status).toBe(409);
+  expect((await add(boss, 3, 'iVBORw0KGgoBBBB=')).status).toBe(200);
+  expect(await turn()).toBe(2);
+  expect((await c('GET', 'art/oak'))).toMatchObject({ id: 'oak', rev: 3, png: 'iVBORw0KGgoBBBB=' });
+  expect((await c('GET', 'art/elm')).status).toBe(404);
+  expect((await nobody('GET', 'art')).status).toBe(401);
 });

@@ -25,6 +25,8 @@ export interface ArtHooks {
   /** Takes it in the hand, to place it. Undefined when the level that is open can't have it. */
   place?: (id: string) => void;
   closed: () => void;
+  /** Whether this person may add to the library, and change what is in it. */
+  may: () => boolean;
 }
 
 export class ArtDialog {
@@ -84,7 +86,7 @@ export class ArtDialog {
   private async draw() {
     const { lib } = this, list = lib.inbox, good = list.filter(ready).length;
     this.part('.tabs').innerHTML = ([['new', `New${list.length ? ` (${list.length})` : ''}`], ['library', `Library${lib.shelf.length ? ` (${lib.shelf.length})` : ''}`]] as const).map(([v, name]) => `<button role="tab" data-do="tab" data-v="${v}" aria-selected="${v === this.tab}">${name}</button>`).join('');
-    this.part('header p').textContent = this.said || (this.tab === 'library' ? (lib.ahead.length ? `${lib.ahead.length} of these ${lib.ahead.length === 1 ? 'is' : 'are'} only on this computer until the next update.` : '') : list.length ? (good === list.length ? 'All of them follow the rules.' : `${good} of ${list.length} can be added now.`) : '');
+    this.part('header p').textContent = this.said || (this.tab === 'library' ? (lib.ahead.length ? `${lib.ahead.length} of these ${lib.ahead.length === 1 ? 'is' : 'are'} not in the game yet.` : '') : list.length ? (good === list.length ? 'All of them follow the rules.' : `${good} of ${list.length} can be added now.`) : '');
     if (this.tab === 'library') { const card = lib.cardOf(this.at ?? '') ?? lib.shelf[0]; if (card && (this.edit?.card.id !== card.id || !this.edit.changed)) this.edit = { card: { ...card }, pixels: this.edit?.card.id === card.id ? this.edit.pixels : undefined, changed: false }; if (!card) this.edit = undefined; this.at = card?.id; }
     else this.edit = undefined;
     this.list(), this.form(), this.views();
@@ -94,7 +96,7 @@ export class ArtDialog {
   private list() {
     const box = this.part('.artlist'), { scrollTop } = box, { lib } = this, focus = document.activeElement?.id === 'artquery', words = this.query.trim().toLowerCase();
     if (this.tab === 'new') {
-      box.innerHTML = `${lib.inbox.length > 1 ? `<button class="wide go" data-do="all"${lib.inbox.some(ready) ? '' : ' disabled'}>Add all that are ready</button>` : ''}
+      box.innerHTML = `${lib.inbox.length > 1 && this.on.may() ? `<button class="wide go" data-do="all"${lib.inbox.some(ready) ? '' : ' disabled'}>Add all that are ready</button>` : ''}
         <div class="artrows">${lib.inbox.map((n) => { const stops = n.remarks.filter((r) => r.stops).length, notes = n.remarks.length - stops; return this.row(n.key, String(n.draft.name || n.stem), stops ? 'no' : notes ? 'look' : 'ok', stops ? (stops === 1 ? '1 thing to fix' : `${stops} things to fix`) : notes ? 'Have a look' : 'Ready', n === this.picked); }).join('')}</div>
         <div class="artmore">${lib.inbox.some((n) => n.remarks.length) ? '<button class="wide" data-do="tell">Copy what to fix</button>' : ''}<button class="wide" data-do="files">Open files</button>${this.sources()}</div>`;
     } else {
@@ -140,7 +142,7 @@ export class ArtDialog {
     if (!d) return void (box.innerHTML = this.tab === 'new' ? `<h3>How new art gets here</h3><ul class="arthow"><li><b>Codex on this computer</b> saves it in the inbox of the art folder${this.lib.canChoose ? '' : ', which the Mac app watches'}.</li><li><b>ChatGPT in a browser</b> gives you a ZIP file. Drag it onto the editor.</li><li><b>Your own drawing:</b> drag the picture onto the editor and fill in the rest here.</li></ul>` : '');
     const text = (f: string, name: string, v: unknown, more = '') => `<label class="field"><span>${name}</span><input id="art-${f}" data-f="${f}" value="${esc(v ?? '')}" ${more}></label>`;
     const number = (f: string, v: unknown, name: string, max: number, step = '0.1') => `<input id="art-${f}" data-f="${f}" type="number" min="0" max="${max}" step="${step}" value="${esc(v ?? 0)}" aria-label="${name}">`;
-    const card = n?.card ?? e?.card, blocks = Array.isArray(d.blocks) ? d.blocks : [0, 0], uses = e ? this.on.uses(e.card.id) : 0, there = n && this.lib.cardOf(String(d.id));
+    const card = n?.card ?? e?.card, blocks = Array.isArray(d.blocks) ? d.blocks : [0, 0], uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id));
     box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
       ${text('name', 'Name', d.name, `maxlength="${LIMITS.name}"`)}
@@ -152,8 +154,9 @@ export class ArtDialog {
       <button class="switch" data-do="water" role="switch" aria-checked="${d.on === 'water'}">Floats on water<b></b></button>
       ${text('words', 'Words', Array.isArray(d.words) ? d.words.join(', ') : '', 'placeholder="To find it by"')}
       ${(d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', d.speed ?? 8, 'Pictures a second', LIMITS.speed[1], '1')}</div>` : ''}
-      <div class="artdo">${n ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button><button class="wide" data-do="drop">Leave it out</button>`
-        : `${e!.changed ? '<button class="wide go" data-do="save">Save changes</button><button class="wide" data-do="undo">Undo</button>' : this.on.place && !e!.card.retired ? '<button class="wide go" data-do="place">Place it</button>' : ''}<button class="wide" data-do="retire">${e!.card.retired ? 'Offer it again' : 'Put it away'}</button><p>${uses ? `There ${uses === 1 ? 'is 1' : `are ${uses}`} in your levels. ` : ''}${e!.card.retired ? 'It is not offered any more. Levels that have it keep it.' : 'Putting it away only takes it out of the tools. Levels keep theirs.'}</p>`}</div>`;
+      <div class="artdo">${n ? `${may ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button>` : '<p>Someone who may approve new art has to add it to the library.</p>'}<button class="wide" data-do="drop">Leave it out</button>`
+        : `${e!.changed ? `${may ? '<button class="wide go" data-do="save">Save changes</button>' : ''}<button class="wide" data-do="undo">Undo</button>` : this.on.place && !e!.card.retired ? '<button class="wide go" data-do="place">Place it</button>' : ''}${may ? `<button class="wide" data-do="retire">${e!.card.retired ? 'Offer it again' : 'Put it away'}</button>` : ''}${may ? '' : '<p>Only someone who may approve art can change it.</p>'}<p>${uses ? `There ${uses === 1 ? 'is 1' : `are ${uses}`} in your levels. ` : ''}${e!.card.retired ? 'It is not offered any more. Levels that have it keep it.' : !may ? '' : 'Putting it away only takes it out of the tools. Levels keep theirs.'}</p>`}</div>`;
+    if (!n && !may) for (const i of box.querySelectorAll<HTMLInputElement>('input, select, .switch')) i.disabled = true;
     box.scrollTop = scrollTop;
   }
   private views() {
@@ -176,7 +179,7 @@ export class ArtDialog {
 
   private async dragged(dx: number, dy: number, done: boolean) {
     const n = this.picked, card = n ? showable(n) : this.edit?.card;
-    if (!card) return;
+    if (!card || (!n && !this.on.may())) return;
     const foot: [number, number] = [Math.max(0, Math.min(card.frame[0] - 1, card.foot[0] - dx)), Math.max(0, Math.min(card.frame[1] - 1, card.foot[1] - dy))];
     if (n) n.draft.foot = foot; else (this.edit!.card = { ...card, foot }), (this.edit!.changed = true);
     if (!done) return this.scene!.move({ ...card, foot });

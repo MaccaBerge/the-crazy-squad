@@ -2,7 +2,7 @@
 // made from, and is sent when the project can be reached. No screen and no Level here, only text, so it is tested against
 // the real service (server/together.test.mjs).
 
-import type { Listed, Me, News } from '../../server/access.ts';
+import type { ArtListed, Listed, Me, News, Review } from '../../server/access.ts';
 import { asked, Refused, type Link } from './link.ts';
 
 /** What ties a level here to one in the shared project. A level without one is only on this Mac. */
@@ -25,8 +25,26 @@ export interface Shelf {
   changed(): void;
 }
 
+/** The art library here, as far as sharing it goes. */
+export interface ArtShelf {
+  /** What is approved here and not in the game yet. */
+  mine(): Promise<{ id: string; rev: number; text: string; png: Uint8Array }[]>;
+  /** The newest version there is here, the game's own counted too. 0: none. */
+  rev(id: string): number;
+  /** Takes it into the library. Throws if this editor can't read it. */
+  take(id: string, text: string, png: Uint8Array<ArrayBuffer>): Promise<void>;
+  /** Some came. */
+  changed(): void;
+}
+
 export type State = 'out' | 'offline' | 'on';
 const newId = () => crypto.randomUUID();
+const letters = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+/** As the service counts it (addArt). */
+const sumOf = async (text: string, png: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${text}\n${png}`)))].map((n) => n.toString(16).padStart(2, '0')).join('');
+/** A few at a time: there can be a hundred pictures. */
+async function each<T>(list: readonly T[], work: (v: T) => Promise<void>) { const left = [...list]; await Promise.all([1, 2, 3, 4].map(async () => { for (let v = left.shift(); v !== undefined; v = left.shift()) await work(v); })); }
 
 export class Shared {
   state: State = 'out';
@@ -41,8 +59,13 @@ export class Shared {
   private taking = false;
   private running?: Promise<void>;
   private again = false;
+  /** The art on its way, beside the levels: they don't wait for a hundred pictures. */
+  arts?: Promise<void>;
+  private turn?: number;
+  private artAt = ''; // the project's number for its art and whether this person may add to it, when it was last the same here
+  private readonly strange = new Set<string>(); // art this editor can't read, or the project won't have
 
-  constructor(private readonly link: Link, private readonly shelf: Shelf) {}
+  constructor(private readonly link: Link, private readonly shelf: Shelf, private readonly art?: ArtShelf) {}
 
   get signedIn() { return this.state !== 'out'; }
   tag(i = this.shelf.open()) { return this.shelf.tags[i]; }
@@ -61,8 +84,13 @@ export class Shared {
   /** Puts a level that is only here in the shared project. */
   share(i: number) { if (!this.shelf.tags[i]) this.shelf.tags[i] = { id: newId(), version: 0, changed: true }; }
 
+  /** Whether this person may add to the library. Alone, or with a service from before this, anyone may. */
+  get mayArt() { return this.me?.access.art !== false; }
+  /** Art was approved here. */
+  approvedArt() { this.artAt = ''; return this.now(); }
+
   signedInAs(me: Me) { (this.me = me), (this.state = 'offline'); }
-  signedOut(news = '') { (this.state = 'out'), (this.me = undefined), (this.list = []), (this.holds = this.asked = undefined), (this.news = news); }
+  signedOut(news = '') { (this.state = 'out'), (this.me = undefined), (this.list = []), (this.holds = this.asked = undefined), (this.artAt = ''), (this.news = news); }
 
   /** Changes the open level even if someone else has it. */
   take() { this.taking = true; return this.now(); }
@@ -82,6 +110,7 @@ export class Shared {
       for (const t of [...this.shelf.tags]) if (t?.changed) await this.send(t);
       await this.fetch();
       this.state = 'on';
+      this.shareArt();
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
       if (e.status === 401) this.signedOut('This Mac is signed out of the shared project. Your levels are still here.');
@@ -94,7 +123,7 @@ export class Shared {
     const open = this.tag()?.id, take = this.taking;
     this.taking = false;
     const news = await asked<News>(this.link.ask('POST', 'sync', { open, ...(take ? { take } : {}) }));
-    (this.me = news.me), (this.list = news.levels), (this.asked = open), (this.holds = news.yours ? open : undefined);
+    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.asked = open), (this.holds = news.yours ? open : undefined);
   }
 
   private at(t: Tag) { return this.shelf.tags.indexOf(t); }
@@ -152,7 +181,41 @@ export class Shared {
     this.unread = unread;
   }
 
+  // ---------- approved art ----------
+  private shareArt() {
+    const { art, turn } = this, at = `${turn} ${this.mayArt}`;
+    if (!art || turn === undefined || at === this.artAt || this.arts) return;
+    this.artAt = at;
+    this.arts = this.swapArt(art).catch((e) => { this.artAt = ''; console.warn('The art was not shared:', (e as Error).message); }).finally(() => { this.arts = undefined; }); // later, then
+  }
+  private async swapArt(art: ArtShelf) {
+    const there = new Map((await this.get<ArtListed[]>('art')).map((a) => [a.id, a])), mine = new Map((await art.mine()).map((m) => [m.id, m]));
+    if (this.mayArt) await each([...mine.values()].filter((m) => m.rev > (there.get(m.id)?.rev ?? 0) && !this.strange.has(`mine ${m.id} ${m.rev}`)), async (m) => {
+      try { await asked(this.link.ask('PUT', `art/${m.id}`, { text: m.text, png: letters(m.png) })); } catch (e) {
+        if (!(e instanceof Refused) || ![400, 409, 413].includes(e.status)) throw e;
+        this.strange.add(`mine ${m.id} ${m.rev}`), console.warn(`“${m.id}” was not shared: ${e.message}`);
+      }
+    });
+    let came = 0;
+    await each([...there.values()], async (a) => {
+      const here = art.rev(a.id), m = mine.get(a.id);
+      if (this.strange.has(`${a.id} ${a.rev}`) || a.rev < here || (a.rev === here && (!m || m.rev !== a.rev || await sumOf(m.text, letters(m.png)) === a.sum))) return;
+      const { text, png } = await this.get<{ text: string; png: string }>(`art/${a.id}`);
+      try { await art.take(a.id, text, bytes(png)), came++; } catch (e) { this.strange.add(`${a.id} ${a.rev}`), console.warn(`The art “${a.id}” can't be read:`, e); }
+    });
+    if (came) art.changed();
+  }
+
   // ---------- what a person asks for ----------
+  /** Says something about a level, on its way into the game: about the version that is here, and only if it is the newest. */
+  async review(id: string, state: Review['state'] | 'none', note?: string) {
+    const find = () => this.shelf.tags.find((k) => k?.id === id), seen = find()?.version, mine = find()?.changed;
+    await this.now();
+    const t = find();
+    if (this.state !== 'on' || !t || t.changed) throw new Refused(0, 'The shared project can\'t be reached. Try again when you are online.');
+    if (state === 'approved' && !mine && t.version !== seen) throw new Refused(409, 'The level has changed since you looked at it. Have another look.');
+    try { await this.do('POST', `levels/${id}/review`, { state, version: t.version, ...(note ? { note } : {}) }); } catch (e) { await this.now(); throw e; }
+  }
   /** Asks for something that changes the project, and brings the result here. */
   async do<T>(method: string, path: string, body?: object): Promise<T> { const v = await asked<T>(this.link.ask(method, path, body)); await this.now(); return v; }
   get<T>(path: string): Promise<T> { return asked<T>(this.link.ask('GET', path)); }

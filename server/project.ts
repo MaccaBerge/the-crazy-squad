@@ -1,7 +1,7 @@
 // The shared project: who is in it, what each may do, and the levels with their older versions. Every rule is checked here,
 // since an app on someone's Mac can be changed. It knows nothing of Cloudflare: worker.ts and local.mjs give it a database.
 
-import { FULL, mayEdit, readAccess, START, type Access, type Invite, type Kept, type Listed, type Me, type News, type Person, type Role } from './access.ts';
+import { FULL, mayEdit, readAccess, START, type Access, type ArtListed, type Invite, type Kept, type Listed, type Me, type News, type Person, type Review, type Role, type Sent } from './access.ts';
 
 type Value = string | number | null;
 type Row = Record<string, any>;
@@ -23,7 +23,7 @@ export const INVITE_LASTS = 7 * DAY;
 export const HOLDS = MINUTE;
 /** Changes by one person within this time are one older version. */
 export const ONE_SITTING = 10 * MINUTE;
-const BIGGEST = 1_000_000, MOST_LEVELS = 1000;
+const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000;
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, access TEXT NOT NULL, joined INTEGER NOT NULL)',
@@ -32,6 +32,11 @@ const TABLES = [
   // `mac` wrote the newest version, and `since` is the version before that Mac began: nobody else has written after it.
   'CREATE TABLE IF NOT EXISTS levels (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, mac TEXT, since INTEGER NOT NULL, away INTEGER NOT NULL DEFAULT 0, holder TEXT, held INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS versions (level TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, began INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (level, version))',
+  // New things get tables of their own: the ones above are out there with levels in them.
+  'CREATE TABLE IF NOT EXISTS reviews (level TEXT PRIMARY KEY, state TEXT NOT NULL, version INTEGER NOT NULL, note TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS sent (level TEXT PRIMARY KEY, version INTEGER NOT NULL, file TEXT NOT NULL, number INTEGER, at INTEGER NOT NULL)',
+  // `turn` goes up with every change, so the highest one says whether anything is new. The picture is base64.
+  'CREATE TABLE IF NOT EXISTS art (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, text TEXT NOT NULL, png TEXT NOT NULL, sum TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, turn INTEGER NOT NULL)',
 ];
 
 class No extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
@@ -82,6 +87,10 @@ export class Project {
       case 'GET levels/:id/versions': return which ? this.version(id, which) : this.versions(id);
       case 'POST levels/:id/restore': return this.db.together(() => this.restore(me, id, body));
       case 'POST levels/:id/away': return this.away(me, id, body);
+      case 'POST levels/:id/review': return this.db.together(() => this.review(me, id, body));
+      case 'GET art': return this.db.run('SELECT id, rev, sum FROM art ORDER BY id') as ArtListed[];
+      case 'GET art/:id': return this.db.run('SELECT id, rev, text, png FROM art WHERE id = ?', id)[0] ?? no(404, 'That art is not in the shared project.');
+      case 'PUT art/:id': return this.addArt(me, id, body);
     }
     if (me.role !== 'admin') no(403, 'Only the admin can do that.');
     switch (ask) {
@@ -91,6 +100,7 @@ export class Project {
       case 'PUT people/:id': return this.change(id, body);
       case 'DELETE people/:id': return this.db.together(() => this.remove(id));
       case 'DELETE macs/:id': return this.signOut(id);
+      case 'POST levels/:id/sent': return this.sent(id, body);
     }
     return no(404, 'The shared project doesn\'t know that. The editor may need an update.');
   }
@@ -128,7 +138,7 @@ export class Project {
   private async admin(body: Row) {
     const { adminId, githubApp } = this.setup;
     if (!adminId || !githubApp) no(503, 'The shared project is not set up for an admin yet.');
-    if (typeof body.token !== 'string' || !/^[\w-]{20,300}$/.test(body.token)) no(400, 'The GitHub sign-in is missing.');
+    if (typeof body.token !== 'string' || !/^[\w.-]{20,1000}$/.test(body.token)) no(400, 'The GitHub sign-in is missing.');
     const ask = async (path: string) => {
       let res: Response;
       try { res = await (this.setup.fetch ?? fetch)(`https://api.github.com${path}`, { headers: { Authorization: `Bearer ${body.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'crazy-squad-editor' } }); } catch { return no(502, 'GitHub doesn\'t answer. Try again in a moment.'); }
@@ -167,13 +177,17 @@ export class Project {
       yours = true;
       this.db.run('UPDATE levels SET holder = ?, held = ? WHERE id = ?', me.mac, this.now(), l.id);
     });
+    const reviews = this.each('reviews'), sent = this.each('sent');
     const levels = this.db.run('SELECT id, name, version, by, at, away, holder, held FROM levels ORDER BY name COLLATE NOCASE, id').map((l): Listed => {
-      const editing = this.editing(l, me.mac);
-      return { id: l.id, name: l.name, version: l.version, by: l.by, at: l.at, away: !!l.away, mayEdit: mayEdit(me.access, l.id), ...(editing ? { editing } : {}) };
+      const editing = this.editing(l, me.mac), r = reviews.get(l.id), s = sent.get(l.id);
+      return { id: l.id, name: l.name, version: l.version, by: l.by, at: l.at, away: !!l.away, mayEdit: mayEdit(me.access, l.id), ...(editing ? { editing } : {}),
+        ...(r ? { review: { state: r.state, version: r.version, by: r.by, at: r.at, ...(r.note ? { note: r.note } : {}) } satisfies Review } : {}),
+        ...(s ? { sent: { version: s.version, file: s.file, at: s.at, ...(s.number ? { number: s.number } : {}) } satisfies Sent } : {}) };
     });
     const { mac: _, ...known } = me;
-    return { me: known, levels, yours };
+    return { me: known, levels, yours, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0 };
   }
+  private each(table: 'reviews' | 'sent') { return new Map(this.db.run(`SELECT * FROM ${table}`).map((r) => [r.level as string, r])); }
 
   private level(id: string) { const { name, version, text, by, at } = this.row(id); return { name, version, text, by, at }; }
 
@@ -206,6 +220,7 @@ export class Project {
     const version = l.version + 1;
     this.db.run('UPDATE levels SET name = ?, version = ?, text = ?, by = ?, at = ?, mac = ?, since = ? WHERE id = ?', name, version, text, by, this.now(), mac, mac && l.mac === mac ? l.since : l.version, l.id);
     this.keep(l.id, version, name, text, by, apart);
+    this.db.run("DELETE FROM reviews WHERE level = ? AND state = 'approved'", l.id); // that was another version
     return { version };
   }
 
@@ -234,6 +249,45 @@ export class Project {
     if (!me.access.away || !mayEdit(me.access, id)) no(403, 'You can\'t put levels away.');
     if (body.away === true && this.editing(l, me.mac)) no(409, 'Someone else is changing this level.');
     this.db.run('UPDATE levels SET away = ?, holder = NULL WHERE id = ?', body.away === true ? 1 : 0, id);
+  }
+
+  // ---------- into the game ----------
+  /** Says that a level is ready, what to change in it, or that it is approved. `none` takes it back. */
+  private review(me: Caller, id: string, body: Row) {
+    const l = this.row(id), { state, version } = body, note = typeof body.note === 'string' ? body.note.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, LONGEST_NOTE) : '';
+    if (!['ready', 'changes', 'approved', 'none'].includes(state)) no(400, 'The shared project didn\'t understand that.');
+    const was = this.db.run('SELECT state FROM reviews WHERE level = ?', id)[0]?.state, own = mayEdit(me.access, id);
+    if (state === 'ready' ? !own : state === 'none' ? !me.access.approve && !(own && was === 'ready') : !me.access.approve) no(403, state === 'ready' ? 'You can\'t change this level.' : 'You can\'t approve levels.');
+    if (l.away) no(409, 'This level is put away.');
+    if (state === 'none') return void this.db.run('DELETE FROM reviews WHERE level = ?', id);
+    if (version !== l.version) no(409, 'The level has changed since you looked at it. Have another look.');
+    if (state === 'changes' && !note) no(400, 'Write what to change.');
+    this.db.run('INSERT OR REPLACE INTO reviews (level, state, version, note, by, at) VALUES (?, ?, ?, ?, ?, ?)', id, state, version, state === 'changes' ? note : '', me.name, this.now());
+  }
+  /** The admin's editor sent it to GitHub. */
+  private sent(id: string, body: Row) {
+    const l = this.row(id), { version, file, number } = body;
+    if (!Number.isSafeInteger(version) || version < 1 || version > l.version || typeof file !== 'string' || !/^[\w-]{1,80}$/.test(file) || (number !== undefined && !Number.isSafeInteger(number))) no(400, 'The shared project didn\'t understand that.');
+    this.db.run('INSERT OR REPLACE INTO sent (level, version, file, number, at) VALUES (?, ?, ?, ?, ?)', id, version, file, number ?? null, this.now());
+  }
+
+  /** Approved art, as its two files. The higher number wins, and the first of two with the same. The editors check the art itself. */
+  private async addArt(me: Caller, id: string, body: Row) {
+    const { text, png } = body;
+    if (!me.access.art) no(403, 'You can\'t approve art.');
+    let rev: unknown;
+    try { const card = JSON.parse(text); if (card.id === id) rev = card.rev; } catch { /* below */ }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) || id.length > 48 || typeof text !== 'string' || text.length > 20_000 || !Number.isSafeInteger(rev) || (rev as number) < 1 || typeof png !== 'string' || !/^iVBORw0KGgo[\w+/]*={0,2}$/.test(png)) return no(400, 'That is not art for the library.');
+    if (png.length > BIGGEST_PICTURE) no(413, 'The picture is too big for the shared project.');
+    const sum = await sealed(`${text}\n${png}`), n = rev as number;
+    this.db.together(() => {
+      const old = this.db.run('SELECT rev, sum FROM art WHERE id = ?', id)[0];
+      if (old && old.sum === sum) return;
+      if (old && old.rev >= n) no(409, 'The shared project has a newer version of it.');
+      if (!old && this.db.run('SELECT count(*) AS n FROM art')[0].n >= MOST_ART) no(413, 'The shared project is full.');
+      this.db.run('INSERT OR REPLACE INTO art (id, rev, text, png, sum, by, at, turn) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(turn), 0) + 1 FROM art))', id, n, text, png, sum, me.name, this.now());
+    });
+    return {};
   }
 
   // ---------- the admin's page ----------

@@ -19,6 +19,7 @@
     <button id="redo" aria-label="Redo" title="Redo" data-keys="redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
     <div id="saved" role="status">Saved</div>
     <button id="newart" title="New art waits for you" hidden></button>
+    <button id="waits" title="Open it" hidden></button>
     <button id="update" hidden></button>
   </div>
   <div>
@@ -45,7 +46,7 @@
   <button id="mapbtn" class="switch" role="switch" aria-checked="false"><span>Level map<i data-shows="map"></i></span><b></b></button><button id="grid" class="switch" role="switch" aria-checked="false"><span>Tile grid<i data-shows="grid"></i></span><b></b></button><button id="dusk" class="switch" role="switch" aria-checked="false"><span>The level's light<i data-shows="light"></i></span><b></b></button>
 </div>
 <div id="find" class="box pop" hidden><input id="query" type="search" placeholder="Try tree, water or light" aria-label="Find anything" autocomplete="off" spellcheck="false"><div id="hits"></div></div>
-<div id="held" class="box" role="status" hidden><span></span><button id="take" class="wide">Take over</button><button id="mycopy" class="wide">Make a copy</button><button id="heard" class="wide">OK</button></div>
+<div id="held" class="box" role="status" hidden><span></span><div id="steps"></div><button id="take" class="wide">Take over</button><button id="mycopy" class="wide">Make a copy</button><button id="heard" class="wide">OK</button></div>
 <dialog id="project" class="box" aria-labelledby="projecttitle"></dialog>
 <dialog id="artlib" class="box" aria-labelledby="arttitle"></dialog>
 <dialog id="prefs" class="box" aria-labelledby="prefstitle"></dialog>
