@@ -15,6 +15,7 @@ import type { Vec } from '../movement';
 import { PRESETS } from '../world/painterly/sky';
 import type { Art } from './art';
 import type { Choice } from './choice';
+import type { Guides } from './snap';
 import { TRYING } from './library';
 import { inOrder, PainterlyScreen } from './painterlyPicture';
 import { drawItems, picture, type Item } from './picture';
@@ -47,6 +48,8 @@ export class ArtScene {
   /** The square that is drawn round things, in px of the picture, and what is chosen with it. */
   band?: readonly [readonly [number, number], readonly [number, number]];
   group: Choice = new Set();
+  /** What it lines up with, while something is dragged. */
+  guides?: Guides;
   /** What it is held up against, on the left: the drawing it takes the place of. */
   private beside?: string;
   private card?: Card;
@@ -179,7 +182,7 @@ export class ArtScene {
   }
 
   start() { if (!this.running) (this.running = true), this.frame(); }
-  stop() { this.running = false; this.cam = this.over = this.sketch = this.at = this.band = undefined; FLORA.delete(libId(TRYING)); (this.card = undefined), (this.level = undefined); }
+  stop() { this.running = false; this.cam = this.over = this.sketch = this.at = this.band = this.guides = undefined; FLORA.delete(libId(TRYING)); (this.card = undefined), (this.level = undefined); }
   private frame = () => { if (!this.running) return; this.draw(performance.now() / 1000), requestAnimationFrame(this.frame); };
 
   private draw(t: number) {
@@ -233,6 +236,11 @@ export class ArtScene {
       if (its) fill('70');
       line(its ? '#fff' : '#ffd75e');
     });
+    if (this.guides) {
+      const { tile, px } = this.guides, long = 24, thin = () => { ctx.setLineDash([]); line('#7fe7ff', 1); };
+      tile?.forEach((n, k) => { if (n !== undefined) path([[n, -long], [n, long]].map((p) => (k ? [p[1], p[0]] : p) as [number, number]), false), thin(); });
+      px?.forEach((n, k) => { if (n === undefined) return; const [u, v] = on([n, n]); ctx.beginPath(), k ? (ctx.moveTo(0, v), ctx.lineTo(w, v)) : (ctx.moveTo(u, 0), ctx.lineTo(u, h)), thin(); });
+    }
     if (band) {
       const [[a, b], [e, f]] = band.map(on);
       ctx.beginPath(), ctx.rect(Math.min(a, e), Math.min(b, f), Math.abs(e - a), Math.abs(f - b)), (ctx.fillStyle = '#ffffff1f'), ctx.fill(), line('#fff', 1);

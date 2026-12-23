@@ -33,7 +33,7 @@ export const toolsFor = (indoors: boolean) => TOOLS.filter((t) => !indoors || t.
 export const nameIn = (id: ToolId, indoors: boolean) => (id === 'land' && indoors ? 'Floor' : TOOLS.find((t) => t.id === id)!.name);
 
 const HINTS: Record<Mode, string> = {
-  select: 'Click something to change it, or drag it. Drag over the ground to pick an area.',
+  select: 'Click something to change it, or drag it. Hold ⇧ and drag to copy it. Hold ⌘ and drag to choose several.',
   ground: 'Drag to paint. Hold ⌥ and click to use what is under the pointer.',
   height: 'Hold and drag up or down. A click raises one step, ⇧ click lowers.',
   snow: 'Drag to paint snow. Hold ⌥ and click to use the depth under the pointer.',

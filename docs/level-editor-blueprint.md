@@ -23,7 +23,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 | Tool | Holds |
 |---|---|
-| Select | change, move or remove what is there. Drag over the ground to copy an area |
+| Select | change, move or remove what is there. Drag over the ground to copy an area, hold ⌘ and drag to choose several things |
 | Land | Ground, Height, and Snow in the older looks. Inside a building: the floor |
 | Nature | Area (a mix of plants), Single (one plant), and Protect, or Wild in the older looks |
 | Build | stairs, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
@@ -82,6 +82,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Sky tab, a picked lamp's options, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on the canvas |
 | `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and its options in Select |
+| `src/editor/group.ts` | several things at once: which a square goes round, moving and copying them |
 | `src/world/way.ts` | where the squad can walk, and what is in its way: the check behind Checks, and on levels that ship |
 | `src/editor/wayView.ts` | the way, drawn over the level |
 | `src/editor/overview.ts`, `miniature.ts` | the level map in the corner, and a level drawn small |
@@ -254,6 +255,16 @@ Three pieces, and the cat treats. Pick one and click, or drag to make a path lon
 - **All of it is our own**, written and made by the scripts in `art/sounds/`, so there is no licence to follow. A better recording can replace a file of the same name.
 - Volumes follow Music and Sound effects in Settings. While the game is paused, nature is quieter.
 
+## Several things at once
+
+The same keys as in the art library:
+
+- **⌘ (Ctrl on Windows) and a drag in Select** draws a square. What has its foot inside it is chosen. ⌘ and a click takes one more or lets it go, Shift adds a square to what is chosen, ⌘A takes all, Esc lets go. While ⌘ is held the signs of light and air show, so they can be chosen too.
+- **They move, are copied and removed together**, by dragging one of them, the arrow keys, ⌘D and ⌫. They all fit or none of them moves, and a note at the pointer says why. If one of them keeps to the grid, all go by whole tiles.
+- **Shift and drag takes a copy away**, of one thing or of all that is chosen. Copies point at each other where the originals did, and a copied dog walks its round where the copy is. The copy shows as soon as there is room for it.
+- **⌥ while dragging** moves at a quarter of the pointer's speed, so every px can be hit from far away too. Shift with the arrow keys takes five steps.
+- **Shift lines up with the grid** while placing, and once a drag has begun.
+
 ## Copying an area
 
 Drag over empty ground with Select and press Copy (⌘C), then click to put the copy down as often as you like, in this level or another. "Save for later" keeps it in the list with a name.
@@ -300,7 +311,7 @@ A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then ch
 - **Trees never close a way**, unless the builder turns that off. They also keep off paths and leave room beside them.
 - **What it grows is ordinary plants.** Each can be moved, erased, or given its own size and colour with Select.
 - **Plants stand off the middle of their tiles**, so a forest shows no rows. The brush does it by itself, up to 7 px and 4 for a tree. One put down by hand stands where the pointer is. Two buttons take every plant in a level off the grid, or back on it.
-- **Off the grid is the usual way to place.** Plants, light, mist, sounds, lamps, cabins, treats, chests and puzzles stand exactly where the pointer is, and Shift lines them up with the grid. No tile lights up under them, only when they can't go there. The arrow keys move the picked one a px at a time. They may share a tile when they stand apart, except those the game knows by their tile (treats, chests, puzzles). Stairs, bridges, gates, ice paths, hidden paths, cracked walls, markers, enemies and furniture stay on the grid.
+- **Off the grid is the usual way to place.** Plants, light, mist, sounds, lamps, cabins, treats, chests and puzzles stand exactly where the pointer is, and Shift lines them up with the grid (when dragging: press first, then hold it). No tile lights up under them, only when they can't go there. The arrow keys move the picked one a px at a time. They may share a tile when they stand apart, except those the game knows by their tile (treats, chests, puzzles). Stairs, bridges, gates, ice paths, hidden paths, cracked walls, markers, enemies and furniture stay on the grid.
 - **The check of the way still walks tile by tile.** With trunks between tiles it may call a tight way closed, but it never shows one the game doesn't have.
 - **It still belongs to one tile.** A tree moves less than a bush, so there is always room to walk between two tiles side by side. Two trees corner to corner can lean together and close the gap: Checks shows that, and neither the brush nor the button does it where a way needs the gap.
 - **Wild plants** are the ones that grow by themselves and follow the land. In the twilight look they stand off the grid too. How much grows by water, cliffs, paths and elsewhere can be set, and which kinds. Keep these turns them into ordinary plants.

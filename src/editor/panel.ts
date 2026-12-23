@@ -59,6 +59,7 @@ export interface Options {
   watching?: boolean; // painterly: a day passes in the view, as a preview
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
   copying: Copying;
+  group: ReadonlySet<Thing>; // several things chosen with Select
   stamps: Stamp[]; // areas saved to use again
 }
 
@@ -155,6 +156,7 @@ export class Panel {
 
   /** Nothing is picked: what there is, and the areas that can be used again. */
   private select(o: Options, l: Level) {
+    if (o.group.size) return `<section><h2>${o.group.size} things chosen</h2><p>Drag one of them, or use the arrow keys, to move them all. Shift and drag makes copies.</p><button class="wide" data-act="group-copy">Duplicate</button><button class="wide" data-act="group-less">Remove</button><button class="wide" data-act="group-none">Let go</button></section>`;
     if (!l.room && (o.copying.stamp || o.copying.area)) return areaPanel(o.copying, l, o.stamps);
     const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
     return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>${l.look === 'painterly' ? 'plants and props' : 'plants'}</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>${savedAreas(o.stamps)}`}`;
