@@ -54,7 +54,7 @@ Everything below was checked in the real editor and the real game in a headless 
 
 - **The rain follows the weather.** A drizzle has few, short, slow drops and small puddles. Rain has long drops at three depths and full puddles. Wind slants the drops, and strong wind drives them in sheets. Drops near a lamp catch its light.
 - **Puddles start in the lowest spots and spread from there** (`puddles.ts`). In changing weather they fill during a shower and shrink for longer than the ground stays wet.
-- **Water mirrors** the sky of the hour with drifting clouds, plants, the squad and dogs, and lamps as a long smear. Wind breaks the picture up. Rivers mirror lamps too.
+- **Water mirrors** the sky of the hour with drifting clouds, plants, the squad and dogs, and lamps as a long smear. Wind breaks the picture up. Rivers mirror lamps too. In dry weather a few thin lines of light grow and fade on a puddle; in rain there are none, because they looked restless (Marcus, 2026-12-23).
 - **Drops land where they are seen to:** rings on water, a small leap on the ground. Feet in a puddle make rings and spray. Rings start each row elsewhere, so they never stand in a grid.
 - Cliffs and bridges are not mirrored. Puddles are for the eye only: nobody slows down or slips.
 
