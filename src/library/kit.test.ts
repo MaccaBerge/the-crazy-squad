@@ -6,6 +6,8 @@ import checker from '../../public/art-kit/check-art.mjs?raw';
 import { packed, paletteText } from '../../art/kit/build.mjs';
 import { LAMP_COLOURS } from '../world/lighting';
 import { SQUAD_64 } from '../world/painterly/pack';
+import { EFFECTS } from './extras';
+import { LOOPS } from '../world/levelSound';
 import { GROUPS, readCard } from './card';
 
 it('sends out the checks the editor makes: run "npm run kit" when this fails', async () => {
@@ -16,10 +18,11 @@ it('has rules that say the same as the code', () => {
   for (const c of SQUAD_64) expect(rules).toContain(c.toUpperCase());
   for (const g of GROUPS) expect(rules).toContain(`\`${g}\``);
   for (const c of Object.keys(LAMP_COLOURS)) expect(rules).toContain(`\`${c}\``);
+  for (const c of [...EFFECTS, ...LOOPS]) expect(rules).toContain(`\`${c}\``);
   const example = /```json\n([\s\S]*?)```/.exec(rules)![1];
   const card = JSON.parse(example);
   expect(readCard(card).wrong).toEqual([]);
   const more = [...rules.matchAll(/```json\n("[\s\S]*?)```/g)].map((m) => JSON.parse(`{${m[1]}}`));
-  expect(more.length).toBe(2);
+  expect(more.length).toBe(3);
   for (const m of more) expect(readCard({ ...card, ...m, ...(m.solid ? { blocks: undefined } : {}) }).wrong).toEqual([]);
 });

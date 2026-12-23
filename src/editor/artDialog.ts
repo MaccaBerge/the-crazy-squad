@@ -1,9 +1,11 @@
 // The art library's window: new art that waits, each piece in a real scene with its description beside it, and what is in the
 // library already. It shows and asks; library.ts does the work.
 
-import { LIMITS, libId, readCard, type Card, type Group } from '../library/card';
+import { LIMITS, libId, readCard, toFlora, type Card, type Group } from '../library/card';
 import { carry, forEach, partsOf, type PartOf } from '../library/carry';
-import { FAR, solidFields, usualGlow, type Box, type Glow } from '../library/extras';
+import { FAR, HEARD, solidFields, usualGlow, type Box, type EffectKind, type Glow } from '../library/extras';
+import { casts } from '../world/painterly/parts';
+import type { Loop } from '../world/levelSound';
 import { decode } from '../library/intake';
 import { isAhead } from '../library/mine';
 import { report, type Pixels } from '../library/picture';
@@ -11,7 +13,7 @@ import { pictureOf } from '../library/pictures';
 import type { Art } from './art';
 import type { Desktop } from './desktop';
 import { Hub } from './github';
-import { boxesIn, esc, GROUP_NAMES, lightsIn, many, pasting, sections, type Flag, type Part, type Shown } from './artForm';
+import { boxesIn, effectsIn, esc, GROUP_NAMES, lightsIn, many, pasting, sections, type Flag, type Part, type Shown } from './artForm';
 import { ArtScene, type Held, type SceneGround, type SceneHour } from './artScene';
 import { ready, type Library, type New } from './library';
 import { moved } from './widgets';
@@ -21,6 +23,8 @@ const CROSS = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 export interface ArtHooks {
   /** The library changed: the level and the tools show it. */
   changed: () => Promise<void>;
+  /** Plays a sound to listen to, or none. */
+  listen: (loop?: Loop) => void;
   /** How many of these there are in the levels here. */
   uses: (id: string) => number;
   /** Takes it in the hand, to place it. Undefined when the level that is open can't have it. */
@@ -44,6 +48,7 @@ export class ArtDialog {
   private chosen?: Set<string>;
   private bulk: Record<string, unknown> = {};
   private copied?: { card: Card; on: Set<PartOf> };
+  private hears?: Loop;
   private said = '';
   private query = '';
   private scene?: ArtScene;
@@ -66,7 +71,7 @@ export class ArtDialog {
       const i = e.target as HTMLInputElement;
       if (i.type === 'file') { void this.bring([...(i.files ?? [])]); i.value = ''; } else if (i.type === 'range') this.slide(i.dataset.act!, +i.value, true); else if (i.dataset.f) void this.field(i.dataset.f, i.value);
     });
-    root.addEventListener('close', () => { this.scene?.stop(), (this.shown = undefined), (this.chosen = undefined), this.on.closed(); });
+    root.addEventListener('close', () => { this.scene?.stop(), (this.shown = undefined), (this.chosen = undefined), this.hush(), this.on.closed(); });
   }
   private part = <T extends HTMLElement = HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
   get open() { return this.root.open; }
@@ -105,7 +110,8 @@ export class ArtDialog {
       for (const [id, e] of this.edits) if (id !== card?.id && !e.changed) this.edits.delete(id);
       this.at = card?.id;
     }
-    const many = this.open_ === 'ground' ? boxesIn(this.now ?? {}).length : lightsIn(this.now ?? {}).length;
+    const many = this.open_ === 'ground' ? boxesIn(this.now ?? {}).length : this.spots.length;
+    if (this.hears && this.now?.sound?.loop !== this.hears) this.hush();
     this.pick = Math.max(0, Math.min(this.pick, many - 1));
     this.list(), this.form(), this.views();
     await this.stage();
@@ -168,7 +174,7 @@ export class ArtDialog {
     if (this.chosen) box.innerHTML = this.together(this.chosen);
     else if (!d) return void (box.innerHTML = this.tab === 'new' ? `<h3>How new art gets here</h3><ul class="arthow"><li><b>Codex on this computer</b> saves it in the inbox of the art folder${this.lib.canChoose ? '' : ', which the Mac app watches'}.</li><li><b>ChatGPT in a browser</b> gives you a ZIP file. Drag it onto the editor.</li><li><b>Your own drawing:</b> drag the picture onto the editor and fill in the rest here.</li></ul>` : '');
     else {
-      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.open_, pick: this.pick };
+      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.open_, pick: this.pick, hears: this.hears };
       box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
       <div class="artparts">${sections(shown)}</div>
@@ -223,24 +229,30 @@ export class ArtDialog {
   private async settle() { const what = this.dirty; if (what) (this.dirty = undefined), await this.change(what); }
   private get may() { return !!this.picked || this.on.may(); }
 
+  private hush() { if (this.hears) (this.hears = undefined), this.on.listen(); }
+  /** What is set by a point on the picture in the open section: the lights or the effects. */
+  private get spots(): readonly { at: [number, number] }[] { const d = this.now ?? {}; return this.open_ === 'lights' ? lightsIn(d) : this.open_ === 'effects' ? effectsIn(d) : []; }
+  private get onSpots() { return this.open_ === 'lights' || this.open_ === 'effects'; }
+  private put(i: number, to: readonly number[]) { return { [this.open_ as 'lights']: this.spots.map((l, k) => (k === i ? { ...l, at: onto(to, this.scene!.size!) } : l)) } as Partial<Card>; }
+
   /** The corner or the shape under the pointer. */
   private cornerAt(p: Held): [number, number, number] | undefined {
     const [bx, by] = p.tile, off = (x: number, y: number) => Math.hypot((x - y - bx + by) * 16, (x + y - bx - by) * 8), all = boxesIn(this.now ?? {}), order = all.map((_, i) => i).sort((a, b) => +(b === this.pick) - +(a === this.pick));
     for (const i of order) for (const x of [0, 2]) for (const y of [1, 3]) if (off(all[i][x], all[i][y]) < p.near) return [i, x, y];
   }
   private shapeAt = ({ tile: [x, y] }: Held) => { const all = boxesIn(this.now ?? {}), on = (b?: Box) => !!b && x > b[0] && x < b[2] && y > b[1] && y < b[3]; return on(all[this.pick]) ? this.pick : all.findIndex(on); };
-  private lightAt(p: Held) { const foot = this.scene!.stands, all = lightsIn(this.now ?? {}).map((l) => Math.hypot(l.at[0] - foot[0] - p.x, l.at[1] - foot[1] - p.y)), i = all.indexOf(Math.min(...all)); return all[i] < p.near ? i : -1; }
-  private cursor(p: Held) { return this.chosen || !this.may ? 'default' : this.open_ === 'lights' ? (lightsIn(this.now ?? {}).length ? 'crosshair' : 'default') : this.open_ === 'ground' ? (this.cornerAt(p) ? 'pointer' : this.shapeAt(p) >= 0 ? 'move' : 'grab') : 'grab'; }
+  private spotAt(p: Held) { const foot = this.scene!.stands, all = this.spots.map((l) => Math.hypot(l.at[0] - foot[0] - p.x, l.at[1] - foot[1] - p.y)), i = all.indexOf(Math.min(...all)); return all[i] < p.near ? i : -1; }
+  private cursor(p: Held) { return this.chosen || !this.may ? 'default' : this.onSpots ? (this.spots.length ? 'crosshair' : 'default') : this.open_ === 'ground' ? (this.cornerAt(p) ? 'pointer' : this.shapeAt(p) >= 0 ? 'move' : 'grab') : 'grab'; }
 
-  /** Takes hold of what is under the pointer: a corner, a shape, a light, or the picture itself. */
+  /** Takes hold of what is under the pointer: a corner, a shape, a light, an effect, or the picture itself. */
   private grab(p: Held) {
     const d = this.now, frame = this.scene!.size;
     if (!d || !frame || !this.may || this.chosen || this.working) return;
-    if (this.open_ === 'lights') {
-      const all = lightsIn(d), i = this.lightAt(p), foot = this.scene!.stands;
-      if (!all.length) return;
+    if (this.onSpots) {
+      const i = this.spotAt(p), foot = this.scene!.stands;
+      if (!this.spots.length) return;
       if (i >= 0) this.scene!.pick = this.pick = i;
-      const { pick } = this, to = (q: Held) => this.live({ lights: all.map((l, k) => (k === pick ? { ...l, at: onto([foot[0] + q.x, foot[1] + q.y], frame) } : l)) });
+      const { pick } = this, to = (q: Held) => this.live(this.put(pick, [foot[0] + q.x, foot[1] + q.y]));
       if (i < 0) to(p);
       return void (this.held = { move: to });
     }
@@ -263,8 +275,8 @@ export class ArtDialog {
   private nudge(dx: number, dy: number) {
     const d = this.now, frame = this.scene!.size, foot = this.scene!.stands;
     if (!d || !frame || !this.may || this.chosen) return;
-    const lights = lightsIn(d), boxes = boxesIn(d), b = boxes[this.pick];
-    if (this.open_ === 'lights') { if (lights.length) void this.change({ lights: lights.map((l, i) => (i === this.pick ? { ...l, at: onto([l.at[0] + dx, l.at[1] + dy], frame) } : l)) }); return; }
+    const boxes = boxesIn(d), b = boxes[this.pick];
+    if (this.onSpots) { const s = this.spots[this.pick]; if (s) void this.change(this.put(this.pick, [s.at[0] + dx, s.at[1] + dy])); return; }
     if (this.open_ === 'ground' && b) { // along the tiles: left and right follow one side of them, up and down the other
       const [x, y] = [dx * 0.1, dy * 0.1], next = [b[0] + x, b[1] + y, b[2] + x, b[3] + y] as Box;
       if (next.every((n) => Math.abs(n) <= FAR + 0.01)) void this.change(solidFields(boxes.map((o, i) => (i === this.pick ? next : o))));
@@ -273,7 +285,11 @@ export class ArtDialog {
     void this.change({ foot: onto([foot[0] - dx, foot[1] - dy], frame) });
   }
   private slide(what: string, v: number, done: boolean) {
-    const all = lightsIn(this.now ?? {});
+    const d = this.now ?? {}, all = lightsIn(d), shadow = this.card?.shadow ?? { size: 100, turn: 0 };
+    if (what === 'amount') this.live({ effects: effectsIn(d).map((e, i) => (i === this.pick ? { ...e, amount: v } : e)) });
+    if (d.sound && (what === 'far' || what === 'loud')) this.live({ sound: { ...d.sound, [what === 'far' ? 'reach' : 'loud']: v } });
+    if (what === 'long' || what === 'turn') this.live({ shadow: { ...shadow, [what === 'long' ? 'size' : 'turn']: v } });
+    if (what === 'bend') this.live({ bend: v });
     if (what === 'reach' || what === 'bright') this.live({ lights: all.map((l, i) => (i === this.pick ? { ...l, [what]: v } : l)) });
     if (done) void this.settle();
   }
@@ -284,6 +300,7 @@ export class ArtDialog {
       if (what.length) this.bulk[f] = what; else delete this.bulk[f];
       return this.form();
     }
+    if (f === 'loop') { this.hush(); return this.change({ sound: v ? { reach: HEARD, loud: 100, ...this.now?.sound, loop: v } : undefined }); }
     if (f === 'wide' || f === 'long') { // to both sides, from the middle
       const all = boxesIn(this.now ?? {}), k = f === 'wide' ? 0 : 1, half = Math.max(0.1, Math.min(2 * FAR, num)) / 2;
       return this.change(solidFields(all.map((b, i) => { if (i !== this.pick) return b; const n = [...b] as Box, mid = Math.max(half - FAR, Math.min(FAR - half, (b[k] + b[k + 2]) / 2)); (n[k] = mid - half), (n[k + 2] = mid + half); return n; })));
@@ -309,6 +326,13 @@ export class ArtDialog {
       if (ground) await this.change({ ...solidFields([...boxes, [x, y, x + 1, Math.min(FAR, y + 1)]]), lies: false });
       else if (frame) { const [, top] = this.scene!.shows; await this.change({ lights: [...lights, usualGlow(onto([foot[0], (top + foot[1]) / 2], frame))] }); }
     }
+    if (what === 'effect' && frame) { // smoke from the top, water too, the others from the middle
+      const [left, top, right] = this.scene!.shows, foot = this.scene!.stands, all = effectsIn(d), kind = v as EffectKind;
+      this.pick = all.length;
+      await this.change({ effects: [...all, { kind, at: onto([(left + right) / 2, kind === 'smoke' || kind === 'drips' ? top + 2 : (top + foot[1]) / 2], frame), amount: 100 }] });
+      if (kind === 'flies' && this.scene!.hour === 'day') (this.scene!.hour = 'evening'), this.scene!.build();
+    }
+    if (what === 'less' && this.open_ === 'effects') { const left = but(effectsIn(d)); return this.change({ effects: left.length ? left : undefined }); }
     if (what === 'less') await this.change(ground ? { ...solidFields(but(boxes)), ...(boxes.length === 1 ? { cover: false } : {}) } : { lights: lights.length > 1 ? but(lights) : undefined });
   }
   private setLight = (what: Partial<Glow>) => this.change({ lights: lightsIn(this.now ?? {}).map((l, i) => (i === this.pick ? { ...l, ...what } : l)) });
@@ -323,9 +347,11 @@ export class ArtDialog {
       if (what === 'tab') (this.tab = v as 'new' | 'library'), (this.at = undefined), (this.pick = 0), this.letGo();
       if (what === 'pick') { if (this.chosen && !this.chosen.delete(v)) this.chosen.add(v); (this.at = v), (this.pick = 0); }
       if (what === 'part') { (this.open_ = this.open_ === v ? undefined : (v as Part)), (this.pick = 0); if (v === 'lights' && scene.hour === 'day') (scene.hour = 'evening'), scene.build(); }
-      if (what === 'nth' || what === 'more' || what === 'less') await this.nth(what, v);
+      if (what === 'nth' || what === 'more' || what === 'less' || what === 'effect') await this.nth(what, v);
       if (what === 'colour') await this.setLight({ colour: v as Glow['colour'] });
       if (what === 'light') { const l = lightsIn(this.now ?? {})[this.pick], k = v as 'steady' | 'always'; if (l) await this.setLight({ [k]: !l[k] }); }
+      if (what === 'shade' && this.card) await this.change({ shadow: casts(toFlora(this.card)) ? { size: 0, turn: 0 } : { size: 100, turn: 0 } });
+      if (what === 'listen') { const loop = this.now?.sound?.loop; if (this.hears || !loop) this.hush(); else (this.hears = loop), this.on.listen(loop); }
       if (what === 'copy' && this.card) { const card = structuredClone(this.card); (this.copied = { card, on: new Set(partsOf(card).filter((p) => p !== 'kind')) }), (this.said = 'Copied. Open another one, or choose several, to use them there.'); }
       if (what === 'uncopy') this.copied = undefined;
       if (what === 'take' && this.copied && !this.copied.on.delete(v as PartOf)) this.copied.on.add(v as PartOf);

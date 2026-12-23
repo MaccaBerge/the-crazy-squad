@@ -1,7 +1,9 @@
-// What a description can say beyond the picture and its foot: ground that is solid in more than one place, and where it shines.
+// What a description can say beyond the picture and its foot: ground that is solid in more than one place, where it shines, what
+// rises from it, what it sounds like and how it stands in the sun and the wind.
 // Each part reads and writes its own field. Places on the picture are in px from its top left corner.
 
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
+import { LOOPS, VOICE_RANGES, type Loop, type Voice } from '../world/levelSound';
 
 type No = (text: string) => void;
 /** Ground nobody walks through, in tiles from the foot: x towards the lower right, y towards the lower left. From x, from y, to x, to y. */
@@ -15,7 +17,17 @@ export interface Glow {
   steady: boolean; // doesn't flicker
   always: boolean; // by day too
 }
-export const MOST = { solid: 8, lights: 4 } as const;
+/** Something that rises, flies or drips from a spot on the picture. */
+export interface Effect { kind: EffectKind; at: [number, number]; amount: number } // per cent
+export const EFFECTS = ['smoke', 'sparks', 'flies', 'drips'] as const;
+export type EffectKind = (typeof EFFECTS)[number];
+/** What is heard near it. */
+export interface Hum extends Voice { loop: Loop }
+/** Its shadow. Without this it has the usual one for what it is. */
+export interface Cast { size: number; turn: number } // per cent of the usual length, and degrees away from the sun's own way
+export const MOST = { solid: 8, lights: 4, effects: 6 } as const;
+export const AMOUNT = [20, 300] as const, SHADOW = { size: [0, 200], turn: [-90, 90] } as const, BEND = [25, 250] as const;
+export const HEARD = 6; // tiles, as a campfire
 export const FAR = 4; // tiles from the foot
 export const GLOW_RANGES = { reach: [16, 240], bright: [20, 200] } as const;
 export const usualGlow = (at: [number, number]): Glow => ({ at, colour: 'amber', reach: 92, bright: 100, steady: false, always: false });
@@ -80,3 +92,37 @@ export function readLights(data: unknown, frame: readonly [number, number], no: 
 /** Only what is not as usual. */
 function unlike<T extends { at: [number, number] }>(v: T, usual: T): Partial<T> { return Object.fromEntries(Object.entries(v).filter(([k, x]) => k === 'at' || x !== usual[k as keyof T])) as Partial<T>; }
 export const writeLights = (all: readonly Glow[]) => all.map((g) => unlike(g, usualGlow(g.at)));
+
+// ---------- what rises from it, and what is heard ----------
+
+export function readEffects(data: unknown, frame: readonly [number, number], no: No): Effect[] | undefined {
+  return list(data, 'effects', MOST.effects, no, (d, no) => {
+    only(d, ['kind', 'at', 'amount'], no);
+    if (!EFFECTS.includes(d.kind as EffectKind)) no(`"kind" must be one of: ${EFFECTS.join(', ')}.`);
+    return { kind: d.kind as EffectKind, at: spot(d.at, frame, no), amount: within(d.amount, 'amount', AMOUNT, 100, no) };
+  });
+}
+export const writeEffects = (all: readonly Effect[]) => all.map(({ kind, at, amount }) => ({ kind, at, ...(amount === 100 ? {} : { amount }) }));
+
+const inside = (data: unknown, name: string, known: readonly string[], no: No): Record<string, unknown> | undefined => {
+  if (data === undefined) return;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return no(`"${name}" must be { ... } with ${known.map((k) => `"${k}"`).join(', ')}.`), undefined;
+  only(data as Record<string, unknown>, known, (text) => no(`${name}: ${text}`));
+  return data as Record<string, unknown>;
+};
+export function readHum(data: unknown, no: No): Hum | undefined {
+  const d = inside(data, 'sound', ['loop', 'reach', 'loud'], no);
+  if (!d) return;
+  if (!LOOPS.includes(d.loop as Loop)) no(`sound: "loop" must be one of: ${LOOPS.join(', ')}.`);
+  return { loop: d.loop as Loop, reach: within(d.reach, 'reach', VOICE_RANGES.reach, HEARD, no), loud: within(d.loud, 'loud', VOICE_RANGES.loud, 100, no) };
+}
+export const writeHum = ({ loop, reach, loud }: Hum) => ({ loop, ...(reach === HEARD ? {} : { reach }), ...(loud === 100 ? {} : { loud }) });
+
+// ---------- sun and wind ----------
+
+export function readCast(data: unknown, no: No): Cast | undefined {
+  const d = inside(data, 'shadow', ['size', 'turn'], no);
+  return d && { size: within(d.size, 'size', SHADOW.size, 100, no), turn: within(d.turn, 'turn', SHADOW.turn, 0, no) };
+}
+export const writeCast = ({ size, turn }: Cast) => ({ size, ...(turn ? { turn } : {}) });
+export const readBend = (data: unknown, no: No): number | undefined => (data === undefined || data === 100 ? undefined : within(data, 'bend', BEND, 100, no));

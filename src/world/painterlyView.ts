@@ -27,6 +27,7 @@ import { findFalls } from './tileLook';
 import { daySeconds, ValleyClock } from './valleyClock';
 import type { AirSpot } from './painterly/air';
 import { Drops, fallMist } from './painterly/drops';
+import { effectDots, effectsOn, REACH, type Placed } from './painterly/effects';
 import { haloOf, lampsOn } from './painterly/glow';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from './painterly/moment';
 import { layered } from './painterly/layers';
@@ -83,6 +84,7 @@ export class PainterlyView {
   private readonly faded = new Map<number, number>(); // land that is see-through now
   private readonly lamps: Lamp[] = [];
   private readonly zones: AirSpot[];
+  private readonly effects: Placed[] = [];
   private readonly drops: Drops;
   private basins!: Basins;
   private readonly layers: { extern: Phaser.GameObjects.Extern; from: number; to: number; last: boolean }[] = [];
@@ -112,7 +114,7 @@ export class PainterlyView {
     layOut([...FLORA_IDS, ...(level.flora ?? []).map((f) => f.kind)]);
     this.textures();
     const secrets = level.secrets ?? [];
-    for (const f of level.flora ?? []) this.plant(f.kind, f), this.trunks.push(...trunksOf(grid, f.kind, f)), this.lamps.push(...lampsOn(flora(f.kind), put(grid, flora(f.kind), f), f.flip));
+    for (const f of level.flora ?? []) this.plant(f.kind, f), this.trunks.push(...trunksOf(grid, f.kind, f)), this.alive(flora(f.kind), put(grid, flora(f.kind), f), f.flip);
     this.secrets(secrets);
     for (const l of level.lights ?? []) {
       const x = (l.tx + 0.5) * TILE, y = (l.ty + 0.5) * TILE, z = surfaceZ(grid, x, y), at = this.at(x, y, z), parts = addLight(scene, l.kind, at, this.depthOf(x, y, z), z, l.look?.colour);
@@ -175,11 +177,13 @@ export class PainterlyView {
     const a = flora(id), { x, y, z, root, parts } = put(this.grid, a, t), flip = !!t.flip, [l, up, r, down] = a.bounds, left = x + (flip ? a.anchor[0] - r : l - a.anchor[0]);
     const box = { left, right: left + r - l, top: y + up - a.anchor[1], bottom: y + down - a.anchor[1] };
     for (const { key, from, to, ox, down } of parts) {
-      const s: Sprig = { a, key, root: { ...root, z }, from, to, down, flip, pose: NaN, wind: 0, push: 0, v: 0, target: 0, under, box, quad: { tex: this.poses, u0: 0, v0: 0, u1: 0, v1: 0, w: to - from, h: a.h, ox, oy: a.anchor[1], x, y, z, flip, alpha: 1 } };
+      const s: Sprig = { a, key, root: { ...root, z }, from, to, down, flip, pose: NaN, wind: 0, push: 0, v: 0, target: 0, under, box, quad: { tex: this.poses, u0: 0, v0: 0, u1: 0, v1: 0, w: to - from, h: a.h, ox, oy: a.anchor[1], x, y, z, flip, alpha: 1, cast: a.card?.shadow } };
       this.bend(s, 0);
       this.sprigs.push(s);
     }
   }
+  /** Its lights, and what rises from it. */
+  private alive(a: Flora, at: { x: number; y: number; z: number }, flip = false) { if (a.card) this.lamps.push(...lampsOn(a, at, flip)), this.effects.push(...effectsOn(a, at, flip)); }
   /** Shows it bent so far, or at that step of its loop. */
   private bend(s: Sprig, pose: number) {
     if (pose === s.pose) return;
@@ -320,6 +324,7 @@ export class PainterlyView {
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
       const lamps = enabled ? poolsOf(this.lamps, light, clock.phase, elapsed) : [], dots = this.drops.step(dt, view, rain, breeze, lamps);
       for (const z of this.zones) if (z.kind === 'air-flies') dots.push(...glowAt(z, elapsed, air.flies));
+      for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
       lamps.forEach((p, i) => { if (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260) dots.push(...haloOf(this.lamps[i], p)); });
       this.flying = dots.map((d) => this.stage.dot(d));
       this.moment = { time: elapsed, air, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, blow, zones: enabled ? this.zones : [], lamps, rings: this.drops.ripples() };

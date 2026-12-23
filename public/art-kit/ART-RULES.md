@@ -88,6 +88,10 @@ Leave these out unless they are needed:
 | `"mirror": false` | It would look wrong flipped, for example because there is writing on it. |
 | `"frames": 6, "speed": 8` | It moves in a loop. See below. |
 | `"lights": [...]` | It gives light: a lamp, a fire, a glowing window. See below. |
+| `"effects": [...]` | Smoke, sparks, fireflies or dripping water comes from it. See below. |
+| `"sound": { "loop": "fire" }` | It is heard when the squad is near. See below. |
+| `"shadow": { "size": 100, "turn": 0 }` | Its shadow is not the usual one. `size` is 0 (none) to 200 per cent, `turn` is -90 to 90 degrees. |
+| `"bend": 150` | It bends more or less in the wind than usual: 25 to 250 per cent. |
 | `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
 
 ### Blocks
@@ -114,6 +118,17 @@ Draw the lamp or the flame as it looks when lit, but no glow round it. Then say 
 ```
 
 `at` is the flame in px from the top left corner. `colour` is one of `amber`, `white`, `red`, `pink`, `violet`, `blue` or `green`. `reach` is how far it shines, 16 to 240 px, where one tile is 16. `bright` is how strong it is, 20 to 200, where 100 is a usual lamp. Add `"steady": true` for a light that does not flicker, and `"always": true` for one that shines by day too. At most 4 lights.
+
+### Things that smoke, spark, drip or sound
+
+```json
+"effects": [{ "kind": "smoke", "at": [31, 6], "amount": 100 }, { "kind": "sparks", "at": [31, 20] }],
+"sound": { "loop": "fire", "reach": 6, "loud": 100 }
+```
+
+Do not draw the smoke or the sparks: the game makes them, and they move. `kind` is `smoke`, `sparks`, `flies` (fireflies, only when it is dark) or `drips`. `at` is where it comes from, in px from the top left corner. `amount` is 20 to 300, where 100 is usual. At most 6 effects.
+
+`loop` is `fire`, `hum`, `creak`, `drip`, `river`, `falls`, `wind`, `rain`, `birds` or `crickets`. `reach` is how many tiles away it is heard, 2 to 24, and `loud` is 10 to 200.
 
 ### Things with room inside
 

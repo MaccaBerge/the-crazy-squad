@@ -16,7 +16,7 @@ export interface PoolOfLight { x: number; y: number; z: number; reach: number; p
 export interface Ring { x: number; y: number; r: number; strength: number }
 export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; rings: readonly Ring[] }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
-export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; alpha?: number }
+export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; alpha?: number; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
 /** A small rectangle in a Squad 64 colour. */
 export interface Dot { x: number; y: number; w: number; h: number; c: number; a: number }
 /** Slabs that lie at one depth, one after the other in the buffer. */
@@ -200,9 +200,9 @@ export class Stage {
       if (this.max !== undefined) gl.blendEquation(this.max), gl.blendFunc(gl.ONE, gl.ONE); else gl.disable(gl.BLEND);
       const k = Math.cos(angle), n = Math.sin(angle);
       this.sprites(this.shade, this.shadeView, casters, (q, a, b, out) => {
-        const d = q.z + b; // how high the light was stopped
-        out[0] = q.x + d * s + a * k;
-        out[1] = q.y + q.z + (d * c - a * n) / 2;
+        const long = b * (q.cast ? q.cast.size / 100 : 1), way = q.cast?.turn ? angle + (q.cast.turn * Math.PI) / 180 : angle, d = q.z + long; // how high the light was stopped
+        out[0] = q.x + q.z * s + long * Math.sin(way) * length + a * (way === angle ? k : Math.cos(way));
+        out[1] = q.y + q.z + (q.z * c + long * Math.cos(way) * length - a * (way === angle ? n : Math.sin(way))) / 2;
         return d;
       });
     }

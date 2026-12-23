@@ -104,11 +104,42 @@ var LAMP_COLOURS = {
 		air: 5822560
 	}
 };
+// src/world/levelSound.ts
+/** Loops in src/audio/sounds/nature (art/sounds/nature.mjs). */
+var LOOPS = [
+	"river",
+	"falls",
+	"wind",
+	"fire",
+	"rain",
+	"birds",
+	"crickets",
+	"hum",
+	"creak",
+	"drip"
+];
+var VOICE_RANGES = {
+	reach: [2, 24],
+	loud: [10, 200]
+};
 // src/library/extras.ts
+var EFFECTS = [
+	"smoke",
+	"sparks",
+	"flies",
+	"drips"
+];
 var MOST = {
 	solid: 8,
-	lights: 4
+	lights: 4,
+	effects: 6
 };
+var AMOUNT = [20, 300];
+var SHADOW = {
+	size: [0, 200],
+	turn: [-90, 90]
+};
+var BEND = [25, 250];
 var GLOW_RANGES = {
 	reach: [16, 240],
 	bright: [20, 200]
@@ -208,6 +239,63 @@ function unlike(v, usual) {
 	return Object.fromEntries(Object.entries(v).filter(([k, x]) => k === "at" || x !== usual[k]));
 }
 var writeLights = (all) => all.map((g) => unlike(g, usualGlow(g.at)));
+function readEffects(data, frame, no) {
+	return list(data, "effects", MOST.effects, no, (d, no) => {
+		only(d, [
+			"kind",
+			"at",
+			"amount"
+		], no);
+		if (!EFFECTS.includes(d.kind)) no(`"kind" must be one of: ${EFFECTS.join(", ")}.`);
+		return {
+			kind: d.kind,
+			at: spot(d.at, frame, no),
+			amount: within(d.amount, "amount", AMOUNT, 100, no)
+		};
+	});
+}
+var writeEffects = (all) => all.map(({ kind, at, amount }) => ({
+	kind,
+	at,
+	...amount === 100 ? {} : { amount }
+}));
+var inside = (data, name, known, no) => {
+	if (data === void 0) return;
+	if (!data || typeof data !== "object" || Array.isArray(data)) return no(`"${name}" must be { ... } with ${known.map((k) => `"${k}"`).join(", ")}.`), void 0;
+	only(data, known, (text) => no(`${name}: ${text}`));
+	return data;
+};
+function readHum(data, no) {
+	const d = inside(data, "sound", [
+		"loop",
+		"reach",
+		"loud"
+	], no);
+	if (!d) return;
+	if (!LOOPS.includes(d.loop)) no(`sound: "loop" must be one of: ${LOOPS.join(", ")}.`);
+	return {
+		loop: d.loop,
+		reach: within(d.reach, "reach", VOICE_RANGES.reach, 6, no),
+		loud: within(d.loud, "loud", VOICE_RANGES.loud, 100, no)
+	};
+}
+var writeHum = ({ loop, reach, loud }) => ({
+	loop,
+	...reach === 6 ? {} : { reach },
+	...loud === 100 ? {} : { loud }
+});
+function readCast(data, no) {
+	const d = inside(data, "shadow", ["size", "turn"], no);
+	return d && {
+		size: within(d.size, "size", SHADOW.size, 100, no),
+		turn: within(d.turn, "turn", SHADOW.turn, 0, no)
+	};
+}
+var writeCast = ({ size, turn }) => ({
+	size,
+	...turn ? { turn } : {}
+});
+var readBend = (data, no) => data === void 0 || data === 100 ? void 0 : within(data, "bend", BEND, 100, no);
 // src/library/card.ts
 var GROUPS = [
 	"tree",
@@ -240,6 +328,10 @@ var FIELDS = [
 	"blocks",
 	"solid",
 	"lights",
+	"effects",
+	"sound",
+	"shadow",
+	"bend",
 	"cover",
 	"lies",
 	"on",
@@ -285,7 +377,7 @@ function readCard(data) {
 	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
 	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
 	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
-	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no);
+	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no);
 	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
 	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
 	if (frames > 1 && d.sways === true) no("It can sway or play pictures, not both. Take out \"sways\" or \"frames\".");
@@ -321,6 +413,10 @@ function readCard(data) {
 			sways: sways && frames === 1,
 			mirror,
 			...lights ? { lights } : {},
+			...effects ? { effects } : {},
+			...sound ? { sound } : {},
+			...shadow ? { shadow } : {},
+			...bend ? { bend } : {},
 			words,
 			...made ? { made } : {},
 			rev,
@@ -350,6 +446,10 @@ function cardText(c) {
 		...c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {},
 		...c.mirror ? {} : { mirror: false },
 		...c.lights ? { lights: writeLights(c.lights) } : {},
+		...c.effects ? { effects: writeEffects(c.effects) } : {},
+		...c.sound ? { sound: writeHum(c.sound) } : {},
+		...c.shadow ? { shadow: writeCast(c.shadow) } : {},
+		...c.bend ? { bend: c.bend } : {},
 		...c.words.length ? { words: c.words } : {},
 		...c.made ? { made: c.made } : {},
 		...c.rev ? { rev: c.rev } : {},

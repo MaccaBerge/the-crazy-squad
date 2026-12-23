@@ -9,6 +9,9 @@ export const PARTS = {
   kind: { name: 'Kind and behaviour', has: () => true },
   blocks: { name: 'Blocking', has: (c: Card) => c.blocks[0] > 0 },
   lights: { name: 'Light', has: (c: Card) => !!c.lights },
+  effects: { name: 'Effects', has: (c: Card) => !!c.effects },
+  sound: { name: 'Sound', has: (c: Card) => !!c.sound },
+  air: { name: 'Shadow and wind', has: (c: Card) => !!c.shadow || !!c.bend },
 } as const satisfies Record<string, { name: string; has: (c: Card) => boolean }>;
 export type PartOf = keyof typeof PARTS;
 export const partsOf = (c: Card) => (Object.keys(PARTS) as PartOf[]).filter((p) => PARTS[p].has(c));
@@ -31,6 +34,9 @@ export function carry(from: Card, parts: readonly PartOf[], to: Pick<Card, 'foot
   const out: Change = {}, does = (p: PartOf) => parts.includes(p);
   if (does('kind')) Object.assign(out, { group: from.group, lies: from.lies, sways: from.sways && (to.frames ?? 1) === 1, mirror: from.mirror, on: from.on });
   if (does('blocks')) Object.assign(out, { blocks: [...from.blocks], solid: from.solid?.map((b) => [...b]), cover: from.cover });
+  if (does('effects')) out.effects = from.effects?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
+  if (does('sound')) out.sound = from.sound && { ...from.sound };
+  if (does('air')) Object.assign(out, { shadow: from.shadow && { ...from.shadow }, bend: from.bend });
   if (does('lights')) out.lights = from.lights?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
   const lies = 'lies' in out ? out.lies : to.lies, blocks = (out.blocks ?? to.blocks) as Card['blocks'] | undefined;
   if (lies && blocks?.[0]) { if (does('blocks')) out.lies = false; else Object.assign(out, turn('lies', true, true)); }

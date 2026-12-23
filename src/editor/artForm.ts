@@ -1,16 +1,20 @@
 // What can be set about an asset, in sections of which one is open at a time. Only the words and the buttons: artDialog.ts
 // does what they ask, and what is picked in the picture is in `Part` and `pick`.
 
-import { GROUPS, LIMITS, type Card, type Group } from '../library/card';
+import { GROUPS, LIMITS, toFlora, type Card, type Group } from '../library/card';
 import { PARTS, type PartOf } from '../library/carry';
-import { boxesOf, FAR, GLOW_RANGES, MOST, type Box, type Glow } from '../library/extras';
+import { AMOUNT, BEND, boxesOf, EFFECTS, FAR, GLOW_RANGES, MOST, SHADOW, type Box, type Effect, type EffectKind, type Glow } from '../library/extras';
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
+import { LOOPS, VOICE_RANGES, type Loop } from '../world/levelSound';
+import { casts } from '../world/painterly/parts';
 import { COLOUR_NAMES } from './lightPanel';
 import { slider } from './widgets';
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const GROUP_NAMES: Record<Group, string> = { tree: 'Tree', bush: 'Bush', plant: 'Small plant', stone: 'Rock', wood: 'Dead wood', prop: 'Prop', building: 'Building' };
-export const PART_NAMES = { basics: 'Basics', ground: 'Blocking', lights: 'Light' } as const;
+export const PART_NAMES = { basics: 'Basics', ground: 'Blocking', lights: 'Light and shadow', effects: 'Effects and sound' } as const;
+const EFFECT_NAMES: Record<EffectKind, string> = { smoke: 'Smoke', sparks: 'Sparks', flies: 'Fireflies', drips: 'Dripping water' };
+const LOOP_NAMES: Record<Loop, string> = { fire: 'Crackling fire', hum: 'Humming', creak: 'Creaking wood', drip: 'Dripping', river: 'Running water', falls: 'Waterfall', wind: 'Wind', birds: 'Birds', crickets: 'Crickets', rain: 'Rain' };
 export type Part = keyof typeof PART_NAMES;
 export const FLAGS = { lies: 'Lies flat, walked on', sways: 'Moves in the wind', mirror: 'May be flipped', cover: 'Stops shots and sight' } as const;
 export type Flag = keyof typeof FLAGS;
@@ -23,6 +27,7 @@ export interface Shown {
   id?: string; // in the library: it never changes
   open?: Part;
   pick: number;
+  hears?: string; // the loop that is being listened to
 }
 
 const field = (f: string, name: string, v: unknown, more = '') => `<label class="field"><span>${name}</span><input id="art-${f}" data-f="${f}" value="${esc(v ?? '')}" ${more}></label>`;
@@ -38,6 +43,8 @@ const round = (n: number) => Math.round(n * 10) / 10;
 export const boxesIn = (d: Partial<Card>): readonly Box[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? boxesOf({ blocks: d.blocks }) : []);
 export const lightsIn = (d: Partial<Card>): readonly Glow[] => (Array.isArray(d.lights) ? d.lights : []);
 
+export const effectsIn = (d: Partial<Card>): readonly Effect[] => (Array.isArray(d.effects) ? d.effects : []);
+
 const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => string }> = {
   basics: {
     sum: ({ d }) => (d.group && GROUP_NAMES[d.group]) ?? '',
@@ -45,7 +52,7 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => st
       ${s.id ? `<div class="field"><span>Id</span><b>${esc(s.id)}</b></div>` : field('id', 'Id', s.d.id, `maxlength="${LIMITS.id}" spellcheck="false" title="Levels know it by this. It never changes once it is in the library."`)}
       ${groups(s.d.group, s.d.group && GROUPS.includes(s.d.group) ? '' : 'Choose one')}
       ${field('words', 'Words', Array.isArray(s.d.words) ? s.d.words.join(', ') : '', 'placeholder="To find it by"')}
-      ${(['lies', 'sways', 'mirror'] as const).map((k) => flag(s, k)).join('')}${sw('water', '', 'Floats on water', s.d.on === 'water')}
+      ${(['lies', 'mirror', 'sways'] as const).map((k) => flag(s, k)).join('')}${s.card?.sways ? slider('bend', 'How much', s.card.bend ?? 100, BEND, 'share') : ''}${sw('water', '', 'Floats on water', s.d.on === 'water')}
       ${(s.d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', s.d.speed ?? 8, 'Pictures a second', LIMITS.speed, '1')}</div>` : ''}
       <p>Drag the picture until its foot is on the cross.</p>`,
   },
@@ -69,10 +76,27 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => st
         ${l ? `<div class="dots" role="group" aria-label="Colour">${(Object.keys(LAMP_COLOURS) as LampColour[]).map((c) => `<button data-do="colour" data-v="${c}" aria-pressed="${c === l.colour}" aria-label="${COLOUR_NAMES[c]}" title="${COLOUR_NAMES[c]}" style="--dot:#${LAMP_COLOURS[c].air.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
         ${slider('reach', 'Reach', l.reach, GLOW_RANGES.reach, 'px', 4)}${slider('bright', 'Strength', l.bright, GLOW_RANGES.bright, 'share')}
         ${sw('light', 'steady', 'Flickers', !l.steady)}${sw('light', 'always', 'Lit by day too', l.always)}` : ''}
-        ${addOr(all.length, MOST.lights, 'light')}`;
+        ${addOr(all.length, MOST.lights, 'light')}${s.card ? shadow(s.card) : ''}`;
+    },
+  },
+  effects: {
+    sum: ({ d }) => [...new Set(effectsIn(d).map((e) => EFFECT_NAMES[e.kind])), ...(d.sound ? ['Sound'] : [])].join(', ') || 'None',
+    body: (s) => {
+      const all = effectsIn(s.d), e = all[s.pick], { sound } = s.d;
+      return `${e ? '<p>Click in the picture where it comes from, or drag the ring.</p>' : ''}
+        ${all.length > 1 ? choose(all.map(({ kind }, i) => { const of = all.filter((o) => o.kind === kind); return `${EFFECT_NAMES[kind]}${of.length > 1 ? ` ${of.indexOf(all[i]) + 1}` : ''}`; }), s.pick, 'effect') : ''}
+        ${e ? `<div class="field"><span>Effect</span><b>${EFFECT_NAMES[e.kind]}</b></div>${slider('amount', 'Amount', e.amount, AMOUNT, 'share', 10)}${e.kind === 'flies' ? '<p>They come out when it is dark.</p>' : ''}<button class="wide" data-do="less">Remove it</button>` : ''}
+        ${all.length < MOST.effects ? `<div class="artadd" role="group" aria-label="Add an effect">${EFFECTS.map((k) => `<button class="wide" data-do="effect" data-v="${k}">+ ${EFFECT_NAMES[k]}</button>`).join('')}</div>` : ''}
+        <label class="field artnext"><span>Sound</span><select id="art-loop" data-f="loop"><option value="">None</option>${(Object.keys(LOOP_NAMES) as Loop[]).filter((l) => LOOPS.includes(l)).map((l) => `<option value="${l}"${l === sound?.loop ? ' selected' : ''}>${LOOP_NAMES[l]}</option>`).join('')}</select></label>
+        ${sound ? `${slider('far', 'Heard from', sound.reach, VOICE_RANGES.reach, 'tiles', 1)}${slider('loud', 'Loudness', sound.loud, VOICE_RANGES.loud, 'share')}<button class="wide" data-do="listen" aria-pressed="${s.hears === sound.loop}">${s.hears === sound.loop ? 'Stop' : 'Listen'}</button><p>It gets louder as the squad comes closer.</p>` : ''}`;
     },
   },
 };
+/** The shadow it throws on the ground. */
+function shadow(c: Card): string {
+  const on = casts(toFlora(c)), { size, turn } = c.shadow ?? { size: 100, turn: 0 };
+  return `<div class="artnext">${sw('shade', '', 'Throws a shadow', on)}</div>${on ? `${slider('long', 'Length', size, [10, SHADOW.size[1]], 'share')}${slider('turn', 'Turned', turn, SHADOW.turn, 'turn')}` : ''}<p>${on ? 'It follows the sun and the moon. Turn it if it does not fit the drawing.' : 'Low and wide things go without one, unless you turn it on.'}</p>`;
+}
 
 /** The sections, with what each says in short. */
 export const sections = (s: Shown) => (Object.keys(PART_NAMES) as Part[]).map((p) => {

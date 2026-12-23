@@ -24,7 +24,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | File | Job |
 |---|---|
 | `src/library/card.ts` | the description: reading, checking and writing it |
-| `src/library/extras.ts` | what it can do besides standing there: shapes that block, and lights |
+| `src/library/extras.ts` | what it can do besides standing there: shapes that block, lights, effects, a sound, its shadow |
 | `src/library/carry.ts` | copying settings from one to another, and changing many |
 | `src/library/picture.ts` | the checks of the picture, and the guesses for a drawing without a description |
 | `src/library/intake.ts`, `zip.ts` | finding the packages in what was dropped |
@@ -32,6 +32,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | `src/editor/library.ts` | the inbox and the library, as the editor works with them |
 | `src/editor/artDialog.ts`, `artScene.ts` | the window, and the scene in it |
 | `src/editor/artForm.ts` | the sections of settings on the right of it |
+| `src/world/painterly/effects.ts` | smoke, sparks, fireflies and drops, worked out from the time alone |
 | `src/world/painterly/glow.ts` | the lamps in a level that come from the library |
 | `src/world/painterly/pack.ts` | the list of all plants and props. The library's are in it as `lib:<id>` |
 | `src/world/painterly/parts.ts` | what goes in front of what. Long things are cut into columns |
@@ -56,9 +57,10 @@ The settings are in sections, and one is open at a time. What is open decides wh
 
 | Section | What it holds |
 |---|---|
-| Basics | name, kind, words, how it behaves. The picture is dragged onto its foot |
+| Basics | name, kind, words, how it behaves, how much it bends in the wind. The picture is dragged onto its foot |
 | Blocking | up to 8 shapes nobody walks through. Their corners are dragged |
-| Light | up to 4 lights: where, colour, reach, strength, flicker, by day too |
+| Light and shadow | up to 4 lights: where, colour, reach, strength, flicker, by day too. The length and the direction of its shadow |
+| Effects and sound | up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
 
 - **"Change several at once"** changes those that are ticked. It never touches what they don't have in common until it is set.
 - **"Copy these settings"** takes the kind, the blocking or the light of one asset to another, or to all that are ticked. Places are measured from the foot, so they land alike on pictures of other sizes.

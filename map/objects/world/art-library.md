@@ -30,7 +30,7 @@ One description (`card.ts`, with lights and shapes in `extras.ts`) and one set o
 - **Hits:** the Mac app's `desktop/art.mjs`, which reads and writes the same files. Apps from before it lack `desktop.art`, and the editor must work without it.
 - **Hits:** what counts as sent lives under `localStorage` key `crazy-squad/art-sent`, and the key to GitHub in `github.key` in the app's folder (`desktop/github.mjs`).
 - **Hits:** everyone's older copy, if a field is added: `readCard` refuses fields it does not know. The kit and the rules must follow.
-- **Hits:** what is in front of what (`put` in `parts.ts`), the ground you can stand on and the lamps (`glow.ts`), if the shapes or lights in `extras.ts` are read otherwise.
+- **Hits:** what is in front of what (`put` in `parts.ts`), the ground you can stand on and the lamps (`glow.ts`), the effects (`effects.ts`) and what is heard (`levelFile.ts` puts it with the placed sounds), if the shapes or lights in `extras.ts` are read otherwise.
 - **Does not hit:** the older looks. The library is offered in Painterly Twilight only.
 
 ## See
