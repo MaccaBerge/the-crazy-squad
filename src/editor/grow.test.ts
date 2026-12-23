@@ -208,7 +208,9 @@ test('a level with such a plant needs format 11, and gets it back as it was', ()
   const t = place(l, 'fern', 4, 4) as Thing, far = place(l, 'spruce', 6, 6) as Thing;
   expect(writeLevel(l).format).toBe(1);
   stand(t, { x: 6.6, y: -20 }), stand(far, { x: 7, y: 0.2 });
-  expect([t.plant, far.plant]).toEqual([{ x: 7, y: -7 }, { x: 4 }]);
+  expect([t.plant, far.plant]).toEqual([{ x: 7, y: -8 }, { x: 7 }]);
+  expect(writeLevel(l).format).toBe(13); // further out than format 11 knows
+  stand(t, { x: 7, y: -7 }), stand(far, { x: 4, y: 0 });
   const file = writeLevel(l);
   expect(file.format).toBe(11);
   expect(readLevel(JSON.parse(JSON.stringify(file))).things).toEqual(l.things);

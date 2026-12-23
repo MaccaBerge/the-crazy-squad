@@ -2,11 +2,13 @@
 // and most things a level has. This file knows the furniture, which pictures make a room, and how the rooms are laid out
 // beside the level so that the game walks them as one world. No Phaser. Design: docs/level-editor-blueprint.md, "Inside a building".
 
+import { doorTile } from './cabin';
 import { tileAt, type IsoGrid, type IsoTile } from './iso';
 import type { Level, Thing } from './levelFile';
 import { DEFAULT_SKY } from './levelWeather';
 import { DEFAULT_LIGHT } from './lighting';
 import { DEFAULT_SOUND } from './levelSound';
+import { cornerOf } from './offGrid';
 import { DEFAULT_WILD } from './plants';
 import { relink, type Seek } from './story';
 import art from './roomFrames.json';
@@ -218,7 +220,7 @@ export function wholeWorld(l: Level, placeId: (t: Thing) => number): { level: Le
     const own = inside.things.filter((t) => hasFloor(inside.grid, t.x, t.y)).map((t) => moved(t, x - x0, -y0, ids, roomPlace(number, t)));
     const mat = own.find((t) => t.kind === 'mat');
     if (!mat) continue;
-    const spot: RoomSpot = { ...inside.room!, x, y: 0, w, h, mat: { x: mat.x, y: mat.y }, door: { x: home.x + 3, y: home.y + 1 }, furniture: own.filter((t) => isFurniture(t.kind)) };
+    const spot: RoomSpot = { ...inside.room!, x, y: 0, w, h, mat: { x: mat.x, y: mat.y }, door: doorTile(cornerOf(home)), furniture: own.filter((t) => isFurniture(t.kind)) };
     rooms.push(spot), tiles.push({ room: inside, x0, y0, spot }), things.push(...own);
     ids = Math.max(ids, ...own.map((t) => t.id ?? 0)), (right = x + w), (height = Math.max(height, h));
   }

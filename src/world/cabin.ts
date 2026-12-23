@@ -1,6 +1,37 @@
 import type { Vec } from '../movement';
 import { TILE } from './constants';
 
+// A cabin is three tiles a side. Its corner is the north one, in tiles, and off the grid that is a fraction.
+const SIDE = 3 * TILE;
+const PIC = { corner: 114, wall: 84, w: 224 }; // the front corner in the picture, how long a wall is there, and how wide it all is
+
+/** The tile in front of its door. */
+export const doorTile = (corner: Vec): Vec => ({ x: Math.ceil(corner.x + 3), y: Math.floor(corner.y + 1.5) });
+
+/**
+ * What keeps feet and shots out of a cabin off the grid, where closed tiles can't: circles as thick as trunks just inside
+ * its walls, too close together to slip between. On the grid there are none.
+ */
+export function cabinRing(corner: Vec): Vec[] {
+  if (Number.isInteger(corner.x) && Number.isInteger(corner.y)) return [];
+  const x = corner.x * TILE + 5, y = corner.y * TILE + 5, long = SIDE - 10, n = 6;
+  return Array.from({ length: n }, (_, i) => i * long / n).flatMap((d) => [{ x: x + d, y }, { x: x + long, y: y + d }, { x: x + long - d, y: y + long }, { x, y: y + long - d }]);
+}
+
+/**
+ * The cabin's picture cut into upright slices, one for each tile along the two walls that are seen, so whoever walks beside
+ * it sorts right. `from`, `to`: px in the picture. `x`, `y`: the spot it is sorted by, the one furthest back on that tile.
+ */
+export function cabinSlices(corner: Vec): { from: number; to: number; x: number; y: number }[] {
+  const left = corner.x * TILE, back = corner.y * TILE, right = left + SIDE, front = back + SIDE, px = PIC.wall / SIDE;
+  const cuts = (a: number, b: number) => { const at = [a]; for (let n = (Math.floor(a / TILE) + 1) * TILE; n < b; n += TILE) at.push(n); return [...at, b]; };
+  const pieces = (at: number[]) => at.slice(1).map((b, i) => [at[i], b] as const);
+  return [
+    ...pieces(cuts(left, right)).map(([a, b]) => ({ from: a === left ? 0 : Math.round(PIC.corner + (a - right) * px), to: Math.round(PIC.corner + (b - right) * px), x: a, y: front - 0.1 })),
+    ...pieces(cuts(back, front)).reverse().map(([a, b]) => ({ from: Math.round(PIC.corner + (front - b) * px), to: a === back ? PIC.w : Math.round(PIC.corner + (front - a) * px), x: right - 0.1, y: a })),
+  ];
+}
+
 // Centre of the east-facing wall, in world coordinates.
 export const cabinDoor = (corner: Vec) => ({
   x: (corner.x + 3) * TILE, y: (corner.y + 1.5) * TILE,

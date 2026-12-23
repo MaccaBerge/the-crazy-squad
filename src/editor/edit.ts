@@ -3,11 +3,13 @@
 import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, isPlant, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { writePlant } from '../world/plants';
-import { isTree, standsAt } from '../world/valleyNature';
+import { isTree } from '../world/valleyNature';
+import { hasOffset, isLoose, offOf, onTile, sharesTile, spotOf } from '../world/offGrid';
+import { TILE } from '../world/constants';
+import { solidOn } from '../world/way';
 import { isSound } from '../world/levelSound';
 import { isAir } from '../world/painterly/air';
-import { flora, isDetail, isFlora, isMaterial, isSolidFlora, type Material } from '../world/painterly/pack';
-import { nudge, placed, touched } from '../world/painterly/place';
+import { flora, isDetail, isFlora, isMaterial, type Material } from '../world/painterly/pack';
 import { layAt } from '../world/painterly/soil';
 import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
@@ -97,7 +99,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
       tileAt(g, x, y)!.tall = true;
       continue;
     }
-    const i = y * g.w + x, t = g.tiles[i], on = thingAt(l, x, y);
+    const i = y * g.w + x, t = g.tiles[i];
     if (onCorners(ground) && !byHand) {
       // Dirt shows on the land round this corner. In open water there is none.
       if ([[0, 0], [-1, 0], [0, -1], [-1, -1]].every(([dx, dy]) => wet(g, x + dx, y + dy))) continue;
@@ -106,10 +108,9 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
       for (const [dx, dy] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.piece; }
       continue;
     }
-    if (on && !isSound(on.kind) && (on.kind === 'crossing') !== (ground === 'water')) {
-      if (on.kind === 'start' || on.kind === 'cabin') continue;
-      l.things.splice(l.things.indexOf(on), 1);
-    }
+    const on = l.things.filter((o) => !isAir(o.kind) && !isSound(o.kind) && (o.kind === 'crossing') !== (ground === 'water') && footprint(o).some(([a, b]) => a === x && b === y));
+    if (on.some((o) => o.kind === 'start' || o.kind === 'cabin')) continue;
+    if (on.length) l.things = l.things.filter((o) => !on.includes(o));
     g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow && ground !== 'water' ? { snow: t.snow } : {}) };
     if (byHand) g.tiles[i].piece = handPiece(ground, edges);
     else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path, delete n.floor; } // what lies on all its corners
@@ -177,23 +178,45 @@ export function facing(l: Level, kind: Placeable, x: number, y: number, was = fa
   return fits(way) || !fits(!way) ? way : !way;
 }
 
-/** Why something can't stand here, or undefined if it can. `moving`: the thing being moved, which is not in its own way. */
-export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?: Thing): string | undefined {
+/** Things off the grid may stand as close together as this, in world px. */
+const APART = 3;
+/** Light, sunbeams and sounds: they stand on nothing, so they are in nobody's way. */
+const isThin = (k: ThingKind) => isAir(k) || isSound(k) || k === 'sunbeam';
+/** Why two things can't both be here. What is off the grid is in the way where it stands, the rest on all of its tiles. */
+function clash(a: Thing, b: Thing): string | undefined {
+  const p = spotOf(a), q = spotOf(b), close = Math.hypot(p.x - q.x, p.y - q.y) < APART;
+  if (a.kind === b.kind && isLoose(a.kind) && close) return 'There is one here already';
+  if (isThin(a.kind) || isThin(b.kind) || (isDetail(b.kind) && !isDetail(a.kind))) return; // grass and pebbles make room for whatever is bigger
+  const here = 'Something is already here', free = (t: Thing) => isLoose(t.kind) && t.kind !== 'cabin';
+  if (free(a) && free(b)) return close || (!sharesTile(a.kind) && !sharesTile(b.kind) && a.x === b.x && a.y === b.y) ? here : undefined; // what is picked up or opened is known by its tile
+  for (const [home, t] of [[a, b], [b, a]]) if (home.kind === 'cabin' && free(t)) return within(home, t) ? here : undefined;
+  return footprint(a).some(([i, j]) => footprint(b).some(([x, y]) => i === x && j === y)) ? here : undefined;
+}
+/** Does it stand inside the walls of a cabin? */
+function within(home: Thing, t: Thing) {
+  const c = spotOf(home), p = spotOf(t), x = p.x - c.x + TILE / 2, y = p.y - c.y + TILE / 2;
+  return x >= 0 && y >= 0 && x < CABIN * TILE && y < CABIN * TILE;
+}
+
+/**
+ * Why something can't stand here, or undefined if it can. `moving`: the thing being moved, which is not in its own way.
+ * `off`: how far from the middle of the tile, for what can stand off the grid.
+ */
+export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?: Thing, off = moving ? offOf(moving) : { x: 0, y: 0 }): string | undefined {
   const g = l.grid, t = tileAt(g, x, y);
   if (!t) return 'Outside the level';
   if (l.room) return kind === 'stairs' || kind === 'bridge' ? 'Not inside a building' : blockedInside(l, { kind, x, y, flip: facing(l, kind, x, y, moving?.flip) }, moving);
-  if (isAir(kind)) return l.things.some((o) => o !== moving && o.kind === kind && o.x === x && o.y === y) ? 'There is one here already' : undefined;
-  // Grass and pebbles make room for whatever is bigger.
-  const taken = (a: number, b: number) => { const on = l.things.find((o) => o !== moving && !isAir(o.kind) && (isDetail(kind) || !isDetail(o.kind)) && footprint(o).some(([i, j]) => i === a && j === b)); return !!on; };
-  if (isSound(kind)) return taken(x, y) ? 'Something is already here' : undefined; // it stands on nothing, so water and stairs are fine
-  if (kind === 'bridge' || kind === 'crossing') return !t.water ? `${kind === 'bridge' ? 'Bridges' : 'Ice paths'} go on water` : taken(x, y) ? 'Something is already here' : undefined;
-  if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken(x, y) ? undefined : 'Stairs go at the foot of a one-step cliff';
-  for (const [a, b] of footprint({ kind, x, y })) {
+  const taken = () => l.things.some((o) => !isThin(o.kind) && !isDetail(o.kind) && footprint(o).some(([a, b]) => a === x && b === y)) ? 'Something is already here' : undefined;
+  if (kind === 'bridge') return t.water ? taken() : 'Bridges go on water';
+  if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken() ? undefined : 'Stairs go at the foot of a one-step cliff';
+  const thing: Thing = { kind, x, y };
+  stand(thing, off);
+  if (kind === 'crossing' && !t.water) return 'Ice paths go on water';
+  if (kind !== 'crossing' && !isAir(kind) && !isSound(kind)) for (const [a, b] of footprint(thing)) {
     const n = tileAt(g, a, b);
-    if (isDetail(kind) && n && !n.ramp && !wet(g, a, b)) { if (taken(a, b)) return 'Something is already here'; continue; }
-    if (!n || n.h !== t.h || n.ramp || wet(g, a, b)) return kind === 'cabin' ? `The cabin needs ${CABIN} × ${CABIN} level, dry tiles` : 'Needs dry, level ground';
-    if (taken(a, b)) return 'Something is already here';
+    if (!n || (n.h !== t.h && !isDetail(kind)) || n.ramp || wet(g, a, b)) return kind === 'cabin' ? `The cabin needs ${CABIN} × ${CABIN} level, dry tiles` : 'Needs dry, level ground';
   }
+  for (const o of l.things) { const no = o !== moving && clash(thing, o); if (no) return no; }
 }
 
 /** What a new hidden path should look like: the same as what stands beside it, or a cliff in a gap between cliffs. */
@@ -211,17 +234,17 @@ export function blendIn(l: Level, x: number, y: number): Disguise {
 /** There is only ever one of these: placing it again moves it. */
 export const ONLY_ONE: readonly Placeable[] = ['start', 'mat'];
 
-/** Small plants and pebbles make room for what now stands on their tile. */
+/** Small plants and pebbles make room for what now stands on them. */
 export function makeRoom(l: Level, t: Thing) {
-  if (isAir(t.kind) || isSound(t.kind) || isDetail(t.kind)) return;
-  const on = new Set(footprint(t).map(([x, y]) => y * l.grid.w + x));
-  if (l.things.some((o) => o !== t && isDetail(o.kind) && on.has(o.y * l.grid.w + o.x))) l.things = l.things.filter((o) => o === t || !isDetail(o.kind) || !on.has(o.y * l.grid.w + o.x));
+  if (isThin(t.kind) || isDetail(t.kind)) return;
+  const p = spotOf(t), gone = (o: Thing) => { if (o === t || !isDetail(o.kind)) return false; const q = spotOf(o); return t.kind === 'cabin' ? within(t, o) : isLoose(t.kind) ? Math.hypot(p.x - q.x, p.y - q.y) < 5 : o.x === t.x && o.y === t.y; };
+  if (l.things.some(gone)) l.things = l.things.filter((o) => !gone(o));
 }
 
-/** Puts something in the level. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */
-export function place(l: Level, kind: Placeable, x: number, y: number): Thing | true | undefined {
+/** Puts something in the level, `off` the middle of its tile if it can be. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */
+export function place(l: Level, kind: Placeable, x: number, y: number, off = { x: 0, y: 0 }): Thing | true | undefined {
   const old = ONLY_ONE.includes(kind) ? l.things.find((t) => t.kind === kind) : undefined;
-  if (blocked(l, kind, x, y, old)) return;
+  if (blocked(l, kind, x, y, old, off)) return;
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
   if (kind === 'stairs') return (l.grid.tiles[i] = { ...makeTile(t.h, stairsAt(l.grid, x, y)!)!, ...lying(t) }), true;
   if (kind === 'bridge') return (l.grid.tiles[i] = makeTile(t.h, '=')!), true;
@@ -229,6 +252,7 @@ export function place(l: Level, kind: Placeable, x: number, y: number): Thing | 
   const thing = dress(l.things, { kind, x, y, ...(facing(l, kind, x, y, old?.flip) ? { flip: true } : {}) });
   if (kind === 'hidden') thing.secret = { as: blendIn(l, x, y), ...(l.things.some((t) => t.kind === 'hidden' && t.secret?.plain && Math.abs(t.x - x) + Math.abs(t.y - y) === 1) ? { plain: true } : {}) };
   if (kind === 'gate' && l.things.some((t) => t.kind === 'gate' && t.flip && Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) thing.flip = true; // a wide gate faces one way
+  stand(thing, off);
   l.things.push(thing);
   makeRoom(l, thing);
   return thing;
@@ -236,22 +260,21 @@ export function place(l: Level, kind: Placeable, x: number, y: number): Thing | 
 
 export const canErase = (t: Thing) => t.kind !== 'start' && t.kind !== 'mat';
 
-/** Where on its tile a plant stands, in world px from the middle. */
+/** Stands it this far from the middle of its tile, in world px. What keeps to the grid stays there. */
 export function stand(t: Thing, off: { x: number; y: number }) {
-  if (isFlora(t.kind) || isAir(t.kind)) {
-    const within = (n: number) => Math.max(-7, Math.min(7, Math.round(n))) || 0, { dx, dy } = isFlora(t.kind) ? nudge(t.kind, off) : { dx: within(off.x), dy: within(off.y) };
+  if (hasOffset(t.kind)) {
+    const dx = onTile(off.x), dy = onTile(off.y);
     if (dx) t.dx = dx; else delete t.dx;
     if (dy) t.dy = dy; else delete t.dy;
     return void delete t.made; // changed by hand, so growing again leaves it alone
   }
   if (!isPlant(t.kind)) return;
-  const plant = writePlant({ ...t.plant, ...standsAt(t.kind, { x: off.x, y: off.y }) });
+  const plant = writePlant({ ...t.plant, x: off.x, y: off.y });
   if (plant) t.plant = plant;
   else delete t.plant;
 }
-
-/** What can stand off the middle of its tile. */
-export const isLoose = (k: ThingKind) => isPlant(k) || isFlora(k) || isAir(k);
+/** The tile a spot in the level is on, and how far from the middle of it. Spots in world px. */
+export const gridSpot = (x: number, y: number) => { const c = { x: Math.floor(x / TILE), y: Math.floor(y / TILE) }; return { ...c, off: { x: x - (c.x + 0.5) * TILE, y: y - (c.y + 0.5) * TILE } }; };
 
 /** Moves a thing. Furniture may turn on the way. */
 export function shift(l: Level, t: Thing, x: number, y: number) {
@@ -282,7 +305,7 @@ export function clearBuilt(l: Level, x: number, y: number): boolean {
 export function copyNear(l: Level, thing: Thing): Thing | undefined {
   if (ONLY_ONE.includes(thing.kind)) return;
   for (let r = 1; r < 8; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
-    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || blocked(l, thing.kind, thing.x + dx, thing.y + dy)) continue;
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || blocked(l, thing.kind, thing.x + dx, thing.y + dy, undefined, offOf(thing))) continue;
     const copy = twin(l.things, thing, thing.x + dx, thing.y + dy);
     shift(l, copy, copy.x, copy.y);
     l.things.push(copy);
@@ -293,7 +316,7 @@ export function copyNear(l: Level, thing: Thing): Thing | undefined {
 /** Where to drop the squad for "Play here": the walkable tile nearest to a cell. */
 export function nearestStand(l: Level, to: Cell): Cell {
   let best: Cell | undefined, near = Infinity;
-  const trunks = new Set(l.things.flatMap((t) => (isSolidFlora(t.kind) ? touched(placed(flora(t.kind), t).blockers).map((c) => c.y * l.grid.w + c.x) : [])));
+  const trunks = solidOn(l.things, l.grid.w, l.grid.h);
   for (let y = 0; y < l.grid.h; y++) for (let x = 0; x < l.grid.w; x++) {
     const d = (x - to.x) ** 2 + (y - to.y) ** 2;
     if (d >= near || (l.room && !hasFloor(l.grid, x, y)) || wet(l.grid, x, y) || tileAt(l.grid, x, y)!.ramp) continue;

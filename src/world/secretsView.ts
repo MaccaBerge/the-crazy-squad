@@ -8,7 +8,7 @@ import { STEP, surfaceZ, tileAt, type IsoGrid } from './iso';
 import type { IsoSnow } from './isoSnow';
 import { sheet } from './look';
 import { CHEST, CRACKS, paintChest, paintCracks, paintRubble } from './secretArt';
-import type { SecretSpot } from './secrets';
+import { middleOf, type SecretSpot } from './secrets';
 import { shadowReceiver, type ShadowReceiver } from './terrainShadows';
 import { tileTop } from './tileLook';
 
@@ -59,7 +59,7 @@ export type Block = ReturnType<typeof addBlock>;
 
 export function addChest({ scene, grid, at, depthOf, casters }: Stage, s: SecretSpot) {
   textures(scene);
-  const x = (s.tx + 0.5) * TILE, y = (s.ty + 0.5) * TILE, z = surfaceZ(grid, x, y), p = at(x, y, z);
+  const { x, y } = middleOf(s), z = surfaceZ(grid, x, y), p = at(x, y, z);
   const img = scene.add.image(p.x, p.y + 4, 'secret-chest', 0).setScale(0.5).setOrigin(0.5, 1).setDepth(depthOf(x, y, z + 0.5)).setState(z);
   casters.set(img, z);
   return img;

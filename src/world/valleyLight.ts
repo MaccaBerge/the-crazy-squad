@@ -111,7 +111,7 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
   // The builder's own sunbeams take the place of the usual few, and always find a gap in the leaves.
   const spots=placed.length || moon ? placed.map(b=>[b.tx,b.ty]) : [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]];
   for(const [i,j] of spots) {
-    const tile=tileAt(grid,i,j);
+    const tile=tileAt(grid,Math.floor(i+.5),Math.floor(j+.5)); // placed ones can stand off the grid
     if(!tile || tile.water || tile.ramp || tile.ground==='bridge') continue;
     const x=origin.x+TILE*(i-j),y=origin.y+8*(i+j+1)-tile.h*STEP;
     const order=sortKey((i+.5)*TILE,(j+.5)*TILE,(tile.h-1)*STEP+.2);

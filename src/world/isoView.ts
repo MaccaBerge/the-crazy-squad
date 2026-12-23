@@ -7,7 +7,7 @@ import type { Vec } from '../movement';
 import type { AnimsFile } from '../art/sprites';
 import type { TreeName } from '../nature/treeTypes';
 import { TILE } from './constants';
-import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from './iso';
+import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
 import { makeIsoArt } from './isoArt';
 import { isTwilight, look as art, sheet } from './look';
 import { cornersOf, paintGround, PIECE, sampleCorners, toTwilight } from './twilight';
@@ -27,7 +27,8 @@ import { DEFAULT_SKY } from './levelWeather';
 import { DEFAULT_LIGHT, type Lamp } from './lighting';
 import { valleyWeather } from './valleyWeather';
 import { addBlock, addChest, type Block } from './secretsView';
-import type { SecretSpot } from './secrets';
+import { middleOf, type SecretSpot } from './secrets';
+import { cabinRing, cabinSlices } from './cabin';
 import type { IsoLevel } from './isoTestLevel';
 import { addRooms } from './roomsView';
 import { roomAt, ROOM_BACKGROUND, type RoomSpot } from './rooms';
@@ -51,7 +52,7 @@ export class IsoView {
   private pos: Vec = { x: 0, y: 0 };
   private readonly footprint: Phaser.GameObjects.Graphics;
   private readonly shadow: Phaser.GameObjects.Ellipse;
-  readonly trunks: { x: number; y: number; z: number }[] = [];
+  readonly trunks: Trunk[] = [];
   private occluders: Occluder[] = [];
   private falls: Phaser.GameObjects.Image[] = [];
   private glints: WaterTile[] = [];
@@ -83,7 +84,7 @@ export class IsoView {
     this.grid = level.grid;
     this.yard = level.yard ?? level.grid;
     this.rooms = level.rooms ?? [];
-    const { w, h } = this.yard, indoors = (t: { tx: number; ty: number }) => roomAt(this.rooms, t.tx, t.ty) >= 0;
+    const { w, h } = this.yard, indoors = (t: { tx: number; ty: number }) => roomAt(this.rooms, Math.floor(t.tx + 0.5), Math.floor(t.ty + 0.5)) >= 0;
     const top = Math.max(...this.yard.tiles.map((t) => t.h)) * STEP + 160; // room above the highest tile, so the camera can centre on it
     this.origin = { x: h * TILE, y: top };
     this.outside = new Phaser.Geom.Rectangle(0, 0, (w + h) * TILE, (w + h) * TILE / 2 + top + 16);
@@ -128,7 +129,9 @@ export class IsoView {
     const lighting = valleyLight(scene,this.yard,this.origin,this.trunks,level.cabins,this.snow?.covers,level.beams,isTwilight());
     // A hidden path shades the ground like any tree, but nobody bumps into it.
     for (const t of veiled) this.trunks.splice(this.trunks.indexOf(t),1);
-    for (const s of secrets) if (s.kind==='chest') this.trunks.push({x:(s.tx+.5)*TILE,y:(s.ty+.5)*TILE,z:surfaceZ(this.grid,(s.tx+.5)*TILE,(s.ty+.5)*TILE)});
+    for (const s of secrets) if (s.kind==='chest') { const {x,y} = middleOf(s); this.trunks.push({x,y,z:surfaceZ(this.grid,x,y)}); }
+    // The walls of a cabin off the grid. On it, its tiles are closed.
+    for (const c of level.cabins ?? []) for (const p of cabinRing(c)) this.trunks.push({...p,z:surfaceZ(this.grid,p.x,p.y),height:48});
     // Solid like a trunk, but too low to shade the sun: `valleyLight` above has read the trees already.
     for (const l of level.lights ?? []) this.trunks.push({x:(l.tx+.5)*TILE,y:(l.ty+.5)*TILE,z:surfaceZ(this.grid,(l.tx+.5)*TILE,(l.ty+.5)*TILE)});
     for (const f of level.falls) {
@@ -301,15 +304,13 @@ export class IsoView {
     const scale = 3*TILE/84;
     const left = foot.x-114*scale, top = foot.y-184*scale;
     const parts: Phaser.GameObjects.Image[] = [];
-    const depth = (offset:number) => this.depthOf(x-.1+Math.min(offset,0),y-.1-Math.max(offset,0),z);
-    for (let i=-3; i<3; i++) {
-      const start = i===-3 ? 0 : 114+i*28;
-      const end = i===2 ? 224 : 114+(i+1)*28;
-      const name = 'wall'+i;
+    const front = this.depthOf(x-.1,y-.1,z)+1e-7;
+    for (const {from:start,to:end,x:sx,y:sy} of cabinSlices(tile)) {
+      const name = `wall${start}-${end}`;
       if (!texture.has(name)) texture.add(name,0,start,0,end-start,192);
       parts.push(this.scene.add.image(left+start*scale,top,key,name)
-        .setOrigin(0).setScale(scale).setDepth(depth((i+.5)*TILE)).setState(z));
-      this.snow?.wear(parts[parts.length-1],'cabin',tile.x+1,tile.y+1);
+        .setOrigin(0).setScale(scale).setDepth(this.depthOf(sx,sy,z)).setState(z));
+      this.snow?.wear(parts[parts.length-1],'cabin',Math.round(tile.x)+1,Math.round(tile.y)+1);
     }
     this.addOccluder(parts,sortKey(x-.1,y-.1,z),{x,y});
     // Use the whole roof silhouette once, independent of the render slices.
@@ -320,9 +321,9 @@ export class IsoView {
     const lawn=warmMask(this.scene,'cabin-lawn',304,112,(u,v)=>windowSpill(u-40,v+140))
       .setPosition(left-40*scale,top+140*scale).setScale(scale).setDepth(.35);
     const timber=warmMask(this.scene,'cabin-timber',224,192,facadeSpill)
-      .setPosition(left,top).setScale(scale).setDepth(depth(0)+1e-7);
+      .setPosition(left,top).setScale(scale).setDepth(front);
     const windows=[[51,112],[93,132],[135,130],[177,112],[156,82]].map(([u,v])=>({
-      x:left+u*scale,y:top+v*scale,depth:depth(0)+1e-7,wall:parts[0],loft:v===82,
+      x:left+u*scale,y:top+v*scale,depth:front,wall:parts[0],loft:v===82,
     }));
     return {windows,spill:[lawn,timber]};
   }

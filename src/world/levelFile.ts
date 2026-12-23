@@ -8,11 +8,12 @@ import { tileAt, type IsoGrid, type IsoTile } from './iso';
 import type { IsoLevel } from './isoTestLevel';
 import { DEFAULT_SKY, readWeather, writeWeather, type LevelWeather } from './levelWeather';
 import { DEFAULT_LIGHT, isLight, newLight, readLight, writeLamp, writeLight, type LampLook, type LevelLight, type LightKind } from './lighting';
+import { cornerOf, hasOffset, offOf, onTile, spotOf } from './offGrid';
 import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Voice } from './levelSound';
 import { isAir, readAir, writeAir, type AirKind, type AirLook } from './painterly/air';
 import { readGrove, writeGrove, type Grove, type GroveFile } from './painterly/groves';
-import { isFlora, type FloraId } from './painterly/pack';
-import { nudge } from './painterly/place';
+import { flora, isFlora, type FloraId } from './painterly/pack';
+import { roam } from './painterly/place';
 import { PAINTERLY_LIGHT } from './painterly/sky';
 import { newSoil, readSoil, writeSoil } from './painterly/soil';
 import { isPickupKind, type PickupKind } from './pickups';
@@ -24,7 +25,7 @@ import { readSnow, writeSnow } from './snow';
 import { readTall, writeTall } from './tallGrass';
 import { findFalls, type Piece } from './tileLook';
 import { readFloors, writeFloors } from './twilight';
-import { isTwilightOnly, plantArt, treeArt, type ValleyArt } from './valleyNature';
+import { farthest, isTwilightOnly, plantArt, treeArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
 
 /** `painterly` is the Painterly Twilight of Phase 5I (painterly/). `twilight` is its first version, for the levels made with it. */
@@ -57,9 +58,9 @@ export interface Thing {
   dog?: DogPlan;
   group?: Group;
   secret?: Secret; // secrets only (secrets.ts)
-  // Painterly Twilight only (painterly/):
-  dx?: number; // a plant or light in the air: world px from the middle of its tile
+  dx?: number; // off the grid: world px from the middle of its tile (offGrid.ts)
   dy?: number;
+  // Painterly Twilight only (painterly/):
   made?: number; // the grove that grew it; a plant changed by hand has none
   locked?: boolean; // a plant that growing again leaves alone
   air?: Partial<AirLook>; // light or air in one place: what is not as usual about it
@@ -82,7 +83,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -119,17 +120,21 @@ function voiceField(t: Thing): Pick<Thing, 'voice'> { const voice = isSound(t.ki
 /** A plant's own look, when it has one. */
 function plantField(t: Thing): Pick<Thing, 'plant'> { const plant = isPlant(t.kind) ? writePlant(t.plant) : undefined; return plant ? { plant } : {}; }
 
-/** What a plant or light of the Painterly Twilight has of its own. */
-function painterlyFields(t: Thing): Partial<Thing> {
-  const plant = isFlora(t.kind), air = isAir(t.kind);
-  if (!plant && !air) return {};
-  const { dx, dy } = isFlora(t.kind) ? nudge(t.kind, { x: t.dx ?? 0, y: t.dy ?? 0 }) : { dx: Math.max(-7, Math.min(7, Math.round(t.dx ?? 0))) || 0, dy: Math.max(-7, Math.min(7, Math.round(t.dy ?? 0))) || 0 };
+/** Where it stands off the grid, and what a plant or light of the Painterly Twilight has of its own. */
+function ownFields(t: Thing): Partial<Thing> {
+  if (!hasOffset(t.kind)) return {};
+  const plant = isFlora(t.kind), dx = onTile(t.dx), dy = onTile(t.dy);
   const look = isAir(t.kind) ? writeAir(t.kind, t.air) : undefined;
   return { ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(plant && Number.isInteger(t.made) ? { made: t.made } : {}), ...(plant && t.locked ? { locked: true } : {}), ...(look ? { air: look } : {}) };
 }
 
 /** A thing with every field checked and in a fixed order. For reading a file and for writing one. */
-const plain = (t: Omit<Thing, 'inside'>, grid: IsoGrid): Omit<Thing, 'inside'> => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...voiceField(t), ...plantField(t), ...storyFields(t), ...enemyFields(t, grid), ...secretFields(t), ...painterlyFields(t) });
+const plain = (t: Omit<Thing, 'inside'>, grid: IsoGrid): Omit<Thing, 'inside'> => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...voiceField(t), ...plantField(t), ...storyFields(t), ...enemyFields(t, grid), ...secretFields(t), ...ownFields(t) });
+/** It stands where an editor from before format 13 would not put it. */
+function freely(t: Thing): boolean {
+  const { x, y } = offOf(t), most = isPlant(t.kind) ? farthest(t.kind) : isFlora(t.kind) ? roam(flora(t.kind)) : isAir(t.kind) ? 7 : 0;
+  return Math.max(Math.abs(x), Math.abs(y)) > most || !!t.inside?.things.some(freely);
+}
 const writeInside = ({ grid, things, room }: Level): RoomFile => ({ ...(room!.look !== 'wood' ? { look: room!.look } : {}), ...(room!.light !== 'bright' ? { light: room!.light } : {}), floor: writeFloor(grid), things: things.map((t) => plain(t, grid)) });
 
 function painterlyRows(l: Level, rows: (f: (t: IsoTile) => string) => string[]): Pick<LevelFile, 'soil' | 'keep' | 'groves'> {
@@ -155,7 +160,7 @@ export function writeLevel(l: Level): LevelFile {
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -185,7 +190,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
@@ -212,15 +217,26 @@ export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Lev
   return { name: String(f.name || 'Untitled').slice(0, 40), look: f.look ?? 'valley', ...(groves.length ? { groves } : {}), scatter: f.scatter !== false, wild: readWild(f.wild), light: readLight(f.light), weather: readWeather(f.weather), sound: readSound(f.sound), grid, things };
 }
 
-/** The tiles a thing covers. */
+/** A cabin's tiles, rounded one way or the other where it stands on part of them. */
+function cabinTiles(t: Thing, first: (n: number) => number, end: (n: number) => number): [number, number][] {
+  const c = cornerOf(t), out: [number, number][] = [];
+  for (let y = first(c.y); y < end(c.y + CABIN); y++) for (let x = first(c.x); x < end(c.x + CABIN); x++) out.push([x, y]);
+  return out;
+}
+/** The tiles a thing covers, also those it only stands on in part. */
 export const footprint = (t: Thing): [number, number][] =>
-  t.kind === 'cabin' ? Array.from({ length: CABIN * CABIN }, (_, i) => [t.x + (i % CABIN), t.y + Math.floor(i / CABIN)])
+  t.kind === 'cabin' ? cabinTiles(t, Math.floor, Math.ceil)
     : isFurniture(t.kind) ? Array.from({ length: sizeOf(t)[0] * sizeOf(t)[1] }, (_, i) => [t.x + (i % sizeOf(t)[0]), t.y + Math.floor(i / sizeOf(t)[0])]) : [[t.x, t.y]];
 
 /** The terrain with closed walls where cabins and furniture stand, as the game walks it. */
 export function walls(l: Level): IsoGrid {
   const grid = { ...l.grid, tiles: l.grid.tiles.map((t) => ({ ...t })) };
-  for (const c of l.things) if (c.kind === 'cabin' || isSolid(c.kind)) for (const [x, y] of footprint(c)) { const t = tileAt(grid, x, y); if (t) t.gate = true; }
+  for (const c of l.things) {
+    if (c.kind !== 'cabin' && !isSolid(c.kind)) continue;
+    for (const [x, y] of footprint(c)) { const t = tileAt(grid, x, y); if (t) t.built = true; }
+    // The rest of a cabin off the grid is closed by its walls (cabin.ts, cabinRing).
+    for (const [x, y] of c.kind === 'cabin' ? cabinTiles(c, Math.ceil, Math.floor) : footprint(c)) { const t = tileAt(grid, x, y); if (t) (t.gate = true), delete t.built; }
+  }
   return grid;
 }
 
@@ -235,21 +251,21 @@ export function toIsoLevel(from: Level): IsoLevel {
   const start = l.things.filter((t) => t.kind === 'start').pop() ?? { x: grid.w >> 1, y: grid.h >> 1 };
   const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [], lights: NonNullable<IsoLevel['lights']> = [], beams: NonNullable<IsoLevel['beams']> = [], flora: NonNullable<IsoLevel['flora']> = [], air: NonNullable<IsoLevel['air']> = [], sounds: NonNullable<IsoLevel['sounds']> = [];
   for (const t of l.things) {
-    const id = placeId(t), box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
+    const id = placeId(t), at = cornerOf(t), box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
     if (t.kind === 'exit') zones.push({ id, kind: 'LevelExit', ...box });
     else if (t.kind === 'checkpoint') zones.push({ id, kind: 'Checkpoint', ...box });
-    else if (isPickupKind(t.kind)) pickups.push({ id, kind: t.kind, x: mid(t.x), y: mid(t.y) });
+    else if (isPickupKind(t.kind)) pickups.push({ id, kind: t.kind, ...spotOf(t) });
     else if (isDog(t.kind)) dogs.push({ kind: t.kind, tx: t.x, ty: t.y, ...t.dog });
     else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip, ...(t.plant ? { look: t.plant } : {}) });
-    else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: t.x, ty: t.y, ...(t.lamp ? { look: t.lamp } : {}) });
+    else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: at.x, ty: at.y, ...(t.lamp ? { look: t.lamp } : {}) });
     else if (isFlora(t.kind)) flora.push({ kind: t.kind, x: t.x, y: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, flip: !!t.flip });
     else if (isAir(t.kind)) air.push({ kind: t.kind, tx: t.x, ty: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, look: readAir(t.kind, t.air) });
-    else if (t.kind === 'sunbeam') beams.push({ tx: t.x, ty: t.y });
-    else if (isSound(t.kind)) sounds.push({ loop: loopOf(t.kind), x: t.x + 0.5, y: t.y + 0.5, ...readVoice(t.kind, t.voice) });
+    else if (t.kind === 'sunbeam') beams.push({ tx: at.x, ty: at.y });
+    else if (isSound(t.kind)) sounds.push({ loop: loopOf(t.kind), x: at.x + 0.5, y: at.y + 0.5, ...readVoice(t.kind, t.voice) });
   }
   const homes = l.things.filter((t) => t.kind === 'cabin'), story = storyRun(l.things, placeId);
   zones.push(...story.zones);
-  return { name: l.name, look: l.look, light: l.light, weather: l.weather, sound: l.sound, sounds, lights, beams, secrets: secretSpots(l.grid, l.things, placeId), grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, flora, air, scatter: l.scatter, wild: l.wild, falls: findFalls(yard), run: { zones, pickups, story: story.story, groups: groupRuns(l.things, placeId) }, cabins: homes.map(({ x, y }) => ({ x, y })), rooms, yard };
+  return { name: l.name, look: l.look, light: l.light, weather: l.weather, sound: l.sound, sounds, lights, beams, secrets: secretSpots(l.grid, l.things, placeId), grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, flora, air, scatter: l.scatter, wild: l.wild, falls: findFalls(yard), run: { zones, pickups, story: story.story, groups: groupRuns(l.things, placeId) }, cabins: homes.map(cornerOf), rooms, yard };
 }
 
 /** A new level in the Painterly Twilight: forest grass, in the light that look was approved in. */

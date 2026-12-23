@@ -114,14 +114,14 @@ test('looking does not change the level', () => {
 });
 
 /** Can feet really get from the middle of one tile to the middle of the next, one px at a time? */
-const canWalk = (l: Level, from: number[], to: number[]) => {
+const canWalk = (l: Level, from: number[], to: number[], round = 9) => {
   const trunks = l.things.filter((t) => t.kind === 'spruce').map((t) => ({ ...footOf(t), z: 0 })), at = ([x, y]: number[]) => ({ x: x * 16 + 8, y: y * 16 + 11 });
   const start = at(from), goal = at(to), seen = new Set<string>(), next = [start];
   for (const p of next) {
     if (p.x === goal.x && p.y === goal.y) return true;
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
       const q = { x: p.x + dx / 2, y: p.y + dy / 2 }, k = `${q.x},${q.y}`;
-      if (seen.has(k) || Math.min(q.x, q.y) < Math.min(start.x, start.y, goal.x, goal.y) - 9 || Math.max(q.x, q.y) > Math.max(start.x, start.y, goal.x, goal.y) + 9) continue;
+      if (seen.has(k) || Math.min(q.x, q.y) < Math.min(start.x, start.y, goal.x, goal.y) - round || Math.max(q.x, q.y) > Math.max(start.x, start.y, goal.x, goal.y) + round) continue;
       seen.add(k);
       if (fitsFeet(l.grid, q, { w: 12, h: 6 }, trunks, p)) next.push(q);
     }
@@ -155,4 +155,25 @@ test('two trees at a corner may lean together and close the gap, and where the c
     shut += +!squeeze(p, q);
   }
   expect(shut).toBeGreaterThan(0);
+});
+
+test('with trees anywhere on their tiles the check never sees a way that the game does not have', () => {
+  let seed = 11;
+  const random = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 2 ** 32, any = () => Math.floor(random() * 16) - 8;
+  let open = 0, shut = 0;
+  for (let n = 0; n < 80; n++) {
+    const l = level(5);
+    l.things = [{ kind: 'start', x: 0, y: 2 }, { kind: 'exit', x: 4, y: 2 }];
+    for (let y = 0; y < 5; y++) for (let x = 1; x < 4; x++) if (random() < 0.62) l.things.push(tree(x, y, { x: any(), y: any() }));
+    const way = surveyWay(l).findings.length === 0;
+    const real = canWalk(l, [0, 2], [4, 2], 40);
+    if (way) { open++; expect(real).toBe(true); } else if (!real) shut++;
+  }
+  expect(Math.min(open, shut)).toBeGreaterThan(5); // it may see a tight way as closed, never the other way round
+});
+
+test('says so when something stands on the start', () => {
+  const l = level();
+  l.things.push(tree(2, 5, { x: -8 }));
+  expect(surveyWay(l).findings).toEqual([{ text: 'Something stands so close to the start that the squad is stuck in it.', stops: [{ why: 'tree', spots: [{ x: 1, y: 5 }] }] }]);
 });

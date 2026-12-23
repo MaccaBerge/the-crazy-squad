@@ -43,7 +43,7 @@ export function addRooms({ scene, at, depthOf }: Stage, grid: IsoGrid, rooms: re
     }
   }
   for (const l of lights) {
-    const x = (l.tx + 0.5) * TILE, y = (l.ty + 0.5) * TILE, p = at(x, y), room = rooms.find((r) => l.tx >= r.x && l.tx < r.x + r.w)!;
+    const x = (l.tx + 0.5) * TILE, y = (l.ty + 0.5) * TILE, p = at(x, y), room = rooms.find((r) => l.tx + 0.5 >= r.x && l.tx + 0.5 < r.x + r.w)!;
     const { body, flame } = addLight(scene, l.kind, p, depthOf(x, y, 0), 0, l.look?.colour);
     pictures.set(body, room), flames.push(flame()), lamps.push({ ...p, z: 0, kind: l.kind, look: l.look, room });
   }

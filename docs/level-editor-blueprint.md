@@ -148,7 +148,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -168,7 +168,8 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `lamp` | on a lantern or a campfire: what is not as usual of `colour`, `reach`, `bright` (per cent) and `steady` |
 | `sound` | what is not as usual of `music` (`none`, or one of `TRACKS` in `levelSound.ts`) and `nature` (nature is heard by itself) |
 | `voice` | on a placed sound (`sound-river`, `sound-falls`, `sound-wind`, `sound-fire`, `sound-birds`, `sound-crickets`): `reach` in tiles and `loud` in per cent, when not as usual |
-| `plant` | on a tree, bush or rock: what is not as usual of `size` (50 to 160 per cent) and `colour` (`fresh`, `dark`, `gold`, `red`), and `x` and `y`: how far it stands from the middle of its tile, up to 7 world px. A tree or a boulder goes no further than 4 |
+| `plant` | on a tree, bush or rock: what is not as usual of `size` (50 to 160 per cent) and `colour` (`fresh`, `dark`, `gold`, `red`), and `x` and `y`: how far it stands from the middle of its tile, from -8 to 7 world px |
+| `dx`, `dy` | on everything else that can stand off the grid (`src/world/offGrid.ts`): how far it stands from the middle of its tile, from -8 to 7 world px. A cabin is held by the tile at its north corner |
 | `inside` | on a cabin: `look` (`stone`) and `light` (`dim`, `dark`) when not as usual, `floor` (rows, `#` where there is floor) and its own `things`, furniture among them. Left out, the cabin has the painted room it always had |
 | `id`, `opens`, `scene` | on a thing: its number, so others can point at it; the gates a puzzle opens; what happens in a scene |
 
@@ -292,7 +293,9 @@ A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then ch
 - **Fill area** plants everything joined to a spot at the same height, up to paths and water. **Clear** takes plants and tall grass away.
 - **Trees never close a way**, unless the builder turns that off. They also keep off paths and leave room beside them.
 - **What it grows is ordinary plants.** Each can be moved, erased, or given its own size and colour with Select.
-- **Plants stand off the middle of their tiles**, so a forest shows no rows. The brush does it by itself, one put down by hand stands where the pointer is, and Select shifts it a little at a time (Shift keeps it in the middle). Two buttons take every plant in a level off the grid, or back on it.
+- **Plants stand off the middle of their tiles**, so a forest shows no rows. The brush does it by itself, up to 7 px and 4 for a tree. One put down by hand stands where the pointer is. Two buttons take every plant in a level off the grid, or back on it.
+- **Off the grid is the usual way to place.** Plants, light, mist, sounds, lamps, cabins, treats, chests and puzzles stand exactly where the pointer is, and Shift lines them up with the grid. No tile lights up under them, only when they can't go there. The arrow keys move the picked one a px at a time. They may share a tile when they stand apart, except those the game knows by their tile (treats, chests, puzzles). Stairs, bridges, gates, ice paths, hidden paths, cracked walls, markers, enemies and furniture stay on the grid.
+- **The check of the way still walks tile by tile.** With trunks between tiles it may call a tight way closed, but it never shows one the game doesn't have.
 - **It still belongs to one tile.** A tree moves less than a bush, so there is always room to walk between two tiles side by side. Two trees corner to corner can lean together and close the gap: Checks shows that, and neither the brush nor the button does it where a way needs the gap.
 - **Wild plants** are the ones that grow by themselves and follow the land. In the twilight look they stand off the grid too. How much grows by water, cliffs, paths and elsewhere can be set, and which kinds. Keep these turns them into ordinary plants.
 - **Colours are painted by code** from the same five pictures, so a new colour needs no new art.

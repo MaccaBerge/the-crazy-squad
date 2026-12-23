@@ -10,7 +10,9 @@ import { TILE } from './constants';
 import type { Vec } from '../movement';
 import { flora, isFlora, isSolidFlora } from './painterly/pack';
 import { placed } from './painterly/place';
-import { isTree, standsAt } from './valleyNature';
+import { cabinRing, doorTile } from './cabin';
+import { cornerOf, spotOf } from './offGrid';
+import { isTree } from './valleyNature';
 
 /** What can be in the way. */
 export type Why = 'water' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door' | 'bridge' | 'stuck' | 'cut' | 'plant' | 'crowd' | 'art'; // the last six: checks.ts
@@ -36,22 +38,35 @@ export interface Way {
 }
 
 /** What nobody walks through, though its tile is open ground. Hidden paths and cracked walls are ways. */
-export const standsInTheWay = (t: Thing) => t.kind === 'chest' || isLight(t.kind) || (isPlant(t.kind) && isTree(t.kind)) || isSolidFlora(t.kind);
+export const standsInTheWay = (t: Thing) => t.kind === 'chest' || isLight(t.kind) || (isPlant(t.kind) && isTree(t.kind)) || isSolidFlora(t.kind) || (t.kind === 'cabin' && cabinRing(cornerOf(t)).length > 0);
 /** Where the trunk is, in world px. */
-export const footOf = (t: Thing) => { if (isFlora(t.kind)) { const { x, y } = placed(flora(t.kind), t); return { x, y }; } const off = isPlant(t.kind) ? standsAt(t.kind, t.plant) : { x: 0, y: 0 }; return { x: (t.x + 0.5) * TILE + off.x, y: (t.y + 0.5) * TILE + off.y }; };
-/** The middles of everything about it that nobody walks through: a log has several. */
-export const feetOf = (t: Thing): Vec[] => (isFlora(t.kind) ? placed(flora(t.kind), t).blockers : [footOf(t)]);
-/** What stands on which tile. A log or a big oak takes more than one. */
-interface Solid { t: Thing; at: Vec[] }
-function solidTiles(things: Thing[], w: number, h: number): Map<number, Solid> {
-  const out = new Map<number, Solid>();
-  for (const t of things) for (const f of feetOf(t)) {
-    const x = Math.floor(f.x / TILE), y = Math.floor(f.y / TILE), k = y * w + x, on = out.get(k);
-    if (x < 0 || y < 0 || x >= w || y >= h) continue;
-    if (on) on.at.push(f); else out.set(k, { t, at: [f] });
+export const footOf = (t: Thing) => { if (isFlora(t.kind)) { const { x, y } = placed(flora(t.kind), t); return { x, y }; } return spotOf(t); };
+/** The middles of everything about it that nobody walks through: a log has several, and a cabin off the grid a ring of them. */
+export const feetOf = (t: Thing): Vec[] => (t.kind === 'cabin' ? cabinRing(cornerOf(t)) : isFlora(t.kind) ? placed(flora(t.kind), t).blockers : [footOf(t)]);
+/** What is in the way of a squad that walks from the middle of one tile to the middle of the next. */
+interface Solid {
+  on: Map<number, Thing>; // tiles where nobody can stand in the middle. A log, a big oak or a tree between two tiles closes more than one
+  cut: Map<number, Thing>; // tiles with something in the way to the tile south of them
+  feet: Map<number, { t: Thing; p: Vec }[]>; // the trunks on each tile
+}
+const NOTHING_SOLID: Solid = { on: new Map(), cut: new Map(), feet: new Map() };
+/** Closer to a trunk than the squad can get, with feet of 12 × 6 px. `long`: how far down from here they walk. */
+const hits = (p: Vec, x: number, y: number, long = 0) => Math.hypot(Math.max(0, Math.abs(p.x - x) - 6), Math.max(0, y - 3 - p.y, p.y - y - 3 - long)) < 5;
+function solidTiles(things: Thing[], w: number, h: number): Solid {
+  const out: Solid = { on: new Map(), cut: new Map(), feet: new Map() };
+  for (const t of things) for (const p of feetOf(t)) {
+    const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE), k = y * w + x;
+    if (x >= 0 && y >= 0 && x < w && y < h) { const here = out.feet.get(k); if (here) here.push({ t, p }); else out.feet.set(k, [{ t, p }]); }
+    for (const [dx, dy] of AROUND) {
+      const a = x + dx, b = y + dy, n = b * w + a, mx = (a + 0.5) * TILE, my = (b + 0.5) * TILE;
+      if (a < 0 || b < 0 || a >= w || b >= h) continue;
+      if (hits(p, mx, my) && !out.on.has(n)) out.on.set(n, t);
+      if (hits(p, mx, my, TILE) && !out.cut.has(n)) out.cut.set(n, t);
+    }
   }
   return out;
 }
+const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
 /**
  * Is there room for the squad to squeeze between two trunks that stand corner to corner? As much as when both stand in the
  * middle of their tiles: feet of 12 × 6 px, and 5 px kept from each trunk (fitsFeet).
@@ -60,26 +75,33 @@ export function squeeze(a: Thing, b: Thing): boolean { return between(footOf(a),
 function between(p: Vec, q: Vec): boolean {
   return Math.hypot(Math.max(0, Math.abs(p.x - q.x) - 12), Math.max(0, Math.abs(p.y - q.y) - 6)) > 10.7;
 }
-/** Can the squad step to the tile at a corner, past what stands on the two tiles beside the step? */
-const slips = (solid: ReadonlyMap<number, Solid>, w: number, x: number, y: number, dx: number, dy: number) => {
-  const a = solid.get(y * w + x + dx), b = solid.get((y + dy) * w + x);
-  return !a || !b || a.at.every((p) => b.at.every((q) => between(p, q)));
-};
+/** What stands in the way of a step to the next tile, straight or past a corner. */
+function meets({ on, cut, feet }: Solid, w: number, x: number, y: number, dx: number, dy: number): Thing | undefined {
+  const to = on.get((y + dy) * w + x + dx);
+  if (to || (!dx && !dy)) return to;
+  const out = on.has(y * w + x); // it starts in the middle of something in the way, which is counted already
+  if (!dx) return out ? undefined : cut.get((dy > 0 ? y : y - 1) * w + x);
+  if (!dy) return;
+  // Trees leave room to squeeze past at a corner. Those on one side of the step have to be far enough from those on the other.
+  const cx = (x + (dx + 1) / 2) * TILE, cy = (y + (dy + 1) / 2) * TILE, near = [...(out ? [] : [[0, 0]]), [dx, 0], [0, dy], [dx, dy]].flatMap(([a, b]) => feet.get((y + b) * w + x + a) ?? []);
+  const side = ({ p }: { p: Vec }) => (p.x - cx) * dy - (p.y - cy) * dx, left = near.filter((n) => side(n) <= 0), right = near.filter((n) => side(n) >= 0);
+  return left.find((a) => right.some((b) => !between(a.p, b.p)))?.t;
+}
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
+const whyOf = (t: Thing): Why => (isLight(t.kind) ? 'lamp' : t.kind === 'chest' ? 'chest' : t.kind === 'cabin' ? 'cabin' : 'tree');
 /** How hard it would be for the builder to clear. The way goes where the least is wrong, and is as short as it can be after that. */
 const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, furniture: 8, stairs: 9, floor: 10, water: 10, cliff: 10, cabin: 40, bridge: 0, stuck: 0, cut: 0, plant: 0, crowd: 0, art: 0 };
 const FAR = 100_000; // longer than any way there is
 
 /** Everywhere the squad gets to. Opens the gates it can on `grid`. `solid`: tiles that something stands on. */
-function walk(things: Thing[], rooms: readonly RoomSpot[], grid: IsoGrid, start: Thing, solid: ReadonlyMap<number, Solid>): Set<number> {
+function walk(things: Thing[], rooms: readonly RoomSpot[], grid: IsoGrid, start: Thing, solid: Solid): Set<number> {
   const used = new Set<Thing>();
   const pass = () => {
     const seen = new Set([start.y * grid.w + start.x]);
     for (const k of seen) {
       const x = k % grid.w, y = Math.floor(k / grid.w);
-      // Trees leave room to squeeze past at a corner, but not between two that stand side by side.
-      for (const [dx, dy] of STEPS) { const to = (y + dy) * grid.w + x + dx; if (tileAt(grid, x + dx, y + dy) && !seen.has(to) && !solid.has(to) && reachable(grid, x, y, x + dx, y + dy) && (!dx || !dy || slips(solid, grid.w, x, y, dx, dy))) seen.add(to); }
+      for (const [dx, dy] of STEPS) { const to = (y + dy) * grid.w + x + dx; if (tileAt(grid, x + dx, y + dy) && !seen.has(to) && reachable(grid, x, y, x + dx, y + dy) && !meets(solid, grid.w, x, y, dx, dy)) seen.add(to); }
       const on = through(rooms, x, y);
       if (on) seen.add(on.y * grid.w + on.x);
     }
@@ -124,7 +146,7 @@ export function surveyWay(from: Level): Way {
 
   // Where a room's tiles are in the builder's own level.
   const homes = rooms.map(({ x, door, mat }) => {
-    const home = from.things.find((t) => t.kind === 'cabin' && t.x === door.x - 3 && t.y === door.y - 1)!, own = home.inside!.things.find((t) => t.kind === 'mat')!;
+    const home = from.things.find((t) => { const d = t.kind === 'cabin' && doorTile(cornerOf(t)); return d && d.x === door.x && d.y === door.y; })!, own = home.inside!.things.find((t) => t.kind === 'mat')!;
     return { home, dx: mat.x - own.x, dy: mat.y - own.y, x };
   });
   const spot = (k: number): Spot | undefined => {
@@ -138,7 +160,7 @@ export function surveyWay(from: Level): Way {
   const reach = (x: number, y: number, home?: Thing): Reach => {
     const r = home && homes.find((h) => h.home === home), i = x + (r?.dx ?? 0), j = y + (r?.dy ?? 0), t = tileAt(grid, i, j);
     if (!t || (home && !r)) return 'closed';
-    return seen.has(j * w + i) ? 'here' : t.water || t.gate || solid.has(j * w + i) ? 'closed' : 'ends';
+    return seen.has(j * w + i) ? 'here' : t.water || t.gate || solid.on.has(j * w + i) ? 'closed' : 'ends';
   };
   const way: Way = { findings: [], route: [], stops: [], reach, solid: from.things.filter(standsInTheWay) };
   if (!start) return (way.findings = [{ text: 'The squad has no start point.', stops: [] }]), way;
@@ -152,8 +174,8 @@ export function surveyWay(from: Level): Way {
     if (b.off) return ['floor', 1];
     if (b.gate) return [on?.kind === 'cabin' ? 'cabin' : on && isSolid(on.kind) ? 'furniture' : 'gate', 1];
     if (b.water) return [on ? 'ice' : 'water', 1];
-    const s = solid.get(k)?.t;
-    if (s) return [isLight(s.kind) ? 'lamp' : s.kind === 'chest' ? 'chest' : 'tree', 1];
+    const s = meets(solid, w, x, y, dx, dy);
+    if (s) return [whyOf(s), 1];
     const side: Rise = dx > 0 ? 'E' : dx < 0 ? 'W' : dy > 0 ? 'S' : 'N', back: Rise = dx > 0 ? 'W' : dx < 0 ? 'E' : dy > 0 ? 'N' : 'S';
     const from = a.water || a.gate ? a.h : edgeHeight(a, side), to = edgeHeight(b, back); // out of what is already in the way
     if (from === to && from !== undefined) return ['water', 0]; // nothing more
@@ -173,10 +195,10 @@ export function surveyWay(from: Level): Way {
       for (const [dx, dy] of STEPS) {
         const to = (y + dy) * w + x + dx;
         if (!tileAt(grid, x + dx, y + dy) || done.has(to)) continue;
-        if (dx && dy) { if (!solid.has(to) && reachable(grid, x, y, x + dx, y + dy) && slips(solid, w, x, y, dx, dy)) go(to, 14); continue; }
-        const no = passable(grid, x, y, x + dx, y + dy) && !solid.has(to) ? undefined : stops(x, y, dx, dy);
+        if (dx && dy) { if (reachable(grid, x, y, x + dx, y + dy) && !meets(solid, w, x, y, dx, dy)) go(to, 14); continue; }
+        const free = passable(grid, x, y, x + dx, y + dy) && !meets(solid, w, x, y, dx, dy), no = free ? undefined : stops(x, y, dx, dy);
         if (no) go(to, 10 + (cleared.has(to) ? 0 : no[1] * EFFORT[no[0]] * FAR), no[1] && !cleared.has(to) ? no[0] : undefined);
-        else if (passable(grid, x, y, x + dx, y + dy) && !solid.has(to)) go(to, 10);
+        else if (free) go(to, 10);
       }
       const on = through(rooms, x, y);
       if (on) go(key(on), 10);
@@ -212,7 +234,9 @@ export function surveyWay(from: Level): Way {
   });
 
   // ---------- what is wrong ----------
-  const { findings } = way, open = walk(l.things, rooms, shut(), start, new Map()); // as if nothing stood in the way
+  const { findings } = way, open = walk(l.things, rooms, shut(), start, NOTHING_SOLID); // as if nothing stood in the way
+  const stuck = solid.on.get(key(start));
+  if (stuck) findings.push({ text: 'Something stands so close to the start that the squad is stuck in it.', stops: [{ why: whyOf(stuck), spots: [spot(key(start))!] }] });
   for (const { door: d } of rooms) {
     // The door is on the building's own ground, so the tile before it has to be level with that.
     const t = tileAt(grid, d.x, d.y), wall = tileAt(grid, d.x - 1, d.y), out = d.x >= from.grid.w;
@@ -242,7 +266,7 @@ export function surveyWay(from: Level): Way {
 /** What would stop the squad from finishing this level, in words for whoever builds it. */
 export const problems = (l: Level): string[] => surveyWay(l).findings.map((f) => f.text);
 
-/** The tiles that something among these stands on, as solid as a trunk. */
-export const solidOn = (things: readonly Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip'>[], w: number, h: number): Set<number> => new Set(solidTiles(things.filter((t) => standsInTheWay(t as Thing)) as Thing[], w, h).keys());
+/** The tiles that something among these keeps the squad from the middle of. */
+export const solidOn = (things: readonly Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip'>[], w: number, h: number): Set<number> => new Set(solidTiles(things.filter((t) => standsInTheWay(t as Thing)) as Thing[], w, h).on.keys());
 /** Every tile the squad gets to from a start, with `more` standing in the level too. `grid`: the level's, with walls. */
 export const groundReached = (things: Thing[], more: readonly Thing[], grid: IsoGrid, start: Thing) => walk(things, [], { ...grid, tiles: [...grid.tiles] }, start, solidTiles([...things, ...more].filter(standsInTheWay), grid.w, grid.h));

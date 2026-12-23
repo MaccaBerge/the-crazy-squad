@@ -37,12 +37,12 @@ const HINTS: Record<Mode, string> = {
   height: 'Hold and drag up or down. A click raises one step, ⇧ click lowers.',
   snow: 'Drag to paint snow. Hold ⌥ and click to use the depth under the pointer.',
   plants: 'Drag to plant. Then change the settings, and the plants follow.',
-  single: 'Click the level to plant one, or drag it in from the right.',
-  build: 'Click the level to place, or drag something in from the right.',
+  single: 'Click anywhere to plant one, or drag it in from the right. Hold ⇧ to line it up with the grid.',
+  build: 'Click the level to place, or drag something in from the right. Hold ⇧ to line it up with the grid.',
   enemies: 'Click a dog or a group to change it, or pick a new one on the right.',
   goals: 'Pick what to put down on the right, or click one that is there to change it.',
   story: 'Click a story piece to change it, or pick a new one on the right.',
-  effects: 'Click the level to place light, mist or sound. Click one that is there to change it.',
+  effects: 'Click anywhere to place light, mist or sound. Hold ⇧ to line it up with the grid.',
   erase: 'Click or drag over plants, enemies, stairs and bridges. The ground stays.',
 };
 const INSIDE: Partial<Record<Mode, string>> = {

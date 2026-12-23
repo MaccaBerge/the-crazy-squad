@@ -10,7 +10,7 @@ import { isSound } from '../world/levelSound';
 import { isPuzzle } from '../world/story';
 import { tileTop } from '../world/tileLook';
 import { isTree, offTheMiddle, understory, valleyArt } from '../world/valleyNature';
-import { squeeze, standsInTheWay } from '../world/way';
+import { solidOn, squeeze, standsInTheWay } from '../world/way';
 import type { Cell } from './edit';
 
 /** `autumn`: gold and red mixed, and evergreens stay green. */
@@ -85,7 +85,7 @@ const taken = (l: Level) => new Set(l.things.filter((t) => !isSound(t.kind)).fla
 /** Grows plants on these cells, round what stands there already. Returns what it added. */
 export function grow(l: Level, cells: readonly Cell[], g: Growth): { things: Thing[]; tall: number[] } {
   const { grid } = l, at = (x: number, y: number) => y * grid.w + x, full = taken(l), things: Thing[] = [], tall: number[] = [];
-  const closed = new Set(l.things.filter(solid).flatMap((t) => footprint(t).map(([x, y]) => at(x, y))));
+  const closed = new Set([...l.things.filter(solid).flatMap((t) => footprint(t).map(([x, y]) => at(x, y))), ...solidOn(l.things, grid.w, grid.h)]);
   const indoors = new Set(l.things.filter((t) => t.kind === 'cabin').flatMap((t) => footprint(t).map(([x, y]) => at(x, y))));
   const kinds = valleyArt.filter((k) => g.mix[k] > 0);
   const dirt = (x: number, y: number) => { const top = tileAt(grid, x, y) && tileTop(grid, x, y); return top?.sheet === 'valley' ? top.frame & 15 : 0; };
@@ -153,11 +153,12 @@ export function clearPlants(l: Level, cells: readonly Cell[]) {
   for (const k of here) delete l.grid.tiles[k].tall;
 }
 
-/** Moves every plant in the level off the middle of its tile, or back to it with `much` 0. No way gets closed. */
+/** Moves every plant in the level off the middle of its tile, or back to it with `much` 0. No way gets closed. Those that share a tile stay where they were put. */
 export function loosen(l: Level, much: number, seed: number) {
-  const { w } = l.grid, solid = new Map(l.things.filter(standsInTheWay).map((t) => [t.y * w + t.x, t]));
+  const { w } = l.grid, at = (t: Thing) => t.y * w + t.x, solid = l.things.filter(standsInTheWay), crowd = new Map<number, number>();
+  for (const t of l.things) if (isPlant(t.kind) || standsInTheWay(t)) crowd.set(at(t), (crowd.get(at(t)) ?? 0) + 1);
   const set = (t: Thing, to: { x: number; y: number }) => { const plant = writePlant({ ...readPlant(t.plant), ...to }); if (plant) t.plant = plant; else delete t.plant; };
-  const plants = l.things.filter((t) => isPlant(t.kind));
+  const plants = l.things.filter((t) => isPlant(t.kind) && crowd.get(at(t)) === 1);
   for (const t of plants) set(t, { x: 0, y: 0 }); // from the middle there is always room to squeeze past
   for (const t of plants) {
     if (!isPlant(t.kind)) continue;
@@ -165,7 +166,7 @@ export function loosen(l: Level, much: number, seed: number) {
     set(t, to);
     if (!isTree(t.kind)) continue;
     // A tree that would close the gap to one at its corner leans the other way, or stays where it is.
-    const tight = () => [[1, 1], [1, -1], [-1, 1], [-1, -1]].some(([dx, dy]) => { const o = tileAt(l.grid, t.x + dx, t.y + dy) && solid.get((t.y + dy) * w + t.x + dx); return o && !squeeze(t, o); });
+    const tight = () => solid.some((o) => Math.abs(o.x - t.x) === 1 && Math.abs(o.y - t.y) === 1 && !squeeze(t, o));
     if (tight()) set(t, { x: -to.x, y: -to.y });
     if (tight()) set(t, { x: 0, y: 0 });
   }

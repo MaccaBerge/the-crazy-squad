@@ -1,5 +1,6 @@
 // What a plant can look like, and how much grows wild. The game (isoView.ts) and the level editor both read it. No Phaser.
 
+import { TILE } from './constants';
 import type { ValleyArt } from './valleyNature';
 
 export const PLANT_COLOURS = ['natural', 'fresh', 'dark', 'gold', 'red'] as const;
@@ -11,8 +12,10 @@ export interface PlantLook {
   y: number;
 }
 export const DEFAULT_PLANT: Readonly<PlantLook> = { size: 100, colour: 'natural', x: 0, y: 0 };
-/** The furthest a plant stands from the middle, so its foot stays on its tile. */
+/** The furthest from the middle that a plant grows by itself. */
 export const FURTHEST = 7;
+/** Where on its tile its foot can be: anywhere. */
+const ON_TILE = [-TILE / 2, TILE / 2 - 1] as const;
 export const SIZES = [50, 160] as const;
 /** Rocks have no leaves to colour. */
 export const hasColour = (kind: string) => kind !== 'granite';
@@ -22,7 +25,7 @@ const clamp = (v: unknown, [lo, hi]: readonly [number, number], usual: number) =
 /** Reads the `plant` key of a thing. Anything missing or odd becomes the usual. */
 export function readPlant(data: unknown): PlantLook {
   const p = (data && typeof data === 'object' ? data : {}) as Partial<PlantLook>;
-  return { size: clamp(p.size, SIZES, DEFAULT_PLANT.size), colour: PLANT_COLOURS.includes(p.colour as PlantColour) ? p.colour! : 'natural', x: clamp(p.x, [-FURTHEST, FURTHEST], 0) || 0, y: clamp(p.y, [-FURTHEST, FURTHEST], 0) || 0 };
+  return { size: clamp(p.size, SIZES, DEFAULT_PLANT.size), colour: PLANT_COLOURS.includes(p.colour as PlantColour) ? p.colour! : 'natural', x: clamp(p.x, ON_TILE, 0) || 0, y: clamp(p.y, ON_TILE, 0) || 0 };
 }
 /** Only what is not as usual, or undefined. */
 export function writePlant(data: unknown): Partial<PlantLook> | undefined {

@@ -24,6 +24,7 @@ import type { Zone } from './zones';
 export interface IsoLevel {
   name: string;
   look?: 'valley' | 'summer' | 'twilight' | 'painterly'; // the art set
+  // Lights, sunbeams and cabins that stand off the grid have a fraction in their tile (offGrid.ts).
   cabins?: Vec[]; // north corners in tiles, three tiles per wall
   grid: IsoGrid; // everything there is to walk on
   yard?: IsoGrid; // the part of it that is out of doors, sharing its tiles; unset: all of it
