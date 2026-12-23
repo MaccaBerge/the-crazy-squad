@@ -1,4 +1,4 @@
-// The Weather tool's options: what falls from the sky, and the wind.
+// The weather of the whole level: what falls from the sky, and the wind.
 
 import type { Level } from '../world/levelFile';
 import { RAINS, WINDS, type LevelWeather, type Rain, type Wind } from '../world/levelWeather';
@@ -22,9 +22,9 @@ const WIND: Record<Wind, [string, string]> = {
 
 export function weatherPanel({ weather, grid }: Level): string {
   const snowy = hasSnow(grid) ? 1 : 0;
-  return `<section><h2>Weather</h2><div class="seg wrap" role="group" aria-label="Weather">${RAINS.map((r) => `<button data-act="rain" data-v="${r}" aria-pressed="${r === weather.rain}">${RAIN[r][snowy]}</button>`).join('')}</div>
+  return `<section><h3>Falls from the sky</h3><div class="seg wrap" role="group" aria-label="Weather">${RAINS.map((r) => `<button data-act="rain" data-v="${r}" aria-pressed="${r === weather.rain}">${RAIN[r][snowy]}</button>`).join('')}</div>
       <p>${RAIN[weather.rain][2]}${snowy ? ' It snows here instead of raining, because snow lies in the level.' : ''}</p></section>
-    <section><h2>Wind</h2>${seg('wind', weather.wind, WINDS.map((w) => [w, WIND[w][0]]), 'Wind')}<p>${WIND[weather.wind][1]}</p>
+    <section><h3>Wind</h3>${seg('wind', weather.wind, WINDS.map((w) => [w, WIND[w][0]]), 'Wind')}<p>${WIND[weather.wind][1]}</p>
       <h3>Blows towards</h3>${seg('blows', weather.blows, [['left', 'Left'], ['right', 'Right']], 'Blows towards')}</section>`;
 }
 

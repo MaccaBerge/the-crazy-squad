@@ -29,3 +29,15 @@ export function moved(input: HTMLInputElement) {
   input.nextElementSibling!.textContent = text;
   input.setAttribute('aria-valuetext', text);
 }
+
+export const tabs = (name: string, value: string, options: [string, string][]) =>
+  `<div class="tabs" role="tablist">${options.map(([v, text]) => `<button role="tab" data-act="${name}" data-v="${v}" aria-selected="${v === value}">${text}</button>`).join('')}</div>`;
+
+/** The panels are drawn again with every click, so what is folded out is kept here. */
+const unfolded = new Set<string>();
+/** What isn't needed every time, folded away. */
+export const fold = (id: string, title: string, inside: string) => (inside.trim() ? `<details data-fold="${id}"${unfolded.has(id) ? ' open' : ''}><summary>${title}</summary><div>${inside}</div></details>` : '');
+export const folded = (d: HTMLDetailsElement) => { if (d.open) unfolded.add(d.dataset.fold!); else unfolded.delete(d.dataset.fold!); };
+
+/** The title of a panel that can be closed. */
+export const heading = (title: string) => `<div class="bar"><h2>${title}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;

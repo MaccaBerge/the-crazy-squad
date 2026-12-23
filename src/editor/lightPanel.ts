@@ -1,16 +1,15 @@
-// The Light tool's options: the hour, the mood laid over it, when lamps burn, and lights to place. And the settings of one
-// lamp, when one is picked.
+// The light of the whole level: the hour, when lamps burn, and the mood laid over it. And the settings of one lamp, when one is
+// picked.
 
 import { DEFAULT_LAMP, DEFAULT_LIGHT, DIALS, isLight, LAMP_COLOURS, LAMP_HOURS, LAMP_RANGES, LIGHT_KINDS, MISTS, moodLight, RANGES, readLamp, readyMood, TIMES, writeLamp, type Dial, type LampColour, type LampHours, type LampLook, type LevelLight, type Mist, type ReadyMood } from '../world/lighting';
 import { isAir } from '../world/painterly/air';
 import { PRESETS, presetNow } from '../world/painterly/sky';
-import { airCards } from './airPanel';
 import type { Level, Thing } from '../world/levelFile';
 import type { Room } from '../world/rooms';
 import type { LevelDoc } from './document';
 import type { Options } from './panel';
 import { CATALOGUE } from './tools';
-import { card, seg, slider, toggle } from './widgets';
+import { fold, seg, slider, toggle } from './widgets';
 
 const FIRST = 3; // the slider runs from the small hours, so night comes last, as in the row above it
 const MIST_NAMES: Record<Mist, string> = { natural: 'Natural', none: 'None', thick: 'Thick' };
@@ -19,7 +18,7 @@ const LAMP_NAMES: Record<LampHours, string> = { dusk: 'At dusk', always: 'Always
 const MOOD = ['warmth', 'brightness', 'haze', 'shadows', 'beams', 'motes'] as const satisfies readonly Dial[];
 const MOOD_NAMES: Record<(typeof MOOD)[number], string> = { warmth: 'Warmth', brightness: 'Brightness', haze: 'Haze', shadows: 'Shadows', beams: 'Sunbeams', motes: 'Fireflies' };
 
-/** What the Light tool can place and pick. */
+/** What gives light in one place. */
 export const PLACED = [...LIGHT_KINDS, 'sunbeam'] as const;
 export const isPlaced = (k: string) => (PLACED as readonly string[]).includes(k) || isAir(k);
 
@@ -27,40 +26,23 @@ export const isPlaced = (k: string) => (PLACED as readonly string[]).includes(k)
 export const brightness = (r: Room) => seg('roomlight', r.light, [['bright', 'Bright'], ['dim', 'Dim'], ['dark', 'Dark']], 'Light in the room');
 
 const SKY_NAMES = ['Dawn', 'Day', 'Twilight', 'Night'], PAINTERLY_MOOD: Partial<Record<Dial, string>> = { haze: 'Mist', beams: 'Light shafts' };
-/** The light of a Painterly Twilight level: four approved skies, and everything between them. */
-function painterlyLight(o: Options, { light, things }: Level): string {
-  const now = presetNow(light), placed = things.flatMap((t, i) => (isAir(t.kind) ? [{ t, i }] : [])), plain = MOOD.every((k) => light[k] === DEFAULT_LIGHT[k]);
-  return `<section><h2>Sky</h2>${seg('time', now?.hour, PRESETS.map((p, i) => [p.hour, SKY_NAMES[i]]), 'Sky')}
-      ${slider('hour', 'Hour', light.time < FIRST ? light.time + 24 : light.time, [FIRST, FIRST + 23.75], 'clock', 0.25, true)}
-      ${o.live ? '' : `<button class="wide" data-act="watchday" aria-pressed="${!!o.watching}">${o.watching ? 'Stop' : 'Watch a whole day'}</button>`}</section>
-    <section>${toggle('moves', 'Time passes in the game', light.moves)}${light.moves ? slider('day', 'A whole day', light.day, RANGES.day, 'minutes', 1) : '<p>It stays this hour all the way through.</p>'}</section>
-    ${o.live ? '' : `${airCards(o.thing)}<section><div class="grid">${LIGHT_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div></section>
-    ${placed.length ? `<section><h3>In this level</h3>${placed.map(({ t, i }) => `<button class="wide lv" data-act="air-goto" data-v="${i}">${(t.air?.name || CATALOGUE[t.kind].name).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`)}<i>${t.air?.on === false ? 'Hidden' : ''}</i></button>`).join('')}</section>` : ''}`}
-    <section><h3>Lamps are lit</h3>${seg('lamps', light.lamps, LAMP_HOURS.map((k) => [k, LAMP_NAMES[k]]), 'Lamps are lit')}</section>
-    <section><h2>Mood</h2>${MOOD.map((k) => slider(k, PAINTERLY_MOOD[k] ?? MOOD_NAMES[k], light[k], RANGES[k], RANGES[k][0] < 0 ? 'tone' : 'share')).join('')}<p>For the whole level. Everything you place follows it.</p>
-      ${plain ? '' : '<button class="wide" data-act="plain">Back to normal</button>'}</section>
-    <section><h3>Mist</h3>${seg('mist', light.mist, MISTS.map((m) => [m, MIST_NAMES[m]]), 'Mist')}</section>`;
-}
 
-export function lightPanel(o: Options, l: Level): string {
-  const { light, look, things, room } = l;
-  if (look === 'painterly' && !room) return painterlyLight(o, l);
-  if (room) return `<section><h2>Light in the room</h2>${brightness(room)}<p>The hour and the weather outside don't reach in here.</p></section>
-    <section><h3>Place a light</h3><div class="grid">${LIGHT_KINDS.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div><p>Fireplaces give light too. Click a lamp in the room to change its colour and reach.</p></section>`;
-  const now = TIMES.find((t) => t.hour % 24 === light.time)?.hour, plain = MOOD.every((k) => light[k] === DEFAULT_LIGHT[k]);
-  const place = `<section><h3>Place a light</h3><div class="grid">${PLACED.map((k) => card('thing', k, CATALOGUE[k].name, k === o.thing)).join('')}</div>
-      <p>${o.thing === 'sunbeam' ? (things.some((t) => t.kind === 'sunbeam') ? 'Sunbeams shine by day, most in the evening.' : 'A few fall by themselves until you place your own.') : 'Click one in the level to change its colour and reach.'}</p></section>`;
-  return `<section><h2>Ready mood</h2>${seg('ready', readyMood(light, look === 'twilight'), [['normal', 'Normal'], ['twilight', 'Twilight']], 'Ready mood')}
-      <p>Sets the hour, the light, the mist and the fireflies in one click. Everything below can still be changed.</p></section>
-    <section><h2>Time of day</h2>${seg('time', now, TIMES.map((t) => [t.hour, t.name]), 'Time of day')}
-      ${slider('hour', 'Hour', light.time < FIRST ? light.time + 24 : light.time, [FIRST, FIRST + 23.75], 'clock', 0.25, true)}</section>
-    <section>${toggle('moves', 'Time passes', light.moves)}${light.moves ? slider('day', 'A whole day', light.day, RANGES.day, 'minutes', 1) : '<p>It stays this hour all the way through.</p>'}</section>
-    ${o.live ? '' : place}
-    <section><h3>Lamps and windows are lit</h3>${seg('lamps', light.lamps, LAMP_HOURS.map((k) => [k, LAMP_NAMES[k]]), 'Lamps and windows are lit')}</section>
-    <section><h2>Mood</h2>${MOOD.map((k) => slider(k, MOOD_NAMES[k], light[k], RANGES[k], RANGES[k][0] < 0 ? 'tone' : 'share')).join('')}
-      <p>${o.live ? 'Fireflies are dust by day.' : 'Shadows, mist and fireflies show in Play. Press Light, weather and sound there to change them as you watch.'}</p>
-      ${plain ? '' : '<button class="wide" data-act="plain">Back to normal</button>'}</section>
-    <section><h3>Mist</h3>${seg('mist', light.mist, MISTS.map((m) => [m, MIST_NAMES[m]]), 'Mist')}<p>${MIST_ABOUT[light.mist]}</p></section>`;
+/** The light of the whole level: the hour first, and the mood laid over it folded away. */
+export function skyPanel(o: Options, { light, look }: Level): string {
+  const painterly = look === 'painterly', plain = MOOD.every((k) => light[k] === DEFAULT_LIGHT[k]);
+  const hours: [number | undefined, string][] = painterly ? PRESETS.map((p, i) => [p.hour, SKY_NAMES[i]]) : TIMES.map((t) => [t.hour, t.name]);
+  const now = painterly ? presetNow(light)?.hour : TIMES.find((t) => t.hour % 24 === light.time)?.hour;
+  return `${painterly ? '' : `<section><h3>Ready mood</h3>${seg('ready', readyMood(light, look === 'twilight'), [['normal', 'Normal'], ['twilight', 'Twilight']], 'Ready mood')}
+      <p>Sets the hour, the light, the mist and the fireflies in one click.</p></section>`}
+    <section><h3>Time of day</h3>${seg('time', now, hours, 'Time of day')}
+      ${slider('hour', 'Hour', light.time < FIRST ? light.time + 24 : light.time, [FIRST, FIRST + 23.75], 'clock', 0.25, true)}
+      ${toggle('moves', 'Time passes in the game', light.moves)}${light.moves ? slider('day', 'A whole day', light.day, RANGES.day, 'minutes', 1) : ''}
+      ${o.live || !painterly ? '' : `<button class="wide" data-act="watchday" aria-pressed="${!!o.watching}">${o.watching ? 'Stop' : 'Watch a whole day'}</button>`}</section>
+    <section><h3>${painterly ? 'Lamps' : 'Lamps and windows'} are lit</h3>${seg('lamps', light.lamps, LAMP_HOURS.map((k) => [k, LAMP_NAMES[k]]), 'Lamps are lit')}</section>
+    ${fold('mood', 'Fine-tune the light', `${MOOD.map((k) => slider(k, (painterly && PAINTERLY_MOOD[k]) || MOOD_NAMES[k], light[k], RANGES[k], RANGES[k][0] < 0 ? 'tone' : 'share')).join('')}
+      <p>${o.live ? 'Fireflies are dust by day.' : painterly ? 'Everything you place follows it.' : 'Shadows, mist and fireflies show in Play. Level settings can be opened there too.'}</p>
+      ${plain ? '' : '<button class="wide" data-act="plain">Back to normal</button>'}
+      <h3>${painterly ? 'Drifting mist' : 'Mist'}</h3>${seg('mist', light.mist, MISTS.map((m) => [m, MIST_NAMES[m]]), 'Mist')}<p>${MIST_ABOUT[light.mist]}</p>`)}`;
 }
 
 /** A click or a drag in the panel. A slider being dragged stays one undo: main.ts commits when it is let go. */
@@ -83,7 +65,7 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 export function lampPanel(t: Thing): string {
   const head = `<section><div class="bar"><h2>${CATALOGUE[t.kind].name}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;
   const foot = '<section><div class="row"><button class="wide" data-act="copy">Copy</button><button class="wide" data-act="remove">Remove</button></div></section>';
-  if (!isLight(t.kind)) return `${head}<p>Shines by day, most in the evening, and leans with the sun. How strong they are is set for the whole level, under Mood.</p></section>${foot}`;
+  if (!isLight(t.kind)) return `${head}<p>Shines by day, most in the evening, and leans with the sun. How strong they are is set for the whole level, in Level settings.</p></section>${foot}`;
   const l = readLamp(t.lamp);
   return `${head}<h3>Colour</h3><div class="dots" role="group" aria-label="Colour">${(Object.keys(LAMP_COLOURS) as LampColour[]).map((c) => `<button data-act="colour" data-v="${c}" aria-pressed="${c === l.colour}" aria-label="${COLOUR_NAMES[c]}" title="${COLOUR_NAMES[c]}" style="--dot:${hex(LAMP_COLOURS[c].air)}"></button>`).join('')}</div></section>
     <section>${slider('reach', 'Reach', l.reach, LAMP_RANGES.reach, 'share')}${slider('bright', 'Brightness', l.bright, LAMP_RANGES.bright, 'share')}${toggle('steady', 'Flickers', !l.steady)}

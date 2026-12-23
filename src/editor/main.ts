@@ -24,6 +24,7 @@ import { blendIn, blocked, brush, canErase, clearBuilt, copyNear, facing, isLoos
 import { isFloor } from '../world/twilight';
 import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
+import { isLight } from '../world/lighting';
 import { airAct } from './airPanel';
 import { guardsOf, letGo, natured, startNature } from './nature';
 import { floraAct, natureAct } from './naturePanel';
@@ -53,11 +54,12 @@ import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
-import { drawWay, findingsList, stopAt, tipOf } from './wayView';
-import { check, checkPanel, drawCheck, type Checked, type CheckView } from './checkView';
+import { drawWay, stopAt, tipOf } from './wayView';
+import { check, checkPanel, drawCheck, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
-import { CATALOGUE, hintOf, INDOOR_TOOLS, nameIn, offered, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
+import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, offered, PLACEABLE, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
+import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -68,7 +70,7 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], changed);
-  const o: Options = { tool: 'ground', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', query: '', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, plants: startPlants(), nature: startNature(), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, plants: startPlants(), nature: startNature(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -82,17 +84,18 @@ function run(art: Art) {
     if (o.ground === 'tall' && dusk) o.ground = 'trail';
     if (!offered(o.thing, indoors(), look)) (o.thing = dusk ? 'twilight-spruce' : 'spruce'), (o.category = CATALOGUE[o.thing].category);
     letGo(o.nature), (o.watching = false);
+    lastMode.land = 'ground';
     rail();
-    if (dusk && o.tool === 'snow') setTool('ground');
+    if (dusk && o.mode === 'snow') setMode('ground');
   }
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), panel.show(o, doc.level, picked), redraw());
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), showPanel(), redraw());
+  const showPanel = () => panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : '');
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
   const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
 
   // ---------- the inside of a building ----------
   let at = '', outside: { x: number; y: number; scale: number } | undefined; // the building the tools are in, and where the view was before
   const indoors = () => !!doc.level.room;
-  const tools = () => TOOLS.filter((t) => (!indoors() || INDOOR_TOOLS.includes(t.id)) && (doc.whole.look !== 'painterly' || t.id !== 'snow')); // Phase 5I has no snow
   /** Undo, a click and another level can all lead in or out of a building. The tools and the view follow here. */
   function arrive() {
     const { home: h } = doc, now = h ? `${h.x},${h.y}` : '';
@@ -106,7 +109,8 @@ function run(art: Art) {
     if (h) home();
     else if (outside) Object.assign(cam, outside), showZoom();
     rail();
-    setTool(h ? 'things' : 'move');
+    setMode(h ? 'build' : 'select');
+    $('settingsname').textContent = h ? 'Room settings' : 'Level settings';
   }
   function goIn(home: Thing) { typed(), doc.enter(home), (picked = undefined), history(), refresh(); }
   function goOut() { cancel(); const { home: h } = doc; doc.leave(), refresh(); picked = h; refresh(); }
@@ -120,6 +124,7 @@ function run(art: Art) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveNow, 400);
     history();
+    lookOver();
   }
   function saveNow() {
     if (!unsaved) return;
@@ -141,13 +146,15 @@ function run(art: Art) {
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
-  const arms = (tool: ToolId) => tool === 'story' || tool === 'enemies' || tool === 'secrets';
+  const arms = (mode: Mode) => mode === 'story' || mode === 'enemies' || mode === 'goals';
   /** Clicking the level puts down `o.thing`. */
-  const placing = () => o.tool === 'things' || o.tool === 'light' || o.tool === 'sound' || (arms(o.tool) && o.armed);
-  /** The Light and the Sound tool change their own things that are there, and place one anywhere else. */
-  const own = (t?: Thing) => !!t && ((o.tool === 'light' && isPlaced(t.kind)) || (o.tool === 'sound' && isSound(t.kind)));
+  const placing = () => o.side !== 'level' && (o.mode === 'single' || o.mode === 'build' || o.mode === 'effects' || (arms(o.mode) && o.armed));
+  /** Things a tool picks when they are clicked, and places anywhere else. */
+  const own = (t?: Thing) => !!t && ((o.mode === 'effects' && (isAir(t.kind) || t.kind === 'sunbeam' || isSound(t.kind))) || (o.mode === 'build' && isLight(t.kind)) || (o.mode === 'goals' && (CATALOGUE[t.kind].category === 'Squad' || t.kind === 'treat')));
   /** The tool that sets up what stands here, if it is one with settings of its own. */
-  const setter = (t?: Thing): 'story' | 'enemies' | 'secrets' | undefined => (!t ? undefined : isStory(t.kind) ? 'story' : isSecret(t.kind) ? 'secrets' : isEnemy(t.kind) ? 'enemies' : undefined);
+  const setter = (t?: Thing): 'story' | 'enemies' | 'goals' | undefined => (!t ? undefined : isStory(t.kind) ? 'story' : isSecret(t.kind) ? 'goals' : isEnemy(t.kind) ? 'enemies' : undefined);
+  /** An area of the level is picked, or a copy of one is in the hand. */
+  const copying = () => o.mode === 'select' && !!(o.copying.stamp || o.copying.area);
   /** Why the click that a question asked for can't be here. */
   const cant = (at: Cell) => { const t = picked, aim = o.aim; return !t || !aim ? undefined : isEnemy(t.kind) ? wrongSpot(doc.level, t, aim, at, aimed()) : wrongAim(aim, aimed()); };
   let items: Item[] = [], drawn = -1, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
@@ -161,7 +168,7 @@ function run(art: Art) {
 
   /** The level as it would be with the copy put down under the pointer, worked out again when any of that changes. */
   let ghost: { key: string; level?: Level; items: Item[] } | undefined;
-  const spot = (): Area | undefined => { const s = o.copying.stamp; return o.tool === 'copy' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
+  const spot = (): Area | undefined => { const s = o.copying.stamp; return o.mode === 'select' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
   function ghostNow() {
     if (nature()) {
       const n = o.nature;
@@ -182,27 +189,36 @@ function run(art: Art) {
   let ghostOf: Stamp | undefined;
 
   /** Where the squad can walk, worked out again when the level changes. On a level so big that it takes a while, once a stroke is done. */
-  let checked: Checked | undefined, checking: CheckView = 'way', wayOf = -1, wayTook = 0, ways = false;
-  function tellWay() { if (!ways || !checked) return; const html = checkPanel(checked, checking); if ($('way').dataset.now !== html) ($('way').innerHTML = html), ($('way').dataset.now = html); }
+  let checked: Checked | undefined, wrong: Unfinished[] = [], checking: CheckView = 'way', wayOf = -1, wayTook = 0, ways = false, glance = 0;
   function wayNow(): Way {
     if (!checked || (wayOf !== doc.version && !(drag && wayTook > 12))) {
-      const began = performance.now();
-      (checked = check(doc.whole)), (wayOf = doc.version), (wayTook = performance.now() - began);
-      tellWay();
+      const began = performance.now(), l = doc.whole, asks = (p: Level, inside: boolean) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [{ text: `${inside ? 'Inside a cabin. ' : ''}${nameOf(p.things, t)}: ${need}`, id: inside ? undefined : t.id }] : []; });
+      (checked = check(l)), (wrong = [...asks(l, false), ...l.things.flatMap((t) => (t.inside ? asks(t.inside, true) : []))]);
+      (wayOf = doc.version), (wayTook = performance.now() - began);
+      const n = checked.way.findings.length + wrong.length;
+      $('checks').classList.toggle('bad', n > 0);
+      $('checks').querySelector('span')!.textContent = n ? `${n} ${n === 1 ? 'problem' : 'problems'}` : 'No problems';
+      if (o.side === 'checks') showPanel();
     }
     return checked.way;
   }
+  /** What is wrong, ready to be shown. It is worked out by `wayNow`. */
+  const checksPanel = () => checkPanel(checked!, checking, doc.home ? [] : wrong);
+  /** The number on the Checks button follows a moment after the last change, so it never holds up a stroke. */
+  function lookOver() { clearTimeout(glance); glance = setTimeout(() => (drag || playing ? lookOver() : wayNow()), 700); }
 
   // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
   let screen: PainterlyScreen | undefined, plain = false;
   try { screen = new PainterlyScreen(art); screen.canvas.id = 'screen'; view.before(screen.canvas); } catch (e) { console.warn(e); }
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
-  /** The signs of placed light and air, which the game doesn't show. */
-  /** The Plants tool as the nature brush. */
-  const nature = () => o.tool === 'plants' && painterly();
+  /** Planting an area of a Painterly Twilight level. */
+  const nature = () => o.mode === 'plants' && painterly();
   let watched = 0; // when the day began that is being watched
   const hourNow = (now: number) => (o.watching ? (doc.whole.light.time + (now - watched) / 1000) % 24 : undefined);
-  const signs = () => o.tool === 'light' || o.tool === 'erase' || isAir(picked?.kind) || (o.tool === 'things' && isAir(o.thing));
+  /** The signs of placed light and air, which the game doesn't show. */
+  const signs = () => o.mode === 'effects' || o.mode === 'erase' || isAir(picked?.kind);
+  /** Light is being worked on, so it shows, whatever View says. */
+  const lit = () => dusk || o.side === 'level' || o.mode === 'effects' || (o.mode === 'build' && isLight(o.thing)) || (!!picked && isPlaced(picked.kind));
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     const behind = painterly() && !!screen && !screen.lost;
@@ -214,8 +230,8 @@ function run(art: Art) {
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}), ...(isPlant(o.thing) ? { plant: hover.off } : isFlora(o.thing) ? nudge(o.thing, hover.off) : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
     if (behind) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now) });
     else drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
-    if (painterly()) { /* its light is in the picture */ } else if (dusk || o.tool === 'light' || o.tool === 'weather' || (l.room && o.tool === 'ground')) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
-    if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (painterly()) { /* its light is in the picture */ } else if (lit()) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (o.side === 'level' && o.settings === 'weather' && !l.room) drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     overlay(origin, l);
     if (mapped && !l.room && map.show(doc.level, doc.version, list(), now)) redraw();
   }
@@ -276,9 +292,9 @@ function run(art: Art) {
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
     if (ways && (shown === doc.level || nature())) { const now = wayNow(); if (checking === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else drawCheck(ctx, checked!, checking, list(), origin, cam); }
-    if (shown.room && o.tool === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
+    if (shown.room && o.mode === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
     if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
-    if (o.tool === 'ground' && !o.auto && !shown.room) {
+    if (o.mode === 'ground' && !o.auto && !shown.room) {
       ctx.fillStyle = '#fff';
       g.tiles.forEach((t, i) => {
         if (!t.piece) return;
@@ -288,26 +304,26 @@ function run(art: Art) {
     }
     // The two that matter most stay findable, also behind a tree.
     for (const t of things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
-    if (o.tool === 'story' || setter(picked) === 'story') story(origin);
-    if (o.tool === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
-    if (o.tool === 'secrets' || setter(picked) === 'secrets') secrets(origin);
-    if (o.tool === 'sound' || isSound(picked?.kind)) sounds(origin);
+    if (o.mode === 'story' || setter(picked) === 'story') story(origin);
+    if (o.mode === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
+    if (o.mode === 'goals' || setter(picked) === 'goals') secrets(origin);
+    if (o.mode === 'effects' || isSound(picked?.kind)) sounds(origin);
     if (picked) outline(origin, picked, '#fff', '#ffffff30', 2), rings(origin, picked);
     if (nature()) natural(origin);
-    if (o.tool === 'copy') {
+    if (copying()) {
       const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
       if (a) fence(origin, shown.grid, a, no ? '#ff8d78' : '#fff', no ? '#d2452f50' : o.copying.stamp ? '#ffffff14' : '#ffffff24');
       if (a || !hover) return;
     }
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
-    if (!hover) return;
+    if (!hover || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
-    if (o.tool === 'ground' || o.tool === 'land' || o.tool === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
+    if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
     else if (nature()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (planter()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (onOwn()) outline(origin, aimed()!, '#fff', '', 2);
     else if (placing()) { const ok = !whyNot(); outline(origin, hover, ok ? '#fff' : '#ff8d78', ok ? '#ffffff2e' : '#d2452f66'); if (ok && isFlora(o.thing)) rings(origin, { kind: o.thing, x: hover.x, y: hover.y, ...nudge(o.thing, hover.off) }); }
-    else if (o.tool === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
+    else if (o.mode === 'erase') { const v = victim(); outline(origin, v && v !== 'built' ? v : hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : ''); }
     else outline(origin, hover, '#ffffff80', '', 1);
   }
 
@@ -441,11 +457,11 @@ function run(art: Art) {
     | { kind: 'done' };
   let hover: Hover | undefined, mouse: Vec | undefined, drag: Drag | undefined;
 
-  const cornered = () => o.tool === 'ground' && !indoors() && onCorners(o.ground) && (o.auto || o.ground !== 'path');
+  const cornered = () => o.mode === 'ground' && !indoors() && onCorners(o.ground) && (o.auto || o.ground !== 'path');
   const filling = () => o.fill && !indoors();
   /** The Plants tool, when it works on the level. */
-  const planter = () => o.tool === 'plants' && o.plants.show === 'plant';
-  const reach = (h: Hover): Cell[] => nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.tool === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.tool === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.tool === 'ground' || o.tool === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
+  const planter = () => o.mode === 'plants' && o.plants.show === 'plant';
+  const reach = (h: Hover): Cell[] => nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.mode === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.mode === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.mode === 'ground' || o.mode === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
   /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
   const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level));
@@ -470,7 +486,7 @@ function run(art: Art) {
     if (!tool || isDoor(made.kind) || isDogKind(made.kind) || made.kind === 'hidden' || made.kind === 'wall') return;
     // A scene, a puzzle, a group or a chest needs more said about it, so its settings open at once.
     (picked = made), (o.armed = false);
-    setTool(tool);
+    setMode(tool);
     if (made.group) startAim({ what: 'from' }), refresh();
   }
   function erase() {
@@ -489,11 +505,12 @@ function run(art: Art) {
   function hold(s: Stamp | undefined) {
     if (s) clip = s;
     o.copying = { ground: o.copying.ground, stamp: s };
-    setTool('copy');
-    $('hint').textContent = s ? 'Click the level to put it down, as often as you like. Esc when you are done.' : TOOLS.find((t) => t.id === 'copy')!.hint;
+    if (s) picked = undefined;
+    setMode('select', true);
+    if (s) $('hint').textContent = 'Click the level to put it down, as often as you like. Esc when you are done.';
   }
   let clip: Stamp | undefined; // what ⌘V puts down
-  /** A click in the Copy tool's options. True when the panel should stay as it is. */
+  /** A click in the options of an area. True when the panel should stay as it is. */
   function copyAct(what: string, v: string): boolean {
     const c = o.copying, s = c.stamp, kept = s ? o.stamps.indexOf(s) : -1;
     if (what !== 'forget') delete c.deleting;
@@ -514,7 +531,14 @@ function run(art: Art) {
     if (what === 'forget' && kept >= 0) { if (c.deleting) o.stamps.splice(kept, 1), hold(undefined), changed(); else c.deleting = true; }
     return false;
   }
-  /** One dab of the Ground or the Snow brush. */
+  /** Takes a thing in the hand, with the tool it belongs to. */
+  function inHand(kind: Options['thing']) {
+    const mode = homeOf(kind);
+    (o.thing = kind), (o.category = CATALOGUE[kind].category), (picked = undefined);
+    setMode(mode);
+    (o.armed = arms(mode)), refresh();
+  }
+  /** One dab of a brush. */
   let dries = false; // this stroke began on water, and turns it into land
   function areaDab(h: Hover) {
     const n = o.nature, less = n.how === 'less', { grid: g } = doc.level;
@@ -525,7 +549,7 @@ function run(art: Art) {
       else if (!t.water && t.ground !== 'bridge') n.cells.add(k);
     }
   }
-  const dab = (h: Hover) => nature() ? areaDab(h) : o.tool === 'ground' && painterly() ? (isMaterial(o.ground) ? paintSoil(doc.level, reach(h), o.ground, dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []) : paintRiver(doc.level, reach(h), o.soak)) : o.tool === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.tool === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
+  const dab = (h: Hover) => nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? paintSoil(doc.level, reach(h), o.ground, dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []) : paintRiver(doc.level, reach(h), o.soak)) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
   function press(e: PointerEvent, h: Hover) {
     const at = { x: e.clientX, y: e.clientY }, height = tileAt(doc.level.grid, h.x, h.y)!.h;
     if (o.aim && picked) {
@@ -536,35 +560,36 @@ function run(art: Art) {
       drag = { kind: 'done' };
       return refresh();
     }
-    if (o.tool === 'copy') {
-      if (o.copying.stamp) return putStamp(o.copying.stamp);
-      (drag = { kind: 'area', from: { x: h.x, y: h.y } }), (o.copying.area = between(h, h));
-      return;
-    }
-    const on = under(at), mine = on && (setter(on) === o.tool || own(on));
-    if (o.tool === 'move' || mine || (arms(o.tool) && !o.armed)) {
+    if (o.side === 'level') return void (drag = { kind: 'pan', last: at }); // the hour and the weather are nowhere in particular
+    const all = o.mode === 'select';
+    if (all && o.copying.stamp) return putStamp(o.copying.stamp);
+    const on = under(at), mine = on && (setter(on) === o.mode || own(on));
+    if (all) delete o.copying.area;
+    if (all && !on && !indoors()) return (picked = undefined), (drag = { kind: 'area', from: { x: h.x, y: h.y } }), refresh();
+    if (all || mine || (arms(o.mode) && !o.armed)) {
+      if (on) o.side = undefined; // its settings take the place of what is wrong
       if (mine) o.armed = false;
-      picked = o.tool === 'move' || mine ? on : undefined;
+      picked = all || mine ? on : undefined;
       drag = picked ? { kind: 'move', thing: picked, start: at, moved: false, grab: isLoose(picked.kind) ? held(picked, at) : undefined } : { kind: 'pan', last: at };
       if (picked) doc.begin();
       return refresh();
     }
-    if (o.tool === 'weather' || (o.tool === 'plants' && !planter() && !nature())) return void (drag = { kind: 'pan', last: at });
-    if ((o.tool === 'light' || o.tool === 'sound') && picked) (picked = undefined), refresh();
+    if (o.mode === 'plants' && !planter() && !nature()) return void (drag = { kind: 'pan', last: at });
+    if (picked) (picked = undefined), refresh();
     doc.begin();
     dries = !!tileAt(doc.level.grid, h.x, h.y)!.water;
     if (nature()) {
       if (o.nature.show === 'plant') o.nature.past.push([...o.nature.cells]);
       dab(h);
       drag = o.nature.how === 'fill' ? { kind: 'done' } : { kind: 'paint', last: at, height };
-    } else if (o.tool === 'plants') {
+    } else if (o.mode === 'plants') {
       planting = o.plants.how === 'clear' ? undefined : new Planting(doc.level);
       dab(h);
       drag = o.plants.how === 'fill' ? { kind: 'done' } : { kind: 'paint', last: at, height };
-    } else if (o.tool === 'ground' || o.tool === 'snow') {
+    } else if (o.mode === 'ground' || o.mode === 'snow') {
       dab(h);
       drag = filling() ? { kind: 'done' } : { kind: 'paint', last: at, height };
-    } else if (o.tool === 'land') {
+    } else if (o.mode === 'height') {
       const cells = reach(h);
       if (o.pull) drag = { kind: 'pull', cells, from: cells.map((c) => tileAt(doc.level.grid, c.x, c.y)!.h), y: e.clientY, steps: 0, moved: false, lower: e.shiftKey };
       else (drag = { kind: 'level', last: at, height }), setHeights(doc.level, cells, () => height, edges());
@@ -619,26 +644,21 @@ function run(art: Art) {
     if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
     drag = undefined;
     doc.commit();
-    if (o.tool === 'ground' || o.tool === 'snow' || o.tool === 'copy' || o.tool === 'plants' || placed) refresh();
+    if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || placed) refresh();
     redraw();
   }
   function cancel() { typed(); doc.cancel(); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
-    if (o.tool === 'snow') return (o.snow = tile.snow ?? 0), refresh();
+    if (o.mode === 'snow') return (o.snow = tile.snow ?? 0), refresh();
     const tool = setter(t);
-    if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setTool(tool);
-    if (t && isSound(t.kind)) return (o.thing = t.kind), setTool('sound');
-    if (t || tile.ramp || tile.ground === 'bridge') {
-      o.thing = t?.kind ?? (tile.ramp ? 'stairs' : 'bridge');
-      (o.category = CATALOGUE[o.thing].category), (o.query = '');
-      return setTool('things');
-    }
-    if (indoors()) return (o.floor = hasFloor(doc.level.grid, h.x, h.y)), setTool('ground');
+    if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setMode(tool);
+    if (t || tile.ramp || tile.ground === 'bridge') return inHand(t?.kind ?? (tile.ramp ? 'stairs' : 'bridge'));
+    if (indoors()) return (o.floor = hasFloor(doc.level.grid, h.x, h.y)), setMode('ground');
     const corner = tileAt(doc.level.grid, h.corner.x, h.corner.y);
-    if (painterly()) return (o.ground = tile.water ? 'water' : MATERIALS[soilAt(doc.level.grid, h.corner.x, h.corner.y)]), setTool('ground');
+    if (painterly()) return (o.ground = tile.water ? 'water' : MATERIALS[soilAt(doc.level.grid, h.corner.x, h.corner.y)]), setMode('ground');
     o.ground = tile.water ? 'water' : corner?.floor && doc.level.look === 'twilight' ? corner.floor : corner?.path ? 'path' : tile.tall ? 'tall' : 'grass';
-    setTool('ground');
+    setMode('ground');
   }
 
   // ---------- pointer ----------
@@ -659,7 +679,7 @@ function run(art: Art) {
     mouse = at;
     (centred = e.shiftKey), (hover = pick(at));
     if (e.button || space || !hover) drag = { kind: 'pan', last: at };
-    else if (e.altKey && (o.tool === 'ground' || o.tool === 'snow' || placing())) eyedrop(at, hover);
+    else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || placing())) eyedrop(at, hover);
     else press(e, hover);
     chip();
     redraw();
@@ -694,7 +714,7 @@ function run(art: Art) {
   };
   view.addEventListener('pointerup', lift);
   view.addEventListener('pointercancel', lift);
-  view.addEventListener('dblclick', (e) => { const t = o.tool === 'move' ? under({ x: e.clientX, y: e.clientY }) : undefined; if (t?.kind === 'cabin') goIn(t); });
+  view.addEventListener('dblclick', (e) => { const t = o.mode === 'select' ? under({ x: e.clientX, y: e.clientY }) : undefined; if (t?.kind === 'cabin') goIn(t); });
   view.addEventListener('pointerleave', () => { if (!drag) (hover = mouse = undefined), chip(), redraw(); });
   view.addEventListener('contextmenu', (e) => e.preventDefault());
   let wheel = 0;
@@ -714,9 +734,9 @@ function run(art: Art) {
   /** The note beside the pointer: a height, or why something can't go here. */
   function chip() {
     const c = $('chip'), no = placing() && !drag && !onOwn() && whyNot();
-    const height = hover && o.tool === 'land' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
+    const height = hover && o.mode === 'height' && o.side !== 'level' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const ask = o.aim && !drag && hover ? cant(hover) : '';
-    const s = o.copying.stamp, a = o.tool === 'copy' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
+    const s = o.copying.stamp, a = o.mode === 'select' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
     const stop = ways && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
     const text = mouse && hover ? no || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
     c.hidden = !text;
@@ -751,48 +771,40 @@ function run(art: Art) {
 
   // ---------- options ----------
   function act(what: string, v: string, held = false) {
-    const lamp = !o.live && picked && isPlaced(picked.kind) ? picked : undefined;
-    const voice = !o.live && picked && isSound(picked.kind) ? picked : undefined;
     if (what === 'listen') return hear(v);
-    if (picked && !o.live && isPlant(picked.kind)) lookAct(doc, picked, what, v);
-    if (picked && !o.live && isFlora(picked.kind)) floraAct(doc, picked, what, v);
+    if (what === 'settings') return v && (o.settings = v as SettingsTab), openSide('level');
+    if (o.live || o.side === 'level') return settingsAct(what, v, held);
+    if (what === 'goto') return typed(), goTo(+v);
+    if (o.side === 'checks') return what === 'done' ? showWay(false) : undefined;
+    if (what === 'tab') return setTab(v);
+    const lamp = picked && isPlaced(picked.kind) ? picked : undefined, voice = picked && isSound(picked.kind) ? picked : undefined;
+    if (picked && isPlant(picked.kind)) lookAct(doc, picked, what, v);
+    if (picked && isFlora(picked.kind)) floraAct(doc, picked, what, v);
     if (what === 'soak') o.soak = !o.soak;
-    if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), $('hint').textContent = hintOf(o.tool, indoors(), doc.whole.look);
     if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
-    if (nature() && !o.live) natureAct(doc, o.nature, what, v), ghostNow();
-    else if (o.tool === 'plants' && !o.live) {
+    if (nature()) natureAct(doc, o.nature, what, v), ghostNow();
+    else if (o.mode === 'plants') {
       if (['mix', 'grow-done', 'grow-how', 'grow-show', 'wild-keep'].includes(what)) planting = undefined;
       follows();
       plantAct(doc, o.plants, what, v, () => planting?.again(o.plants.growth));
     }
     if (voice) voiceAct(doc, voice, what, v);
-    else if (o.tool === 'sound' || o.live) soundAct(doc, what, v);
     if (lamp && isAir(lamp.kind)) { if (airAct(doc, lamp, what, v)) return void (clearTimeout(typing), (typing = setTimeout(typed, 700)), redraw()); }
     else if (lamp) lampAct(doc, lamp, what, v);
-    else if (o.tool === 'light' || o.live) lightAct(doc, what, v);
-    if (o.tool === 'weather' || o.live) weatherAct(doc, what, v);
     if (held && picked && isDogKind(picked.kind)) doc.begin(), enemyAct(doc.level, picked, what, v); // the sight slider: one undo, once it is let go
-    if (o.live) tellGame();
     if (held) return redraw();
-    if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
-    if ((lamp || voice) && what === 'done') picked = undefined;
-    if (o.tool === 'snow') snowAct(doc, o, what, v);
-    if (o.tool === 'copy') { if (!copyAct(what, v)) refresh(), chip(); return; }
+    if (o.mode === 'snow') snowAct(doc, o, what, v);
+    if (o.mode === 'select' && !picked && what !== 'settled') { if (!copyAct(what, v)) refresh(), chip(); return; }
     if (picked && setter(picked) && settingClick(picked, what, v)) return;
-    if (what === 'goto') return goTo(+v);
     if (what === 'settled') doc.commit();
     if (what === 'ground') (o.ground = v as Options['ground']), (o.piece = v === 'path' ? 15 : 0);
     if (what === 'piece') o.piece = +v;
     if (what === 'auto') o.auto = !o.auto;
-    if (what === 'size') o.size = +v;
-    if (what === 'fill') o.fill = v === 'true';
+    if (what === 'size') (o.fill = v === 'fill'), (o.size = +v || o.size);
     if (what === 'pull') o.pull = v === 'true';
-    if (what === 'query') o.query = v;
-    if (what === 'thing') { if (carried) return; o.thing = v as Options['thing']; if (isStory(v) && o.tool !== 'story') setTool('story'); if (isSecret(v) && o.tool !== 'secrets') setTool('secrets'); if (isSound(v) && o.tool !== 'sound') setTool('sound'); if (arms(o.tool)) (o.armed = true), (picked = undefined); }
-    if (what === 'category') (o.category = v as Category), (o.thing = PLACEABLE.find((k) => CATALOGUE[k].category === v && offered(k, indoors(), doc.whole.look))!);
+    if (what === 'thing') { if (carried) return; (o.thing = v as Options['thing']), (o.armed = arms(o.mode)), (picked = undefined); }
+    if (what === 'category') (o.category = v as Category), (o.thing = inCategory(o.category, indoors(), doc.whole.look)[0]);
     if (what === 'floor') o.floor = v === 'true';
-    if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
-    if (what === 'roomlight') doc.edit((l) => { l.room!.light = v as RoomLight; });
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
       const t = picked;
@@ -801,9 +813,44 @@ function run(art: Art) {
       if (what === 'inside') return goIn(t);
       if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
       if (what === 'remove') removePicked();
+      if (what === 'done') typed(), (picked = undefined);
     }
     if (o.ground === 'path' && !o.auto && what === 'auto') o.piece = 15;
     refresh();
+  }
+  /** A click or a drag in Level settings, also while the game runs. */
+  function settingsAct(what: string, v: string, held: boolean) {
+    if (what === 'done') return o.live ? tune(false) : openSide();
+    if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), sayHint();
+    if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
+    if (what === 'roomlight') doc.edit((l) => { l.room!.light = v as RoomLight; });
+    if (what === 'level-look') doc.edit((_, l) => { const mood = readyMood(l.light, l.look === 'twilight'); l.look = v as Look; if (mood) l.light = moodLight(mood, l.look === 'twilight'); }), (o.ground = isFloor(o.ground) ? 'path' : o.ground), (o.thing = isTwilightOnly(o.thing) ? 'spruce' : o.thing);
+    if (what === 'level-copy') {
+      const { level, left } = painterlyCopy(doc.whole);
+      add(level);
+      return void ($('hint').textContent = left.length ? `Left out, because there is no art for it yet: ${left.join(', ')}.` : 'This is the copy. The other level is still in the menu.');
+    }
+    soundAct(doc, what, v), lightAct(doc, what, v), weatherAct(doc, what, v);
+    if (o.live) tellGame();
+    if (held) return redraw();
+    if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
+    if (what === 'settled') doc.commit();
+    refresh();
+  }
+  /** Level settings or Checks, in place of the tool's options. */
+  function openSide(side?: Options['side']) {
+    typed();
+    if (side !== 'level') quiet(), (o.watching = false);
+    o.side = side;
+    document.body.classList.remove('folded');
+    $('side').scrollTop = 0;
+    sayHint(), refresh(), chip();
+  }
+  function setTab(v: string) {
+    if (v === 'single' || v === 'ground' || v === 'height' || v === 'snow') return setMode(v);
+    (o.plants.show = v === 'wild' ? 'wild' : 'plant'), (planting = undefined);
+    natureAct(doc, o.nature, 'nat-show', v === 'keep' ? 'keep' : 'plant');
+    setMode('plants');
   }
   /** Starts or stops what the Sound tool lets you listen to. */
   function hear(v: string) {
@@ -830,12 +877,12 @@ function run(art: Art) {
     typed();
     if (what === 'done') (picked = undefined), endAim();
     else if (what === 'aimed') endAim();
-    else if (what === 'aim') { const [kind, step] = v.split(':'); if (o.tool !== tool) setTool(tool); startAim({ what: kind, step: +step } as NonNullable<Options['aim']>); }
+    else if (what === 'aim') { const [kind, step] = v.split(':'); if (o.mode !== tool) setMode(tool); startAim({ what: kind, step: +step } as NonNullable<Options['aim']>); }
     else if (what === 'watch') return play(t, t.scene && t), true;
     else if (!['flip', 'copy', 'remove', 'goto', 'thing', 'settled'].includes(what)) {
       let aim: Options['aim'];
-      doc.edit((l) => { aim = tool === 'secrets' ? void secretAct(l, t, what, v) : (tool === 'enemies' ? enemyAct : storyAct)(l, t, what, v); });
-      if (aim) { if (o.tool !== tool) setTool(tool); startAim(aim); }
+      doc.edit((l) => { aim = tool === 'goals' ? void secretAct(l, t, what, v) : (tool === 'enemies' ? enemyAct : storyAct)(l, t, what, v); });
+      if (aim) { if (o.mode !== tool) setMode(tool); startAim(aim); }
     }
     return false;
   }
@@ -844,7 +891,8 @@ function run(art: Art) {
   function typed() { if (typing) clearTimeout(typing), (typing = 0), doc.commit(); }
   $('side').addEventListener('focusout', typed);
   function startAim(aim: NonNullable<Options['aim']>) { o.aim = aim; $('hint').textContent = askText(aim); }
-  function endAim() { o.aim = undefined; $('hint').textContent = hintOf(o.tool, indoors(), doc.whole.look); }
+  function endAim() { o.aim = undefined; sayHint(); }
+  function sayHint() { $('hint').textContent = o.side === 'level' ? (indoors() ? 'This is for the whole room.' : 'This is for the whole level. Drag to look around.') : hintOf(o.mode, indoors(), doc.whole.look); }
   /** Brings a thing into view. */
   function look(t: Cell) {
     const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP);
@@ -855,33 +903,43 @@ function run(art: Art) {
   function goTo(id: number) {
     const t = doc.level.things.find((k) => k.id === id);
     if (!t) return;
-    look(t), (picked = t), (o.armed = false), endAim(), setTool(setter(t) ?? 'story');
+    look(t), (picked = t), (o.armed = false), endAim(), setMode(setter(t) ?? 'story');
   }
   function removePicked() { const t = picked; if (!t || !canErase(t)) return; doc.edit((l) => remove(l, t)); picked = undefined; refresh(); }
 
   /** A tool keeps its number key inside a building. */
-  function rail() { $('rail').innerHTML = tools().map((t) => [t, TOOLS.indexOf(t)] as const).map(([t, i]) => `<button data-tool="${t.id}" title="${nameIn(t.id, indoors())}${i < 9 ? ` (${i + 1})` : ''}"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${nameIn(t.id, indoors())}</button>`).join(''); }
+  function rail() { $('rail').innerHTML = toolsFor(indoors()).map((t) => `${t.group ? '<hr>' : ''}<button data-tool="${t.id}" aria-pressed="${t.id === toolOf(o.mode)}" title="${nameIn(t.id, indoors())} (${TOOLS.indexOf(t) + 1})"><svg viewBox="0 0 24 24" aria-hidden="true">${t.icon}</svg>${nameIn(t.id, indoors())}</button>`).join(''); }
+  /** What Land and Nature were doing when they were left. */
+  const lastMode: { land: Mode; nature: Mode } = { land: 'ground', nature: 'plants' };
   rail();
   $('back').onclick = goOut;
   $('rail').onclick = (e) => {
     const id = (e.target as Element).closest<HTMLElement>('button')?.dataset.tool as ToolId | undefined;
     if (!id) return;
-    document.body.classList.toggle('folded', id === o.tool && !document.body.classList.contains('folded')); // on a phone, a second tap folds the options away
-    setTool(id);
+    document.body.classList.toggle('folded', !o.side && id === toolOf(o.mode) && !document.body.classList.contains('folded')); // on a phone, a second tap folds the options away
+    pickTool(id);
   };
-  function setTool(id: ToolId) {
-    if (id !== o.tool) quiet(), (planting = undefined), letGo(o.nature), (o.watching = false);
-    if (id !== o.tool) (o.armed = false), (o.aim = undefined);
-    if (id !== 'copy') o.copying = { ground: o.copying.ground };
-    o.tool = id;
-    if (id !== 'move' && !(picked && (setter(picked) === id || own(picked)))) picked = undefined;
-    const { look } = doc.whole, fits = offered(o.thing, indoors(), look), dusk = look === 'painterly' && !indoors();
-    if (id === 'light' && !(fits && isPlaced(o.thing))) o.thing = dusk ? 'air-beam' : 'lantern';
-    if (id === 'sound' && !isSound(o.thing)) o.thing = 'sound-river';
-    if (id === 'things' && (isStory(o.thing) || isSecret(o.thing) || isSound(o.thing) || isAir(o.thing) || !fits)) o.thing = indoors() ? 'table' : dusk ? 'twilight-spruce' : 'spruce';
-    if (id === 'things') o.category = CATALOGUE[o.thing].category;
-    document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
-    $('hint').textContent = hintOf(id, indoors(), doc.whole.look);
+  /** Picks a tool in the row. It starts with nothing picked, except Select. */
+  function pickTool(id: ToolId) {
+    if (id !== 'select') typed(), (picked = undefined);
+    setMode(id === 'land' ? (indoors() ? 'ground' : lastMode.land) : id === 'nature' ? lastMode.nature : id);
+  }
+  function setMode(mode: Mode, keepsCopy = false) {
+    if (mode !== o.mode) (planting = undefined), letGo(o.nature), (o.armed = false), (o.aim = undefined);
+    quiet(), (o.watching = false), (o.side = undefined);
+    if (!keepsCopy) o.copying = { ground: o.copying.ground };
+    o.mode = mode;
+    const tool = toolOf(mode), { look } = doc.whole;
+    if (tool === 'land' || tool === 'nature') lastMode[tool] = mode;
+    if (mode !== 'select' && !(picked && (setter(picked) === mode || own(picked)))) picked = undefined;
+    if (mode === 'single' || mode === 'build' || mode === 'effects') {
+      // Each of these has something in the hand at once.
+      const fits = (k: Options['thing']) => homeOf(k) === mode && offered(k, indoors(), look), first = (['lantern', 'air-beam', 'sunbeam', 'twilight-spruce', 'spruce', ...PLACEABLE] as const).find(fits);
+      if (!fits(o.thing) && first) o.thing = first;
+      if (mode === 'single') o.category = CATALOGUE[o.thing].category;
+    }
+    document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
+    sayHint();
     $('side').scrollTop = 0;
     refresh();
     chip();
@@ -916,19 +974,19 @@ function run(art: Art) {
   $('in').onclick = () => zoom(1);
   $('out').onclick = () => zoom(-1);
   $('fit').onclick = fit;
-  const lightShown = () => $('dusk').setAttribute('aria-pressed', String(painterly() ? !plain : dusk));
+  const shows = (id: string, on: boolean) => $(id).setAttribute('aria-checked', String(on));
+  const lightShown = () => { shows('dusk', painterly() ? !plain : dusk); $('settings').setAttribute('aria-pressed', String(o.side === 'level')); $('checks').setAttribute('aria-pressed', String(ways)); };
   $('dusk').onclick = () => { if (painterly()) plain = !plain; else dusk = !dusk; lightShown(), redraw(); };
-  $('grid').onclick = () => { grid = !grid; $('grid').setAttribute('aria-pressed', String(grid)); redraw(); };
+  $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
 
+  /** What is wrong, in the panel and drawn on the level. The drawing stays while another tool is picked, until Checks is closed. */
   function showWay(on: boolean) {
     ways = on;
-    $('waybtn').setAttribute('aria-pressed', String(on));
-    $('way').hidden = !on;
     wayOf = -1;
-    if (on) checking = 'way';
-    chip(), redraw();
+    if (on) (checking = 'way'), wayNow();
+    if (on || o.side === 'checks') openSide(on ? 'checks' : undefined); else refresh();
   }
-  $('waybtn').onclick = () => showWay(!ways);
+  $('checks').onclick = () => showWay(!(ways && o.side === 'checks'));
   /** Goes to where something is wrong, into the building if it is there. */
   function showFinding(f: Finding) {
     const at = f.stops[0]?.spots[0];
@@ -938,7 +996,11 @@ function run(art: Art) {
     look(at);
     showWay(true);
   }
-  $('way').onclick = (e) => { const to = (e.target as Element).closest<HTMLElement>('[data-check]'); if (to) return (checking = to.dataset.v as CheckView), tellWay(), redraw(); const b = (e.target as Element).closest<HTMLElement>('[data-show]'); if (b) showFinding(wayNow().findings[+b.dataset.show!]); };
+  $('side').addEventListener('click', (e) => {
+    const at = (name: string) => (e.target as Element).closest<HTMLElement>(`[data-${name}]`)?.dataset, view = at('check'), show = at('show');
+    if (view) (checking = view.v as CheckView), showPanel(), redraw();
+    else if (show) showFinding(wayNow().findings[+show.show!]);
+  });
 
   /** The map stays the way it was left. */
   const MAP_KEY = 'crazy-squad/editor-map';
@@ -948,7 +1010,7 @@ function run(art: Art) {
     mapped = on && !small();
     $('map').hidden = !mapped;
     document.body.classList.toggle('mapped', mapped);
-    $('mapbtn').setAttribute('aria-pressed', String(mapped));
+    shows('mapbtn', mapped);
     redraw();
   }
   $('mapbtn').onclick = () => { showMap(!mapped); localStorage.setItem(MAP_KEY, mapped ? 'on' : 'off'); };
@@ -958,15 +1020,10 @@ function run(art: Art) {
   const title = () => { $('lvl').querySelector('span')!.textContent = doc.whole.name; document.title = `${doc.whole.name} · Crazy Squad level editor`; };
   let sizing = false, removing = false, said = '';
   function menu() {
-    const l = doc.whole, asks = (p: Level) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [`${nameOf(p.things, t)}: ${need}`] : []; });
-    const found = wayNow(), wrong = [...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
+    const l = doc.whole;
     const unopened = GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)); // the others are in the list already
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
-      ${l.look === 'painterly' ? '' : `<h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.filter((k) => k !== 'painterly').map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight', painterly: '' }[k]}</button>`).join('')}</div>
-      <button class="wide" data-m="copy">Make a Painterly Twilight copy</button><p class="edited">With the newest art. This level stays as it is.</p>
-      <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>`}
-      ${found.findings.length || wrong.length ? `<ul class="notes">${findingsList(found)}${wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
-      <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><hr>
+      <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><h3>Your levels</h3>
       ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
       ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
       <div class="row"><button class="wide" data-m="file">Open file</button><button class="wide" data-m="sample">Open sample</button></div>
@@ -1001,15 +1058,10 @@ function run(art: Art) {
     menu();
   }
   $('menu').addEventListener('click', async (e) => {
-    const lead = (e.target as Element).closest<HTMLElement>('[data-show]');
-    if (lead) return showFinding(wayNow().findings[+lead.dataset.show!]);
     const b = (e.target as Element).closest<HTMLElement>('button[data-m]');
     if (!b) return;
     const { m, v } = b.dataset;
     if (m !== 'remove') removing = false;
-    if (m === 'look') doc.edit((_, l) => { const mood = readyMood(l.light, l.look === 'twilight'); l.look = v as Look; if (mood) l.light = moodLight(mood, l.look === 'twilight'); }), (o.ground = isFloor(o.ground) ? 'path' : o.ground), (o.thing = isTwilightOnly(o.thing) ? 'spruce' : o.thing), refresh();
-    if (m === 'copy') { const { level, left } = painterlyCopy(doc.whole); add(level); said = left.length ? `Left out, because there is no art for it yet: ${left.join(', ')}.` : ''; }
-    if (m === 'scatter') doc.edit((_, l) => { l.scatter = !l.scatter; }), refresh();
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;
     if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!));
@@ -1020,7 +1072,8 @@ function run(art: Art) {
     if (m === 'deliver') try { said = await store.deliver(doc.whole); } catch (err) { said = `Not saved. ${(err as Error).message}`; }
     menu();
   });
-  function closePops() { for (const id of ['menu', 'keys']) $(id).hidden = true; for (const id of ['lvl', 'keysbtn']) $(id).setAttribute('aria-expanded', 'false'); }
+  function closePops() { for (const id of ['menu', 'keys', 'plays', 'views', 'find']) $(id).hidden = true; for (const id of ['lvl', 'morebtn', 'viewbtn', 'findbtn']) $(id).setAttribute('aria-expanded', 'false'); }
+  const popped = () => ['menu', 'keys', 'plays', 'views', 'find'].some((id) => !$(id).hidden);
   function pop(id: string, button: string) {
     const show = $(id).hidden;
     closePops();
@@ -1030,7 +1083,40 @@ function run(art: Art) {
     $(button).setAttribute('aria-expanded', 'true');
   }
   $('lvl').onclick = () => pop('menu', 'lvl');
-  $('keysbtn').onclick = () => pop('keys', 'keysbtn');
+  $('keysbtn').onclick = () => pop('keys', 'viewbtn');
+  $('viewbtn').onclick = () => pop('views', 'viewbtn');
+  $('morebtn').onclick = () => pop('plays', 'morebtn');
+  $('settings').onclick = () => { closePops(); if (o.side === 'level') openSide(); else openSide('level'); };
+
+  // ---------- finding things ----------
+  let known: Entry[] = [], hits: Entry[] = [];
+  function seekOut() { pop('find', 'findbtn'); if ($('find').hidden) return; ($<HTMLInputElement>('query').value = ''), (known = entries(doc.whole.look, indoors())), found(); $('query').focus(); }
+  function found() {
+    const q = $<HTMLInputElement>('query').value;
+    hits = q.trim() ? find(q, known) : SUGGESTED.flatMap((name) => known.find((e) => e.name === name) ?? []);
+    const art = ({ to }: Entry) => (to.thing ? `<canvas data-art="thing:${to.thing}"></canvas>` : to.ground ? `<canvas data-art="ground:${to.ground}"></canvas>` : `<svg viewBox="0 0 24 24">${to.mode ? TOOLS.find((t) => t.id === toolOf(to.mode!))!.icon : '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'}</svg>`);
+    $('hits').innerHTML = hits.map((e, i) => `<button data-hit="${i}"><i>${art(e)}</i><span>${e.name}</span><small>${e.where}</small></button>`).join('') || '<p>Nothing with that name.</p>';
+    $('hits').scrollTop = 0;
+    panel.paint($('hits'), o, doc.whole.look);
+  }
+  function goThere({ to }: Entry) {
+    closePops(), typed(), (picked = undefined);
+    if (to.checks) return showWay(true);
+    if (to.settings) return (o.settings = to.settings), openSide('level');
+    if (to.thing) return inHand(to.thing);
+    if (to.ground) (o.ground = to.ground), (o.piece = to.ground === 'path' ? 15 : 0);
+    if (to.tab) setTab(to.tab); else setMode(to.mode!);
+    document.body.classList.remove('folded');
+  }
+  $('findbtn').onclick = seekOut;
+  $('query').oninput = found;
+  $('hits').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-hit]'); if (b) goThere(hits[+b.dataset.hit!]); };
+  $('find').onkeydown = (e) => {
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key], stops = [$('query'), ...$('hits').querySelectorAll('button')];
+    if (e.key === 'Enter' && e.target === $('query') && hits[0]) e.preventDefault(), e.stopPropagation(), goThere(hits[0]), view.focus();
+    if (step) e.preventDefault(), e.stopPropagation(), stops[Math.max(0, Math.min(stops.length - 1, stops.indexOf(e.target as HTMLElement) + step))].focus();
+  };
+
   $('undo').onclick = () => travel('undo');
   $('redo').onclick = () => travel('redo');
 
@@ -1091,7 +1177,7 @@ function run(art: Art) {
     view.focus();
     redraw();
   }
-  $('play').onclick = () => play(true);
+  $('play').onclick = $('here').onclick = () => play(true);
   $('from').onclick = () => play(false);
   $('stop').onclick = stop;
 
@@ -1102,29 +1188,33 @@ function run(art: Art) {
     if (e.metaKey || e.ctrlKey) {
       if (e.code === 'KeyZ') e.preventDefault(), travel(e.shiftKey ? 'redo' : 'undo');
       if (e.code === 'KeyS') e.preventDefault(), saveNow();
-      if (e.code === 'KeyC' && o.tool === 'copy' && o.copying.area) e.preventDefault(), copyAct('take', '');
+      if (e.code === 'KeyK') e.preventDefault(), seekOut();
+      if (e.code === 'KeyC' && copying() && o.copying.area) e.preventDefault(), copyAct('take', '');
       if (e.code === 'KeyV' && clip) e.preventDefault(), hold(clip);
       return;
     }
-    const nth = TOOLS[+e.key - 1], tool = nth && tools().includes(nth) ? nth : undefined, move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    const nth = TOOLS[+e.key - 1], tool = nth && toolsFor(indoors()).includes(nth) ? nth : undefined, move = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
     if (e.code === 'Space') { if ((e.target as Element).matches?.('button')) return; e.preventDefault(); space = true; view.style.cursor = 'grab'; }
-    else if (tool) setTool(tool.id);
+    else if (tool) pickTool(tool.id);
     else if (nature() && (e.key === '[' || e.key === ']')) (o.nature.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.nature.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
     else if (nature() && e.key === 'Enter' && o.nature.cells.size) act('nat-plant', '');
     else if (move && picked && isFlora(picked.kind) && canErase(picked)) e.preventDefault(), act('flora-nudge', `${-move[0]},${-move[1]}`);
-    else if (o.tool === 'plants' && (e.key === '[' || e.key === ']')) (o.plants.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.plants.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
-    else if (e.key === '[' || e.key === ']') (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
+    else if (o.mode === 'plants' && (e.key === '[' || e.key === ']')) (o.plants.wide = [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(o.plants.wide) + (e.key === ']' ? 1 : -1)))]), refresh();
+    else if (e.key === '[' || e.key === ']') (o.fill = false), (o.size = Math.max(1, Math.min(5, o.size + (e.key === ']' ? 2 : -2)))), refresh();
     else if (e.code === 'KeyA') act('auto', '');
     else if (e.code === 'KeyL') $('dusk').click();
     else if (e.code === 'KeyM') $('mapbtn').click();
-    else if (e.code === 'KeyW') $('waybtn').click();
-    else if (e.code === 'KeyP') play(true);
+    else if (e.code === 'KeyW') $('checks').click();
+    else if (e.code === 'KeyP') play(!e.shiftKey);
+    else if (e.key === '/') e.preventDefault(), seekOut();
     else if (e.key === '0') fit();
     else if (e.key === '+' || e.key === '=') zoom(1);
     else if (e.key === '-') zoom(-1);
     else if (e.key === '#') $('grid').click();
-    else if (e.key === '?') pop('keys', 'keysbtn');
-    else if (e.key === 'Escape' && o.tool === 'copy' && !drag) closePops(), hold(undefined);
+    else if (e.key === '?') pop('keys', 'viewbtn');
+    else if (e.key === 'Escape' && !drag && popped()) closePops();
+    else if (e.key === 'Escape' && !drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
+    else if (e.key === 'Escape' && copying() && !drag) hold(undefined);
     else if (e.key === 'Escape' && nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
     else if (e.key === 'Escape') closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), (o.armed = false)), refresh();
     else if (e.key === 'Delete' || e.key === 'Backspace') removePicked();
@@ -1146,7 +1236,8 @@ function run(art: Art) {
   title();
   history();
   resize();
-  setTool('ground');
+  setMode('select');
+  lookOver();
   showMap(localStorage.getItem(MAP_KEY) !== 'off');
   $('loading').remove();
   requestAnimationFrame(frame);

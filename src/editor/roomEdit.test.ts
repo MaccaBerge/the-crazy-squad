@@ -4,7 +4,7 @@ import { hasFloor, newRoom } from '../world/rooms';
 import { LevelDoc } from './document';
 import { blocked, canErase, copyNear, nearestStand, paintFloor, place, shift, turn } from './edit';
 import { needs, wrongSpot } from './enemyTool';
-import { INDOOR_CATEGORIES, offered, PLACEABLE, search } from './tools';
+import { inCategory, offered, PLACEABLE } from './tools';
 
 // The floor of a new room is (6, 6) to (12, 11).
 let l: Level;
@@ -107,6 +107,6 @@ test('dogs walk on the floor only, and a chest inside asks for no treats: they m
 test('furniture is for inside, and nature stays out', () => {
   expect(PLACEABLE.filter((k) => offered(k, true) && offered(k, false)).includes('lantern')).toBe(true);
   expect([offered('bed', false), offered('spruce', true), offered('cabin', true), offered('exit', true), offered('bridge', true)]).toEqual([false, false, false, false, false]);
-  for (const c of INDOOR_CATEGORIES) expect(search('', c, true).length, c).toBeGreaterThan(0);
-  expect(search('bed', 'Plants')).toEqual([]);
+  for (const c of ['Furniture', 'Enemies', 'Build', 'Squad', 'Secrets', 'Story', 'Sound'] as const) expect(inCategory(c, true).length, c).toBeGreaterThan(0);
+  expect(inCategory('Furniture')).toEqual([]);
 });

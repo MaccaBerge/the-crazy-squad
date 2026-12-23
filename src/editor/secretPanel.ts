@@ -1,30 +1,36 @@
-// The Secrets tool's options: what can be placed, and the settings of the secret that is picked. And what those do to the level.
+// The Goals tool's options: the start, the exit, checkpoints and secrets, and the settings of the secret that is picked. And what those do to the level.
 
 import type { Level, Thing } from '../world/levelFile';
 import { disguise, isBlock, isSecret, sameSecret, secretNeeds, type Disguise, type Reward } from '../world/secrets';
 import { seek } from '../world/rooms';
 import { button, esc, nameOf } from './storyPanel';
-import { CATALOGUE } from './tools';
+import type { Placeable } from './edit';
+import { CATALOGUE, offered } from './tools';
 import { card, seg, toggle } from './widgets';
 
-const PLACE = ['hidden', 'wall', 'treat', 'chest'] as const, INDOORS = ['treat', 'chest'] as const;
+const WAY: readonly Placeable[] = ['start', 'checkpoint', 'exit', 'heal'], FIND: readonly Placeable[] = ['treat', 'chest', 'hidden', 'wall'];
 const ABOUT: Record<string, string> = {
   hidden: 'Looks like a tree or a cliff, but the squad walks right through. Drag to make it longer.',
   wall: 'Blocks the way until the squad breaks it with a few hits. Drag to make it wider.',
+  start: 'The squad starts here when the level begins. There is only one, so it moves here.',
+  checkpoint: 'After squad down, everyone starts again from the last one they reached.',
+  exit: 'The level is complete when the squad gets here.',
+  heal: 'Gives health back to whoever picks it up.',
   treat: 'Hide them well. The squad collects them, and the level remembers which are found.',
-  chest: 'The reward for finding every cat treat in the level. It opens when the squad walks up to it.',
+  chest: 'The reward for finding every cat treat in the level. It opens when the squad walks up to it. A scene can also start when every treat is found.',
 };
 const LOOKS: [Disguise, string][] = [['spruce', 'Spruce'], ['birch', 'Birch'], ['rock', 'Cliff']];
 const HOLDS: [Reward, string, string][] = [['health', 'Health', 'Everyone gets up again, with full health.'], ['power', 'Power', 'The squad hits twice as hard for the rest of the level.']];
 
 const some = (n: number, one: string, many: string) => (n ? [`${n} ${n === 1 ? one : many}`] : []);
-export function secretPalette({ things, room }: Level, armed?: string): string {
+/** Where the squad begins, rests and ends, and what it can find. */
+export function goalPalette({ things, room, look }: Level, armed?: string): string {
   const rows = new Set(things.filter((t) => t.kind === 'hidden' || t.kind === 'wall').map((t) => things.indexOf(sameSecret(things, t).reduce((a, b) => (things.indexOf(a) < things.indexOf(b) ? a : b)))));
   const has = [...some(rows.size, 'secret', 'secrets'), ...some(things.filter((t) => t.kind === 'treat').length, 'cat treat', 'cat treats'), ...some(things.filter((t) => t.kind === 'chest').length, 'chest', 'chests')];
-  return `<section><h2>Secrets</h2><div class="grid two">${(room ? INDOORS : PLACE).map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div>
-      <p>${armed ? ABOUT[armed] ?? '' : 'Pick one, then click the level to put it down. Click one that is there to change it.'}</p></section>`
-    + (has.length ? `<section><h3>${room ? 'In this room' : 'In this level'}</h3><p>${has.join(', ')}</p></section>` : '')
-    + '<section><p>A scene can also start when every treat is found, and open a gate. Make it with the Story tool.</p></section>';
+  const cards = (list: readonly Placeable[]) => `<div class="grid">${list.filter((k) => offered(k, !!room, look)).map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div>`;
+  return `<h2>Goals</h2><section><h3>The way through</h3>${cards(WAY)}</section><section><h3>To find</h3>${cards(FIND)}</section>
+      <p>${armed ? ABOUT[armed] ?? '' : 'Pick one, then click the level to put it down. Click one that is there to change it.'}</p>`
+    + (has.length ? `<section><h3>To find in this ${room ? 'room' : 'level'}</h3><p>${has.join(', ')}</p></section>` : '');
 }
 
 export function secretThing(l: Level, t: Thing): string {

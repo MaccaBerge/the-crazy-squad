@@ -30,7 +30,7 @@ Adding a level is data, not code, so Christian can do it. The tests catch the mi
 ## Isometric levels
 
 1. Run `npm run dev` and open `/editor.html`.
-2. Build the level. The level menu lists anything that would stop the squad from finishing.
+2. Build the level. Checks, beside Play, lists anything that would stop the squad from finishing.
 3. Choose "Save into the game". It writes `public/assets/levels/<name>.json`. A file from someone else goes in through "Open file", or straight into that folder.
 4. Levels from the Mac app: run `npm run levels`. It checks everything in the shared iCloud folder and copies it in. It leaves alone a level with uncommitted changes here.
 5. Run `npm test`, and play it at `?map=iso&level=<name>`. It is in level select too, after the route.
