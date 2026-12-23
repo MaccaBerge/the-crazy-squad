@@ -46,6 +46,8 @@ export function github({ store, fetch, now = Date.now, sleep = (ms) => new Promi
   return {
     /** Who is signed in, or undefined. */
     who: async () => (await read())?.who,
+    /** The key itself, renewed if it is about to run out. For main.mjs only: never give it to the page. */
+    token: async () => (await key()).token,
     /** Starts signing in. Returns the code to type, and `done`: the name, or undefined when another try took over. */
     async connect(client) {
       if (!/^[\w.]{10,40}$/.test(client)) throw new Error('The app is not registered on GitHub yet.');
