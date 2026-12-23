@@ -28,6 +28,8 @@ jobs:
         working-directory: desktop
       - run: npm run dist
         working-directory: desktop
+        env:
+          CSC_FOR_PULL_REQUEST: 'true' # or a pull request gets no seal, and the next step fails. The seal needs no certificate, so there is no secret to leak
       - name: Check the app opens and its seal is whole
         working-directory: desktop
         run: |
