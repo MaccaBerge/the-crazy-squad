@@ -27,6 +27,7 @@ test('the names tools had before lead to where they are now', () => {
   expect(to('music').settings).toBe('sound');
   expect(to('copy').mode).toBe('select');
   expect(to('checks').checks).toBe(true);
+  expect(to('keyboard').editor).toBe(true);
 });
 
 test('only what can be used here is found', () => {
