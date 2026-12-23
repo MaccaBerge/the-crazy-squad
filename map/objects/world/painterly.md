@@ -20,6 +20,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 - `pack.ts`: every sheet, plant and material there is, and the words for what is missing
 - `soil.ts`, `slabs.ts`, `river.ts`: the ground on tile corners, and the land as pictures in order
+- `layers.ts`: small plants under whoever walks, but over the stump or tree they grow in front of
 - `stage.ts`, `glsl.ts`, `moment.ts`: the drawing, and what it needs to know about one moment
 - `sky.ts`, `presets.json`: the light by the hour, exact at the four approved hours
 - `air.ts`, `drops.ts`: beams, mist and fireflies that are placed; rain and spray

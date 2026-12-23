@@ -21,7 +21,7 @@ import { GATE_FOOT } from './storyArt';
 import { furnitureItems, shellItems } from './roomArt';
 import { isFurniture } from '../world/rooms';
 import { dressOf } from '../world/snowDress';
-import { landItems, painterlyThing } from './painterlyPicture';
+import { inOrder, landItems, painterlyThing } from './painterlyPicture';
 import type { Flora } from '../world/painterly/pack';
 import { twilightGround } from './twilightArt';
 import { groundSnow, snowSample, snowy, type Use } from './snowArt';
@@ -157,7 +157,7 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
 
 export function picture(l: Level, art: Art, use: Use = 'level'): Item[] {
   if (l.room) return [...shellItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))].sort((a, b) => a.depth - b.depth);
-  if (l.look === 'painterly') return [...landItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))].sort((a, b) => a.depth - b.depth);
+  if (l.look === 'painterly') return inOrder([...landItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))]);
   // Tall grass keeps out of the cabins; the game closes those tiles.
   const cabins = l.things.filter((t) => t.kind === 'cabin').flatMap(footprint), inside = (x: number, y: number) => cabins.some(([a, b]) => a === x && b === y);
   const tall = l.grid.tiles.flatMap((t, i) => (t.tall && !inside(i % l.grid.w, Math.floor(i / l.grid.w)) ? rootsOn(l.grid, i % l.grid.w, Math.floor(i / l.grid.w)) : [])).map((r): Item => {
