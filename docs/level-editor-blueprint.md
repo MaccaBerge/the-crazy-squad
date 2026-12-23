@@ -40,6 +40,8 @@ Rules for anything new:
 - **One home for each thing.** Something for the whole level goes in Level settings, something at one spot goes in a tool.
 - **The everyday settings show, the rest is folded** under "More settings".
 - **One brush row everywhere:** Small, Medium, Large, Fill. Nature has Tiny too.
+- **What is outlined is what a click picks.** The pointer picks by the pixels that are drawn: the thing under it gets a line round its whole shape, and the ground gets its tile only where the ground itself shows. White is pointed at, gold is picked, red goes away with Erase. A gap of one pixel between leaves still counts as the tree. Fingers and Erase also take what stands on the tile, since small things are hard to hit.
+- **A tool looks past plants to what it works on.** With Enemies a dog behind a tree can be picked; with Select the tree in front is.
 - **Everything can be searched for by general words.** "Tree" finds every kind of tree. A new thing needs its words in `src/editor/find.ts`; the types demand them.
 
 ## How it is built
@@ -60,6 +62,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/edit.ts` | what the tools do to a level. No screen, so every rule has a test |
 | `src/editor/document.ts` | the open level, with undo |
 | `src/editor/store.ts` | where levels are kept, behind the `LevelStore` interface |
+| `src/editor/under.ts` | what the pointer is on, pixel by pixel, and the line round it |
 | `src/editor/camera.ts` | panning, whole-pixel zoom, the tile under the pointer |
 | `src/editor/picture.ts`, `art.ts` | draws the level on a canvas with the game's own art |
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place and which tool has them, and the options panel |

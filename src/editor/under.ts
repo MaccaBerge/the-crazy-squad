@@ -1,0 +1,121 @@
+// What the pointer is on, by the pixels that are drawn there, and the line round it that shows it.
+
+import type { Vec } from '../movement';
+import { isPlant, type Thing } from '../world/levelFile';
+import type { Cut } from './art';
+import type { Item } from './picture';
+
+/** Is this pixel of a picture there to be seen? */
+export type Solid = (cut: Cut, u: number, v: number) => boolean;
+
+const sheets = new WeakMap<object, ImageData>();
+const drawnAt: Solid = ({ img, x, y }, u, v) => {
+  let data = sheets.get(img);
+  if (!data) {
+    const c = document.createElement('canvas'), { width, height } = img, ctx = (c.width = width, c.height = height, c.getContext('2d', { willReadFrequently: true })!);
+    ctx.drawImage(img, 0, 0);
+    sheets.set(img, (data = ctx.getImageData(0, 0, width, height)));
+  }
+  return data.data[((v + y) * data.width + u + x) * 4 + 3] > 40;
+};
+
+/** Where a picture lies, in px of the level. */
+function box({ x, y, ox, oy, scale, flip, cut: { w, h } }: Item) {
+  const left = x - (flip ? w - ox : ox) * scale, top = y - oy * scale;
+  return { left, top, right: left + w * scale, low: top + h * scale };
+}
+
+function covers(i: Item, p: Vec, solid: Solid): boolean {
+  const u = Math.floor((i.flip ? i.x - p.x : p.x - i.x) / i.scale + i.ox), v = Math.floor((p.y - i.y) / i.scale + i.oy);
+  return u >= 0 && v >= 0 && u < i.cut.w && v < i.cut.h && solid(i.cut, u, i.upsideDown ? i.cut.h - 1 - v : v);
+}
+
+/** The front-most thing drawn at a projected point. Land in front of a thing hides it. `past`: plants are looked past, to someone behind them. */
+function drawnThing(items: readonly Item[], p: Vec, past: boolean, solid: Solid): Thing | undefined {
+  let plant: Thing | undefined;
+  for (let n = items.length - 1; n >= 0; n--) {
+    const i = items[n];
+    if (!covers(i, p, solid)) continue;
+    if (!i.thing) return plant;
+    if (!past || !isPlant(i.thing.kind)) return i.thing;
+    plant ??= i.thing;
+  }
+  return plant;
+}
+
+/** The same, but a gap of a pixel between leaves or bars still belongs to the thing round it. */
+export function thingUnder(items: readonly Item[], p: Vec, past = false, solid: Solid = drawnAt): Thing | undefined {
+  const close = (b: ReturnType<typeof box>) => p.x >= b.left - 1 && p.x <= b.right + 1 && p.y >= b.top - 1 && p.y <= b.low + 1;
+  const near = items.filter((i) => (i.thing || i.land) && i.alpha === undefined && close(box(i)));
+  for (const [x, y] of [[0, 0], [0, -1], [-1, 0], [1, 0], [0, 1]]) {
+    const t = drawnThing(near, { x: p.x + x, y: p.y + y }, past, solid);
+    if (t) return t;
+  }
+}
+
+/** The pixels round a shape: 1 is the line, 2 the dark edge outside it. Holes inside the shape stay empty. `mask`: 1 where the shape is. */
+export function rim(mask: Uint8Array, w: number, h: number, line: number, edge: number): Uint8Array {
+  const out = new Uint8Array(w * h), outside = new Uint8Array(w * h), next = (k: number, go: (n: number) => void) => {
+    const x = k % w;
+    if (x) go(k - 1);
+    if (x < w - 1) go(k + 1);
+    if (k >= w) go(k - w);
+    if (k < w * (h - 1)) go(k + w);
+  };
+  const todo: number[] = [], flood = (k: number) => { if (!mask[k] && !outside[k]) (outside[k] = 1), todo.push(k); };
+  for (let x = 0; x < w; x++) flood(x), flood((h - 1) * w + x);
+  for (let y = 0; y < h; y++) flood(y * w), flood(y * w + w - 1);
+  while (todo.length) next(todo.pop()!, flood);
+  let ring: number[] = [];
+  mask.forEach((on, k) => { if (on) ring.push(k); });
+  for (let step = 1; step <= line + edge; step++) {
+    const grown: number[] = [];
+    for (const k of ring) next(k, (n) => { if (outside[n] && !out[n]) (out[n] = step <= line ? 1 : 2), grown.push(n); });
+    ring = grown;
+  }
+  return out;
+}
+
+const FINE = 2; // px of the shape for each px of the level: the finest art has two
+const canvas = (w: number, h: number) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h); return c; };
+
+/** The line round one thing. It is worked out once for each shape, so a thing that is dragged only takes its line along. */
+export class Outline {
+  private seen?: { key: string; thing: Thing; items: readonly Item[] };
+  private made?: { key: string; pic: HTMLCanvasElement; x: number; y: number }; // x, y: from the first picture's place
+
+  /** `key`: changes when the level does. `tint`: how much of the colour lies over the thing. False when nothing of it is drawn. */
+  draw(ctx: CanvasRenderingContext2D, items: () => readonly Item[], thing: Thing, key: string, origin: Vec, scale: number, dpr: number, colour: readonly [number, number, number], tint: number): boolean {
+    if (this.seen?.key !== key || this.seen.thing !== thing) this.seen = { key, thing, items: items().filter((i) => i.thing === thing && i.alpha === undefined) };
+    const own = this.seen.items, first = own[0];
+    if (!first) return false;
+    const line = Math.max(1, Math.min(4, Math.round(1.75 * dpr / scale * FINE)));
+    const shape = [thing.kind, line, colour, tint, ...own.map((i) => [i.cut.img.width, i.cut.img.height, i.cut.x, i.cut.y, i.cut.w, i.cut.h, i.ox, i.oy, i.scale, !!i.flip, (i.x - first.x).toFixed(1), (i.y - first.y).toFixed(1)])].join();
+    if (this.made?.key !== shape) this.made = { key: shape, ...this.make(own.map((i) => ({ ...i, x: i.x - first.x, y: i.y - first.y })), line, colour, tint) };
+    const { pic, x, y } = this.made;
+    ctx.imageSmoothingEnabled = scale < FINE;
+    ctx.drawImage(pic, origin.x + (first.x + x) * scale, origin.y + (first.y + y) * scale, pic.width * scale / FINE, pic.height * scale / FINE);
+    return true;
+  }
+
+  private make(items: readonly Item[], line: number, colour: readonly [number, number, number], tint: number) {
+    const pad = line + 2, boxes = items.map(box);
+    const x = Math.floor(Math.min(...boxes.map((b) => b.left))) - pad, y = Math.floor(Math.min(...boxes.map((b) => b.top))) - pad;
+    const w = Math.ceil(Math.max(...boxes.map((b) => b.right)) - x + pad) * FINE, h = Math.ceil(Math.max(...boxes.map((b) => b.low)) - y + pad) * FINE;
+    const pic = canvas(w, h), c = pic.getContext('2d', { willReadFrequently: true })!;
+    c.imageSmoothingEnabled = false;
+    items.forEach((i, n) => {
+      const { cut } = i, b = boxes[n], iw = cut.w * i.scale * FINE, ih = cut.h * i.scale * FINE;
+      c.setTransform(i.flip ? -1 : 1, 0, 0, i.upsideDown ? -1 : 1, (b.left - x) * FINE + (i.flip ? iw : 0), (b.top - y) * FINE + (i.upsideDown ? ih : 0));
+      c.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, 0, 0, iw, ih);
+    });
+    const data = c.getImageData(0, 0, w, h), px = data.data, mask = new Uint8Array(w * h);
+    for (let k = 0; k < mask.length; k++) mask[k] = px[k * 4 + 3] > 40 ? 1 : 0;
+    rim(mask, w, h, line, 1).forEach((what, k) => {
+      const [r, g, b, a] = what === 1 ? [...colour, 255] : what === 2 ? [36, 21, 32, 200] : mask[k] ? [...colour, tint * 255] : [0, 0, 0, 0];
+      (px[k * 4] = r), (px[k * 4 + 1] = g), (px[k * 4 + 2] = b), (px[k * 4 + 3] = a);
+    });
+    c.putImageData(data, 0, 0);
+    return { pic, x, y };
+  }
+}

@@ -37,8 +37,8 @@ export interface Item {
   alpha?: number;
   thing?: Thing; // what it belongs to
   frame?: (tick: number) => Cut; // moving water
+  land?: boolean; // a piece of the land. In Painterly Twilight the graphics card draws it by itself
   // Painterly Twilight only (painterlyPicture.ts):
-  land?: boolean; // a piece of the land, which the graphics card draws by itself
   plant?: Flora;
   z?: number; // how high the ground is that it stands on
   casts?: boolean; // a shadow
@@ -50,7 +50,7 @@ const GROUND = -4e6, GLINT = -3e6, SNOW = -2.5e6, DECK = -2e6, DECK_SNOW = -1.5e
 const mid = (n: number) => (n + 0.5) * TILE;
 
 /** A piece of terrain: 64 px wide art at half size, hung from its top corner. */
-const tilePiece = (cut: Cut, p: Vec, depth: number, flip = false): Item => ({ cut, ...p, ox: cut.w / 2, oy: 0, scale: 0.5, depth, flip });
+const tilePiece = (cut: Cut, p: Vec, depth: number, flip = false): Item => ({ cut, ...p, ox: cut.w / 2, oy: 0, scale: 0.5, depth, flip, land: true });
 
 function terrain(l: Level, art: Art, use: Use): Item[] {
   const g = l.grid, items: Item[] = [], falls = findFalls(g), snow = groundSnow(g, l.look, art, use), own = l.look === 'twilight' ? twilightGround(g, art, use) : undefined;
@@ -192,26 +192,4 @@ export function drawItems(ctx: CanvasRenderingContext2D, items: Item[], origin: 
     } else ctx.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, Math.round(X - i.ox * k), Math.round(Y - i.oy * k), w, h);
   }
   ctx.globalAlpha = 1;
-}
-
-const seeThrough = new WeakMap<object, ImageData>();
-/** The front-most thing whose picture is solid at a projected point. */
-export function thingUnder(items: Item[], p: Vec): Thing | undefined {
-  let plant: Thing | undefined; // someone or something behind a plant is picked before the plant
-  for (let n = items.length - 1; n >= 0; n--) {
-    const i = items[n];
-    if (!i.thing || i.alpha !== undefined) continue;
-    const u = Math.floor((i.flip ? i.x - p.x : p.x - i.x) / i.scale + i.ox), v = Math.floor((p.y - i.y) / i.scale + i.oy);
-    if (u < 0 || v < 0 || u >= i.cut.w || v >= i.cut.h) continue;
-    let data = seeThrough.get(i.cut.img);
-    if (!data) {
-      const c = document.createElement('canvas'), { width, height } = i.cut.img, ctx = (c.width = width, c.height = height, c.getContext('2d')!);
-      ctx.drawImage(i.cut.img, 0, 0);
-      seeThrough.set(i.cut.img, (data = ctx.getImageData(0, 0, width, height)));
-    }
-    if (data.data[((v + i.cut.y) * data.width + u + i.cut.x) * 4 + 3] <= 40) continue;
-    if (!isPlant(i.thing.kind)) return i.thing;
-    plant ??= i.thing;
-  }
-  return plant;
 }

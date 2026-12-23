@@ -3,7 +3,7 @@ type: object
 cluster: world
 universe: live
 status: verified
-verified: 2026-12-23 (nine tools)
+verified: 2026-12-23 (nine tools, picking by pixel)
 description: The editor for isometric levels, editor.html, and the rules its tools follow
 entity: src/editor/main.ts
 ---
