@@ -53,7 +53,7 @@ export const groups = (now: unknown, first: string) => `<label class="field"><sp
 const flag = ({ d, card }: Shown, k: Flag) => sw('flag', k, FLAGS[k], card ? !!card[k] : d[k] === true || (k === 'mirror' && d[k] === undefined));
 /** Which one of several the settings below are for. */
 const choose = (names: string[], pick: number, what: string) => `${names.length > 1 ? `<div class="seg wrap" role="group" aria-label="${what}">${names.map((n, i) => `<button data-do="nth" data-v="${i}" aria-pressed="${i === pick}">${n}</button>`).join('')}</div>` : ''}`;
-const addOr = (n: number, most: number, what: string) => `<div class="row">${n < most ? `<button class="wide" data-do="more">Add ${n ? 'another' : `a ${what}`}</button>` : ''}${n ? '<button class="wide" data-do="less">Remove it</button>' : ''}</div>`;
+const addOr = (n: number, most: number, what: string, picked: boolean) => `<div class="row">${n < most ? `<button class="wide" data-do="more">Add ${n ? 'another' : `a ${what}`}</button>` : ''}${picked ? '<button class="wide" data-do="less">Remove it</button>' : ''}</div>`;
 const round = (n: number) => Math.round(n * 10) / 10;
 
 export const shapesIn = (d: Partial<Card>): readonly Solid[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? shapesOf({ blocks: d.blocks }) : []);
@@ -84,7 +84,7 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pi
       if (s.sketch) return `<p>${s.sketch.wide ? 'Click where the wall goes, point by point. Click the last point again, or press Return, to end it.' : 'Click round the edge, point by point. Click the first point, or press Return, to close it.'} Double-click makes a rounded point. Esc gives up.</p>
         <div class="row"><button class="wide go" data-do="sketched"${s.sketch.points.length < (s.sketch.wide ? 2 : 3) ? ' disabled' : ''}>Done</button><button class="wide" data-do="unsketch">Give up</button></div>`;
       const all = shapesIn(s.d), o = all[s.pick], b = o && !isDrawn(o) ? frameOf(o) : undefined, drawn = o && isDrawn(o) ? o : undefined, point = drawn && s.point !== undefined ? drawn.points[s.point] : undefined, names = all.map(nameOf);
-      return `<p>${!o ? 'The squad walks through it. Take a ready-made shape, or draw one.' : drawn ? 'Drag the points. A click on the line adds one, and a double-click on a point rounds it.' : 'Drag the corners and the sides, or all of it from the middle.'}</p>${o ? `<p>Shift and drag makes a copy. ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} moves it in finer steps.</p>` : ''}
+      return `<p>${!o && all.length ? 'Click a shape in the picture to change it.' : !o ? 'The squad walks through it. Take a ready-made shape, or draw one.' : drawn ? 'Drag the points. A click on the line adds one, and a double-click on a point rounds it.' : 'Drag the corners and the sides, or all of it from the middle.'}</p>${o ? `<p>Shift and drag makes a copy. ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} moves it in finer steps.</p>` : ''}
         ${choose(names.map((n, i) => { const same = names.filter((m) => m === n).length; return same > 1 ? `${n} ${names.slice(0, i + 1).filter((m) => m === n).length}` : n; }), s.pick, 'shape')}
         ${b ? `<div class="field two"><span>Tiles</span><div>${number('wide', round(b[2] - b[0]), 'Tiles towards the lower right', [0.1, 2 * FAR])}<i>×</i>${number('long', round(b[3] - b[1]), 'Tiles towards the lower left', [0.1, 2 * FAR])}</div></div>
         <div class="seg" role="group" aria-label="Form">${[['block', 'Block'], ['round', 'Round']].map(([v, n]) => `<button data-do="form" data-v="${v}" aria-pressed="${(v === 'round') === isRound(o)}">${n}</button>`).join('')}<button data-do="form" data-v="points" aria-pressed="false">Points</button></div>` : ''}
@@ -100,19 +100,19 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pi
     sum: ({ d }) => { const n = lightsIn(d).length; return n ? (n > 1 ? `${n} lights` : 'On') : 'None'; },
     body: (s) => {
       const all = lightsIn(s.d), l = all[s.pick];
-      return `${l ? '<p>Click in the picture where it shines from, or drag the ring.</p>' : '<p>A lamp, a fire or a glowing window can light the ground round it.</p>'}
+      return `${l ? '<p>Drag the ring to where it shines from.</p>' : all.length ? '<p>Click a ring in the picture to change that light.</p>' : '<p>A lamp, a fire or a glowing window can light the ground round it.</p>'}
         ${choose(all.map((_, i) => `Light ${i + 1}`), s.pick, 'light')}
         ${l ? `<div class="dots" role="group" aria-label="Colour">${(Object.keys(LAMP_COLOURS) as LampColour[]).map((c) => `<button data-do="colour" data-v="${c}" aria-pressed="${c === l.colour}" aria-label="${COLOUR_NAMES[c]}" title="${COLOUR_NAMES[c]}" style="--dot:#${LAMP_COLOURS[c].air.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
         ${slider('reach', 'Reach', l.reach, GLOW_RANGES.reach, 'px', 4)}${slider('bright', 'Strength', l.bright, GLOW_RANGES.bright, 'share')}
         ${sw('light', 'steady', 'Flickers', !l.steady)}${sw('light', 'always', 'Lit by day too', l.always)}` : ''}
-        ${addOr(all.length, MOST.lights, 'light')}${s.card ? shadow(s.card) : ''}`;
+        ${addOr(all.length, MOST.lights, 'light', !!l)}${s.card ? shadow(s.card) : ''}`;
     },
   },
   effects: {
     sum: ({ d }) => [...new Set(effectsIn(d).map((e) => EFFECT_NAMES[e.kind])), ...(d.sound ? ['Sound'] : [])].join(', ') || 'None',
     body: (s) => {
       const all = effectsIn(s.d), e = all[s.pick], { sound } = s.d;
-      return `${e ? '<p>Click in the picture where it comes from, or drag the ring.</p>' : ''}
+      return `${e ? '<p>Drag the ring to where it comes from.</p>' : all.length ? '<p>Click a ring in the picture to change that effect.</p>' : ''}
         ${all.length > 1 ? choose(all.map(({ kind }, i) => { const of = all.filter((o) => o.kind === kind); return `${EFFECT_NAMES[kind]}${of.length > 1 ? ` ${of.indexOf(all[i]) + 1}` : ''}`; }), s.pick, 'effect') : ''}
         ${e ? `<div class="field"><span>Effect</span><b>${EFFECT_NAMES[e.kind]}</b></div>${slider('amount', 'Amount', e.amount, AMOUNT, 'share', 10)}${e.kind === 'flies' ? '<p>They come out when it is dark.</p>' : ''}<button class="wide" data-do="less">Remove it</button>` : ''}
         ${all.length < MOST.effects ? `<div class="artadd" role="group" aria-label="Add an effect">${EFFECTS.map((k) => `<button class="wide" data-do="effect" data-v="${k}">+ ${EFFECT_NAMES[k]}</button>`).join('')}</div>` : ''}

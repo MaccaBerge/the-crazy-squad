@@ -16,7 +16,7 @@ import { isPlant, LOOKS, newPainterly, placeId, readLevel, writeLevel, type Leve
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
-import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, type Moved } from './group';
+import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, type Moved } from './group';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
 import { Overview } from './overview';
@@ -639,7 +639,7 @@ function run(art: Art) {
     return { x: (c.x - p.x) * cam.scale / cam.dpr, y: (c.y - p.y) * cam.scale / cam.dpr };
   }
   type Drag =
-    | { kind: 'pan'; last: Vec }
+    | { kind: 'pan'; last: Vec; /** Pressed beside the level: let go here again, it was a click. */ from?: Vec }
     | { kind: 'paint' | 'level' | 'place' | 'erase'; last: Vec; height: number }
     | { kind: 'pull'; cells: Cell[]; from: number[]; y: number; steps: number; moved: boolean; lower: boolean }
     | { kind: 'move'; thing: Thing; start: Vec; moved: boolean; grab?: Vec }
@@ -714,12 +714,27 @@ function run(art: Art) {
   /** Takes a copy in the hand, ready to be put down as often as wanted. */
   function hold(s: Stamp | undefined) {
     if (s) clip = s;
+    // Things that were copied by themselves come without the ground between them.
+    if (s && bare.has(s)) (usual ??= o.copying.ground), (o.copying.ground = false);
+    else if (usual !== undefined) (o.copying.ground = usual), (usual = undefined);
     o.copying = { ground: o.copying.ground, stamp: s };
     if (s) picked = undefined;
     setMode('select', true);
     if (s) $('hint').textContent = 'Click the level to put it down, as often as you like. Esc when you are done.';
   }
   let clip: Stamp | undefined; // what ⌘V puts down
+  const bare = new WeakSet<Stamp>();
+  let usual: boolean | undefined; // whether the ground came along before such a copy was taken in the hand
+  /** ⌘C and ⌘X on what is chosen. ⌘V puts it down again, in this level or another. */
+  function keepCopy(cut: boolean): boolean {
+    const s = stampOf(doc.level, chosenNow());
+    if (!s) return false;
+    bare.add(s), (clip = s);
+    if (!cut) return ($('hint').textContent = `Copied. ${keys.first('paste') || 'Paste'} puts it down, in this level or another.`), true;
+    const all = chosenNow();
+    doc.edit((l) => { for (const t of all) remove(l, t); });
+    return gather([]), true;
+  }
   /** A click in the options of an area. True when the panel should stay as it is. */
   function copyAct(what: string, v: string): boolean {
     const c = o.copying, s = c.stamp, kept = s ? o.stamps.indexOf(s) : -1;
@@ -903,6 +918,7 @@ function run(art: Art) {
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
     const placed = drag?.kind === 'move' && !!drag.grab; // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
+    if (drag?.kind === 'pan' && drag.from && (picked || o.group.size) && Math.hypot(drag.last.x - drag.from.x, drag.last.y - drag.from.y) <= 5) typed(), gather([]);
     if (drag?.kind === 'band') {
       const { far, before, at } = drag, t = far ? undefined : under(at);
       if (!far && t) gather(before.includes(t) ? before.filter((b) => b !== t) : [...before, t]);
@@ -952,7 +968,7 @@ function run(art: Art) {
     (centred = e.shiftKey), (hover = pick(at) ?? foot(at));
     (slip.x = 0), (slip.y = 0);
     if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
-    else if (e.button || space || !hover) drag = { kind: 'pan', last: at };
+    else if (e.button || space || !hover) drag = { kind: 'pan', last: at, ...(e.button || space || o.side ? {} : { from: at }) };
     else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || placing())) eyedrop(at, hover);
     else press(e, hover);
     chip(), sayPointer();
@@ -1531,7 +1547,7 @@ function run(art: Art) {
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
     plant: () => (nature() && o.nature.cells.size ? act('nat-plant', '') : false),
     duplicate: () => { if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: () => { if (o.group.size) groupAct('group-less'); else removePicked(); },
-    copy: () => copying() && !!o.copying.area && copyAct('take', ''), paste: () => (clip ? hold(clip) : false),
+    copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveNow, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
     'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), light: () => $('dusk').click(), settings: openPrefs,

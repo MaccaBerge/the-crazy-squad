@@ -31,7 +31,7 @@ export const HOURS: Record<SceneHour, number> = { day: 13, evening: PRESETS[2].h
 /** Where the pointer is: px from the foot as the picture was drawn, the ground there in tiles from the foot, the px of the picture, and how many px still count as a hit. */
 export interface Held { x: number; y: number; tile: [number, number]; on: [number, number]; near: number; /** Shift is held. */ even: boolean; /** ⌥ or Alt is held: finer steps. */ fine: boolean; /** ⌘ or Ctrl is held: it chooses. */ add: boolean }
 /** What the pointer and the arrow keys do in the scene. */
-export interface Hand { /** False: there is nothing to take there, so the view moves. */ down: (p: Held) => boolean; twice: (p: Held) => void; move: (p: Held) => void; up: () => void; key: (dx: number, dy: number, fine: boolean, far: boolean) => void; /** The pointer to show there. */ over: (p: Held) => string }
+export interface Hand { /** False: there is nothing to take there, so the view moves. */ down: (p: Held) => boolean; twice: (p: Held) => void; move: (p: Held) => void; up: () => void; /** A click that took nothing. */ miss: () => void; key: (dx: number, dy: number, fine: boolean, far: boolean) => void; /** The pointer to show there. */ over: (p: Held) => string }
 
 export class ArtScene {
   ground: SceneGround = 'forest-grass';
@@ -76,7 +76,7 @@ export class ArtScene {
   constructor(private readonly root: HTMLElement, private readonly art: Art, hand: Hand) {
     try { this.screen = new PainterlyScreen(art); root.append(this.screen.canvas); } catch { /* the page takes its place */ }
     root.append(this.page, this.marks);
-    let down: 'hand' | 'view' | undefined, last = { x: 0, y: 0 }, space = false;
+    let down: 'hand' | 'view' | undefined, last = { x: 0, y: 0 }, from: Vec | undefined, space = false;
     const px = (e: MouseEvent) => { const box = root.getBoundingClientRect(), dpr = devicePixelRatio || 1; return { x: (e.clientX - box.left) * dpr, y: (e.clientY - box.top) * dpr }; };
     const spot = (e: MouseEvent): Held => {
       const k = this.scale, p = px(e), x = (p.x - this.foot.x) / k * (this.flip ? -1 : 1), y = (p.y - this.foot.y) / k;
@@ -88,6 +88,7 @@ export class ArtScene {
       root.setPointerCapture(e.pointerId), (last = px(e));
       this.fixed = this.placed;
       down = e.button === 1 || space || !hand.down(spot(e)) ? 'view' : 'hand';
+      from = down === 'view' && !e.button && !space ? last : undefined;
       if (down === 'view') (this.fixed = undefined), (root.style.cursor = 'grabbing');
       if (e.button === 1) e.preventDefault();
     };
@@ -97,7 +98,7 @@ export class ArtScene {
       else if (down) { const p = px(e); this.pan(p.x - last.x, p.y - last.y), (last = p); } else if (this.card) hover(this.at);
     };
     root.onpointerleave = () => { if (!down) (this.at = undefined), (this.over = undefined); };
-    root.onpointerup = root.onpointercancel = (e) => { const was = down; (down = undefined), (this.fixed = undefined); if (was === 'hand') hand.up(); if (was && this.card) hover(spot(e)); };
+    root.onpointerup = root.onpointercancel = (e) => { const was = down; (down = undefined), (this.fixed = undefined); if (was === 'hand') hand.up(); if (from && e.type === 'pointerup') { const p = px(e); if (Math.hypot(p.x - from.x, p.y - from.y) <= 4 * (devicePixelRatio || 1)) hand.miss(); } from = undefined; if (was && this.card) hover(spot(e)); };
     root.ondblclick = (e) => { if (this.card) hand.twice(spot(e)); };
     // As in the level: two fingers or the wheel move it, and a pinch or ⌘ with the wheel zooms.
     let wheel = 0;
@@ -220,7 +221,7 @@ export class ArtScene {
     };
     const { group, band } = this, several = !!band || group.size > 0, shapes = shapesOf(c), ground = this.part === 'ground', { over: hot } = this;
     const fill = (alpha: string) => { (ctx.fillStyle = `#ffd75e${alpha}`), ctx.fill(); };
-    shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch && !several ? '40' : hot?.i === i ? '38' : '1c'); if (several && group.has(`solid:${i}`)) return fill('50'), line('#fff', 2.5); line(!several && ground && i !== this.pick && shapes.length > 1 ? '#b9975a' : '#ffd75e'); });
+    shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch && !several ? '40' : hot?.i === i ? '38' : '1c'); if (several && group.has(`solid:${i}`)) return fill('50'), line('#fff', 2.5); line(!several && ground && i !== this.pick ? '#b9975a' : '#ffd75e'); });
     if (ground && !several && !this.sketch && shapes[this.pick]) this.knobs(shapes[this.pick], knob, hot?.i === this.pick ? hot : undefined);
     if (ground && this.sketch) {
       const { points: all } = this.sketch, next = this.at && [...this.at.tile] as [number, number], so: Drawn = { ...this.sketch, points: next ? [...all, next] : all };
