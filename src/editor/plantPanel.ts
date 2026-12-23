@@ -108,7 +108,7 @@ export function plantLook(t: Thing): string {
   const { size, colour, x, y } = readPlant(t.plant);
   return `<section>${share('plant-size', 'Size', size, SIZES)}${hasColour(t.kind) ? `<h3>${t.kind === 'heather' ? 'Colour of its flowers' : 'Colour'}</h3>${dots('plant-colour', PLANT_COLOURS, colour)}` : ''}
     ${size !== 100 || colour !== 'natural' ? '<button class="wide" data-act="plant-usual">Back to normal</button>' : ''}${x || y ? '<button class="wide" data-act="plant-middle">Middle of the tile</button>' : ''}
-    <p>Drag it to where it should stand. Hold Shift to keep it in the middle of a tile.</p></section>`;
+    <p>Drag it to where it should stand, or use the arrow keys. Hold Shift to line it up with the grid.</p></section>`;
 }
 export function lookAct(doc: LevelDoc, t: Thing, what: string, v: string) {
   const set = (change: Partial<PlantLook>) => {

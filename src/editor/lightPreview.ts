@@ -2,9 +2,9 @@
 // with the numbers the game uses (lighting.ts, valleyClock.ts), and the sunbeams placed in it. Shadows and mist are left to Play.
 
 import type { Vec } from '../movement';
-import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
-import type { Level } from '../world/levelFile';
+import type { Level, Thing } from '../world/levelFile';
+import { spotOf } from '../world/offGrid';
 import { beamLight } from '../world/canopy';
 import { steadyCloud } from '../world/levelWeather';
 import { flicker, glowShares, isLight, lampNumbers, lampPower, moodSky, phaseAt, underCloud } from '../world/lighting';
@@ -34,7 +34,7 @@ function pool(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, sq
 
 export function drawLight(ctx: CanvasRenderingContext2D, l: Level, origin: Vec, scale: number, seconds: number) {
   const { width, height } = ctx.canvas, phase = phaseAt(l.light.time), sky = moodSky(l.light, phase), power = lampPower(sky, l.light), cloud = steadyCloud(l.weather.rain);
-  const spot = (t: Vec) => { const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, (tileAt(l.grid, t.x, t.y)?.h ?? 0) * STEP); return { x: origin.x + p.x * scale, y: origin.y + p.y * scale }; };
+  const spot = (t: Thing) => { const f = spotOf(t), p = project(f.x, f.y, (tileAt(l.grid, t.x, t.y)?.h ?? 0) * STEP); return { x: origin.x + p.x * scale, y: origin.y + p.y * scale }; };
   const lamps = l.things.flatMap((t, i) => {
     if (!isLight(t.kind)) return [];
     const n = lampNumbers({ kind: t.kind, look: t.lamp });

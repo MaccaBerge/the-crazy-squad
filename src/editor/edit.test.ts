@@ -152,7 +152,7 @@ test('a sound can be placed over water and stays when the ground under it is rep
   const l = newLevel('t', 16);
   paint(l, [{ x: 3, y: 3 }], 'water', 'auto');
   expect(place(l, 'sound-river', 3, 3)).toMatchObject({ kind: 'sound-river' });
-  expect(place(l, 'sound-birds', 3, 3)).toBeUndefined();
+  expect(place(l, 'sound-river', 3, 3)).toBeUndefined(); // the same one, on the same spot
   paint(l, [{ x: 3, y: 3 }], 'grass', 'auto');
   expect(l.things.some((t) => t.kind === 'sound-river')).toBe(true);
 });

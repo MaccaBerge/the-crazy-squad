@@ -5,6 +5,7 @@ import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey } from '../world/iso';
 import type { Level, Thing } from '../world/levelFile';
+import { cornerOf } from '../world/offGrid';
 import { flicker, isLight, lampNumbers, LAMP_COLOURS, LIGHTS } from '../world/lighting';
 import { FIRE, FRAMES, furnitureFrame, halves, hangs, isFurniture, lies, ROOM_LIGHT, shell, sizeOf, type Frame, type Shell } from '../world/rooms';
 import type { Art } from './art';
@@ -55,7 +56,7 @@ export function drawRoomLight(ctx: CanvasRenderingContext2D, l: Level, origin: V
   const { width, height } = ctx.canvas, { tint, lamps: power } = ROOM_LIGHT[l.room!.light];
   const spots = l.things.flatMap((t, i) => {
     if (!isLight(t.kind) && t.kind !== 'fireplace') return [];
-    const [dx, dy] = t.kind !== 'fireplace' ? [0.5, 0.5] : t.flip ? [FIRE.y, FIRE.x] : [FIRE.x, FIRE.y], p = project((t.x + dx) * TILE, (t.y + dy) * TILE);
+    const [dx, dy] = t.kind !== 'fireplace' ? [0.5, 0.5] : t.flip ? [FIRE.y, FIRE.x] : [FIRE.x, FIRE.y], c = cornerOf(t), p = project((c.x + dx) * TILE, (c.y + dy) * TILE);
     const n = isLight(t.kind) ? lampNumbers({ kind: t.kind, look: t.lamp }) : { ...LIGHTS.campfire, bright: 1, steady: false, ...LAMP_COLOURS.amber };
     return [{ x: origin.x + p.x * scale, y: origin.y + p.y * scale, ...n, live: Math.min(1, power * n.bright * (n.steady ? 1 : flicker(seconds, i))) }];
   });

@@ -3,7 +3,6 @@
 import type { Level, Thing } from '../world/levelFile';
 import { GROVE_RANGES, PRESET_NAMES, type GrovePreset } from '../world/painterly/groves';
 import { flora, groundCut, isFlora, MATERIALS, type FloraId, type Material } from '../world/painterly/pack';
-import { roam } from '../world/painterly/place';
 import type { Art } from './art';
 import type { LevelDoc } from './document';
 import { stand } from './edit';
@@ -56,17 +55,15 @@ export function natureAct(doc: LevelDoc, n: NatureOptions, what: string, v: stri
 
 /** One plant, stone or log, picked in the level. */
 export function floraPanel(t: Thing): string {
-  const a = flora(t.kind as FloraId), off = !!(t.dx || t.dy), arrow = (v: string, name: string, d: string) => `<button class="wide" data-act="flora-nudge" data-v="${v}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`;
+  const a = flora(t.kind as FloraId), off = !!(t.dx || t.dy), arrow = (v: string, name: string, d: string) => `<button class="wide" data-act="nudge" data-v="${v}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`;
   return `<section>${heading(CATALOGUE[t.kind].name)}<div class="pic"><canvas data-art="thing:${t.kind}"></canvas></div>
       <p>${a.collision.length ? 'Nobody walks through the ringed part.' : 'The squad walks through it.'}</p></section>
     <section><h3>Move it a little</h3><div class="row">${arrow('-1,0', 'Left', 'm14 6-6 6 6 6')}${arrow('1,0', 'Right', 'm10 6 6 6-6 6')}${arrow('0,-1', 'Up', 'm6 14 6-6 6 6')}${arrow('0,1', 'Down', 'm6 10 6 6 6-6')}</div>
-      <p>Or use the arrow keys. It stays on its tile, up to ${roam(a)} px from the middle.</p>${off ? '<button class="wide" data-act="flora-middle">Middle of the tile</button>' : ''}</section>
+      <p>Or use the arrow keys. It can stand anywhere, off the grid too.</p>${off ? '<button class="wide" data-act="flora-middle">Middle of the tile</button>' : ''}</section>
     <section>${toggle('flora-lock', 'Locked', !!t.locked)}<p>A locked plant stays when its area is grown again.</p><div class="row"><button class="wide" data-act="flip">Flip</button><button class="wide" data-act="copy">Copy</button></div><button class="wide" data-act="remove">Remove</button></section>`;
 }
-/** `v` for a nudge: px to the right and down on the screen. */
-export function floraAct(doc: LevelDoc, t: Thing, what: string, v: string) {
+export function floraAct(doc: LevelDoc, t: Thing, what: string) {
   if (!isFlora(t.kind)) return;
-  if (what === 'flora-nudge') { const [x, y] = v.split(',').map(Number); doc.edit(() => stand(t, { x: (t.dx ?? 0) + x + y, y: (t.dy ?? 0) - x + y })); }
   if (what === 'flora-middle') doc.edit(() => stand(t, { x: 0, y: 0 }));
   if (what === 'flora-lock') doc.edit(() => { if (t.locked) delete t.locked; else t.locked = true; });
 }

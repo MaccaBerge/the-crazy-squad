@@ -45,7 +45,7 @@ function poses(scene:Phaser.Scene) {
 }
 
 /** Where tall grass can grow. Deeper snow buries it. */
-const grows=(t:IsoTile|undefined)=>!!t?.tall && t.ground==='grass' && !t.ramp && !t.gate && (t.snow??0)<2;
+const grows=(t:IsoTile|undefined)=>!!t?.tall && t.ground==='grass' && !t.ramp && !t.gate && !t.built && (t.snow??0)<2;
 
 export interface GrassRoot extends Vec {z:number;variant:number}
 /** The tufts on one tile. Where a path cuts a corner off, that corner stays bare. */

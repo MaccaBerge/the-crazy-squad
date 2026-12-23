@@ -5,7 +5,7 @@ import { cellFeet } from '../ai/path';
 import { IsoView } from '../world/isoView';
 import { PainterlyView } from '../world/painterlyView';
 import type { RoomSpot } from '../world/rooms';
-import { atCabinDoor, cabinDoor } from '../world/cabin';
+import { atCabinDoor, cabinDoor, doorTile } from '../world/cabin';
 import { chosenLevel } from '../world/chosenLevel';
 import { isPainterly, useLook } from '../world/look';
 import { denseView } from '../view';
@@ -519,7 +519,7 @@ export class LevelScene extends Phaser.Scene {
     useLook(level.look);
     this.isoName = level.name;
     this.rooms = level.rooms ?? [];
-    this.entrances = (level.cabins ?? []).map((c) => ({ door: cabinDoor(c), room: this.rooms.findIndex((r) => r.door.x === c.x + 3 && r.door.y === c.y + 1) }));
+    this.entrances = (level.cabins ?? []).map((c) => { const d = doorTile(c); return { door: cabinDoor(c), room: this.rooms.findIndex((r) => r.door.x === d.x && r.door.y === d.y) }; });
     if (!chosen) this.reviewSpots(level);
     this.travelled.set(0, 0);
     Object.assign(tuning, windOf(level.weather ?? DEFAULT_SKY));

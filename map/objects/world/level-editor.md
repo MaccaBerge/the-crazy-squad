@@ -34,7 +34,7 @@ The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera
 - **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. `desktop/check.mjs` tries the built app out (`npm run check` in `desktop/`): it shares, paints, saves, reopens, plays, updates and goes back from a broken update, in a folder of its own. `SQUAD_PICTURES=<folder>` keeps pictures of the game too.
 - **Hits:** the buttons `desktop/check.mjs` clicks, by their `data-` names.
 - **Hits:** chosen shortcuts live under `localStorage` key `crazy-squad/editor-keys`, by the names in `LIST` (`shortcuts.ts`), also in the Mac app. Renaming a shortcut there forgets the keys chosen for it.
-- **Hits:** a new thing to place needs a home in `homeOf` (`tools.ts`) and search words in `WORDS` (`find.ts`).
+- **Hits:** a new thing to place needs a home in `homeOf` (`tools.ts`), search words in `WORDS` (`find.ts`), and a line in `hasOffset` (`src/world/offGrid.ts`) if it can stand off the grid.
 - **Does not hit:** the game. It never loads anything from `src/editor/`.
 
 ## Surfaces

@@ -5,6 +5,7 @@
 import { SQUAD } from '../characters';
 import { DOG_NAMES, isDogKind } from '../dogs/kinds';
 import type { CutsceneStep, Spot } from '../story/runner';
+import { spotOf } from './offGrid';
 import { TILE } from './constants';
 import { headCount, newGroup } from './enemies';
 import { tileAt, type IsoGrid } from './iso';
@@ -193,7 +194,7 @@ export function storyRun(things: Thing[], place: (t: Thing) => number): { story:
   const zones: Zone[] = [], story: StoryRun = { puzzles: [], doors: [], scenes: [] };
   for (const t of things) {
     const id = place(t);
-    if (isPuzzle(t.kind)) story.puzzles.push({ id, verb: t.kind, x: (t.x + 0.5) * TILE, y: (t.y + 0.5) * TILE, opens: (t.opens ?? []).flatMap((g) => gateRow(things, g).map(place)), done: false });
+    if (isPuzzle(t.kind)) story.puzzles.push({ id, verb: t.kind, ...spotOf(t), opens: (t.opens ?? []).flatMap((g) => gateRow(things, g).map(place)), done: false });
     if (isDoor(t.kind)) story.doors.push({ id, look: t.kind === 'gate' ? 'gate' : 'water', x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, open: false, flip: t.flip });
     if (!t.scene) continue;
     const steps = film(things, t, place), cause = byId(things, t.scene.start === 'solved' ? t.scene.puzzle : t.scene.start === 'beaten' ? t.scene.group : undefined), r = (t.scene.size - 1) / 2;

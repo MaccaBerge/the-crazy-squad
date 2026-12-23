@@ -31,6 +31,7 @@ In the game a room is a far corner of the level's own grid, so walking, sight, s
 
 ## If you change this
 
+- **Hits:** `src/world/cabin.ts`: `doorTile` finds a cabin's door for the room, the game and the check. A cabin off the grid is closed by `cabinRing`, which the game (`isoView.ts`) and the check (`feetOf`) share, and drawn in `cabinSlices`, which the game and the editor share.
 - **Hits:** `roomPlace`. Treats found in a room are remembered by it, and the editor's Watch names a scene by it.
 - **Hits:** anything that covers the whole grid. Nature, water, snow, sun and weather use `IsoLevel.yard`, the part that is outdoors.
 - **Hits:** the art. Pictures and `roomFrames.json` both come from `node art/rooms.mjs`.

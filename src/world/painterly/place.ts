@@ -35,9 +35,5 @@ export function trunksOf(grid: IsoGrid, id: FloraId, t: Planted): Trunk[] {
   return p.blockers.map((b) => ({ ...b, z, height: a.height }));
 }
 
-/** How far from the middle of its tile it may stand: solid things stay near it, so their tile is the one that is blocked. */
+/** How far from the middle of its tile a level of format 12 could have it. */
 export const roam = (a: Flora) => (a.collision.length ? 4 : a.category === 'detail' ? 7 : 6);
-export function nudge(id: FloraId, off: Vec): { dx: number; dy: number } {
-  const most = roam(flora(id)), keep = (n: number) => Math.max(-most, Math.min(most, Math.round(n))) || 0;
-  return { dx: keep(off.x), dy: keep(off.y) };
-}

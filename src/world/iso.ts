@@ -57,6 +57,7 @@ export interface IsoTile {
   ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ...
   ramp?: Rise; // a ramp or stairs from h up to h + 1
   gate?: boolean; // closed gate blocks the whole tile
+  built?: boolean; // a building off the grid stands on part of it, so nothing grows here
   off?: boolean; // nothing at all: outside the walls of a room (rooms.ts)
   lane?: boolean; // a secret way through: walking a little beside it slides you in, as at stairs
   veil?: boolean; // a hidden path (secrets.ts): walked through, not seen through

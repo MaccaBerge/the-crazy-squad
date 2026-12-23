@@ -8,6 +8,7 @@ import { relink } from '../world/story';
 import { isAir } from '../world/painterly/air';
 import { isFlora } from '../world/painterly/pack';
 import type { Piece } from '../world/tileLook';
+import { offOf } from '../world/offGrid';
 import { blocked, makeRoom, ONLY_ONE, tidyStairs, type Cell } from './edit';
 
 /** Tiles from (x, y), `w` by `h` of them. */
@@ -90,7 +91,7 @@ export function cantStamp(l: Level, s: Stamp, a: Area, ground: boolean): string 
 }
 /** What there is only one of isn't moved by a copy. */
 const isSpare = (l: Level, t: Thing) => ONLY_ONE.includes(t.kind) && l.things.some((o) => o.kind === t.kind);
-const fits = (l: Level, t: Thing, a: Area) => !isSpare(l, t) && !blocked(l, t.kind, a.x + t.x, a.y + t.y);
+const fits = (l: Level, t: Thing, a: Area) => !isSpare(l, t) && !blocked(l, t.kind, a.x + t.x, a.y + t.y, undefined, offOf(t));
 
 /** The height most of these tiles have. */
 function level(heights: number[]): number {

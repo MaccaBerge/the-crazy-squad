@@ -41,7 +41,7 @@ export function brokenStairs(g: IsoGrid): Spot[] {
   });
 }
 /** Everything solid that stands in a level, as the game knows it. */
-export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).flatMap((t) => feetOf(t).map((p) => ({ ...p, z: surfaceZ(l.grid, p.x, p.y), ...(isFlora(t.kind) ? { height: flora(t.kind).height } : {}) })));
+export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).flatMap((t) => feetOf(t).map((p) => ({ ...p, z: surfaceZ(l.grid, p.x, p.y), ...(isFlora(t.kind) ? { height: flora(t.kind).height } : t.kind === 'cabin' ? { height: 48 } : {}) })));
 
 export interface DogRoute { dog: Thing; path: Vec[] } // empty: it never gets to the squad
 /** The way each dog would run to the squad's start, by the game's own path finding. */

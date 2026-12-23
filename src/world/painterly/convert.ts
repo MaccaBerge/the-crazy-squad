@@ -6,7 +6,6 @@ import { isPlant, readLevel, writeLevel, type Level, type Thing } from '../level
 import { DEFAULT_LIGHT } from '../lighting';
 import type { ValleyArt } from '../valleyNature';
 import type { FloraId, Material } from './pack';
-import { nudge } from './place';
 import { layAt, newSoil } from './soil';
 import { PAINTERLY_LIGHT } from './sky';
 
@@ -38,7 +37,7 @@ export function painterlyCopy(from: Level): { level: Level; left: string[] } {
     if (t.kind === 'cabin') return [];
     if (t.kind === 'sunbeam') return [{ kind: 'air-beam', x: t.x, y: t.y }];
     if (!isPlant(t.kind)) return [t];
-    const kind = PLANTS[t.kind], { dx, dy } = nudge(kind, { x: t.plant?.x ?? 0, y: t.plant?.y ?? 0 });
+    const kind = PLANTS[t.kind], dx = t.plant?.x ?? 0, dy = t.plant?.y ?? 0;
     return [{ kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...(dx ? { dx } : {}), ...(dy ? { dy } : {}) }];
   });
   return { level: readLevel(JSON.parse(JSON.stringify(writeLevel(l)))), left };

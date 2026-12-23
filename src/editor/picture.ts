@@ -4,8 +4,10 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
+import { cabinSlices } from '../world/cabin';
+import { cornerOf, spotOf } from '../world/offGrid';
 import { DEFAULT_PLANT, readPlant, type PlantLook } from '../world/plants';
-import { isDog, isPlant, type Level, type Thing } from '../world/levelFile';
+import { footprint, isDog, isPlant, type Level, type Thing } from '../world/levelFile';
 import { FLAMES, LIGHT_ART } from '../world/lightArt';
 import { disguise, isBlock, isSecret, riseOf } from '../world/secrets';
 import { isLight } from '../world/lighting';
@@ -132,13 +134,10 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   const cut = t.kind === 'cabin' ? snowy(art.thing.cabin, 'cabin', tileAt(l.grid, t.x + 1, t.y + 1)?.snow) : art.thing[t.kind];
   if (t.kind === 'cabin') {
     // Cut into upright slices, each sorted by the wall tile behind it, so things beside the cabin sort right.
-    const x = (t.x + 3) * TILE, y = (t.y + 3) * TILE, z = surfaceZ(l.grid, x - 1, y - 1), p = project(x, y, z);
-    return [-3, -2, -1, 0, 1, 2].map((i) => {
-      const from = i === -3 ? 0 : 114 + i * 28, to = i === 2 ? cut.w : 114 + (i + 1) * 28, off = (i + 0.5) * TILE;
-      return { cut: { ...cut, x: from, w: to - from }, ...p, ox: 114 - from, oy: 184, scale: 3 * TILE / 84, depth: sortKey(x - 0.1 + Math.min(off, 0), y - 0.1 - Math.max(off, 0), z), thing: t };
-    });
+    const c = cornerOf(t), x = (c.x + 3) * TILE, y = (c.y + 3) * TILE, z = surfaceZ(l.grid, x - 1, y - 1), p = project(x, y, z);
+    return cabinSlices(c).map(({ from, to, x: sx, y: sy }) => ({ cut: { ...cut, x: cut.x + from, w: to - from }, ...p, ox: 114 - from, oy: 184, scale: 3 * TILE / 84, depth: sortKey(sx, sy, z), thing: t }));
   }
-  const x = mid(t.x), y = mid(t.y), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z + 0.5);
+  const { x, y } = spotOf(t), z = surfaceZ(l.grid, x, y), p = project(x, y, z), depth = sortKey(x, y, z + 0.5);
   const base = { cut, ...p, ox: cut.w / 2, oy: cut.h, scale: 1, depth, thing: t };
   if (isLight(t.kind)) {
     const kind = t.kind, colour = t.lamp?.colour, foot = LIGHT_ART[kind], frame = (tick: number) => art.light(kind, 1 + (tick + t.x * 3 + t.y) % FLAMES, colour), whole = { ...base, ox: foot.x, oy: foot.y, scale: 0.5 };
@@ -160,7 +159,7 @@ export function picture(l: Level, art: Art, use: Use = 'level'): Item[] {
   if (l.room) return [...shellItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))].sort((a, b) => a.depth - b.depth);
   if (l.look === 'painterly') return [...landItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))].sort((a, b) => a.depth - b.depth);
   // Tall grass keeps out of the cabins; the game closes those tiles.
-  const cabins = l.things.filter((t) => t.kind === 'cabin'), inside = (x: number, y: number) => cabins.some((c) => x >= c.x && y >= c.y && x < c.x + 3 && y < c.y + 3);
+  const cabins = l.things.filter((t) => t.kind === 'cabin').flatMap(footprint), inside = (x: number, y: number) => cabins.some(([a, b]) => a === x && b === y);
   const tall = l.grid.tiles.flatMap((t, i) => (t.tall && !inside(i % l.grid.w, Math.floor(i / l.grid.w)) ? rootsOn(l.grid, i % l.grid.w, Math.floor(i / l.grid.w)) : [])).map((r): Item => {
     const cut = art.tall(r.variant, l.look), p = project(r.x, r.y, r.z);
     return { cut, x: Math.round(p.x), y: Math.round(p.y), ox: cut.w / 2, oy: cut.h, scale: 0.5, depth: sortKey(r.x, r.y, r.z + 0.5) };

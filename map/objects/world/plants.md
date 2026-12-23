@@ -36,7 +36,7 @@ What the brush grows is saved as ordinary things, so the game knows nothing of b
 - **Hits:** every saved level, if the wild plants' rules or seed change: ferns and rocks move.
 - **Hits:** code that looks up a plant by its texture name. Match the part before the first `~`, as `summerPalette.ts` and `valleyWeather.ts` do.
 - **Hits:** `terrainShadows.ts`. With more than `WOOD` trees near the view, still shadows are refreshed in turns.
-- **Hits:** the way through a level, if `farthest` grows for trees. With 4 px there is always room between two tiles side by side; `way.test.ts` walks it. Corner to corner, `squeeze` in `way.ts` decides.
+- **Hits:** the way through a level, if `farthest` changes: it is how far a plant grows from the middle by itself. By hand it can stand anywhere (`src/world/offGrid.ts`). `way.test.ts` walks both, and the check may never see a way the game does not have.
 - **Does not hit:** where the squad can walk, if only sizes or colours change. A trunk blocks the same however big or small its tree is drawn.
 
 ## See

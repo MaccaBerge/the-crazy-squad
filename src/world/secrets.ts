@@ -6,6 +6,7 @@ import type { Vec } from '../movement';
 import { TILE } from './constants';
 import { tileAt, type IsoGrid } from './iso';
 import type { Thing } from './levelFile';
+import { offOf } from './offGrid';
 import type { Seek } from './story';
 
 export const SECRET_KINDS = ['hidden', 'wall', 'chest'] as const;
@@ -64,6 +65,7 @@ export interface SecretSpot {
   kind: SecretKind;
   tx: number;
   ty: number;
+  off?: Vec; // a chest that stands off the grid: world px from the middle of that tile
   row: number; // the same for all tiles of one secret
   as?: Disguise;
   rise?: number; // steps tall, when it is drawn as cliff
@@ -79,7 +81,7 @@ export function secretSpots(grid: IsoGrid, things: Thing[], place: (t: Thing) =>
     return [{
       id: place(t), kind: t.kind, tx: t.x, ty: t.y, row: Math.min(...sameSecret(things, t).map(place)),
       ...(as ? { as, hint: !t.secret?.plain } : {}), ...(isBlock(t) ? { rise: riseOf(grid, things, t) } : {}),
-      ...(t.flip ? { flip: true } : {}), ...(t.kind === 'chest' ? { holds: t.secret?.holds ?? 'health' } : {}),
+      ...(t.flip ? { flip: true } : {}), ...(t.kind === 'chest' ? { holds: t.secret?.holds ?? 'health', ...(t.dx || t.dy ? { off: offOf(t) } : {}) } : {}),
     }];
   });
 }
@@ -91,8 +93,8 @@ export const CHEST_REACH = 22;
 /** Times as hard the squad hits with a chest's golden power. */
 export const POWER = 2;
 
-/** The middle of its tile, in world px. */
-export const middleOf = (s: SecretSpot): Vec => ({ x: (s.tx + 0.5) * TILE, y: (s.ty + 0.5) * TILE });
+/** Where it stands: the middle of its tile, in world px, unless it is a chest off the grid. */
+export const middleOf = (s: SecretSpot): Vec => ({ x: (s.tx + 0.5) * TILE + (s.off?.x ?? 0), y: (s.ty + 0.5) * TILE + (s.off?.y ?? 0) });
 
 /** The secrets of one run. It closes the tiles of walls that stand, and opens them when they fall. */
 export class Secrets {

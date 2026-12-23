@@ -54,7 +54,7 @@ export function paintTufts(ctx: CanvasRenderingContext2D) {
 /** The tuft frame on a tile, if one grows there. */
 export function tuftAt(grid: IsoGrid, i: number, j: number, {meadow,seed}: Readonly<Wild> = DEFAULT_WILD, twilight = false) {
   const t=tileAt(grid,i,j)!;
-  if(t.gate || t.ground!=='grass' || t.ramp || (t.snow??0)>1) return; // deeper snow buries it
+  if(t.gate || t.built || t.ground!=='grass' || t.ramp || (t.snow??0)>1) return; // deeper snow buries it
   if(twilight && isBare(grid,i,j)) return;
   const border=[[0,-1],[0,1],[1,0],[-1,0]].map(([x,y])=>tileAt(grid,i+x,j+y));
   if(border.some(n=>n?.ramp || n?.ground==='bridge')) return;
@@ -97,14 +97,14 @@ const SOLID: readonly ValleyArt[] = ['spruce','birch','oak','pine','boulder','st
 export const isTree = (kind: ValleyArt) => SOLID.includes(kind);
 
 /**
- * How far a plant may stand from the middle of its tile, in world px. A trunk stops the squad, so it moves less: from one tile
+ * How far from the middle of its tile a plant grows by itself, in world px. By hand it can stand anywhere. A trunk stops the squad, so it moves less: from one tile
  * to the next beside it there is always room to walk (way.test.ts).
  */
 export const farthest = (kind: ValleyArt) => (isTree(kind) ? 4 : FURTHEST);
 /** Where a plant stands, from the middle of its tile. */
-export function standsAt(kind: ValleyArt, look?: Partial<PlantLook>): { x: number; y: number } {
-  const { x, y } = readPlant(look), far = farthest(kind), keep = (n: number) => Math.max(-far, Math.min(far, n));
-  return { x: keep(x), y: keep(y) };
+export function standsAt(_kind: ValleyArt, look?: Partial<PlantLook>): { x: number; y: number } {
+  const { x, y } = readPlant(look);
+  return { x, y };
 }
 /** A place off the middle for two numbers from 0 to 1. It leans away from water, cliffs, stairs, bridges, paths and bare ground. */
 export function offTheMiddle(grid: IsoGrid, kind: ValleyArt, tx: number, ty: number, u: number, v: number, much = 1) {
@@ -144,7 +144,7 @@ export function understory(grid: IsoGrid, wild: Readonly<Wild> = DEFAULT_WILD, t
   const near = new Set<string>(); // where each kind already stands, or stands beside
   for (let ty=0;ty<grid.h;ty++) for (let tx=0;tx<grid.w;tx++) {
     const tile = tileAt(grid,tx,ty)!;
-    if (tile.gate || tile.path || (tile.ground !== 'grass' && tile.ground !== 'sand')) continue;
+    if (tile.gate || tile.built || tile.path || (tile.ground !== 'grass' && tile.ground !== 'sand')) continue;
     const around = [[1,0],[-1,0],[0,1],[0,-1]].map(([x,y]) => tileAt(grid,tx+x,ty+y));
     if (around.some(t=>t?.ramp || t?.ground === 'bridge')) continue;
     const water = riverFrame(grid,tx,ty);

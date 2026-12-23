@@ -21,7 +21,7 @@ import { DEFAULT_LIGHT, moodSky, phaseAt, type Lamp, type LevelLight } from './l
 import { DEFAULT_SKY, steadyCloud, type LevelWeather } from './levelWeather';
 import { rainfall, wetGround } from './rain';
 import { CHEST, CRACKS, paintChest, paintCracks, paintRubble } from './secretArt';
-import type { SecretSpot } from './secrets';
+import { middleOf, type SecretSpot } from './secrets';
 import { pressure } from './tallGrass';
 import { findFalls } from './tileLook';
 import { daySeconds, ValleyClock } from './valleyClock';
@@ -189,7 +189,7 @@ export class PainterlyView {
       textures.addCanvas('painterly-rubble', halved(paintRubble()));
     }
     for (const s of spots) {
-      const tile = s.ty * grid.w + s.tx, x = (s.tx + 0.5) * TILE, y = (s.ty + 0.5) * TILE, z = surfaceZ(grid, x, y);
+      const tile = s.ty * grid.w + s.tx, { x, y } = middleOf(s), z = surfaceZ(grid, x, y);
       const under = s.kind === 'hidden' ? new Set(spots.filter((o) => o.kind === 'hidden' && o.row === s.row).map((o) => o.ty * grid.w + o.tx)) : undefined;
       if (s.kind === 'chest') {
         const p = this.at(x, y, z), img = scene.add.image(p.x, p.y + 4, 'painterly-chest', 0).setOrigin(0.5, 1).setDepth(this.depthOf(x, y, z + 0.5));
