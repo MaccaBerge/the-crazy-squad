@@ -20,9 +20,13 @@ import { MINIGUN } from './abilities/minigun';
 import { DRONE } from './abilities/drone';
 import { wholeTextures } from './fx/wholeTextures';
 import { fitView, viewSize } from './view';
+import { useMine } from './library/mine';
 
 const density = ["density", "terrain"].includes(new URLSearchParams(location.search).get("map") ?? "");
 const [width, height, zoom] = density ? [768, 512, 1] : viewSize();
+
+// The level that is open in the editor may have art that only this computer has yet.
+if (new URLSearchParams(location.search).get("level") === "draft") await useMine();
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,

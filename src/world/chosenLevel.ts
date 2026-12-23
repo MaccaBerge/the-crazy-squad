@@ -5,11 +5,14 @@ import { DRAFT_KEY } from './draft';
 import type { IsoLevel } from './isoTestLevel';
 import { readLevel, toIsoLevel } from './levelFile';
 
+/** The level that is open in the editor, as a file. */
+export const draftFile = (): unknown => { try { return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? 'null'); } catch { return null; } };
+
 /** A fresh copy each time: the game changes the level while it is played. */
 export function chosenLevel(wanted = new URLSearchParams(location.search).get('level')): IsoLevel | undefined {
   if (!wanted) return;
   try {
-    return toIsoLevel(wanted === 'draft' ? readLevel(JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? 'null')) : levelFile(wanted));
+    return toIsoLevel(wanted === 'draft' ? readLevel(draftFile()) : levelFile(wanted));
   } catch (e) {
     console.error(`?level=${wanted}: ${(e as Error).message} Playing the test level instead.`);
   }

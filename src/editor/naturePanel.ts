@@ -2,12 +2,12 @@
 
 import type { Level, Thing } from '../world/levelFile';
 import { GROVE_RANGES, PRESET_NAMES, type GrovePreset } from '../world/painterly/groves';
-import { flora, groundCut, isFlora, MATERIALS, type FloraId, type Material } from '../world/painterly/pack';
+import { flora, groundCut, isFlora, isUnknown, MATERIALS, type FloraId, type Material } from '../world/painterly/pack';
 import type { Art } from './art';
 import type { LevelDoc } from './document';
 import { stand } from './edit';
 import { dropGrove, growAll, letGo, plantGrove, type NatureOptions } from './nature';
-import { CATALOGUE } from './tools';
+import { CATALOGUE, homeOf } from './tools';
 import { fold, heading, seg, slider, toggle } from './widgets';
 
 export const MATERIAL_NAMES: Record<Material, string> = { 'forest-grass': 'Forest grass', 'deep-floor': 'Deep forest', 'packed-earth': 'Packed earth', trail: 'Trail', 'rocky-ground': 'Rocky ground', 'wet-ground': 'Wet ground' };
@@ -56,11 +56,12 @@ export function natureAct(doc: LevelDoc, n: NatureOptions, what: string, v: stri
 /** One plant, stone or log, picked in the level. */
 export function floraPanel(t: Thing): string {
   const a = flora(t.kind as FloraId), off = !!(t.dx || t.dy), arrow = (v: string, name: string, d: string) => `<button class="wide" data-act="nudge" data-v="${v}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`;
+  const missing = isUnknown(t.kind), planted = homeOf(t.kind) === 'single';
   return `<section>${heading(CATALOGUE[t.kind].name)}<div class="pic"><canvas data-art="thing:${t.kind}"></canvas></div>
-      <p>${a.collision.length ? 'Nobody walks through the ringed part.' : 'The squad walks through it.'}</p></section>
+      <p>${missing ? 'This is from the art library, but its picture is not here yet. It comes with an update, or when it is added on this computer.' : a.collision.length ? 'Nobody walks through the ringed part.' : a.card?.lies ? 'The squad walks on it.' : 'The squad walks through it.'}</p>${a.card ? '<button class="wide" data-act="art-card">Change it in the art library</button>' : ''}</section>
     <section><h3>Move it a little</h3><div class="row">${arrow('-1,0', 'Left', 'm14 6-6 6 6 6')}${arrow('1,0', 'Right', 'm10 6 6 6-6 6')}${arrow('0,-1', 'Up', 'm6 14 6-6 6 6')}${arrow('0,1', 'Down', 'm6 10 6 6 6-6')}</div>
       <p>Or use the arrow keys. It can stand anywhere, off the grid too.</p>${off ? '<button class="wide" data-act="flora-middle">Middle of the tile</button>' : ''}</section>
-    <section>${toggle('flora-lock', 'Locked', !!t.locked)}<p>A locked plant stays when its area is grown again.</p><div class="row"><button class="wide" data-act="flip">Flip</button><button class="wide" data-act="copy">Copy</button></div><button class="wide" data-act="remove">Remove</button></section>`;
+    <section>${planted ? `${toggle('flora-lock', 'Locked', !!t.locked)}<p>A locked plant stays when its area is grown again.</p>` : ''}<div class="row"><button class="wide" data-act="flip">Flip</button><button class="wide" data-act="copy">Copy</button></div><button class="wide" data-act="remove">Remove</button></section>`;
 }
 export function floraAct(doc: LevelDoc, t: Thing, what: string) {
   if (!isFlora(t.kind)) return;

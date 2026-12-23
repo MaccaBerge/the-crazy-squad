@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, shell } from 'electron';
+import { doneArt, keepArt, packages, prepare, watchInbox } from './art.mjs';
 import { check, checkHome } from './check.mjs';
 import { RELEASE, updates } from './updates.mjs';
 import { ICLOUD_FOLDER, readIf, shareLevel, siteFile, workFiles, writeSafely } from './files.mjs';
@@ -72,6 +73,30 @@ async function chooseFolder() {
   if (folder) writeSafely(settingsFile(), JSON.stringify({ ...settings(), folder }));
   return folder;
 }
+
+/** The art folder, once it is chosen (art.mjs). */
+function artFolder() {
+  const { artFolder: folder } = settings();
+  return typeof folder === 'string' && existsSync(folder) ? folder : undefined;
+}
+let unwatch;
+/** Puts the newest rules in the art folder, and tells the page when its inbox changes. */
+function openArt() {
+  const folder = artFolder();
+  unwatch?.(), (unwatch = undefined);
+  if (!folder) return;
+  try { prepare(folder, join(sites.site, 'art-kit')); } catch (e) { console.warn(`The art folder: ${e.message}`); }
+  unwatch = watchInbox(folder, () => win?.webContents.send('art'));
+  return basename(folder);
+}
+async function chooseArt() {
+  const { filePaths: [folder] } = await dialog.showOpenDialog(win, {
+    message: 'Choose the folder ChatGPT and Codex save art in', buttonLabel: 'Use this folder', properties: ['openDirectory', 'createDirectory'],
+  });
+  if (folder) writeSafely(settingsFile(), JSON.stringify({ ...settings(), artFolder: folder }));
+  return folder ? openArt() : undefined;
+}
+const inArt = (work) => (...args) => { const folder = artFolder(); if (!folder) throw new Error('The art folder is not there.'); return work(folder, ...args); };
 
 /** Answers the editor page itself, and nobody else: not a frame, not another address. */
 const answer = (channel, how, work) => ipcMain[how](channel, (event, ...args) => {
@@ -141,6 +166,12 @@ else {
       const { filePaths: [file] } = await dialog.showOpenDialog(win, { defaultPath: levelFolder(), filters: [{ name: 'Levels', extensions: ['json'] }], properties: ['openFile'] });
       return file ? readFile(file, 'utf8') : undefined;
     });
+
+    answer('art:folder', 'handle', openArt);
+    answer('art:choose', 'handle', chooseArt);
+    answer('art:read', 'handle', inArt(packages));
+    answer('art:keep', 'handle', inArt((folder, id, text, png) => keepArt(folder, String(id), String(text), png)));
+    answer('art:done', 'handle', inArt((folder, names) => doneArt(folder, names.map(String))));
 
     answer('update:state', 'handle', offer);
     answer('update:use', 'handle', update);

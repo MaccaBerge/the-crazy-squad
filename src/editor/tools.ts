@@ -1,7 +1,8 @@
 // The tools and everything that can be placed, in the words the editor uses.
 
 import { AIR, AIR_KINDS, isAir, type AirKind } from '../world/painterly/air';
-import { flora, FLORA_IDS, isFlora, type FloraId } from '../world/painterly/pack';
+import { isLib, type LibId } from '../library/card';
+import { flora, FLORA, FLORA_IDS, isFlora, isUnknown, type FloraId } from '../world/painterly/pack';
 import { isIndoors, isPlant, type Look } from '../world/levelFile';
 import { isTwilightOnly } from '../world/valleyNature';
 import { FURNITURE_KINDS } from '../world/rooms';
@@ -57,15 +58,18 @@ export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return')
 
 /** The Painterly Twilight has more plants than one page holds. */
 export const PLANT_CATEGORIES = ['Trees', 'Bushes', 'Rocks', 'Small'] as const;
-export type Category = 'Plants' | (typeof PLANT_CATEGORIES)[number] | 'Build' | 'Furniture' | 'Enemies' | 'Squad' | 'Secrets' | 'Story' | 'Sound' | 'Air';
+/** What there is to build with from the asset library. */
+export const BUILD_CATEGORIES = ['Props', 'Buildings'] as const;
+export type Category = 'Plants' | (typeof PLANT_CATEGORIES)[number] | (typeof BUILD_CATEGORIES)[number] | 'Build' | 'Furniture' | 'Enemies' | 'Squad' | 'Secrets' | 'Story' | 'Sound' | 'Air';
 
-const FLORA_KINDS = { tree: 'Trees', sapling: 'Bushes', understory: 'Bushes', stone: 'Rocks', deadwood: 'Rocks', detail: 'Small' } as const;
-const OWN_NAMES: Partial<Record<FloraId, string>> = { 'twilight-moss-boulder': 'Mossy boulder', 'twilight-slate-outcrop': 'Slate rocks', 'twilight-moss-stone': 'Mossy stone', 'twilight-pinecone': 'Pine cone' };
-const wording = (id: FloraId) => OWN_NAMES[id] ?? id.replace('twilight-', '').replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
-const FLORA_NAMES = Object.fromEntries(FLORA_IDS.map((id) => [id, { name: wording(id), category: FLORA_KINDS[flora(id).category] }])) as Record<FloraId, { name: string; category: Category }>;
+const FLORA_KINDS = { tree: 'Trees', sapling: 'Bushes', understory: 'Bushes', stone: 'Rocks', deadwood: 'Rocks', detail: 'Small', prop: 'Props', building: 'Buildings' } as const;
+const OWN_NAMES: Record<string, string> = { 'twilight-moss-boulder': 'Mossy boulder', 'twilight-slate-outcrop': 'Slate rocks', 'twilight-moss-stone': 'Mossy stone', 'twilight-pinecone': 'Pine cone' };
+const wording = (id: string) => OWN_NAMES[id] ?? id.replace('twilight-', '').replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const FLORA_NAMES = Object.fromEntries(FLORA_IDS.map((id) => [id, { name: wording(id), category: FLORA_KINDS[flora(id).category] }])) as Record<(typeof FLORA_IDS)[number], { name: string; category: Category }>;
 const AIR_NAMES = Object.fromEntries(AIR_KINDS.map((k) => [k, { name: AIR[k].name, category: 'Air' }])) as Record<AirKind, { name: string; category: Category }>;
 
-export const CATALOGUE: Record<Placeable, { name: string; category: Category }> = {
+type OwnKind = Exclude<Placeable, LibId>;
+const OWN: Record<OwnKind, { name: string; category: Category }> = {
   spruce: { name: 'Spruce', category: 'Plants' },
   birch: { name: 'Birch', category: 'Plants' },
   fern: { name: 'Fern', category: 'Plants' },
@@ -130,16 +134,22 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
   window: { name: 'Window', category: 'Furniture' },
   mat: { name: 'Doormat', category: 'Furniture' },
 };
-export const PLACEABLE = Object.keys(CATALOGUE) as Placeable[];
+/** What the editor has by itself. */
+export const PLACEABLE = Object.keys(OWN) as OwnKind[];
+/** That and what is in the asset library now. */
+export const placeables = (): Placeable[] => [...PLACEABLE, ...[...FLORA.keys()].filter((k): k is LibId => isLib(k)).sort((a, b) => CATALOGUE[a].name.localeCompare(CATALOGUE[b].name))];
+const shelved = (k: LibId) => ({ name: FLORA.get(k)?.card?.name ?? `Missing: ${k.slice(4)}`, category: FLORA_KINDS[flora(k).category] as Category });
+/** The name and the home of everything. The library changes while the editor runs, so it is asked each time. */
+export const CATALOGUE = new Proxy(OWN, { get: (own, k) => (isLib(k) ? shelved(k) : own[k as OwnKind]) }) as Record<Placeable, { name: string; category: Category }>;
 
 /** Everything has one home: the tool that puts it down. */
-const HOME: Record<Category, Mode> = { Plants: 'single', Trees: 'single', Bushes: 'single', Rocks: 'single', Small: 'single', Build: 'build', Furniture: 'build', Enemies: 'enemies', Squad: 'goals', Secrets: 'goals', Story: 'story', Sound: 'effects', Air: 'effects' };
+const HOME: Record<Category, Mode> = { Plants: 'single', Trees: 'single', Bushes: 'single', Rocks: 'single', Small: 'single', Props: 'build', Buildings: 'build', Build: 'build', Furniture: 'build', Enemies: 'enemies', Squad: 'goals', Secrets: 'goals', Story: 'story', Sound: 'effects', Air: 'effects' };
 export const homeOf = (k: Placeable): Mode => HOME[CATALOGUE[k].category];
 
 /** What Phase 5I has no picture for, or does in another way. */
 const NOT_PAINTERLY: readonly string[] = ['cabin', 'sunbeam', 'door'];
 /** What there is to place: out in the level, or inside a building. */
-export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley') => (!indoors && (look === 'painterly' ? isPlant(k) || NOT_PAINTERLY.includes(k) : isFlora(k) || isAir(k)) ? false : look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
+export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley'): boolean => (isLib(k) ? !indoors && look === 'painterly' && !isUnknown(k) && !flora(k).card!.retired : !indoors && (look === 'painterly' ? isPlant(k) || NOT_PAINTERLY.includes(k) : isFlora(k) || isAir(k)) ? false : look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
 
-export const inCategory = (category: Category, indoors = false, look: Look = 'valley') => PLACEABLE.filter((k) => CATALOGUE[k].category === category && offered(k, indoors, look));
+export const inCategory = (category: Category, indoors = false, look: Look = 'valley') => placeables().filter((k) => CATALOGUE[k].category === category && offered(k, indoors, look));
 export const nameFor = (k: Placeable, look: Look) => (look === 'twilight' && k === 'heather' ? 'Berry bush' : CATALOGUE[k].name);

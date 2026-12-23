@@ -12,13 +12,13 @@ export const DONE = 'The whole check passed.';
 
 /** A folder for the app's own files, with a shared folder already chosen in it. */
 export function checkHome() {
-  const home = mkdtempSync(join(tmpdir(), 'squad-check-')), folder = join(home, 'Shared');
-  mkdirSync(folder);
-  writeFileSync(join(home, 'settings.json'), JSON.stringify({ folder }));
+  const home = mkdtempSync(join(tmpdir(), 'squad-check-')), folder = join(home, 'Shared'), artFolder = join(home, 'Art');
+  for (const f of [folder, artFolder]) mkdirSync(f);
+  writeFileSync(join(home, 'settings.json'), JSON.stringify({ folder, artFolder }));
   return home;
 }
 
-/** Shares a level, paints, saves, shares again, opens the app's page anew and plays: as a person would, with the mouse. */
+/** Adds new art from the inbox, shares a level, paints, saves, shares again, opens the app's page anew and plays: as a person would, with the mouse. */
 export async function check(win, home, site) {
   const page = win.webContents, shared = join(home, 'Shared');
   const ask = (js) => page.executeJavaScript(js);
@@ -68,9 +68,23 @@ export async function check(win, home, site) {
     await click('#from');
     await until('the game plays after an update', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
   };
+  /** Codex saves a drawing in the inbox, and it is approved. */
+  const art = async () => {
+    const at = join(home, 'Art'), colour = readFileSync(join(at, 'squad-64.hex'), 'utf8').trim().split(/\s+/)[20].replace('#', '');
+    const png = await ask(`(() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 24; c.height = 30; x.fillStyle = '#${colour}'; x.fillRect(4, 6, 15, 20); x.clearRect(7, 9, 5, 3); return c.toDataURL().split(',')[1]; })()`);
+    writeFileSync(join(at, 'inbox/check-box.json'), JSON.stringify({ format: 1, id: 'check-box', name: 'Check box', group: 'prop', frame: [24, 30], foot: [12, 24], blocks: [0.6, 0.6] }));
+    writeFileSync(join(at, 'inbox/check-box.png'), Buffer.from(png, 'base64'));
+    await until('new art is noticed', () => ask("!document.getElementById('newart').hidden"));
+    await click('#newart');
+    await until('new art follows the rules', () => ask("document.querySelector('#artlib [data-do=add]')?.disabled === false"));
+    await click('#artlib [data-do=add]');
+    await until('approved art is in the library folder', () => readdirSync(join(at, 'library/check-box')).length === 2 && !readdirSync(join(at, 'inbox')).length);
+    await click('#artlib [data-do=close]');
+  };
   const ready = () => ask("!document.getElementById('loading') && !!window.desktop");
   try {
     await until('the editor opens', ready);
+    await art();
     await share();
     await until('a level lands in the shared folder', () => inShared().length === 1 && water(sharedLevel()) >= 0);
     let wet = water(sharedLevel());

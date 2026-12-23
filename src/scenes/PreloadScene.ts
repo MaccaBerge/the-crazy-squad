@@ -2,7 +2,9 @@ import * as Phaser from 'phaser';
 import { createAnims, preloadSprites } from '../art/sprites';
 import { SQUAD } from '../characters';
 import { preloadDogs } from '../dogs/dogs';
-import { LEVELS, MADE } from '../levels';
+import { LEVELS, LIBRARY_USED, MADE } from '../levels';
+import { pictureOf, usedIn } from '../library/pictures';
+import { draftFile } from '../world/chosenLevel';
 import { preloadTrees } from '../nature/trees';
 import { preloadSounds } from '../audio/sound';
 import { makeFont } from '../ui/font';
@@ -31,6 +33,7 @@ export class PreloadScene extends Phaser.Scene {
       for (const name of valleyArt) this.load.image('nature:'+name, 'assets/iso/'+name+'.png');
       for (const kind of plantArt) this.load.image(plantKey(kind, true), `assets/iso/twilight/${kind}.png`);
       for (const name of Object.keys(SHEETS) as SheetName[]) this.load.image('painterly:' + name, sheetFile(name));
+      for (const id of new Set([...LIBRARY_USED, ...(ISO ? usedIn([draftFile()]) : [])])) this.load.image('painterly:' + id, pictureOf(id));
       this.load.image('twilight-field', 'assets/iso/twilight/ground.png');
       this.load.spritesheet('meadow-tufts~twilight', 'assets/iso/twilight/tufts.png', { frameWidth: 64, frameHeight: 32 });
       for (const [key, file] of [['banks', 'banks'], ['summer-banks', 'summer-banks'], ['iso-ground', 'pixellab'], ['summer-iso-ground', 'summer-meadow']])

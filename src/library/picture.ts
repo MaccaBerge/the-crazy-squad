@@ -7,7 +7,7 @@ import { cardText, growing, readCard, type Card } from './card';
 /** RGBA bytes, row by row. */
 export interface Pixels { w: number; h: number; px: Uint8Array | Uint8ClampedArray }
 /** `stops`: it can't go into the library like this. The others are only worth a look. */
-export interface Remark { text: string; stops: boolean; fix?: 'colours' }
+export interface Remark { text: string; stops: boolean; fix?: 'colours' | 'same' }
 
 const COLOURS = Object.values(squad).flat().map((c) => parseInt(c.slice(1), 16)), KNOWN = new Set(COLOURS);
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;

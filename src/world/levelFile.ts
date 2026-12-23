@@ -12,8 +12,9 @@ import { cornerOf, hasOffset, offOf, onTile, spotOf } from './offGrid';
 import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Voice } from './levelSound';
 import { isAir, readAir, writeAir, type AirKind, type AirLook } from './painterly/air';
 import { readGrove, writeGrove, type Grove, type GroveFile } from './painterly/groves';
+import { isLib } from '../library/card';
 import { flora, isFlora, type FloraId } from './painterly/pack';
-import { roam } from './painterly/place';
+import { placed, roam, touched } from './painterly/place';
 import { PAINTERLY_LIGHT } from './painterly/sky';
 import { newSoil, readSoil, writeSoil } from './painterly/soil';
 import { isPickupKind, type PickupKind } from './pickups';
@@ -83,7 +84,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -160,7 +161,7 @@ export function writeLevel(l: Level): LevelFile {
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -190,7 +191,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
@@ -223,9 +224,12 @@ function cabinTiles(t: Thing, first: (n: number) => number, end: (n: number) => 
   for (let y = first(c.y); y < end(c.y + CABIN); y++) for (let x = first(c.x); x < end(c.x + CABIN); x++) out.push([x, y]);
   return out;
 }
+/** Something of the library that takes up ground of its own. A trunk or a tuft only has its tile. */
+export const isWide = (k: string) => isLib(k) && flora(k).collision.length > 1;
 /** The tiles a thing covers, also those it only stands on in part. */
 export const footprint = (t: Thing): [number, number][] =>
   t.kind === 'cabin' ? cabinTiles(t, Math.floor, Math.ceil)
+    : isWide(t.kind) ? touched(placed(flora(t.kind as FloraId), t).blockers).map(({ x, y }): [number, number] => [x, y])
     : isFurniture(t.kind) ? Array.from({ length: sizeOf(t)[0] * sizeOf(t)[1] }, (_, i) => [t.x + (i % sizeOf(t)[0]), t.y + Math.floor(i / sizeOf(t)[0])]) : [[t.x, t.y]];
 
 /** The terrain with closed walls where cabins and furniture stand, as the game walks it. */

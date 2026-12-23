@@ -18,6 +18,7 @@
     <button id="undo" aria-label="Undo" title="Undo" data-keys="undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
     <button id="redo" aria-label="Redo" title="Redo" data-keys="redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
     <div id="saved" role="status">Saved</div>
+    <button id="newart" title="New art waits for you" hidden></button>
     <button id="update" hidden></button>
   </div>
   <div>
@@ -44,6 +45,7 @@
   <button id="mapbtn" class="switch" role="switch" aria-checked="false"><span>Level map<i data-shows="map"></i></span><b></b></button><button id="grid" class="switch" role="switch" aria-checked="false"><span>Tile grid<i data-shows="grid"></i></span><b></b></button><button id="dusk" class="switch" role="switch" aria-checked="false"><span>The level's light<i data-shows="light"></i></span><b></b></button>
 </div>
 <div id="find" class="box pop" hidden><input id="query" type="search" placeholder="Try tree, water or light" aria-label="Find anything" autocomplete="off" spellcheck="false"><div id="hits"></div></div>
+<dialog id="artlib" class="box" aria-labelledby="arttitle"></dialog>
 <dialog id="prefs" class="box" aria-labelledby="prefstitle"></dialog>
 <dialog id="press" class="box" aria-labelledby="pressname"></dialog>
 <div id="chip" hidden></div>

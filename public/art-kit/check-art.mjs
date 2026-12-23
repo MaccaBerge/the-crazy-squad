@@ -103,7 +103,8 @@ var FIELDS = [
 	"words",
 	"made",
 	"rev",
-	"retired"
+	"retired",
+	"shows"
 ];
 /** Leaves, needles and stalks move by themselves unless the description says no. */
 var growing = (g) => g === "tree" || g === "bush" || g === "plant";
@@ -132,7 +133,7 @@ function readCard(data) {
 	const id = typeof d.id === "string" ? d.id : "";
 	if (!SLUG.test(id) || id.length > LIMITS.id) no(`"id" must be small letters, numbers and single dashes, like "old-oak", at most ${LIMITS.id} long.`);
 	const name = typeof d.name === "string" ? d.name.trim() : "";
-	if (!name || name.length > LIMITS.name) no(`"name" must be a name of 1 to ${LIMITS.name} letters.`);
+	if (!name || name.length > LIMITS.name || /[<>&"|\n]/.test(name)) no(`"name" must be 1 to ${LIMITS.name} letters, without < > & | or quotation marks.`);
 	if (!GROUPS.includes(d.group)) no(`"group" must be one of: ${GROUPS.join(", ")}.`);
 	const group = d.group, frame = pair("frame", LIMITS.frame, true, "the width and height of one picture in px");
 	const foot = pair("foot", [0, LIMITS.frame[1]], true, "the point in the picture where it stands"), blocks = pair("blocks", LIMITS.blocks, false, "how many tiles nobody walks through");
@@ -151,6 +152,7 @@ function readCard(data) {
 		"note"
 	].includes(k) || typeof v !== "string" || v.length > 400))) no("\"made\" can only have \"by\", \"with\" and \"note\", each a short text.");
 	const cover = yes("cover", false), mirror = yes("mirror", true), retired = yes("retired", false), speed = number("speed", LIMITS.speed, 8), rev = number("rev", [0, 1e6], 0);
+	const shows = Array.isArray(d.shows) && d.shows.length === 4 && d.shows.every((n) => Number.isInteger(n) && n >= 0 && n <= LIMITS.frame[1]) ? d.shows : void 0;
 	if (cover && !blocks[0]) no("\"cover\" is true, but \"blocks\" is [0, 0]. What stops shots has to be solid.");
 	if (wrong.length) return { wrong };
 	return {
@@ -173,7 +175,8 @@ function readCard(data) {
 			words,
 			...made ? { made } : {},
 			rev,
-			retired
+			retired,
+			...shows ? { shows } : {}
 		}
 	};
 }
@@ -199,7 +202,8 @@ function cardText(c) {
 		...c.words.length ? { words: c.words } : {},
 		...c.made ? { made: c.made } : {},
 		...c.rev ? { rev: c.rev } : {},
-		...c.retired ? { retired: true } : {}
+		...c.retired ? { retired: true } : {},
+		...c.shows ? { shows: c.shows } : {}
 	};
 	return JSON.stringify(file, null, 2).replace(/\[\n\s+([^\]{}]*?)\n\s+\]/g, (_, inside) => `[${inside.replace(/\n\s+/g, " ")}]`) + "\n";
 }

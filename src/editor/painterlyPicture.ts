@@ -12,9 +12,9 @@ import { isLight, type Lamp } from '../world/lighting';
 import { isAir, readAir } from '../world/painterly/air';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
-import { flora, isFlora, PASS, type FloraId } from '../world/painterly/pack';
-import { placed } from '../world/painterly/place';
-import { poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
+import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
+import { casts, put } from '../world/painterly/parts';
+import { loopStep, poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
 import { airAt, phaseOf } from '../world/painterly/sky';
 import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
 import { groundAt } from '../world/painterly/soil';
@@ -27,23 +27,22 @@ import type { Art, Cut, Picture } from './art';
 import type { Item } from './picture';
 
 /** Flat ground is under everything, small plants just over it. */
-const GROUND = -4e6, SMALL = -1e6;
+const GROUND = -4e6;
 
 const slabItem = (s: Slab, art: Art): Item => {
   const img = art.painterly[s.sheet], cut = (tick: number): Cut => ({ img, x: s.sx + (s.steps ? ((tick + s.phase!) % s.steps) * PASS.size : 0), y: s.sy, w: s.w, h: s.h });
   return { cut: cut(0), x: s.x + (s.flip ? s.w : 0), y: s.y, ox: 0, oy: 0, scale: 1, depth: s.depth === FLAT ? GROUND : s.depth, flip: s.flip, land: true, ...(s.steps ? { frame: cut } : {}) };
 };
 
-/** One plant, stone or log. */
-export function floraItem(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' | 'y' | 'dx' | 'dy' | 'flip'>, thing?: Thing): Item {
-  const a = flora(kind), p = placed(a, t), z = surfaceZ(l.grid, p.x, p.y), at = project(p.x, p.y, z), h = tileAt(l.grid, t.x, t.y)?.h ?? 0;
-  const low = a.layer === 'ground', depth = !low ? sortKey(p.x, p.y, z) : h ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + 0.5 + (p.x + p.y) * 1e-6 : SMALL + p.x + p.y;
-  return { cut: { img: art.painterly.poses, ...poseCut(kind) }, x: Math.round(at.x), y: Math.round(at.y), ox: a.anchor[0] + POSE_PAD, oy: a.anchor[1], scale: 1, depth, flip: t.flip, thing, plant: a, z, casts: a.canopy };
+/** One plant, stone or log, or something from the asset library. A long one comes in columns, each with a depth of its own. */
+export function floraItems(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' | 'y' | 'dx' | 'dy' | 'flip'>, thing?: Thing): Item[] {
+  const a = flora(kind), { x, y, z, root, parts } = put(l.grid, a, t), cut = poseCut(kind), foot = a.anchor[0] + POSE_PAD, img = art.painterly.poses;
+  return parts.map(({ key, from, to, down }) => ({ cut: { img, x: cut.x + from, y: cut.y, w: to - from, h: cut.h }, x, y, ox: foot - from, oy: a.anchor[1], scale: 1, depth: key, flip: t.flip, thing, plant: a, z, root, down, from, casts: casts(a) }));
 }
 
 /** The list back to front, with small plants over what they grow in front of. The items given stay as they are: the editor keeps them. */
 export function inOrder(items: readonly Item[]): Item[] {
-  const plants = items.filter((i) => i.plant), keys = layered(plants.map((i) => ({ a: i.plant!, x: i.x, y: i.y, z: i.z!, flip: i.flip, key: i.depth }))), up = new Map(plants.map((i, n) => [i, keys[n]]));
+  const plants = items.filter((i) => i.plant), keys = layered(plants.map((i) => { const left = i.x - (i.flip ? i.cut.w - i.ox : i.ox); return { a: i.plant!, x: i.x, y: i.y, z: i.z!, flip: i.flip, down: i.down, span: [left, left + i.cut.w] as const, key: i.depth }; })), up = new Map(plants.map((i, n) => [i, keys[n]]));
   return items.map((i) => { const depth = up.get(i) ?? i.depth; return depth === i.depth ? i : { ...i, depth }; }).sort((a, b) => a.depth - b.depth);
 }
 
@@ -61,10 +60,10 @@ function wall(l: Level, art: Art, t: Thing): Item[] {
 
 /** What a thing is drawn with in this look, or undefined when it is the same in all of them. */
 export function painterlyThing(l: Level, art: Art, t: Thing): Item[] | undefined {
-  if (isFlora(t.kind)) return [floraItem(l, art, t.kind, t, t)];
+  if (isFlora(t.kind)) return floraItems(l, art, t.kind, t, t);
   const as = disguise(t);
   if (as === 'rock' || t.kind === 'wall') return wall(l, art, t);
-  if (as) return [floraItem(l, art, as === 'birch' ? 'twilight-silver-birch' : 'twilight-spruce', t, t)];
+  if (as) return floraItems(l, art, as === 'birch' ? 'twilight-silver-birch' : 'twilight-spruce', t, t);
   const { x, y } = spotOf(t), z = surfaceZ(l.grid, x, y), p = project(x, y, z);
   if (isAir(t.kind)) { const cut = art.thing[t.kind]; return [{ cut, ...p, ox: cut.w / 2, oy: cut.h / 2, scale: 1, depth: 9e9, thing: t, z, mark: true }]; }
 }
@@ -83,6 +82,10 @@ export const landItems = (l: Level, art: Art): Item[] => landNow(l.grid, art).it
 
 /** What the picture is drawn with at one moment. */
 export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean }
+
+const moves = (a: Flora) => a.wind || (a.card?.frames ?? 1) > 1;
+/** The same part of the plant in another pose. */
+const bent = (i: Item, pose: number): Cut => { const c = poseCut(i.plant!.id, pose); return { img: i.cut.img, x: c.x + (i.from ?? 0), y: c.y, w: i.cut.w, h: c.h }; };
 
 /** The editor's own Painterly canvas. */
 export class PainterlyScreen {
@@ -123,8 +126,8 @@ export class PainterlyScreen {
     const rain = (s.lit && steadyRain(l.weather.rain)) || 0, pool = s.lit ? puddlesIn(l.weather, fullPuddles(rain)) : 0;
     if (pool && this.basins !== this.sent) stage.setBasins(basinsOf(l.grid), l.grid), (this.basins = this.sent);
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
-    const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 100 > view.x && i.x - 100 < view.x + view.w && i.y + 60 > view.y && i.y - 120 < view.y + view.h);
-    const quads = seen.map((i) => this.quad(i, i.plant?.wind && !s.still(i.thing) ? { img: i.cut.img, ...poseCut(i.plant.id, windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i)) } : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
+    const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 140 > view.x && i.x - 140 < view.x + view.w && i.y + 130 > view.y && i.y - 260 < view.y + view.h);
+    const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
     const lamps = l.things.flatMap((o): Lamp[] => { if (!isLight(o.kind)) return []; const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
     const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;

@@ -24,10 +24,11 @@ test('every sheet is there in the size the game cuts it by', () => {
 });
 
 test('the 36 plants are the approved ones, inside their sheets', () => {
-  expect([...FLORA.keys()]).toEqual([...FLORA_IDS]);
+  expect([...FLORA.keys()].filter((k) => !k.startsWith('lib:'))).toEqual([...FLORA_IDS]);
   for (const a of FLORA.values()) {
+    if (a.sheet === 'library') continue;
     const [w, h] = SHEETS[a.sheet];
-    expect(a.sx + a.size <= w && a.sy + a.size <= h, a.id).toBe(true);
+    expect(a.sx + a.w <= w && a.sy + a.h <= h, a.id).toBe(true);
   }
   expect(new Set(SQUAD_64).size).toBe(64);
 });

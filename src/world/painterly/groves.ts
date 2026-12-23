@@ -104,7 +104,7 @@ export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, ar
     if (roots.some((q) => Math.hypot(q.X - X, q.Y - Y) < (q.r + r) * (q.r === 4 || r === 4 ? 0.65 : 1))) continue;
     if ([t, ...touched(p.blockers)].some(({ x, y }) => x < 0 || y < 0 || x >= w || y >= h || occupied.has(y * w + x) || !selected.has(y * w + x) || tileAt(g, x, y)!.h !== high || (p.blockers.length > 0 && materialOf(g, x, y).clear))) continue;
     if (a.category !== 'detail') { // nothing that would hide protected ground or whoever stands on it
-      const [left, top, right, bottom] = a.bounds, ox = originX(a, t.flip), from = X + (t.flip ? a.size - right : left) - ox, to = X + (t.flip ? a.size - left : right) - ox;
+      const [left, top, right, bottom] = a.bounds, ox = originX(a, t.flip), from = X + (t.flip ? a.w - right : left) - ox, to = X + (t.flip ? a.w - left : right) - ox;
       if (guards.some((q) => q.x + 9 > from && q.x - 9 < to && q.y > Y + top - a.anchor[1] && q.y - 24 < Y + bottom - a.anchor[1])) continue;
     }
     items.push(t), reserve(t);

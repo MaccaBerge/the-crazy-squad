@@ -1,23 +1,24 @@
 // Finds anything in the editor by everyday words: things to place, tools and settings. No screen, so it has tests.
 
-import { MATERIALS } from '../world/painterly/pack';
+import { isLib, type LibId } from '../library/card';
+import { flora, MATERIALS } from '../world/painterly/pack';
 import type { Look } from '../world/levelFile';
 import type { Ground, Placeable } from './edit';
-import { CATALOGUE, homeOf, nameFor, nameIn, offered, PLACEABLE, toolOf, type Category, type Mode } from './tools';
+import { CATALOGUE, homeOf, nameFor, nameIn, offered, placeables, toolOf, type Category, type Mode } from './tools';
 
 export type SettingsTab = 'sky' | 'weather' | 'sound' | 'look';
 /** Where the search leads. */
-export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; editor?: true }
+export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; editor?: true; art?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
 
 /** The general words for each kind, on top of its name. */
 const KINDS: Record<Category, string> = {
   Plants: 'plant nature forest', Trees: 'tree wood forest plant nature', Bushes: 'bush shrub plant nature forest', Rocks: 'nature forest', Small: 'small detail decoration nature ground',
-  Build: 'building structure', Furniture: 'furniture room inside house', Enemies: 'enemy dog bad guy fight monster', Squad: 'goal squad', Secrets: 'secret hidden find reward goal',
+  Props: 'prop object decoration', Buildings: 'building house structure', Build: 'building structure', Furniture: 'furniture room inside house', Enemies: 'enemy dog bad guy fight monster', Squad: 'goal squad', Secrets: 'secret hidden find reward goal',
   Story: 'story', Sound: 'sound audio noise effect', Air: 'light air effect atmosphere',
 };
 /** More words for each thing. A new thing needs its own here before the editor builds. */
-export const WORDS: Record<Placeable, string> = {
+export const WORDS: Record<Exclude<Placeable, LibId>, string> = {
   spruce: 'tree conifer evergreen christmas', birch: 'tree leaf', fern: 'bush', heather: 'bush flower', granite: 'rock stone', oak: 'tree leaf', pine: 'tree conifer evergreen',
   sapling: 'tree young conifer', 'young-birch': 'tree young leaf', shrub: 'bush', blueberry: 'bush berry fruit', juniper: 'bush conifer', boulder: 'rock stone big', stones: 'rock',
   stump: 'tree dead wood', log: 'tree dead wood trunk', snag: 'dead wood',
@@ -67,15 +68,16 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Nature sounds', 'sound birds crickets water', { settings: 'sound' }],
   ['Look of the level', 'art style valley summer twilight', { settings: 'look' }, 'old'],
   ['Shortcuts', 'keyboard keys hotkeys controls change view editor settings', { editor: true }],
+  ['Art library', 'assets new art inbox pictures submit import add chatgpt codex sprites', { art: true }],
   ['Problems and the way', 'checks blocked wrong errors route walk heights', { checks: true }],
 ];
 const OUTSIDE = (to: Place) => !!to.settings || to.mode === 'height' || to.mode === 'snow' || to.mode === 'plants';
 
 export function entries(look: Look, indoors: boolean): Entry[] {
-  const place = (to: Place) => (to.editor ? 'Editor settings' : to.checks ? 'Checks' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
+  const place = (to: Place) => (to.art ? 'Level menu' : to.editor ? 'Editor settings' : to.checks ? 'Checks' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
   const make = (name: string, words: string, to: Place, kind = ''): Entry => ({ name, kind, words: `${words} ${place(to)}`, where: place(to), to });
   return [
-    ...PLACEABLE.filter((k) => offered(k, indoors, look)).map((k) => make(nameFor(k, look), WORDS[k], { mode: homeOf(k), thing: k }, KINDS[CATALOGUE[k].category])),
+    ...placeables().filter((k) => offered(k, indoors, look)).map((k) => make(nameFor(k, look), isLib(k) ? `art library ${flora(k).card!.words.join(' ')} ${flora(k).card!.group}` : WORDS[k], { mode: homeOf(k), thing: k }, KINDS[CATALOGUE[k].category])),
     ...(indoors ? [] : LAND[look].map((g) => make(GROUNDS[g][0], `ground terrain floor paint ${GROUNDS[g][1]}`, { mode: 'ground', ground: g }))),
     ...REST.filter(([name, , to, only]) => (!only || (only === 'painterly') === (look === 'painterly')) && (!indoors || (!OUTSIDE(to) && name !== 'Copy an area'))).map(([name, words, to]) => make(name, words, to)),
     ...(indoors ? [make('Floor', 'ground paint wall', { mode: 'ground' }), { name: 'Wood or stone, and light', words: 'room settings brightness dim dark wall', where: 'Room settings', to: { settings: 'sky' as const } }] : []),

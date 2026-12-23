@@ -9,7 +9,7 @@ describe('a description', () => {
     expect(readCard(oak)).toEqual({ wrong: [], card: { ...oak, frames: 1, speed: 8, cover: false, lies: false, on: 'land', sways: true, mirror: true, words: [], rev: 0, retired: false } });
   });
   it('comes back the same from its file', () => {
-    for (const more of [{}, { sways: false, cover: true, rev: 3, retired: true }, { group: 'plant', blocks: [0, 0], lies: true, on: 'water', words: ['lily'], made: { by: 'ChatGPT' } }, { group: 'prop', frames: 6, speed: 5, mirror: false }, { group: 'prop', sways: true }]) {
+    for (const more of [{}, { sways: false, cover: true, rev: 3, retired: true }, { group: 'plant', blocks: [0, 0], lies: true, on: 'water', words: ['lily'], made: { by: 'ChatGPT' } }, { group: 'prop', frames: 6, speed: 5, mirror: false }, { group: 'prop', sways: true }, { shows: [1, 2, 90, 95] }]) {
       const { card } = readCard({ ...oak, ...more });
       expect(readCard(JSON.parse(cardText(card!))).card).toEqual(card);
     }
@@ -34,7 +34,7 @@ describe('a description', () => {
 });
 
 describe('what the game makes of it', () => {
-  const as = (more: object, bounds = [10, 5, 80, 92]) => toFlora(readCard({ ...oak, ...more }).card as Card, bounds);
+  const as = (more: object, bounds = [10, 5, 80, 92]) => toFlora({ ...(readCard({ ...oak, ...more }).card as Card), shows: bounds });
   it('fills the ground it stands on with circles, none sticking out', () => {
     expect(circles([0, 0])).toEqual([]);
     expect(circles([0.6, 0.6])).toEqual([[0, 0]]);

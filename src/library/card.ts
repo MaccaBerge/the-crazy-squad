@@ -27,6 +27,7 @@ export interface Card {
   // The app keeps these:
   rev: number; // goes up each time it is approved again
   retired: boolean; // no longer offered; levels that have it keep it
+  shows?: number[]; // left, top, right and bottom of what is drawn in the picture
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -34,7 +35,7 @@ export const isLib = (k: unknown): k is LibId => typeof k === 'string' && k.star
 export const libId = (id: string): LibId => `lib:${id}`;
 export const LIMITS = { frame: [4, 256], blocks: [0, 8], frames: [1, 32], speed: [1, 24], name: 40, id: 48, words: 12 } as const;
 
-const FIELDS = ['format', 'id', 'name', 'group', 'frame', 'frames', 'speed', 'foot', 'blocks', 'cover', 'lies', 'on', 'sways', 'mirror', 'words', 'made', 'rev', 'retired'];
+const FIELDS = ['format', 'id', 'name', 'group', 'frame', 'frames', 'speed', 'foot', 'blocks', 'cover', 'lies', 'on', 'sways', 'mirror', 'words', 'made', 'rev', 'retired', 'shows'];
 /** Leaves, needles and stalks move by themselves unless the description says no. */
 export const growing = (g: Group) => g === 'tree' || g === 'bush' || g === 'plant';
 
@@ -60,7 +61,7 @@ export function readCard(data: unknown): { card?: Card; wrong: string[] } {
   const id = typeof d.id === 'string' ? d.id : '';
   if (!SLUG.test(id) || id.length > LIMITS.id) no(`"id" must be small letters, numbers and single dashes, like "old-oak", at most ${LIMITS.id} long.`);
   const name = typeof d.name === 'string' ? d.name.trim() : '';
-  if (!name || name.length > LIMITS.name) no(`"name" must be a name of 1 to ${LIMITS.name} letters.`);
+  if (!name || name.length > LIMITS.name || /[<>&"|\n]/.test(name)) no(`"name" must be 1 to ${LIMITS.name} letters, without < > & | or quotation marks.`);
   if (!GROUPS.includes(d.group as Group)) no(`"group" must be one of: ${GROUPS.join(', ')}.`);
   const group = d.group as Group, frame = pair('frame', LIMITS.frame, true, 'the width and height of one picture in px');
   const foot = pair('foot', [0, LIMITS.frame[1]], true, 'the point in the picture where it stands'), blocks = pair('blocks', LIMITS.blocks, false, 'how many tiles nobody walks through');
@@ -75,9 +76,10 @@ export function readCard(data: unknown): { card?: Card; wrong: string[] } {
   const made = d.made as Card['made'];
   if (made !== undefined && (!made || typeof made !== 'object' || Array.isArray(made) || Object.entries(made).some(([k, v]) => !['by', 'with', 'note'].includes(k) || typeof v !== 'string' || v.length > 400))) no('"made" can only have "by", "with" and "note", each a short text.');
   const cover = yes('cover', false), mirror = yes('mirror', true), retired = yes('retired', false), speed = number('speed', LIMITS.speed, 8), rev = number('rev', [0, 1e6], 0);
+  const shows = Array.isArray(d.shows) && d.shows.length === 4 && d.shows.every((n) => Number.isInteger(n) && n >= 0 && n <= LIMITS.frame[1]) ? (d.shows as number[]) : undefined;
   if (cover && !blocks[0]) no('"cover" is true, but "blocks" is [0, 0]. What stops shots has to be solid.');
   if (wrong.length) return { wrong };
-  return { wrong, card: { format: 1, id, name, group, frame, frames, speed, foot, blocks, cover, lies, on: d.on === 'water' ? 'water' : 'land', sways: sways && frames === 1, mirror, words: words as string[], ...(made ? { made } : {}), rev, retired } };
+  return { wrong, card: { format: 1, id, name, group, frame, frames, speed, foot, blocks, cover, lies, on: d.on === 'water' ? 'water' : 'land', sways: sways && frames === 1, mirror, words: words as string[], ...(made ? { made } : {}), rev, retired, ...(shows ? { shows } : {}) } };
 }
 
 /** The description as a file: what is as usual is left out, and the order never changes. */
@@ -85,24 +87,25 @@ export function cardText(c: Card): string {
   const file = {
     format: 1, id: c.id, name: c.name, group: c.group, frame: c.frame, ...(c.frames > 1 ? { frames: c.frames, speed: c.speed } : {}), foot: c.foot, blocks: c.blocks,
     ...(c.cover ? { cover: true } : {}), ...(c.lies ? { lies: true } : {}), ...(c.on === 'water' ? { on: 'water' } : {}), ...(c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {}), ...(c.mirror ? {} : { mirror: false }),
-    ...(c.words.length ? { words: c.words } : {}), ...(c.made ? { made: c.made } : {}), ...(c.rev ? { rev: c.rev } : {}), ...(c.retired ? { retired: true } : {}),
+    ...(c.words.length ? { words: c.words } : {}), ...(c.made ? { made: c.made } : {}), ...(c.rev ? { rev: c.rev } : {}), ...(c.retired ? { retired: true } : {}), ...(c.shows ? { shows: c.shows } : {}),
   };
   return JSON.stringify(file, null, 2).replace(/\[\n\s+([^\]{}]*?)\n\s+\]/g, (_, inside: string) => `[${inside.replace(/\n\s+/g, ' ')}]`) + '\n';
 }
 
 const R = 5; // px: what the game's trunks measure
 /** The middles of the circles that fill the ground it stands on, in world px from the foot. */
-export function circles([w, h]: readonly [number, number]): number[][] {
+export function circles([w, h]: readonly number[]): number[][] {
   if (!w || !h) return [];
-  const along = (tiles: number) => { const free = Math.max(0, tiles * 16 / 2 - R), n = Math.ceil(2 * free / 8) + 1; return n < 2 ? [0] : Array.from({ length: n }, (_, i) => Math.round((2 * i / (n - 1) - 1) * free * 10) / 10); };
+  const along = (tiles: number) => { const free = Math.max(0, tiles * 16 / 2 - R), n = Math.ceil(2 * free / 9) + 1; return n < 2 ? [0] : Array.from({ length: n }, (_, i) => Math.round((2 * i / (n - 1) - 1) * free * 10) / 10); };
   return along(w).flatMap((x) => along(h).map((y) => [x, y]));
 }
 
 const CATEGORY: Record<Group, FloraCategory> = { tree: 'tree', bush: 'understory', plant: 'detail', stone: 'stone', wood: 'deadwood', prop: 'prop', building: 'building' };
 const LOW = 14; // px: shorter than this, and whoever walks there is drawn over it
 
-/** As the game and the editor know it. `bounds`: left, top, right and bottom of what shows. */
-export function toFlora(c: Card, bounds: number[]): Flora {
+/** As the game and the editor know it. */
+export function toFlora(c: Card): Flora {
+  const bounds = c.shows ?? [0, 0, ...c.frame];
   const tall = Math.max(0, c.foot[1] - bounds[1]), low = c.lies || (!c.blocks[0] && tall <= LOW);
   return {
     id: libId(c.id), category: CATEGORY[c.group], sheet: 'library', w: c.frame[0], h: c.frame[1], sx: 0, sy: 0, anchor: c.foot, bounds,
