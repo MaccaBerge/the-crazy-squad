@@ -19,6 +19,7 @@ const READS = {
   tone: (n: number) => (n > 0 ? `+${n}` : `${n}`),
   tiles: (n: number) => `${n} tiles`,
   minutes: (n: number) => `${n} min`,
+  px: (n: number) => `${(n / 16).toFixed(1)} tiles`,
 };
 /** A named slider. While it is dragged only its number changes, so it stays in the hand (`moved`). */
 export const slider = (act: string, label: string, value: number, [min, max]: readonly [number, number], reads: keyof typeof READS, step = 5, bare = false) =>

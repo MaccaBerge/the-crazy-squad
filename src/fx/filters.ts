@@ -4,6 +4,7 @@ import { ShockwaveNode } from './shockwave';
 import { ReflectNode } from './reflect';
 import { WindNode } from './wind';
 import { EdgesNode } from './edges';
+import { Squad64Node } from './squad64';
 
 const registered = new WeakSet<Phaser.Game>();
 
@@ -20,6 +21,7 @@ export function registerFilters(game: Phaser.Game) {
   nodes.addNodeConstructor('FilterWind', WindNode);
   nodes.addNodeConstructor('FilterReflect', ReflectNode);
   nodes.addNodeConstructor('FilterEdges', EdgesNode);
+  nodes.addNodeConstructor('FilterSquad64', Squad64Node);
   registered.add(game);
   return true;
 }

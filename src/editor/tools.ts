@@ -1,6 +1,8 @@
 // The tools and everything that can be placed, in the words the editor uses.
 
-import { isIndoors, type Look } from '../world/levelFile';
+import { AIR, AIR_KINDS, isAir, type AirKind } from '../world/painterly/air';
+import { flora, FLORA_IDS, isFlora, type FloraId } from '../world/painterly/pack';
+import { isIndoors, isPlant, type Look } from '../world/levelFile';
 import { isTwilightOnly } from '../world/valleyNature';
 import { FURNITURE_KINDS } from '../world/rooms';
 import type { Placeable } from './edit';
@@ -28,11 +30,20 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
 export const INDOOR_TOOLS: readonly ToolId[] = ['move', 'ground', 'things', 'erase', 'light', 'story', 'enemies', 'secrets', 'sound'];
 
 /** What a tool says it does. Inside a building there is a floor to click, not a level. */
-export const hintOf = (id: ToolId, indoors: boolean) => id === 'ground' && indoors ? 'Drag to lay floor. The walls follow by themselves.' : id === 'erase' && indoors ? 'Click or drag over what should go. The floor stays.' : id === 'things' && indoors ? 'Click the floor to place, or drag something in from the right.' : TOOLS.find((t) => t.id === id)!.hint;
+export const hintOf = (id: ToolId, indoors: boolean, look?: Look) => look === 'painterly' && !indoors && id === 'plants' ? 'Drag to pick an area. Return plants it, Esc lets it go.' : look === 'painterly' && !indoors && id === 'light' ? 'Click the level to place light or air. Click a sign to change it.' : id === 'ground' && indoors ? 'Drag to lay floor. The walls follow by themselves.' : id === 'erase' && indoors ? 'Click or drag over what should go. The floor stays.' : id === 'things' && indoors ? 'Click the floor to place, or drag something in from the right.' : TOOLS.find((t) => t.id === id)!.hint;
 export const nameIn = (id: ToolId, indoors: boolean) => (id === 'ground' && indoors ? 'Floor' : TOOLS.find((t) => t.id === id)!.name);
 
+/** The Painterly Twilight has more plants than one page holds. */
+export const PAINTERLY_CATEGORIES = ['Trees', 'Bushes', 'Rocks', 'Small', 'Enemies', 'Build', 'Squad'] as const;
+export const categoriesOf = (look: Look) => (look === 'painterly' ? PAINTERLY_CATEGORIES : CATEGORIES);
 export const CATEGORIES = ['Plants', 'Enemies', 'Build', 'Squad'] as const, INDOOR_CATEGORIES = ['Furniture', 'Enemies', 'Build', 'Squad'] as const;
-export type Category = (typeof CATEGORIES)[number] | 'Furniture' | 'Story' | 'Secrets' | 'Sound'; // those three have a tool of their own
+export type Category = (typeof CATEGORIES)[number] | 'Trees' | 'Bushes' | 'Rocks' | 'Small' | 'Furniture' | 'Story' | 'Secrets' | 'Sound' | 'Air'; // the last four have a tool of their own
+
+const FLORA_KINDS = { tree: 'Trees', sapling: 'Bushes', understory: 'Bushes', stone: 'Rocks', deadwood: 'Rocks', detail: 'Small' } as const;
+const OWN_NAMES: Partial<Record<FloraId, string>> = { 'twilight-moss-boulder': 'Mossy boulder', 'twilight-slate-outcrop': 'Slate rocks', 'twilight-moss-stone': 'Mossy stone', 'twilight-pinecone': 'Pine cone' };
+const wording = (id: FloraId) => OWN_NAMES[id] ?? id.replace('twilight-', '').replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+const FLORA_NAMES = Object.fromEntries(FLORA_IDS.map((id) => [id, { name: wording(id), category: FLORA_KINDS[flora(id).category] }])) as Record<FloraId, { name: string; category: Category }>;
+const AIR_NAMES = Object.fromEntries(AIR_KINDS.map((k) => [k, { name: AIR[k].name, category: 'Air' }])) as Record<AirKind, { name: string; category: Category }>;
 
 export const CATALOGUE: Record<Placeable, { name: string; category: Category }> = {
   spruce: { name: 'Spruce', category: 'Plants' },
@@ -81,6 +92,8 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
   'sound-crickets': { name: 'Crickets', category: 'Sound' },
   start: { name: 'Squad start', category: 'Squad' },
   checkpoint: { name: 'Checkpoint', category: 'Squad' },
+  ...FLORA_NAMES,
+  ...AIR_NAMES,
   exit: { name: 'Exit', category: 'Squad' },
   treat: { name: 'Cat treat', category: 'Squad' },
   heal: { name: 'Dog treat', category: 'Squad' },
@@ -100,7 +113,9 @@ export const CATALOGUE: Record<Placeable, { name: string; category: Category }> 
 export const PLACEABLE = Object.keys(CATALOGUE) as Placeable[];
 
 /** What there is to place: out in the level, or inside a building. */
-export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley') => (look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
+/** What Phase 5I has no picture for, or does in another way. */
+const NOT_PAINTERLY: readonly string[] = ['cabin', 'sunbeam', 'door'];
+export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley') => (!indoors && (look === 'painterly' ? isPlant(k) || NOT_PAINTERLY.includes(k) : isFlora(k) || isAir(k)) ? false : look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
 
 export function search(query: string, category: Category, indoors = false, look: Look = 'valley'): Placeable[] {
   const q = query.trim().toLowerCase();

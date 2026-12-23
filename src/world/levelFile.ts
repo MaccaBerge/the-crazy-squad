@@ -9,6 +9,12 @@ import type { IsoLevel } from './isoTestLevel';
 import { DEFAULT_SKY, readWeather, writeWeather, type LevelWeather } from './levelWeather';
 import { DEFAULT_LIGHT, isLight, newLight, readLight, writeLamp, writeLight, type LampLook, type LevelLight, type LightKind } from './lighting';
 import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Voice } from './levelSound';
+import { isAir, readAir, writeAir, type AirKind, type AirLook } from './painterly/air';
+import { readGrove, writeGrove, type Grove, type GroveFile } from './painterly/groves';
+import { isFlora, type FloraId } from './painterly/pack';
+import { nudge } from './painterly/place';
+import { PAINTERLY_LIGHT } from './painterly/sky';
+import { newSoil, readSoil, writeSoil } from './painterly/soil';
 import { isPickupKind, type PickupKind } from './pickups';
 import { DEFAULT_WILD, readWild, writePlant, writeWild, type PlantLook, type Wild } from './plants';
 import { isStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
@@ -21,14 +27,15 @@ import { readFloors, writeFloors } from './twilight';
 import { isTwilightOnly, plantArt, treeArt, type ValleyArt } from './valleyNature';
 import type { Zone } from './zones';
 
-export const LOOKS = ['valley', 'summer', 'twilight'] as const;
+/** `painterly` is the Painterly Twilight of Phase 5I (painterly/). `twilight` is its first version, for the levels made with it. */
+export const LOOKS = ['valley', 'summer', 'twilight', 'painterly'] as const;
 export type Look = (typeof LOOKS)[number];
 export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 64;
 export const CABIN = 3; // tiles per wall
 
 export const isPlant = (k: string): k is ValleyArt => (plantArt as readonly string[]).includes(k);
-export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind | LightKind | 'sunbeam' | StoryKind | 'group' | SecretKind | SoundKind | FurnitureKind;
-const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin', 'sunbeam', 'group'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k) || isLight(k) || isStory(k) || isSecret(k) || isSound(k) || isFurniture(k));
+export type ThingKind = 'start' | 'exit' | 'checkpoint' | 'cabin' | PickupKind | ValleyArt | DogKind | LightKind | 'sunbeam' | StoryKind | 'group' | SecretKind | SoundKind | FurnitureKind | FloraId | AirKind;
+const isThing = (k: unknown): k is ThingKind => typeof k === 'string' && (['start', 'exit', 'checkpoint', 'cabin', 'sunbeam', 'group'].includes(k) || isPickupKind(k) || isPlant(k) || isDogKind(k) || isLight(k) || isStory(k) || isSecret(k) || isSound(k) || isFurniture(k) || isFlora(k) || isAir(k));
 /** What can be inside a building: everything but nature, and what is about getting to another level. */
 export const isIndoors = (k: ThingKind) => isFurniture(k) || isPickupKind(k) || isDog(k) || isLight(k) || isSound(k) || (isStory(k) && k !== 'crossing') || k === 'group' || k === 'chest' || k === 'checkpoint' || k === 'start';
 export const isDog = (k: ThingKind): k is DogKind => (DOG_KINDS as readonly string[]).includes(k);
@@ -50,6 +57,12 @@ export interface Thing {
   dog?: DogPlan;
   group?: Group;
   secret?: Secret; // secrets only (secrets.ts)
+  // Painterly Twilight only (painterly/):
+  dx?: number; // a plant or light in the air: world px from the middle of its tile
+  dy?: number;
+  made?: number; // the grove that grew it; a plant changed by hand has none
+  locked?: boolean; // a plant that growing again leaves alone
+  air?: Partial<AirLook>; // light or air in one place: what is not as usual about it
   inside?: Level; // a building the squad can go into (rooms.ts); without it, the cabin's painted room
   place?: number; // only in the game: which spot of which building it stands on
 }
@@ -64,11 +77,12 @@ export interface Level {
   sound: LevelSound;
   grid: IsoGrid;
   things: Thing[];
+  groves?: Grove[]; // Painterly Twilight only: areas the nature brush planted
   room?: Room; // set when this is the inside of a building
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -83,6 +97,9 @@ export interface LevelFile {
   tall?: string[]; // ^ where tall grass grows
   wild?: Partial<Wild>; // what grows by itself, when it isn't as usual
   snow?: string[]; // how deep snow lies: . none, 1 a dusting, 2 snow, 3 deep
+  soil?: string[]; // painterly: the ground on every corner, a row and a column more than there are tiles (painterly/soil.ts)
+  keep?: string[]; // painterly: # where nothing may grow
+  groves?: GroveFile[]; // painterly: what the nature brush planted
   things: ThingFile[];
 }
 export type ThingFile = Omit<Thing, 'inside' | 'place'> & { inside?: RoomFile };
@@ -102,9 +119,23 @@ function voiceField(t: Thing): Pick<Thing, 'voice'> { const voice = isSound(t.ki
 /** A plant's own look, when it has one. */
 function plantField(t: Thing): Pick<Thing, 'plant'> { const plant = isPlant(t.kind) ? writePlant(t.plant) : undefined; return plant ? { plant } : {}; }
 
+/** What a plant or light of the Painterly Twilight has of its own. */
+function painterlyFields(t: Thing): Partial<Thing> {
+  const plant = isFlora(t.kind), air = isAir(t.kind);
+  if (!plant && !air) return {};
+  const { dx, dy } = isFlora(t.kind) ? nudge(t.kind, { x: t.dx ?? 0, y: t.dy ?? 0 }) : { dx: Math.max(-7, Math.min(7, Math.round(t.dx ?? 0))) || 0, dy: Math.max(-7, Math.min(7, Math.round(t.dy ?? 0))) || 0 };
+  const look = isAir(t.kind) ? writeAir(t.kind, t.air) : undefined;
+  return { ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(plant && Number.isInteger(t.made) ? { made: t.made } : {}), ...(plant && t.locked ? { locked: true } : {}), ...(look ? { air: look } : {}) };
+}
+
 /** A thing with every field checked and in a fixed order. For reading a file and for writing one. */
-const plain = (t: Omit<Thing, 'inside'>, grid: IsoGrid): Omit<Thing, 'inside'> => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...voiceField(t), ...plantField(t), ...storyFields(t), ...enemyFields(t, grid), ...secretFields(t) });
+const plain = (t: Omit<Thing, 'inside'>, grid: IsoGrid): Omit<Thing, 'inside'> => ({ kind: t.kind, x: t.x, y: t.y, ...(t.flip ? { flip: true } : {}), ...lampField(t), ...voiceField(t), ...plantField(t), ...storyFields(t), ...enemyFields(t, grid), ...secretFields(t), ...painterlyFields(t) });
 const writeInside = ({ grid, things, room }: Level): RoomFile => ({ ...(room!.look !== 'wood' ? { look: room!.look } : {}), ...(room!.light !== 'bright' ? { light: room!.light } : {}), floor: writeFloor(grid), things: things.map((t) => plain(t, grid)) });
+
+function painterlyRows(l: Level, rows: (f: (t: IsoTile) => string) => string[]): Pick<LevelFile, 'soil' | 'keep' | 'groves'> {
+  const keep = l.grid.tiles.some((t) => t.keep) ? rows((t) => (t.keep ? '#' : '.')) : undefined, groves = l.groves?.filter((g) => g.cells.length).map((g) => writeGrove(g, l.grid.w));
+  return { soil: writeSoil(l.grid) ?? writeSoil({ ...l.grid, soil: newSoil(l.grid.w, l.grid.h) }), ...(keep ? { keep } : {}), ...(groves?.length ? { groves } : {}) };
+}
 
 export function writeLevel(l: Level): LevelFile {
   const { w, h, tiles } = l.grid, pieces: Record<string, Piece> = {};
@@ -124,7 +155,7 @@ export function writeLevel(l: Level): LevelFile {
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -132,6 +163,7 @@ export function writeLevel(l: Level): LevelFile {
     ...(tall ? { tall } : {}),
     ...(wild ? { wild } : {}),
     ...(sound ? { sound } : {}),
+    ...(l.look === 'painterly' ? painterlyRows(l, rows) : {}),
     things,
   };
 }
@@ -153,7 +185,8 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
   if (!(w >= least && w <= most && h >= least && h <= most) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
@@ -166,12 +199,17 @@ export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Lev
     if (typeof piece === 'string' && (/^p\d+$/.test(piece) && +piece.slice(1) < 16 || /^s\d+$/.test(piece) && +piece.slice(1) < 512)) t.piece = piece;
     return t;
   });
-  const grid = { w, h, tiles };
+  const grid: IsoGrid = { w, h, tiles }, painterly = f.look === 'painterly';
+  if (painterly) {
+    grid.soil = readSoil(grid, f.soil);
+    if (block(f.keep)) tiles.forEach((t, i) => { if (f.keep![Math.floor(i / w)][i % w] === '#') t.keep = true; });
+  }
   readSnow(grid, f.snow);
   readTall(grid, f.tall);
   readFloors(grid, f.floor);
-  const things = readThings(f.things, grid, (t) => !isFurniture(t.kind));
-  return { name: String(f.name || 'Untitled').slice(0, 40), look: LOOKS.includes(f.look) ? f.look : 'valley', scatter: f.scatter !== false, wild: readWild(f.wild), light: readLight(f.light), weather: readWeather(f.weather), sound: readSound(f.sound), grid, things };
+  const things = readThings(f.things, grid, (t) => !isFurniture(t.kind) && (painterly || !(isFlora(t.kind) || isAir(t.kind))));
+  const groves = painterly && Array.isArray(f.groves) ? f.groves.flatMap((g) => readGrove(g, grid) ?? []) : [];
+  return { name: String(f.name || 'Untitled').slice(0, 40), look: f.look ?? 'valley', ...(groves.length ? { groves } : {}), scatter: f.scatter !== false, wild: readWild(f.wild), light: readLight(f.light), weather: readWeather(f.weather), sound: readSound(f.sound), grid, things };
 }
 
 /** The tiles a thing covers. */
@@ -195,7 +233,7 @@ export function toIsoLevel(from: Level): IsoLevel {
   const grid = walls(l), yard = rooms.length ? { ...from.grid, tiles: from.grid.tiles.map((_, i) => tileAt(grid, i % from.grid.w, Math.floor(i / from.grid.w))!) } : grid, mid = (n: number) => n * TILE + TILE / 2;
   // Playing from inside a building, the editor puts a start there.
   const start = l.things.filter((t) => t.kind === 'start').pop() ?? { x: grid.w >> 1, y: grid.h >> 1 };
-  const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [], lights: NonNullable<IsoLevel['lights']> = [], beams: NonNullable<IsoLevel['beams']> = [], sounds: NonNullable<IsoLevel['sounds']> = [];
+  const zones: Zone[] = [], pickups: NonNullable<IsoLevel['run']>['pickups'] = [], dogs: IsoLevel['dogs'] = [], plants: NonNullable<IsoLevel['plants']> = [], lights: NonNullable<IsoLevel['lights']> = [], beams: NonNullable<IsoLevel['beams']> = [], flora: NonNullable<IsoLevel['flora']> = [], air: NonNullable<IsoLevel['air']> = [], sounds: NonNullable<IsoLevel['sounds']> = [];
   for (const t of l.things) {
     const id = placeId(t), box = { x: t.x * TILE, y: t.y * TILE, w: TILE, h: TILE, props: {} };
     if (t.kind === 'exit') zones.push({ id, kind: 'LevelExit', ...box });
@@ -204,12 +242,20 @@ export function toIsoLevel(from: Level): IsoLevel {
     else if (isDog(t.kind)) dogs.push({ kind: t.kind, tx: t.x, ty: t.y, ...t.dog });
     else if (isPlant(t.kind)) plants.push({ kind: t.kind, tx: t.x, ty: t.y, flip: t.flip, ...(t.plant ? { look: t.plant } : {}) });
     else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: t.x, ty: t.y, ...(t.lamp ? { look: t.lamp } : {}) });
+    else if (isFlora(t.kind)) flora.push({ kind: t.kind, x: t.x, y: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, flip: !!t.flip });
+    else if (isAir(t.kind)) air.push({ kind: t.kind, tx: t.x, ty: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, look: readAir(t.kind, t.air) });
     else if (t.kind === 'sunbeam') beams.push({ tx: t.x, ty: t.y });
     else if (isSound(t.kind)) sounds.push({ loop: loopOf(t.kind), x: t.x + 0.5, y: t.y + 0.5, ...readVoice(t.kind, t.voice) });
   }
   const homes = l.things.filter((t) => t.kind === 'cabin'), story = storyRun(l.things, placeId);
   zones.push(...story.zones);
-  return { name: l.name, look: l.look, light: l.light, weather: l.weather, sound: l.sound, sounds, lights, beams, secrets: secretSpots(l.grid, l.things, placeId), grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, scatter: l.scatter, wild: l.wild, falls: findFalls(yard), run: { zones, pickups, story: story.story, groups: groupRuns(l.things, placeId) }, cabins: homes.map(({ x, y }) => ({ x, y })), rooms, yard };
+  return { name: l.name, look: l.look, light: l.light, weather: l.weather, sound: l.sound, sounds, lights, beams, secrets: secretSpots(l.grid, l.things, placeId), grid, spawn: { x: mid(start.x), y: mid(start.y) }, dogs, trees: [], plants, flora, air, scatter: l.scatter, wild: l.wild, falls: findFalls(yard), run: { zones, pickups, story: story.story, groups: groupRuns(l.things, placeId) }, cabins: homes.map(({ x, y }) => ({ x, y })), rooms, yard };
+}
+
+/** A new level in the Painterly Twilight: forest grass, in the light that look was approved in. */
+export function newPainterly(name: string, size = 32): Level {
+  const l = newLevel(name, size);
+  return { ...l, look: 'painterly', scatter: false, light: PAINTERLY_LIGHT(DEFAULT_LIGHT), weather: { ...DEFAULT_SKY, rain: 'clear' }, grid: { ...l.grid, soil: newSoil(size, size) } };
 }
 
 export function newLevel(name: string, size = 32): Level {

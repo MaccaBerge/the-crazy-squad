@@ -10,6 +10,7 @@
 - [Level file](level-file.md) - The isometric level format, and how a level file becomes what the game plays (verified)
 - [Map constants](map-constants.md) - Tile size, layer and object names Tiled must use (verified)
 - [Map loading](map-loading.md) - Tiled maps to layers and colliders (verified)
+- [Painterly Twilight](painterly.md) - The official look, drawn by one stage in the editor and the game (verified)
 - [Plants](plants.md) - Sizes and colours of plants, wild plants, and the editor's planting brush (verified)
 - [Rooms](rooms.md) - The insides of buildings, from the level file to the running game (verified)
 - [Secrets](secrets.md) - Hidden paths, cracked walls and treat chests in isometric levels, from the level file to the running game (verified)

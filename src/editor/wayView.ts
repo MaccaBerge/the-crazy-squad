@@ -4,7 +4,7 @@ import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
 import type { Level, Thing } from '../world/levelFile';
-import { footOf, type Spot, type Stop, type Way, type Why } from '../world/way';
+import { feetOf, type Spot, type Stop, type Way, type Why } from '../world/way';
 import type { Camera } from './camera';
 
 /** What a stop is called on the level, and what the builder can do about it. */
@@ -21,6 +21,12 @@ const WORDS: Record<Why, [string, string]> = {
   furniture: ['Furniture', 'Furniture stands in the way.'],
   floor: ['No floor', 'There is no floor here.'],
   door: ['Door', "The squad has to be able to stand here, level with the cabin's floor."],
+  bridge: ['Loose bridge', 'A bridge needs land at both ends, as high as the bridge.'],
+  stuck: ['Shut in', "This dog can't run to the squad. Clear a way, or use it as a guard that stays."],
+  cut: ['Cut off', "The squad never gets here. Fine for scenery; stairs or a bridge open it up."],
+  plant: ['In the way', 'Move or erase this plant.'],
+  crowd: ['Crowded', 'Too many lights in one view. Take some away or spread them out.'],
+  art: ['No art yet', 'This look has no picture for this yet.'],
 };
 export const tipOf = (s: Stop) => WORDS[s.why][1];
 export const stopAt = (way: Way, x: number, y: number, home?: Thing) => way.stops.find((s) => s.spots.some((p) => p.x === x && p.y === y && p.home === home));
@@ -53,10 +59,10 @@ export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home:
   // How much room a trunk takes on the ground: 5 px round its middle, as in the game (fitsFeet).
   ctx.lineWidth = 1.5 * dpr;
   for (const t of home ? l.things.filter((o) => o.kind === 'lantern' || o.kind === 'campfire' || o.kind === 'chest') : way.solid) {
-    const foot = footOf(t), [x, y] = at(foot.x / TILE, foot.y / TILE, tileAt(g, t.x, t.y)!.h), r = 5 * Math.SQRT2 * s;
-    ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7);
+    const r = 5 * Math.SQRT2 * s;
+    for (const foot of feetOf(t)) { const [x, y] = at(foot.x / TILE, foot.y / TILE, tileAt(g, t.x, t.y)!.h); ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7);
     (ctx.fillStyle = `${DARK}a0`), ctx.fill();
-    (ctx.strokeStyle = '#ffffff90'), ctx.stroke();
+    (ctx.strokeStyle = '#ffffff90'), ctx.stroke(); }
   }
 
   const mine = (p: Spot) => p.home === home, middle = (p: Spot) => { const t = tileAt(g, p.x, p.y)!; return at(p.x + 0.5, p.y + 0.5, t.h + (t.ramp ? 0.5 : 0)); };
@@ -87,9 +93,3 @@ export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home:
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** What is wrong with the level, with a button where it can be shown. `data-show` is its place in `findings`. */
 export const findingsList = (way: Way) => way.findings.map((f, i) => (f.stops.length ? `<li><button data-show="${i}"><span>${esc(f.text)}</span><b>Show</b></button></li>` : `<li>${esc(f.text)}</li>`)).join('');
-
-export function wayPanel(way: Way): string {
-  const ends = way.stops.length ? '<span style="--dot:#ff6a55">In the way</span>' : '';
-  return `<p><span style="--dot:${GREEN}">The squad gets here</span><span style="--dot:${AMBER}">Never gets here</span>${ends}</p>`
-    + (way.findings.length ? `<ul class="notes">${findingsList(way)}</ul>` : '<p>The squad can walk from the start to the exit.</p>');
-}

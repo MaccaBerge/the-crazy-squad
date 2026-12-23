@@ -19,6 +19,8 @@ import { GATE_FOOT } from './storyArt';
 import { furnitureItems, shellItems } from './roomArt';
 import { isFurniture } from '../world/rooms';
 import { dressOf } from '../world/snowDress';
+import { landItems, painterlyThing } from './painterlyPicture';
+import type { Flora } from '../world/painterly/pack';
 import { twilightGround } from './twilightArt';
 import { groundSnow, snowSample, snowy, type Use } from './snowArt';
 
@@ -35,6 +37,12 @@ export interface Item {
   alpha?: number;
   thing?: Thing; // what it belongs to
   frame?: (tick: number) => Cut; // moving water
+  // Painterly Twilight only (painterlyPicture.ts):
+  land?: boolean; // a piece of the land, which the graphics card draws by itself
+  plant?: Flora;
+  z?: number; // how high the ground is that it stands on
+  casts?: boolean; // a shadow
+  mark?: boolean; // only there for whoever builds
 }
 
 // Flat level-0 ground lies under everything that is sorted, as in the game.
@@ -115,6 +123,8 @@ function block(l: Level, art: Art, t: Thing): Item[] {
 /** Everything drawn for one thing. */
 export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   if (isFurniture(t.kind)) return furnitureItems(art, t);
+  const own = l.look === 'painterly' ? painterlyThing(l, art, t) : undefined;
+  if (own) return own;
   if (isPlant(t.kind)) return plant(l, art, t.kind, t.x, t.y, !!t.flip, readPlant(t.plant), t);
   if (isBlock(t)) return block(l, art, t);
   const as = disguise(t);
@@ -142,11 +152,13 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   if (t.kind === 'checkpoint') return [{ ...base, x: p.x + 7, ox: 0 }];
   if (t.kind !== 'start' && !isDog(t.kind)) return [base];
   const shade = art.contact[15];
+  if (l.look === 'painterly') return [{ cut: art.painterly.contact, ...p, y: p.y - 2, ox: 9, oy: 3, scale: 1, depth: depth - 0.1, alpha: 0.4, thing: t, z }, { ...base, oy: 31, flip: t.flip, z, casts: true }];
   return [{ cut: shade, ...p, ox: 15, oy: shade.h / 2, scale: 0.4, depth: depth - 0.1, alpha: 0.6, thing: t }, { ...base, oy: 31, flip: t.flip }];
 }
 
 export function picture(l: Level, art: Art, use: Use = 'level'): Item[] {
   if (l.room) return [...shellItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))].sort((a, b) => a.depth - b.depth);
+  if (l.look === 'painterly') return [...landItems(l, art), ...l.things.flatMap((t) => thingItems(l, art, t))].sort((a, b) => a.depth - b.depth);
   // Tall grass keeps out of the cabins; the game closes those tiles.
   const cabins = l.things.filter((t) => t.kind === 'cabin'), inside = (x: number, y: number) => cabins.some((c) => x >= c.x && y >= c.y && x < c.x + 3 && y < c.y + 3);
   const tall = l.grid.tiles.flatMap((t, i) => (t.tall && !inside(i % l.grid.w, Math.floor(i / l.grid.w)) ? rootsOn(l.grid, i % l.grid.w, Math.floor(i / l.grid.w)) : [])).map((r): Item => {

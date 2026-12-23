@@ -9,6 +9,7 @@ import { makeFont } from '../ui/font';
 import { makePickupTextures } from '../world/pickups';
 import { preloadMap } from '../world/loadMap';
 import { preloadTitle } from './title/squadTitle';
+import { sheetFile, SHEETS, type SheetName } from '../world/painterly/pack';
 import { plantArt, plantKey, valleyArt } from '../world/valleyNature';
 
 /** Dev: ?map=backyard skips the title and plays that map straight away. */
@@ -29,6 +30,7 @@ export class PreloadScene extends Phaser.Scene {
       this.load.image('valley-cabin', 'assets/iso/cabin.png');
       for (const name of valleyArt) this.load.image('nature:'+name, 'assets/iso/'+name+'.png');
       for (const kind of plantArt) this.load.image(plantKey(kind, true), `assets/iso/twilight/${kind}.png`);
+      for (const name of Object.keys(SHEETS) as SheetName[]) this.load.image('painterly:' + name, sheetFile(name));
       this.load.image('twilight-field', 'assets/iso/twilight/ground.png');
       this.load.spritesheet('meadow-tufts~twilight', 'assets/iso/twilight/tufts.png', { frameWidth: 64, frameHeight: 32 });
       for (const [key, file] of [['banks', 'banks'], ['summer-banks', 'summer-banks'], ['iso-ground', 'pixellab'], ['summer-iso-ground', 'summer-meadow']])

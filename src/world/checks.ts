@@ -1,0 +1,106 @@
+// A closer look at a level than way.ts takes: bridges and stairs that lead nowhere, dogs that can't get out, places cut
+// off, plants where none can stand, and what a look has no art for. In words for whoever builds, each with its place.
+
+import { IsoNavigation } from '../ai/isoNavigation';
+import type { Vec } from '../movement';
+import { TILE } from './constants';
+import { surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
+import { isDog, walls, type Level, type Thing } from './levelFile';
+import { isLight } from './lighting';
+import { isAir } from './painterly/air';
+import { flora, isFlora, isSolidFlora, MISSING } from './painterly/pack';
+import { placed, touched } from './painterly/place';
+import { bridgeRunsNorth, findFalls } from './tileLook';
+import { banksAt, drawnBank, runsEast } from './painterly/river';
+import { feetOf, standsInTheWay, type Finding, type Spot, type Way, type Why } from './way';
+
+const dry = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return t && !t.water && t.ground !== 'bridge' && !t.gate ? t : undefined; };
+
+/** Bridges that don't have land on their own height at both ends. */
+export function brokenBridges(g: IsoGrid): Spot[] {
+  const out: Spot[] = [], is = (x: number, y: number) => tileAt(g, x, y)?.ground === 'bridge';
+  const leads = (x: number, y: number, dx: number, dy: number) => {
+    const h = tileAt(g, x, y)!.h, end = (s: number) => { let i = x, j = y; while (is(i, j) && tileAt(g, i, j)!.h === h) (i += s * dx), (j += s * dy); return dry(g, i, j)?.h === h; };
+    return end(1) && end(-1);
+  };
+  g.tiles.forEach((t, i) => {
+    const x = i % g.w, y = Math.floor(i / g.w);
+    if (t.ground !== 'bridge' || leads(x, y, 1, 0) || leads(x, y, 0, 1)) return;
+    // Part of a wide or bent bridge is fine as long as the squad gets on to a part that leads across.
+    if (![[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => is(x + dx, y + dy) && tileAt(g, x + dx, y + dy)!.h === t.h && (leads(x + dx, y + dy, 1, 0) || leads(x + dx, y + dy, 0, 1)))) out.push({ x, y });
+  });
+  return out;
+}
+/** Stairs whose foot or head has no land to step on to. */
+export function brokenStairs(g: IsoGrid): Spot[] {
+  return g.tiles.flatMap((t, i) => {
+    if (!t.ramp) return [];
+    const x = i % g.w, y = Math.floor(i / g.w), [dx, dy] = t.ramp === 'N' ? [0, -1] : [-1, 0], up = tileAt(g, x + dx, y + dy), down = tileAt(g, x - dx, y - dy);
+    const head = up && !up.water && (up.ramp ? up.ramp === t.ramp && up.h === t.h + 1 : up.h === t.h + 1), foot = down && !down.water && (down.ramp ? down.ramp === t.ramp && down.h === t.h - 1 : down.h === t.h);
+    return head && foot ? [] : [{ x, y }];
+  });
+}
+/** Everything solid that stands in a level, as the game knows it. */
+export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).flatMap((t) => feetOf(t).map((p) => ({ ...p, z: surfaceZ(l.grid, p.x, p.y), ...(isFlora(t.kind) ? { height: flora(t.kind).height } : {}) })));
+
+export interface DogRoute { dog: Thing; path: Vec[] } // empty: it never gets to the squad
+/** The way each dog would run to the squad's start, by the game's own path finding. */
+export function dogRoutes(l: Level): DogRoute[] {
+  const start = l.things.find((t) => t.kind === 'start'), nav = new IsoNavigation(walls(l), trunksIn(l)), mid = (t: Thing) => ({ x: (t.x + 0.5) * TILE, y: (t.y + 0.5) * TILE });
+  return start ? l.things.filter((t) => isDog(t.kind)).map((dog) => { const a = mid(dog), b = mid(start); return { dog, path: nav.clear(a, b) ? [a, b] : ((p) => (p.length ? [a, ...p] : []))(nav.route(a, b)) }; }) : [];
+}
+
+const LAMPS_AT_ONCE = 16, ZONES_AT_ONCE = 24, VIEW = { w: 650, h: 450 }; // stage.ts lights this many; a wide window in level px
+/** The most of these that are on screen together. */
+function crowd(things: Thing[]): Thing[] {
+  const at = (t: Thing) => ({ x: (t.x - t.y) * TILE, y: (t.x + t.y) * TILE / 2 });
+  return things.map((t) => { const p = at(t); return things.filter((o) => { const q = at(o); return q.x >= p.x - 1 && q.x < p.x + VIEW.w && Math.abs(q.y - p.y) < VIEW.h / 2; }); }).sort((a, b) => b.length - a.length)[0] ?? [];
+}
+
+/** What else is worth a look, most serious first. `routes`: worked out already. */
+export function closerLook(l: Level, way: Way, routes: DogRoute[]): Finding[] {
+  const { grid: g, things } = l, out: Finding[] = [], painterly = l.look === 'painterly';
+  const tell = (text: string, why: Why, spots: Spot[]) => { if (spots.length) out.push({ text, stops: spots.slice(0, 40).map((s) => ({ why, spots: [s] })) }); };
+  const spot = ({ x, y }: Spot): Spot => ({ x, y }), many = (n: number, one: string, more: string) => (n === 1 ? one : more.replace('#', String(n)));
+  const bridges = brokenBridges(g), stairs = brokenStairs(g), stuck = routes.filter((r) => !r.path.length).map((r) => r.dog);
+  tell(many(bridges.length, 'A bridge has no land at one of its ends.', 'Bridges have no land at one of their ends (# tiles).'), 'bridge', bridges);
+  tell(many(stairs.length, 'Stairs lead nowhere.', '# stairs lead nowhere.'), 'stairs', stairs);
+  tell(many(stuck.length, "A dog can't get to the squad's start.", "# dogs can't get to the squad's start."), 'stuck', stuck.map(spot));
+  // Land the squad could walk on, but never reaches: each place once.
+  const seen = new Set<number>(), cut: Spot[] = [];
+  g.tiles.forEach((_, i) => {
+    if (seen.has(i) || way.reach(i % g.w, Math.floor(i / g.w)) !== 'ends') return;
+    const place = [i];
+    seen.add(i);
+    for (const k of place) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = k % g.w + dx, y = Math.floor(k / g.w) + dy, n = y * g.w + x; if (tileAt(g, x, y) && !seen.has(n) && way.reach(x, y) === 'ends') seen.add(n), place.push(n); }
+    const k = place[place.length >> 1];
+    if (place.length >= 12) cut.push({ x: k % g.w, y: Math.floor(k / g.w) });
+  });
+  tell(many(cut.length, "There is a place the squad can't reach.", "There are # places the squad can't reach."), 'cut', cut);
+  if (!painterly) return out;
+  const plants = things.filter((t) => isFlora(t.kind)), lost = plants.filter((t) => { const u = tileAt(g, t.x, t.y)!; return u.water || u.ramp || u.ground === 'bridge'; });
+  tell(many(lost.length, 'A plant stands in water or on stairs.', '# plants stand in water or on stairs.'), 'plant', lost.map(spot));
+  const busy = new Set(things.filter((t) => t.kind === 'start' || t.kind === 'exit' || t.kind === 'checkpoint' || isDog(t.kind)).map((t) => t.y * g.w + t.x));
+  g.tiles.forEach((t, i) => { if (t.ramp || t.ground === 'bridge') busy.add(i); });
+  const onTop = plants.filter((t) => isFlora(t.kind) && isSolidFlora(t.kind) && touched(placed(flora(t.kind), t).blockers).some((c) => busy.has(c.y * g.w + c.x)) && !lost.includes(t));
+  tell(many(onTop.length, 'A trunk or a boulder crowds a start, an exit, a dog, stairs or a bridge.', '# trunks or boulders crowd a start, an exit, a dog, stairs or a bridge.'), 'plant', onTop.map(spot));
+  for (const [list, most, name] of [[things.filter((t) => isLight(t.kind)), LAMPS_AT_ONCE, 'lamps'], [things.filter((t) => isAir(t.kind) && t.kind !== 'air-flies'), ZONES_AT_ONCE, 'light and mist spots']] as const) {
+    const group = crowd(list);
+    if (group.length > most) tell(`${group.length} ${name} can be on screen together. Only the nearest ${most} are drawn.`, 'crowd', [spot(group[0])]);
+  }
+  for (const [text, bad] of [[MISSING.tall, g.tiles.findIndex((t) => t.tall)], [MISSING.snow, g.tiles.findIndex((t) => t.snow)]] as const) if (bad >= 0) tell(text, 'art', [{ x: bad % g.w, y: Math.floor(bad / g.w) }]);
+  const cabin = things.find((t) => t.kind === 'cabin');
+  if (cabin) tell(MISSING.cabin, 'art', [spot(cabin)]);
+  return out;
+}
+/** Where a Painterly level shows a picture turned round or put together, until Phase 5I has one of its own. Not a fault of the level. */
+export function madeDo(g: IsoGrid): { banks: number; falls: number; bridges: number; stairs: number } {
+  let banks = 0, bridges = 0, stairs = 0;
+  g.tiles.forEach((t, i) => {
+    const x = i % g.w, y = Math.floor(i / g.w);
+    if (t.water && (runsEast(g, x, y) || !drawnBank(banksAt(g, x, y)))) banks++;
+    if (t.ground === 'bridge' && bridgeRunsNorth(g, x, y)) bridges++;
+    if (t.ramp === 'N') stairs++;
+  });
+  return { banks, falls: findFalls(g).filter((f) => f.east).length, bridges, stairs };
+}

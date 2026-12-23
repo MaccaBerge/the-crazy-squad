@@ -1,0 +1,436 @@
+// A Painterly Twilight level in the game. It does for LevelScene what IsoView does for the older looks, with the same public
+// face. The land, the plants and the air are drawn by painterly/stage.ts, which the level editor uses too, in between
+// Phaser's own sprites: an `Extern` for every stretch of the draw order that no sprite interrupts.
+
+import * as Phaser from 'phaser';
+import type { AnimsFile } from '../art/sprites';
+import { inArc, type Swing } from '../combat/swing';
+import type { Vec } from '../movement';
+import { AURA, springStep } from '../nature/grass';
+import type { WindParams } from '../nature/weather';
+import { windFrame } from '../nature/wind';
+import { Squad64 } from '../fx/squad64';
+import { probe } from '../valleyPerf';
+import { TILE } from './constants';
+import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
+import type { IsoSnow } from './isoSnow';
+import type { IsoLevel } from './isoTestLevel';
+import { addLight } from './lamps';
+import { FLAMES } from './lightArt';
+import { DEFAULT_LIGHT, moodSky, phaseAt, type Lamp, type LevelLight } from './lighting';
+import { DEFAULT_SKY, steadyCloud, type LevelWeather } from './levelWeather';
+import { rainfall, wetGround } from './rain';
+import { CHEST, CRACKS, paintChest, paintCracks, paintRubble } from './secretArt';
+import type { SecretSpot } from './secrets';
+import { pressure } from './tallGrass';
+import { findFalls } from './tileLook';
+import { daySeconds, ValleyClock } from './valleyClock';
+import type { AirSpot } from './painterly/air';
+import { Drops, fallMist } from './painterly/drops';
+import { airSpot, glowAt, PLAIN_AIR, poolsOf } from './painterly/moment';
+import { flora, INK, type Flora, type FloraId } from './painterly/pack';
+import { placed, trunksOf, type Planted } from './painterly/place';
+import { paintPoses, poseCut, POSES, POSE_PAD, POSE_SHEET, windPose, yields, type PoseCut } from './painterly/poses';
+import { airAt } from './painterly/sky';
+import { FLAT, landOf } from './painterly/slabs';
+import { Stage, type Moment, type Quad, type View } from './painterly/stage';
+
+const FADED = 0.4; // what hides the active character goes this see-through
+const STANDING = 10, KEY_SCALE = 1e-6, SMALL = -1e6; // as in IsoView; small plants lie just over flat ground
+const LOW = 5; // depth of those small plants; what lies on flat ground has depth 1
+const SWAY = 0.12; // s between two looks at the wind
+
+/** How deep a sort key of the land is in Phaser's display list. */
+const depthOfKey = (k: number) => (k === FLAT ? 0 : k < SMALL / 2 ? LOW + (k - SMALL) * KEY_SCALE : STANDING + k * KEY_SCALE);
+const keyOfDepth = (d: number) => (d < LOW ? SMALL * 2 : d < STANDING - 1 ? SMALL + (d - LOW) / KEY_SCALE : (d - STANDING) / KEY_SCALE);
+
+interface Sprig { a: Flora; key: number; root: Vec & { z: number }; quad: Quad; flip: boolean; pose: number; wind: number; push: number; v: number; target: number; box: { left: number; top: number; right: number; bottom: number }; under?: ReadonlySet<number> }
+type Body = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
+type Rect = { left: number; top: number; right: number; bottom: number };
+const meets = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+const cuts = new Map<FloraId, PoseCut[]>();
+const cutsOf = (id: FloraId) => { let c = cuts.get(id); if (!c) cuts.set(id, (c = Array.from({ length: 2 * POSES + 1 }, (_, i) => poseCut(id, i - POSES)))); return c; };
+const halved = (from: HTMLCanvasElement) => { const c = document.createElement('canvas'), ctx = c.getContext('2d')!; (c.width = from.width / 2), (c.height = from.height / 2), (ctx.imageSmoothingEnabled = false), ctx.drawImage(from, 0, 0, c.width, c.height); return c; };
+
+export class PainterlyView {
+  readonly grid: IsoGrid;
+  readonly sprite: Phaser.GameObjects.Sprite;
+  readonly trunks: Trunk[] = [];
+  readonly casters = new Map<Body, number>();
+  readonly snow = undefined as IsoSnow | undefined; // Phase 5I has no snow
+  readonly water: { ice: Drops['ice'] };
+  readonly weather: ReturnType<PainterlyView['makeWeather']>;
+  readonly grass: { disturb: (pos: Vec, width: number, strength: number, swing?: Swing, facing?: Vec) => void; step: (dt: number, wind?: WindParams) => void; readonly awakeCount: number };
+  /** The bigger picture some attacks are drawn with, over the character's own. */
+  also?: Phaser.GameObjects.Sprite;
+  private readonly origin: Vec;
+  private readonly size: { w: number; h: number };
+  private readonly footprint: Phaser.GameObjects.Graphics;
+  private stage!: Stage;
+  private poses!: WebGLTexture;
+  private contact!: WebGLTexture;
+  private cracks!: WebGLTexture;
+  private readonly sprigs: Sprig[] = []; // in the order they are drawn
+  private readonly byTile = new Map<number, Sprig[]>();
+  private readonly awake = new Set<Sprig>();
+  private readonly blocks = new Map<number, number>(); // tile → how high a cracked wall or a false cliff reaches
+  private readonly walls = new Map<number, { spot: SecretSpot; stage: number }>();
+  private readonly chests = new Map<number, Phaser.GameObjects.Image>();
+  private readonly secret = new Map<number, ReadonlySet<number>>(); // a tile of a false cliff → all the tiles of that path
+  private readonly faded = new Map<number, number>(); // land that is see-through now
+  private readonly lamps: Lamp[] = [];
+  private readonly zones: AirSpot[];
+  private readonly drops: Drops;
+  private readonly layers: { extern: Phaser.GameObjects.Extern; from: number; to: number; last: boolean }[] = [];
+  private readonly over: Phaser.GameObjects.Extern;
+  private standing: { list: Quad[]; keys: number[] } = { list: [], keys: [] };
+  private flying: Quad[] = [];
+  private moment: Moment = { time: 0, air: PLAIN_AIR, wet: 0, zones: [], lamps: [], rings: [] };
+  private casting: Quad[] = [];
+  private mirrored: Quad[] = [];
+  private ready = false; // whether this frame's shadows are drawn
+  private view: View = { x: 0, y: 0, w: 1, h: 1 };
+  private pos: Vec = { x: 0, y: 0 };
+  private squad?: Squad64;
+  private time = 0;
+  private nextSway = 0;
+
+  private at(x: number, y: number, z = 0): Vec { const p = project(x, y, z); return { x: p.x + this.origin.x, y: p.y + this.origin.y }; }
+  private depthOf(x: number, y: number, z: number) { return STANDING + sortKey(x, y, z) * KEY_SCALE; }
+
+  constructor(private readonly scene: Phaser.Scene, level: IsoLevel) {
+    const { grid } = level, { w, h } = grid;
+    this.grid = grid;
+    const top = Math.max(...grid.tiles.map((t) => t.h)) * STEP + 160; // room above the highest tile, so the camera can centre on it
+    this.origin = { x: h * TILE, y: top };
+    this.size = { w: (w + h) * TILE, h: (w + h) * TILE / 2 + top + 16 };
+    scene.cameras.main.setBackgroundColor(INK).setBounds(0, 0, this.size.w, this.size.h);
+    this.textures();
+    const secrets = level.secrets ?? [];
+    for (const f of level.flora ?? []) this.plant(f.kind, f), this.trunks.push(...trunksOf(grid, f.kind, f));
+    this.secrets(secrets);
+    for (const l of level.lights ?? []) {
+      const x = (l.tx + 0.5) * TILE, y = (l.ty + 0.5) * TILE, z = surfaceZ(grid, x, y), at = this.at(x, y, z), parts = addLight(scene, l.kind, at, this.depthOf(x, y, z), z, l.look?.colour);
+      const flame = parts.flame(), n = this.lamps.length;
+      let burn = n * 3;
+      scene.time.addEvent({ delay: 100, loop: true, callback: () => flame.setFrame(1 + ++burn % FLAMES).setVisible(this.weather.light.lamps !== 'off') });
+      this.casters.set(parts.body, z);
+      this.lamps.push({ ...project(x, y, z), z, kind: l.kind, look: l.look });
+      this.trunks.push({ x, y, z });
+    }
+    this.sprigs.sort((a, b) => a.key - b.key);
+    for (const s of this.sprigs) { if (!yields(s.a)) continue; const k = Math.floor(s.root.y / TILE) * w + Math.floor(s.root.x / TILE), on = this.byTile.get(k); if (on) on.push(s); else this.byTile.set(k, [s]); }
+    this.drops = new Drops(grid);
+    this.water = { ice: this.drops.ice };
+    this.zones = [...(level.air ?? []).map((a) => airSpot(grid, a, a.look)), ...this.drops.curtains.map(fallMist)];
+    this.weather = this.makeWeather({ ...(level.light ?? DEFAULT_LIGHT) }, level.weather ?? DEFAULT_SKY);
+    this.grass = this.makeGrass();
+    this.land();
+    this.layer(), (this.over = this.extern(() => this.drawOver()).setDepth(23));
+    this.footprint = scene.add.graphics().setDepth(100).setVisible(false);
+    this.sprite = scene.add.sprite(0, 0, '__DEFAULT').setVertexRoundMode('full');
+    // Everyone has moved by then, and Phaser has not sorted its list yet.
+    const compose = () => this.compose(), rebuild = () => { this.textures(), this.land(); for (const s of this.sprigs) s.quad.tex = this.poses; };
+    scene.events.on(Phaser.Scenes.Events.POST_UPDATE, compose);
+    scene.game.renderer.on(Phaser.Renderer.Events.RESTORE_WEBGL, rebuild);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      scene.events.off(Phaser.Scenes.Events.POST_UPDATE, compose);
+      scene.game.renderer.off(Phaser.Renderer.Events.RESTORE_WEBGL, rebuild);
+      this.outside(() => this.stage.destroy());
+    });
+  }
+
+  // ---------- what it draws with ----------
+
+  private get renderer() { return this.scene.game.renderer as Phaser.Renderer.WebGL.WebGLRenderer; }
+  /** Does something with WebGL behind Phaser's back, and then tells it that nothing is as it left it. */
+  private outside(work: () => void) {
+    const { renderer } = this;
+    if (!renderer.gl || renderer.contextLost) return;
+    renderer.renderNodes.startStandAloneRender();
+    renderer.glWrapper.updateVAO({ vao: null } as never);
+    work();
+    renderer.glWrapper.update(renderer.glWrapper.state, true);
+    renderer.glTextureUnits.unbindAllUnits();
+  }
+  private textures() {
+    const picture = (n: string) => this.scene.textures.get('painterly:' + n).getSourceImage() as HTMLImageElement;
+    const canvas = (w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), paint(c.getContext('2d')!); return c; };
+    this.outside(() => {
+      this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': picture('twilight-pass') });
+      this.poses = this.stage.texture(canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') })));
+      this.contact = this.stage.texture(canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }));
+      this.cracks = this.stage.texture(halved(paintCracks()));
+    });
+  }
+  private land() { this.outside(() => { this.stage.setLand(landOf(this.grid, findFalls(this.grid), this.blocks)); for (const [id, a] of this.faded) this.stage.fade(id, a); }); }
+
+  private plant(id: FloraId, t: Planted, under?: ReadonlySet<number>) {
+    const a = flora(id), p = placed(a, t), z = surfaceZ(this.grid, p.x, p.y), at = project(p.x, p.y, z), c = poseCut(id), flip = !!t.flip, high = tileAt(this.grid, t.x, t.y)?.h ?? 0;
+    const key = a.layer !== 'ground' ? sortKey(p.x, p.y, z) : high ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + 0.5 + (p.x + p.y) * 1e-6 : SMALL + p.x + p.y;
+    const ox = a.anchor[0] + POSE_PAD, x = Math.round(at.x), y = Math.round(at.y), [l, up, r, down] = a.bounds, left = x + (flip ? a.anchor[0] - r : l - a.anchor[0]);
+    const quad: Quad = { tex: this.poses, u0: c.x / POSE_SHEET.w, v0: c.y / POSE_SHEET.h, u1: (c.x + c.w) / POSE_SHEET.w, v1: (c.y + c.h) / POSE_SHEET.h, w: c.w, h: c.h, ox: flip ? c.w - ox : ox, oy: a.anchor[1], x, y, z, flip, alpha: 1 };
+    this.sprigs.push({ a, key, root: { x: p.x, y: p.y, z }, quad, flip, pose: 0, wind: 0, push: 0, v: 0, target: 0, under, box: { left, right: left + r - l, top: y + up - a.anchor[1], bottom: y + down - a.anchor[1] } });
+  }
+  private bend(s: Sprig, pose: number) {
+    if (pose === s.pose) return;
+    const c = cutsOf(s.a.id)[(s.pose = pose) + POSES], q = s.quad;
+    (q.u0 = c.x / POSE_SHEET.w), (q.v0 = c.y / POSE_SHEET.h), (q.u1 = (c.x + c.w) / POSE_SHEET.w), (q.v1 = (c.y + c.h) / POSE_SHEET.h);
+  }
+
+  // ---------- secrets ----------
+
+  private secrets(spots: readonly SecretSpot[]) {
+    const { scene, grid } = this, { textures } = scene;
+    if (!textures.exists('painterly-chest')) {
+      const chest = textures.addCanvas('painterly-chest', halved(paintChest()))!;
+      for (let i = 0; i < 2; i++) chest.add(i, 0, i * CHEST.w / 2, 0, CHEST.w / 2, CHEST.h / 2);
+      textures.addCanvas('painterly-rubble', halved(paintRubble()));
+    }
+    for (const s of spots) {
+      const tile = s.ty * grid.w + s.tx, x = (s.tx + 0.5) * TILE, y = (s.ty + 0.5) * TILE, z = surfaceZ(grid, x, y);
+      const under = s.kind === 'hidden' ? new Set(spots.filter((o) => o.kind === 'hidden' && o.row === s.row).map((o) => o.ty * grid.w + o.tx)) : undefined;
+      if (s.kind === 'chest') {
+        const p = this.at(x, y, z), img = scene.add.image(p.x, p.y + 4, 'painterly-chest', 0).setOrigin(0.5, 1).setDepth(this.depthOf(x, y, z + 0.5));
+        this.chests.set(s.id, img), this.casters.set(img, z), this.trunks.push({ x, y, z });
+      } else if (s.rise) {
+        this.blocks.set(tile, grid.tiles[tile].h + s.rise);
+        if (under) this.secret.set(tile, under);
+        if (s.kind === 'wall') this.walls.set(s.id, { spot: s, stage: 0 });
+      } else this.plant(s.as === 'birch' ? 'twilight-silver-birch' : 'twilight-spruce', { x: s.tx, y: s.ty, flip: s.flip }, under);
+    }
+  }
+  crackWall(id: number, stage: number) { const w = this.walls.get(id); if (w) w.stage = stage; }
+  dropWall(id: number) {
+    const w = this.walls.get(id);
+    if (!w) return;
+    const { tx, ty } = w.spot, p = this.at((tx + 0.5) * TILE, (ty + 0.5) * TILE, tileAt(this.grid, tx, ty)!.h * STEP);
+    this.walls.delete(id), this.blocks.delete(ty * this.grid.w + tx), this.land();
+    this.scene.add.image(p.x, p.y, 'painterly-rubble').setDepth(this.floorDepth(tx, ty) + 4e-8);
+  }
+  openChest(id: number) { this.chests.get(id)?.setFrame(1); }
+
+  // ---------- where things are ----------
+
+  setCharacter(key: string) {
+    const feet = (this.scene.cache.json.get(`${key}-anims`) as AnimsFile | undefined)?.feet ?? 0;
+    this.sprite.stop().setTexture(key).setOrigin(0.5, 1 - feet / this.sprite.height);
+  }
+  /** Levels in this look have no rooms yet. */
+  placeOf(_p: Vec) { return -1; }
+  get shown() { return -1; }
+  show(_place: number) { this.scene.cameras.main.setBounds(0, 0, this.size.w, this.size.h); }
+  get debug() { return this.footprint.visible; }
+  floorDepth(tx: number, ty: number) {
+    const h = tileAt(this.grid, tx, ty)!.h;
+    return h ? this.depthOf((tx + 0.5) * TILE, (ty + 0.5) * TILE, (h - 1) * STEP) + 3e-8 : 1;
+  }
+  projectFeet(pos: Vec, z = surfaceZ(this.grid, pos.x, pos.y)) {
+    const p = this.at(pos.x, pos.y, z);
+    return { x: Math.round(p.x), y: Math.round(p.y), depth: this.depthOf(pos.x, pos.y, z + 0.5) };
+  }
+  drawRoute(from: Vec, path: readonly Vec[]) {
+    const g = this.footprint.lineStyle(1, 0xffcb66, 0.85);
+    let prev = this.projectFeet(from);
+    for (const waypoint of path) {
+      const p = this.projectFeet(waypoint);
+      g.lineBetween(prev.x, prev.y, p.x, p.y);
+      g.fillStyle(0xffcb66).fillRect(p.x - 1, p.y - 1, 3, 3);
+      prev = p;
+    }
+  }
+  toggleFootprint() { this.footprint.setVisible(!this.footprint.visible); }
+
+  place(pos: Vec, body: { w: number; h: number }, dt: number) {
+    if (this.footprint.visible) {
+      const corners = [[-1, 0], [1, 0], [1, -1], [-1, -1]].map(([dx, dy]) => { const x = pos.x + dx * (body.w / 2 - 0.001), y = pos.y + dy * body.h; return new Phaser.Math.Vector2(this.at(x, y, surfaceZ(this.grid, x, y))); });
+      this.footprint.clear().lineStyle(1, 0x68ffff).strokePoints(corners, true);
+      for (const t of this.trunks) { const p = this.at(t.x, t.y, t.z); this.footprint.lineStyle(1, 0xff8d78, 0.9).strokeEllipse(p.x, p.y, 14, 7); }
+    }
+    this.pos = pos;
+    const { x, y, depth } = this.projectFeet(pos), z = surfaceZ(this.grid, pos.x, pos.y);
+    this.casters.set(this.sprite, z);
+    if (this.also) this.casters.set(this.also, z);
+    this.sprite.setPosition(x, y).setDepth(depth);
+    this.fade(dt);
+  }
+
+  /** What stands in front of the active character lets it show through, so the squad never disappears behind a cliff or a tree. */
+  private fade(dt: number) {
+    const { grid, pos, origin } = this, b = this.sprite.getBounds(), s = { left: b.left - origin.x, right: b.right - origin.x, top: b.top - origin.y, bottom: b.bottom - origin.y }, me = sortKey(pos.x, pos.y, surfaceZ(grid, pos.x, pos.y));
+    const k = 1 - Math.exp(-8 * dt), tx = Math.floor(pos.x / TILE), ty = Math.floor(pos.y / TILE), tile = ty * grid.w + tx;
+    const next = (now: number, to: number) => (Math.abs(to - now) < 0.004 ? to : now + (to - now) * k);
+    for (const o of this.sprigs) {
+      if (!o.a.fade && !o.under) continue;
+      const to = o.under?.has(tile) || (o.key > me && o.box.top < s.top + 4 && meets(o.box, s)) ? FADED : 1, now = o.quad.alpha!;
+      if (now !== to) o.quad.alpha = next(now, to);
+    }
+    // The land: only what is a few tiles in front can hide anyone.
+    const hide = new Set<number>(), count = grid.w * grid.h;
+    const hides = (x: number, y: number, high: number) => { const p = project(x * TILE, y * TILE, high * STEP); return sortKey((x + 0.5) * TILE, (y + 0.5) * TILE, 0) > me && p.y < s.top + 4 && meets({ left: p.x - TILE, right: p.x + TILE, top: p.y, bottom: p.y + TILE + high * STEP }, s); };
+    for (let y = Math.max(0, ty - 1); y < Math.min(grid.h, ty + 10); y++) for (let x = Math.max(0, tx - 1); x < Math.min(grid.w, tx + 10); x++) {
+      const i = y * grid.w + x, h = grid.tiles[i].h + (grid.tiles[i].ramp ? 1 : 0), up = this.blocks.get(i);
+      if (h && hides(x, y, h)) hide.add(i);
+      if (up && hides(x, y, up)) hide.add(i + count);
+    }
+    for (const [i, under] of this.secret) if (under.has(tile)) hide.add(i + count);
+    for (const i of hide) if (!this.faded.has(i)) this.faded.set(i, 1);
+    if (!this.faded.size) return;
+    this.outside(() => { for (const [i, now] of this.faded) { const a = next(now, hide.has(i) ? FADED : 1); if (a !== now) this.stage.fade(i, a); if (a === 1) this.faded.delete(i); else this.faded.set(i, a); } });
+  }
+
+  // ---------- the hour, the weather, the wind ----------
+
+  private makeWeather(light: LevelLight, sky: LevelWeather) {
+    const clock = new ValleyClock(), params = new URLSearchParams(location.search), preview = params.has('rain') ? 'heavy' : params.get('weather');
+    (clock.phase = phaseAt(light.time)), (clock.running = light.moves);
+    const preset = ['dawn', 'midday', 'golden-hour', 'night'].indexOf(params.get('time') ?? '');
+    if (preset >= 0) clock.select(preset);
+    let mode: string | null = preview ?? sky.rain, overcast = preview ? 0 : steadyCloud(sky.rain), rain = rainfall(0, mode), wet = rain ? 1 : 0, elapsed = 0, enabled = true;
+    // The same keys as in the other looks: 5 to 8 pick an hour, C stops the clock, Y runs it fast, H takes the light away.
+    this.scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      if (/^Digit[5-8]$/.test(e.code)) clock.select(Number(e.code.slice(-1)) - 5);
+      else if (e.code === 'KeyC') clock.running = !clock.running;
+      else if (e.code === 'KeyY') (clock.fast = !clock.fast), (clock.running = true);
+      else if (e.code === 'KeyH') enabled = !enabled;
+    });
+    const step = (dt: number, wind: WindParams) => {
+      const start = probe.enabled ? performance.now() : 0;
+      elapsed += dt;
+      clock.advance(dt * daySeconds / (60 * light.day));
+      rain = enabled ? rainfall(elapsed, mode) : 0;
+      const cloud = enabled ? Math.max(overcast, rain, rainfall(elapsed + 4, mode), rainfall(Math.max(0, elapsed - 4), mode)) : 0;
+      wet = wetGround(wet, rain, 1 - moodSky(light, clock.phase).night, dt);
+      const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), breeze = windFrame(elapsed, wind)(view.x + view.w / 2, view.y + view.h / 2);
+      const dots = this.drops.step(dt, view, rain, breeze);
+      for (const z of this.zones) if (z.kind === 'air-flies') dots.push(...glowAt(z, elapsed, air.flies));
+      this.flying = dots.map((d) => this.stage.dot(d));
+      this.moment = { time: elapsed, air, wet, zones: enabled ? this.zones : [], lamps: enabled ? poolsOf(this.lamps, light, clock.phase, elapsed) : [], rings: this.drops.ripples() };
+      if (probe.enabled) probe.weather = performance.now() - start;
+    };
+    return Object.assign(step, {
+      /** Changes the light and the weather while the level runs. The hour jumps only when the starting hour was changed. */
+      tune(next: LevelLight, weather: LevelWeather) {
+        if (next.time !== light.time) clock.phase = phaseAt(next.time);
+        clock.running = next.moves;
+        Object.assign(light, next);
+        (mode = weather.rain), (overcast = steadyCloud(weather.rain));
+      },
+      indoors(_on: boolean) {},
+      light: light as Readonly<LevelLight>,
+      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain }),
+      clock,
+    });
+  }
+
+  /** Plants give way to feet and blades, and sway in the wind. */
+  private makeGrass(): PainterlyView['grass'] {
+    const { grid, byTile, awake } = this, reachOf = (n: number) => Math.floor(n / TILE);
+    const show = (s: Sprig) => this.bend(s, Math.max(-POSES, Math.min(POSES, s.wind + Math.round(s.push))));
+    return {
+      disturb(pos, width, strength, swing, facing) {
+        const feet = { ...pos, z: surfaceZ(grid, pos.x, pos.y) }, reach = Math.max(AURA * (width / 2 + 4), swing?.radius ?? 0);
+        for (let y = reachOf(pos.y - reach); y <= reachOf(pos.y + reach); y++) for (let x = Math.max(0, reachOf(pos.x - reach)); x <= Math.min(grid.w - 1, reachOf(pos.x + reach)); x++)
+          for (const s of byTile.get(y * grid.w + x) ?? []) {
+            if (s.root.z !== feet.z) continue;
+            const force = swing && facing && inArc(swing, feet, facing, s.root) ? (s.root.x - feet.x < s.root.y - feet.y ? -6 : 6) : pressure(s.root, feet, width, strength);
+            if (Math.abs(force) > Math.abs(s.target)) (s.target = force), awake.add(s);
+          }
+      },
+      step: (dt, wind) => {
+        this.time += dt;
+        if (wind && this.time >= this.nextSway) {
+          this.nextSway = this.time + SWAY;
+          const blow = windFrame(this.time, wind), v = this.seen(60);
+          for (const s of this.sprigs) if (s.a.wind && s.box.right > v.x && s.box.left < v.x + v.w && s.box.bottom > v.y && s.box.top < v.y + v.h) (s.wind = windPose(s.a, blow(s.quad.x, s.quad.y).x, this.time, s.quad)), show(s);
+        }
+        for (const s of awake) {
+          [s.push, s.v] = springStep(s.push, s.v, s.target, Math.min(dt, 0.05));
+          if (!s.target && Math.abs(s.push) < 0.035 && Math.abs(s.v) < 0.2) (s.push = s.v = 0), awake.delete(s);
+          (s.target = 0), show(s);
+        }
+      },
+      get awakeCount() { return awake.size; },
+    };
+  }
+
+  // ---------- a frame ----------
+
+  /** The part of the level the camera shows, and `more` px round it. */
+  private seen(more: number): View { const v = this.scene.cameras.main.worldView; return { x: v.x - this.origin.x - more, y: v.y - this.origin.y - more, w: v.width + 2 * more, h: v.height + 2 * more }; }
+  private extern(draw: (view: View) => void) {
+    const e = this.scene.add.extern();
+    (e as unknown as { render: unknown }).render = (_r: unknown, dc: Phaser.Renderer.WebGL.DrawingContext, m: Phaser.GameObjects.Components.TransformMatrix) => {
+      const { renderer } = this, { gl } = renderer, pixel = m.a === 1;
+      this.view = { x: (pixel ? Math.round(-m.e) : -m.e / m.a) - this.origin.x, y: (pixel ? Math.round(-m.f) : -m.f / m.d) - this.origin.y, w: dc.width / m.a, h: dc.height / m.d };
+      if (!this.ready) this.stage.prepare({ x: Math.floor(this.view.x), y: Math.floor(this.view.y), w: Math.ceil(this.view.w) + 1, h: Math.ceil(this.view.h) + 1 }, this.moment, this.casting, this.mirrored);
+      renderer.glWrapper.updateBindingsFramebuffer({ bindings: { framebuffer: dc.framebuffer } } as never, true);
+      gl!.viewport(0, 0, dc.width, dc.height);
+      if (!this.ready) this.stage.begin(this.view, this.moment), (this.ready = true);
+      draw(this.view);
+    };
+    return e;
+  }
+  private layer() {
+    const l = { extern: this.extern((view) => this.stage.drawSorted(view, this.standing.list, this.standing.keys, l.from, l.to)), from: 0, to: 0, last: false };
+    this.layers.push(l);
+    return l;
+  }
+  private drawOver() { this.stage.drawSprites(this.flying); }
+
+  /** Who is on screen, in which order, and between which of Phaser's own sprites the land has to be drawn. */
+  private compose() {
+    const start = probe.enabled ? performance.now() : 0, { scene, origin, layers } = this, v = this.seen(80), list: Quad[] = [], keys: number[] = [], extra: { q: Quad; key: number }[] = [];
+    (this.casting = []), (this.mirrored = []), (this.ready = false);
+    for (const [body, z] of this.casters) {
+      if (!body.visible || !body.alpha || !body.active) continue;
+      const f = body.frame, tex = f.source.glTexture?.webGLTexture, x = Math.round(body.x - origin.x), y = Math.round(body.y - origin.y);
+      if (!tex || x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h) continue;
+      const q: Quad = { tex, u0: f.u0, v0: f.v0, u1: f.u1, v1: f.v1, w: f.width, h: f.height, ox: f.width * body.originX, oy: f.height * body.originY, x, y, z, scale: body.scaleX, sy: body.scaleY / body.scaleX, flip: body.flipX };
+      this.casting.push(q), this.mirrored.push(q);
+      if (body.type === 'Sprite') extra.push({ q: { tex: this.contact, u0: 0, v0: 0, u1: 1, v1: 1, w: 18, h: 6, ox: 9, oy: 3, x, y: y - 2, z, alpha: 0.4 }, key: keyOfDepth(body.depth) - 0.1 });
+    }
+    for (const { spot: s, stage } of this.walls.values()) for (let k = this.grid.tiles[s.ty * this.grid.w + s.tx].h; k < this.blocks.get(s.ty * this.grid.w + s.tx)!; k++) {
+      const p = project(s.tx * TILE, s.ty * TILE, (k + 1) * STEP), n = 1 / CRACKS.stages;
+      extra.push({ q: { tex: this.cracks, u0: stage * n, v0: 0, u1: (stage + 1) * n, v1: 1, w: 32, h: 32, ox: 16, oy: 0, x: p.x, y: p.y, z: 0 }, key: sortKey((s.tx + 0.5) * TILE, (s.ty + 0.5) * TILE, k * STEP) + 0.04 });
+    }
+    extra.sort((a, b) => a.key - b.key);
+    let e = 0;
+    for (const s of this.sprigs) {
+      if (s.box.right < v.x || s.box.left > v.x + v.w || s.box.bottom < v.y || s.box.top > v.y + v.h) continue;
+      while (e < extra.length && extra[e].key < s.key) list.push(extra[e].q), keys.push(extra[e++].key);
+      list.push(s.quad), keys.push(s.key);
+      if (s.a.canopy) this.casting.push(s.quad);
+      if (s.a.layer !== 'ground') this.mirrored.push(s.quad);
+    }
+    while (e < extra.length) list.push(extra[e].q), keys.push(extra[e++].key);
+    this.standing = { list, keys };
+    // Phaser's own pictures, by how deep they are. Between two of them one layer is enough.
+    const cam = scene.cameras.main.worldView, own = new Set<unknown>([this.over, ...layers.map((l) => l.extern)]), splits: number[] = [];
+    for (const o of scene.children.list as (Phaser.GameObjects.Image & { commandBuffer?: unknown[] })[]) {
+      if (!o.visible || !(o.depth > 0) || o.depth > STANDING + 1 || own.has(o) || (o.commandBuffer && !o.commandBuffer.length)) continue;
+      if (!o.commandBuffer && (o.x < cam.x - 80 || o.x > cam.right + 80 || o.y < cam.y - 80 || o.y > cam.bottom + 80)) continue;
+      splits.push(o.depth);
+    }
+    splits.sort((a, b) => a - b);
+    let n = 0, from = -Infinity;
+    const drawn = [...this.stage.runs.map((r) => r.depth), ...keys].sort((a, b) => a - b);
+    let i = 0;
+    const put = (to: number) => {
+      const began = i;
+      while (i < drawn.length && drawn[i] < to) i++;
+      if (i > began) { const l = layers[n++] ?? this.layer(); (l.from = from), (l.to = to), l.extern.setVisible(true).setDepth(depthOfKey(drawn[began])); }
+      from = to;
+    };
+    for (const d of splits) { const key = keyOfDepth(d); if (key > from) put(key); }
+    put(Infinity);
+    for (; n < layers.length; n++) layers[n].extern.setVisible(false);
+    if (this.squad) (this.squad.at.x = Math.round(cam.x) - origin.x), (this.squad.at.y = Math.round(cam.y) - origin.y);
+    if (probe.enabled) probe.shadow = performance.now() - start;
+  }
+
+  /** The step to the Squad 64 palette, before the camera's other filters. */
+  finish(cam: Phaser.Cameras.Scene2D.Camera) { this.squad = cam.filters.external.add(new Squad64(cam)) as Squad64; }
+}

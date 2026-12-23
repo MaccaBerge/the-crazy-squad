@@ -65,12 +65,14 @@ export interface IsoTile {
   piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into
   snow?: SnowDepth; // how deep snow lies on it (snow.ts)
+  keep?: boolean; // Painterly Twilight: the nature brush plants nothing here
 }
 
 export interface IsoGrid {
   w: number;
   h: number;
   tiles: IsoTile[]; // row by row
+  soil?: number[]; // the ground of a Painterly Twilight level: a material on every corner (painterly/soil.ts)
 }
 
 export const tileAt = (g: IsoGrid, tx: number, ty: number): IsoTile | undefined =>
@@ -118,7 +120,7 @@ export function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: nu
 }
 
 type Feet = { w: number; h: number };
-export type Trunk = Vec & { z: number };
+export type Trunk = Vec & { z: number; height?: number }; // height: how high it blocks sight and shots; unset: a tree's 32
 
 const byTile = new WeakMap<readonly Trunk[], { count: number; tiles: Map<number, Trunk[]> }>();
 const NONE: readonly Trunk[] = [];

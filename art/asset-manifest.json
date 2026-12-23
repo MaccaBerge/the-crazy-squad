@@ -1296,6 +1296,198 @@
         "technical_checks_passed": true,
         "approved_by": ""
       }
+    },
+    {
+      "id": "painterly-terrain-0",
+      "role": "Ground diamonds, six materials on four corners, variations 0 to 3",
+      "path": "public/assets/iso/painterly/terrain-0.png",
+      "status": "in-testing",
+      "batch": "painterly twilight phase 5I",
+      "technical": {
+        "dimensions": "1728x1536",
+        "alpha": true,
+        "anchor": "src/world/painterly/pack.ts",
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "squad 64 palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "Phase 5I package, made with Codex",
+        "creator": "Codex for Marcus Linna Berge",
+        "created_at": "2026-12-22",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "docs/painterly-twilight.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Marcus Linna Berge (brief of 2026-12-23)"
+      }
+    },
+    {
+      "id": "painterly-terrain-1",
+      "role": "Ground diamonds, variations 4 to 7",
+      "path": "public/assets/iso/painterly/terrain-1.png",
+      "status": "in-testing",
+      "batch": "painterly twilight phase 5I",
+      "technical": {
+        "dimensions": "1728x1536",
+        "alpha": true,
+        "anchor": "src/world/painterly/pack.ts",
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "squad 64 palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "Phase 5I package, made with Codex",
+        "creator": "Codex for Marcus Linna Berge",
+        "created_at": "2026-12-22",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "docs/painterly-twilight.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Marcus Linna Berge (brief of 2026-12-23)"
+      }
+    },
+    {
+      "id": "painterly-trees",
+      "role": "Four trees",
+      "path": "public/assets/iso/painterly/trees.png",
+      "status": "in-testing",
+      "batch": "painterly twilight phase 5I",
+      "technical": {
+        "dimensions": "384x96",
+        "alpha": true,
+        "anchor": "src/world/painterly/pack.ts",
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "squad 64 palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "Phase 5I package, made with Codex",
+        "creator": "Codex for Marcus Linna Berge",
+        "created_at": "2026-12-22",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "docs/painterly-twilight.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Marcus Linna Berge (brief of 2026-12-23)"
+      }
+    },
+    {
+      "id": "painterly-props",
+      "role": "Shrubs, saplings, stones and dead wood",
+      "path": "public/assets/iso/painterly/props.png",
+      "status": "in-testing",
+      "batch": "painterly twilight phase 5I",
+      "technical": {
+        "dimensions": "384x96",
+        "alpha": true,
+        "anchor": "src/world/painterly/pack.ts",
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "squad 64 palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "Phase 5I package, made with Codex",
+        "creator": "Codex for Marcus Linna Berge",
+        "created_at": "2026-12-22",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "docs/painterly-twilight.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Marcus Linna Berge (brief of 2026-12-23)"
+      }
+    },
+    {
+      "id": "painterly-details",
+      "role": "Small plants, leaves and stones",
+      "path": "public/assets/iso/painterly/details.png",
+      "status": "in-testing",
+      "batch": "painterly twilight phase 5I",
+      "technical": {
+        "dimensions": "128x32",
+        "alpha": true,
+        "anchor": "src/world/painterly/pack.ts",
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "squad 64 palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "Phase 5I package, made with Codex",
+        "creator": "Codex for Marcus Linna Berge",
+        "created_at": "2026-12-22",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "docs/painterly-twilight.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Marcus Linna Berge (brief of 2026-12-23)"
+      }
+    },
+    {
+      "id": "painterly-twilight-pass",
+      "role": "Water, cliff face, stairs, falls and bridge",
+      "path": "public/assets/iso/painterly/twilight-pass.png",
+      "status": "in-testing",
+      "batch": "painterly twilight phase 5I",
+      "technical": {
+        "dimensions": "1024x32",
+        "alpha": true,
+        "anchor": "src/world/painterly/pack.ts",
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "squad 64 palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "Phase 5I package, made with Codex",
+        "creator": "Codex for Marcus Linna Berge",
+        "created_at": "2026-12-22",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "docs/painterly-twilight.md"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": "Marcus Linna Berge (brief of 2026-12-23)"
+      }
     }
   ]
 }
