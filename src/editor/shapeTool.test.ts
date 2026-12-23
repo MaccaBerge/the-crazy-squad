@@ -21,7 +21,12 @@ describe('working on shapes', () => {
   it('resizes, and never turns it inside out', () => {
     expect(dragged(box, { on: 'corner', i: 0, x: 2, y: 3 }, [1, 1], [2, 1.5])).toEqual([-1, -1, 2, 1.5]);
     expect(dragged(box, { on: 'side', i: 0, k: 0 }, [-1, 0], [3, 2])).toEqual([0.8, -1, 1, 1]);
-    expect(dragged({ round: box }, { on: 'side', i: 0, k: 3 }, [0, 1], [0, 1.3], true)).toEqual({ round: [-1, -1, 1, 1.5] });
+    expect(dragged({ round: box }, { on: 'side', i: 0, k: 3 }, [0, 1], [0, 1.3], 'even')).toEqual({ round: [-1, -1, 1, 1.5] });
+  });
+  it('goes in finer steps when that is asked for', () => {
+    expect(dragged(box, { on: 'body', i: 0 }, [0, 0], [0.03, 0])).toEqual(box);
+    expect(dragged(box, { on: 'body', i: 0 }, [0, 0], [0.03, 0], 'fine')).toEqual([-0.97, -1, 1.03, 1]);
+    expect((dragged(area, { on: 'point', i: 0, n: 0 }, [0, 0], [0.01, 0.02], 'fine') as Drawn).points[0]).toEqual([-0.99, -0.98]);
   });
   it('stays within reach of the foot', () => {
     expect(shifted(box, [9, 0])).toEqual([2, -1, 4, 1]);

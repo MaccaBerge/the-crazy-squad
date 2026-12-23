@@ -58,16 +58,19 @@ export function shifted(s: Solid, by: P, step = 0.1): Solid {
   const to = [b[0] + dx, b[1] + dy, b[2] + dx, b[3] + dy].map(tidy) as Box;
   return isBox(s) ? to : { round: to };
 }
-/** What a shape becomes when what is held goes from one place on the ground to another. `even`: it lines up with half tiles. */
-export function dragged(s: Solid, g: Grip, from: P, to: P, even = false): Solid {
-  if (g.on === 'body') return shifted(s, [to[0] - from[0], to[1] - from[1]], even ? 0.5 : 0.1);
+/** How far it goes at a time: even lines up with half tiles, and fine is as fine as it is saved. */
+export type Pace = 'even' | 'fine' | undefined;
+const stepOf = (pace: Pace, usual: number) => (pace === 'even' ? 0.5 : pace === 'fine' ? 0.01 : usual);
+/** What a shape becomes when what is held goes from one place on the ground to another. */
+export function dragged(s: Solid, g: Grip, from: P, to: P, pace?: Pace): Solid {
+  if (g.on === 'body') return shifted(s, [to[0] - from[0], to[1] - from[1]], stepOf(pace, 0.1));
   if (isDrawn(s)) {
-    if (g.on === 'line') return dragged({ ...s, points: swap(s.points, g.n + 1, 0, [tidy(g.at[0]), tidy(g.at[1]), ...(s.points[g.n][2] ? [1] : [])] as Point) }, { on: 'point', i: g.i, n: g.n + 1 }, from, to, even);
+    if (g.on === 'line') return dragged({ ...s, points: swap(s.points, g.n + 1, 0, [tidy(g.at[0]), tidy(g.at[1]), ...(s.points[g.n][2] ? [1] : [])] as Point) }, { on: 'point', i: g.i, n: g.n + 1 }, from, to, pace);
     if (g.on !== 'point') return s;
-    const [x, y, ...r] = s.points[g.n], step = even ? 0.5 : 0.05;
+    const [x, y, ...r] = s.points[g.n], step = stepOf(pace, 0.05);
     return { ...s, points: swap(s.points, g.n, 1, [tidy(snap(x + to[0] - from[0], step)), tidy(snap(y + to[1] - from[1], step)), ...r] as Point) };
   }
-  const b = [...frameOf(s)] as Box, step = even ? 0.5 : 0.1;
+  const b = [...frameOf(s)] as Box, step = stepOf(pace, 0.1);
   for (const k of g.on === 'corner' ? [g.x, g.y] : g.on === 'side' ? [g.k] : []) { const n = snap(b[k] + to[k % 2] - from[k % 2], step); b[k] = tidy(k < 2 ? Math.min(n, b[k + 2] - 0.2) : Math.max(n, b[k - 2] + 0.2)); }
   return isBox(s) ? b : { round: b };
 }

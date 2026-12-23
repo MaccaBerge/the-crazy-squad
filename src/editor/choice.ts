@@ -51,12 +51,12 @@ export function removeAll(d: D, on: Choice): D {
   const all = allIn(d), left = <T,>(k: Kind, list: readonly T[]) => list.filter((_, i) => !on.has(`${k}:${i}`));
   return fields({ solid: left('solid', all.solid), lights: left('lights', all.lights), effects: left('effects', all.effects) }, d);
 }
-/** Copies of these, a little beside them. As many as there is room for in the lists. */
-export function copyAll(d: D, on: Choice, frame: P): { change: D; on: Set<Item>; left: number } {
+/** Copies of these, a little beside them unless it says where. As many as there is room for in the lists. */
+export function copyAll(d: D, on: Choice, frame: P, by: P = [6, 4]): { change: D; on: Set<Item>; left: number } {
   const all = allIn(d), next = { solid: [...all.solid], lights: [...all.lights], effects: [...all.effects] }, made = new Set<Item>();
   let left = 0;
   for (const k of KINDS) all[k].forEach((o, i) => { if (!on.has(`${k}:${i}`)) return; if (next[k].length >= MOST[k]) return void left++; made.add(`${k}:${next[k].length}`), (next[k] as unknown[]).push(structuredClone(o)); });
-  return { change: fields(shift(next, made, [6, 4], frame), d), on: made, left };
+  return { change: fields(shift(next, made, by, frame), d), on: made, left };
 }
 /** "2 shapes and 1 light". */
 export function saying(on: Choice): string {
