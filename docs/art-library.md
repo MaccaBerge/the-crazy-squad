@@ -15,7 +15,9 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | Checked | the moment it comes in. The words are written so they can be pasted back: "Copy what to fix" |
 | Seen in a real scene, and adjusted | Art library in the level menu, or "5 new assets" at the top |
 | Approved | "Add to library". Usable in levels on that computer at once |
-| In the game for everyone | `npm run library` brings it from the art folder into `public/assets/library/<id>/`, and the usual update takes it to every app |
+| Sent | "Send to GitHub" in the Mac app puts it in a pull request, in `public/assets/library/<id>/` |
+| In the game for everyone | once that is merged, the usual update takes it to every app |
+| Without the Mac app | `npm run library` brings it from the art folder into the same place |
 
 ## The parts
 
@@ -30,6 +32,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | `src/world/painterly/pack.ts` | the list of all plants and props. The library's are in it as `lib:<id>` |
 | `src/world/painterly/parts.ts` | what goes in front of what. Long things are cut into columns |
 | `desktop/art.mjs` | the art folder: inbox, library, done, and the rules in it |
+| `src/editor/github.ts`, `desktop/github.mjs` | sending to GitHub |
 | `art/kit/` | `npm run kit` packs the checks and the colours into `public/art-kit/`, for use outside the game |
 | `scripts/importLibrary.mjs` | `npm run library` |
 
@@ -41,6 +44,14 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **Something this version has not got shows as a box with a question mark**, and stays in the level. Checks says what is missing.
 - **The highest version number wins.** It goes up at each approval. Two different versions with the same number are refused, not guessed at.
 - **Checked three times by the same code:** by whoever draws it (`node check-art.mjs`), by the editor, and by `npm run library`. A test checks what is in the repo.
+
+## Sending to GitHub
+
+- **The app signs in with a code** (GitHub's device flow), as the GitHub App "Crazy Squad Editor" on Marcus' account. Its Client ID is `CLIENT` in `src/editor/github.ts`. It is not a secret, and there is no secret anywhere.
+- **Its key reaches this repo only**, and there only contents and pull requests. It lasts eight hours and renews itself. It lies encrypted with the Mac's keychain in the app's own folder, and the page never sees it.
+- **The app can only send assets.** The page gives ids, never paths. They go in one commit on the branch `art/<name>`, in the pull request that is open or a new one. It never merges.
+- **The tests run on that pull request** and check the art again.
+- **The registration is private,** so only Marcus can sign in. To let someone else send, it must be made public on GitHub, and they need write access to the repo.
 
 ## Not in it yet
 

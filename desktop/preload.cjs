@@ -26,6 +26,17 @@ contextBridge.exposeInMainWorld('desktop', {
     done: (names) => later('art:done', names),
     watch: (changed) => { ipcRenderer.on('art', () => changed()); },
   },
+  /** GitHub (github.mjs). The key stays in the app. */
+  github: {
+    who: () => later('github:who'),
+    connect: (client) => later('github:connect', client),
+    cancel: () => later('github:cancel'),
+    disconnect: () => later('github:disconnect'),
+    send: (assets) => later('github:send', assets),
+    show: (number) => later('github:show', number),
+    /** Calls `show` with { who } or { error } when signing in ends. */
+    onChange: (show) => { ipcRenderer.on('github', (_event, state) => show(state)); },
+  },
   started: () => later('started'),
   /** Calls `show` with { ready, newApp } now and whenever it changes. */
   onUpdate: (show) => { ipcRenderer.on('update', (_event, state) => show(state)); return later('update:state').then(show); },

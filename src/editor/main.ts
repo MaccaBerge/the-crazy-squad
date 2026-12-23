@@ -104,7 +104,7 @@ function run(art: Art) {
     uses: (id) => levels.reduce((n, l) => n + l.things.filter((t) => t.kind === libId(id)).length, 0),
     place: (id) => (doc.whole.look === 'painterly' && !indoors() ? inHand(libId(id)) : ($('hint').textContent = 'The art library is for levels in the Twilight look.')),
     closed() { void art.painterly.restock().then(() => { (drawn = -1), refresh(); }), view.focus(); },
-  });
+  }, window.desktop?.github);
   /** Says that art waits, until someone has looked at it. */
   function newArt() { const n = library.inbox.length; ($('newart').hidden = !n), ($('newart').textContent = n === 1 ? '1 new asset' : `${n} new assets`); }
   function openArt(id?: string) { if (drag) cancel(); typed(), closePops(), artBox.show(id); }

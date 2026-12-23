@@ -68,6 +68,20 @@ export async function check(win, home, site) {
     await click('#from');
     await until('the game plays after an update', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
   };
+  /** Signs in to a pretended GitHub, and sends the art there. */
+  const sending = async () => {
+    const answers = { '/login/device/code': { device_code: 'd', user_code: 'ABCD-1234', expires_in: 60, interval: 1 }, '/login/oauth/access_token': { access_token: 'ghu_check', expires_in: 28800, refresh_token: 'ghr_check' }, '/user': { login: 'checker' }, '/pulls': [], '/git/ref/heads/main': { object: { sha: 'm' } }, '/git/trees/m': { tree: [] }, '/git/refs': {}, '/graphql': { data: {} } }, files = [];
+    site.github = async (url, { method, body } = {}) => {
+      const path = new URL(url).pathname.replace(/^\/repos\/[^/]+\/[^/]+/, ''), a = method === 'POST' && path === '/pulls' ? { number: 1 } : answers[path];
+      if (path === '/graphql') files.push(...JSON.parse(body).variables.input.fileChanges.additions.map((f) => f.path));
+      return new Response(JSON.stringify(a ?? {}), { status: a ? 200 : 404 });
+    };
+    await click('#artlib [data-do=connect]');
+    await until('the app is connected to GitHub', () => ask("!!document.querySelector('#artlib [data-do=send]')"));
+    if (Buffer.from(readFileSync(join(home, 'github.key'), 'utf8'), 'base64').includes('ghu_check')) throw new Error('The key is not encrypted.');
+    await click('#artlib [data-do=send]');
+    await until('approved art is sent', () => files.length === 2 && ask("!!document.querySelector('#artlib [data-do=pull]')"));
+  };
   /** Codex saves a drawing in the inbox, and it is approved. */
   const art = async () => {
     const at = join(home, 'Art'), colour = readFileSync(join(at, 'squad-64.hex'), 'utf8').trim().split(/\s+/)[20].replace('#', '');
@@ -79,6 +93,10 @@ export async function check(win, home, site) {
     await until('new art follows the rules', () => ask("document.querySelector('#artlib [data-do=add]')?.disabled === false"));
     await click('#artlib [data-do=add]');
     await until('approved art is in the library folder', () => readdirSync(join(at, 'library/check-box')).length === 2 && !readdirSync(join(at, 'inbox')).length);
+    await until('the window says so', () => ask("document.querySelector('#artlib header p').textContent.includes('is in the library')"));
+    await click('#artlib [data-do=tab][data-v=library]');
+    await until('the library shows it', () => ask("!!document.querySelector('#artlib [data-do=pack]')"));
+    if (await ask("!!document.querySelector('#artlib [data-do=connect]')")) await sending();
     await click('#artlib [data-do=close]');
   };
   const ready = () => ask("!document.getElementById('loading') && !!window.desktop");

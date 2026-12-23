@@ -182,3 +182,5 @@ body.playing.tuning #side{display:flex;z-index:1;max-height:calc(100% - 88px)}
 .artdo{display:flex;flex-direction:column;gap:6px;margin-top:auto;padding-top:6px}.arthow{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:12px;font-size:14px;color:var(--soft)}.arthow b{color:var(--ink);font-weight:600}
 @media(max-width:1000px){#artlib[open]{grid-template:auto minmax(0,1fr) minmax(0,1.1fr)/170px minmax(0,1fr)}.artlist{grid-row:2/4}.artcard{border-top:1px solid var(--line)}}
 @media(max-width:560px){#artlib[open]{grid-template:auto 150px minmax(0,1fr) minmax(0,1.1fr)/minmax(0,1fr)}.artlist{grid-row:auto;border:0}#artlib header p{display:none}}
+.artcode{font-size:26px;letter-spacing:2px;text-align:center;padding:8px;user-select:all;background:var(--back);border-radius:8px}
+.artmore.stuck{position:sticky;bottom:-12px;margin:auto -12px -12px;padding:10px 12px 12px;background:var(--panel);border-top:1px solid var(--line)}

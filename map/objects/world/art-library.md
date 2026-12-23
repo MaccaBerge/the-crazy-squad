@@ -28,8 +28,9 @@ One description (`card.ts`) and one set of checks (`picture.ts`) serve the edito
 - **Hits:** levels, if an asset's folder is renamed or removed. Put it away in the editor instead.
 - **Hits:** art people have approved but not sent on, if the database or its stores are renamed.
 - **Hits:** the Mac app's `desktop/art.mjs`, which reads and writes the same files. Apps from before it lack `desktop.art`, and the editor must work without it.
+- **Hits:** what counts as sent lives under `localStorage` key `crazy-squad/art-sent`, and the key to GitHub in `github.key` in the app's folder (`desktop/github.mjs`).
 - **Does not hit:** the older looks. The library is offered in Painterly Twilight only.
 
 ## See
 
-- Tests: `src/library/*.test.ts`, `scripts/library.test.mjs`, `desktop/art.test.mjs`
+- Tests: `src/library/*.test.ts`, `scripts/library.test.mjs`, `desktop/art.test.mjs`, `desktop/github.test.mjs`

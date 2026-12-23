@@ -195,6 +195,8 @@ export class Library {
     await this.put(card, await bytesOf(pictureOf(libId(id))));
     this.changed();
   }
+  /** An asset as its two files. */
+  files = async (c: Card) => ({ text: cardText(c), png: await bytesOf(pictureOf(libId(c.id))) });
   /** What is only on this computer, as one ZIP file. */
   async pack(): Promise<Uint8Array<ArrayBuffer>> {
     return zip((await Promise.all(this.ahead.map(async (c) => [{ name: `${c.id}/${c.id}.png`, bytes: await bytesOf(pictureOf(libId(c.id))) }, { name: `${c.id}/${c.id}.json`, bytes: new TextEncoder().encode(cardText(c)) as Uint8Array<ArrayBuffer> }]))).flat());

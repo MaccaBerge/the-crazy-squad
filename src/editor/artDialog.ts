@@ -7,6 +7,8 @@ import { isAhead } from '../library/mine';
 import { report, type Pixels } from '../library/picture';
 import { pictureOf } from '../library/pictures';
 import type { Art } from './art';
+import type { Desktop } from './desktop';
+import { Hub } from './github';
 import { ArtScene, type SceneGround } from './artScene';
 import { ready, type Library, type New } from './library';
 
@@ -35,8 +37,10 @@ export class ArtDialog {
   private shown?: string; // what the scene shows now
   private readonly pics = new Map<string, HTMLCanvasElement>();
   private working = false;
+  private readonly hub?: Hub;
 
-  constructor(private readonly root: HTMLDialogElement, private readonly art: Art, private readonly lib: Library, private readonly on: ArtHooks) {
+  constructor(private readonly root: HTMLDialogElement, private readonly art: Art, private readonly lib: Library, private readonly on: ArtHooks, app?: Desktop['github']) {
+    if (app) this.hub = new Hub(app, (said) => { if (said) this.said = said; this.refresh(); });
     root.innerHTML = `<header><div class="bar"><h2 id="arttitle">Art library</h2><button class="tiny" data-do="close" aria-label="Close" title="Close">${CROSS}</button></div>
       <div class="bar"><div class="tabs" role="tablist"></div><p role="status"></p></div></header><div class="artlist"></div><div class="artmid"><div class="artscene" tabindex="0" aria-label="The asset in a level. Drag it, or use the arrow keys, to move it to where it stands."></div><div class="artview"></div></div><div class="artcard"></div><input type="file" multiple accept=".png,.json,.zip" hidden>`;
     root.addEventListener('click', (e) => {
@@ -95,12 +99,20 @@ export class ArtDialog {
         <div class="artmore">${lib.inbox.some((n) => n.remarks.length) ? '<button class="wide" data-do="tell">Copy what to fix</button>' : ''}<button class="wide" data-do="files">Open files</button>${this.sources()}</div>`;
     } else {
       const shelf = lib.shelf.filter((c) => !words || `${c.name} ${c.id} ${c.group} ${GROUP_NAMES[c.group]} ${c.words.join(' ')}`.toLowerCase().includes(words));
-      box.innerHTML = `${lib.shelf.length > 8 ? `<input id="artquery" type="search" placeholder="Find in the library" aria-label="Find in the library" value="${esc(this.query)}">` : ''}<div class="artrows">${shelf.map((c) => this.row(c.id, c.name, c.retired ? 'off' : isAhead(c) ? 'look' : 'ok', c.retired ? 'Put away' : isAhead(c) ? 'Not in the game yet' : GROUP_NAMES[c.group], c.id === this.edit?.card.id)).join('') || '<p>Nothing here yet.</p>'}</div>
-        ${lib.ahead.length ? '<div class="artmore"><button class="wide" data-do="pack">Save the new ones as a ZIP</button></div>' : ''}`;
+      box.innerHTML = `${lib.shelf.length > 8 ? `<input id="artquery" type="search" placeholder="Find in the library" aria-label="Find in the library" value="${esc(this.query)}">` : ''}<div class="artrows">${shelf.map((c) => this.row(c.id, c.name, c.retired ? 'off' : isAhead(c) ? 'look' : 'ok', c.retired ? 'Put away' : isAhead(c) ? (this.hub?.isSent(c) ? 'Sent to GitHub' : 'Not in the game yet') : GROUP_NAMES[c.group], c.id === this.edit?.card.id)).join('') || '<p>Nothing here yet.</p>'}</div>
+        <div class="artmore stuck">${this.github()}${lib.ahead.length ? '<button class="wide" data-do="pack">Save the new ones as a ZIP</button>' : ''}</div>`;
       if (focus) { const q = this.part<HTMLInputElement>('#artquery'); q.focus(), q.setSelectionRange(q.value.length, q.value.length); }
     }
     box.scrollTop = scrollTop;
     for (const c of box.querySelectorAll<HTMLCanvasElement>('canvas[data-pic]')) void this.thumb(c, c.dataset.pic!);
+  }
+  private github() {
+    const { hub, lib } = this;
+    if (!hub?.ready) return '';
+    if (hub.code) return `<p>Type this code on GitHub, and approve:</p><b class="artcode">${esc(hub.code)}</b><button class="wide" data-do="code">Copy the code</button><button class="wide" data-do="uncode">Cancel</button>`;
+    if (!hub.who) return '<p>Connect once, and approved art can be sent into the game from here.</p><button class="wide" data-do="connect">Connect to GitHub</button>';
+    const fresh = lib.ahead.filter((c) => !hub.isSent(c)).length;
+    return `${fresh ? `<button class="wide go" data-do="send">Send ${fresh} to GitHub</button>` : lib.ahead.length ? '<button class="wide" data-do="send">Send again</button>' : ''}${hub.number ? '<button class="wide" data-do="pull">See it on GitHub</button>' : ''}<button class="wide" data-do="disconnect" title="Connected as ${esc(hub.who)}">Disconnect from GitHub</button>`;
   }
   private row = (key: string, name: string, state: string, what: string, on: boolean) => `<button data-do="pick" data-v="${esc(key)}" aria-pressed="${on}"><canvas data-pic="${esc(key)}"></canvas><span>${esc(name)}<small class="${state}">${what}</small></span></button>`;
   private sources() {
@@ -201,6 +213,13 @@ export class ArtDialog {
       if (what === 'side') (scene.flip = v === 'yes'), scene.build();
       if (what === 'rules') await copy(`These are the rules for new art in the game The Crazy Squad. Follow them exactly.\n\n${await (await fetch(`${import.meta.env.BASE_URL}art-kit/ART-RULES.md`)).text()}`), (this.said = 'Copied. Paste the rules in ChatGPT, and say what you want drawn.');
       if (what === 'tell') await copy(report(lib.inbox.map((k) => ({ stem: k.stem, remarks: k.remarks })))), (this.said = 'Copied. Paste it in ChatGPT.');
+      const { hub } = this;
+      if (hub && what === 'connect') await hub.connect();
+      if (hub?.code && what === 'code') await copy(hub.code), (this.said = 'Copied.');
+      if (hub && what === 'uncode') await hub.cancel();
+      if (hub && what === 'disconnect') await hub.disconnect(), (this.said = 'Disconnected on this computer.');
+      if (hub && what === 'pull') await hub.show();
+      if (hub && what === 'send') { const fresh = lib.ahead.filter((c) => !hub.isSent(c)); (this.part('header p').textContent = 'Sending…'), (this.said = await hub.send(fresh.length ? fresh : lib.ahead, lib.files)); }
       if (what === 'pack') save(await lib.pack(), 'new-art.zip'), (this.said = 'Saved as new-art.zip.');
       if (n && what === 'colours') await lib.recolour(n);
       if (n && what === 'same') (n.sure = true), lib.check(n);
