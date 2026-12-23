@@ -141,6 +141,8 @@ export type Trunk = Vec & { z: number; height?: number }; // height: how high it
 const byTile = new WeakMap<readonly Trunk[], { count: number; tiles: Map<number, Trunk[]> }>();
 const NONE: readonly Trunk[] = [];
 const tileKey = (tx: number, ty: number) => tx * 4096 + ty;
+/** Something in this list was moved or taken away. */
+export const forgetTrunks = (trunks: readonly Trunk[]) => { byTile.delete(trunks); };
 /** The trunks on the tiles round a point, so a forest of a thousand trees costs a step no more than a garden. */
 export function trunksNear(trunks: readonly Trunk[], p: Vec): readonly Trunk[] {
   if (!trunks.length) return NONE;

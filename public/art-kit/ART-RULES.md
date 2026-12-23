@@ -92,6 +92,7 @@ Leave these out unless they are needed:
 | `"sound": { "loop": "fire" }` | It is heard when the squad is near. See below. |
 | `"shadow": { "size": 100, "turn": 0 }` | Its shadow is not the usual one. `size` is 0 (none) to 200 per cent, `turn` is -90 to 90 degrees. |
 | `"bend": 150` | It bends more or less in the wind than usual: 25 to 250 per cent. |
+| `"action": { "does": "break" }` | The squad can do something with it. See "Things the squad can use" below. |
 | `"of": "old-oak"` | It is another drawing of the same thing. See "Several looks" below. |
 | `"grows": { "on": ["forest-grass"] }` | The Nature brush plants it. See below. |
 | `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
@@ -131,6 +132,22 @@ Draw the lamp or the flame as it looks when lit, but no glow round it. Then say 
 Do not draw the smoke or the sparks: the game makes them, and they move. `kind` is `smoke`, `sparks`, `flies` (fireflies, only when it is dark) or `drips`. `at` is where it comes from, in px from the top left corner. `amount` is 20 to 300, where 100 is usual. At most 6 effects.
 
 `loop` is `fire`, `hum`, `creak`, `drip`, `river`, `falls`, `wind`, `rain`, `birds` or `crickets`. `reach` is how many tiles away it is heard, 2 to 24, and `loud` is 10 to 200.
+
+### Things the squad can use
+
+```json
+"action": { "does": "break", "hits": 3, "gives": "treat", "then": "broken-crate" }
+```
+
+`does` is one of:
+
+- `break`: the squad attacks it until it breaks. `hits` is how many blows that takes, 1 to 12. The game cuts your picture in pieces that fly, so do not draw them.
+- `open`: a chest or a door, opened from close by.
+- `take`: picked up by walking to it.
+- `push`: slides a tile when the squad walks against it. It needs `blocks`.
+- `read`: a sign. Write what it says in `"text"`, at most 400 letters, or leave it out. Whoever builds the level can write something else on each one. Draw no letters on the sign.
+
+What breaks, opens or is picked up can give something with `gives`: `treat`, `health` or `power`. With `then` it turns into another asset, by its id. Draw that one as an asset of its own, with the same `foot` on the ground, such as the open chest or the stump that is left. Without `then`, what breaks or is picked up is gone. Two assets that open into each other make a door that opens and shuts; the open one needs a gap in what it blocks.
 
 ### Several looks
 

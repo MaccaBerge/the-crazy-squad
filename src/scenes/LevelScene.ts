@@ -5,6 +5,9 @@ import { cellFeet } from '../ai/path';
 import { IsoView } from '../world/isoView';
 import { PainterlyView } from '../world/painterlyView';
 import type { RoomSpot } from '../world/rooms';
+import { type Acting, Actions, type Feet, LEAN, REACH as THING_REACH, type Remembered, SLIDE } from '../world/painterly/actions';
+import { flora } from '../world/painterly/pack';
+import type { Gift } from '../library/extras';
 import { atCabinDoor, cabinDoor, doorTile } from '../world/cabin';
 import { chosenLevel } from '../world/chosenLevel';
 import { isPainterly, useLook } from '../world/look';
@@ -62,7 +65,7 @@ import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/s
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
 import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
 import { Ambience } from '../audio/ambience';
-import { playMusic, sfx } from '../audio/sound';
+import { playMusic, sfx, type Sfx } from '../audio/sound';
 import { DEFAULT_SOUND, readSound, type LevelSound } from '../world/levelSound';
 import { note, text } from '../ui/font';
 import { lastDevice } from '../input/gamepad';
@@ -70,7 +73,7 @@ import { CUTSCENES, riverStops } from '../story/cutscenes';
 import { letterbox } from '../story/letterbox';
 import { type CutsceneStep, Runner } from '../story/runner';
 import { showTitle, SpeechBox } from '../story/words';
-import { edgeOf, middleOf, type SecretSpot, Secrets } from '../world/secrets';
+import { edgeOf, middleOf, type SecretSpot, POWER, Secrets } from '../world/secrets';
 import { startStory, type Start, type StoryRun } from '../world/story';
 import { SpeedFx } from '../abilities/speedFx';
 import { registerFilters } from '../fx/filters';
@@ -81,6 +84,7 @@ import { Shockwave, shockwaveAt } from '../fx/shockwave';
 const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) || 0;
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
 const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
+const READING = -1000; // cutscene ids below this are something that is read
 const DOOR = 180; // ms the screen takes to go dark, and to come back, on the way through a door
 const HURT = 0.18; // seconds a hit pushes you around before your input counts again
 const SABER = { glow: 0x2a63ff, edge: 0x6fa8ff, core: 0xf2f7ff }; // Marcus' blade: his blue
@@ -194,7 +198,7 @@ export class LevelScene extends Phaser.Scene {
   private wallSight?: SolidAt; // walls only: the player's sight tests trunks by their real shape, not whole tiles
   private spawned = 0;
   private hurt = 0;
-  private swing?: { def: Swing; step: number; t: number; hit: Set<DogAI | SecretSpot>; pull: number; pulled: number; fired?: boolean }; // fired: its ice ball has left; pull: px aim help steps you in during the windup
+  private swing?: { def: Swing; step: number; t: number; hit: Set<DogAI | SecretSpot | Acting>; pull: number; pulled: number; fired?: boolean }; // fired: its ice ball has left; pull: px aim help steps you in during the windup
   private aimed?: DogAI; // the dog the combo is on, so its next steps stay on it
   private combo = { step: -1, since: 0 }; // the last combo step swung, and s since it ended
   private sparks: { x: number; y: number; at: number; big: boolean }[] = []; // hit sparks, drawn for SPARK ms
@@ -253,6 +257,8 @@ export class LevelScene extends Phaser.Scene {
   private scenes: StoryRun['scenes'] = []; // cutscenes made in the level editor
   private arrivals?: Arrivals<DogAI>; // the groups of a level from the editor
   private secrets?: Secrets; // the hidden paths, cracked walls and chests of a level from the editor
+  private actions?: Actions; // what the squad can break, open, push, read and pick up in it
+  private lean = 0; // s of walking against something that can be pushed
   private toldChest?: number; // the shut chest that has just said how many treats are missing
   private nextGleam = 0; // when the golden power sheds its next spark
   private queue: number[] = []; // scenes about to play, by id
@@ -346,6 +352,8 @@ export class LevelScene extends Phaser.Scene {
     this.scenes = [];
     this.arrivals = undefined;
     this.secrets = undefined;
+    this.actions = undefined;
+    this.lean = 0;
     this.toldChest = undefined;
     this.nextGleam = 0;
     this.queue = [];
@@ -564,6 +572,7 @@ export class LevelScene extends Phaser.Scene {
       const p=this.iso.projectFeet({x:stop.x*TILE,y:stop.y*TILE});
       this.spots.set(stop.id,{x:p.x,y:p.y-12});
     }
+    this.useThings(level, cp?.acts);
     this.drawZones();
     if (cp) {
       this.party.activeIndex = cp.active;
@@ -805,6 +814,7 @@ export class LevelScene extends Phaser.Scene {
     if (!this.runner) this.fireMinigun(dt), this.flyDrone(dt), this.flyShots(dt);
     if (this.work) return void this.active.body.setVelocity(0, 0); // working a puzzle: he stands at it
     this.movePlayer(this.iso ? { ...intent, move: screenToWorldDir(intent.move) } : intent, dt);
+    if (this.iso) this.pushThings(screenToWorldDir(intent.move), dt);
   }
 
   /** The door the squad stands at: from outside a building or, on its doormat, from inside. `to`: the tile behind it. */
@@ -1027,7 +1037,7 @@ export class LevelScene extends Phaser.Scene {
    * to the dog it's on), and you step in to close a short gap during the windup, so you snap onto the dog instead of missing it.
    */
   private aim(def: Swing, step: number) {
-    const swing = { def, step, t: 0, hit: new Set<DogAI | SecretSpot>(), pull: 0, pulled: 0 };
+    const swing = { def, step, t: 0, hit: new Set<DogAI | SecretSpot | Acting>(), pull: 0, pulled: 0 };
     if (!(tuning.aimHelp > 0)) return swing;
     if (def.ball && this.iso) return swing; // Aim at release using current world feet.
     if (def.ball) {
@@ -1128,7 +1138,7 @@ export class LevelScene extends Phaser.Scene {
     else if (w && w.tick(dt)) (this.work = undefined), this.solvePuzzle(w.puzzle);
     if (!pressed || this.work || this.swing || this.runner) return;
     const p = puzzleAt(this.puzzles, s);
-    if (!p) return;
+    if (!p) return this.useThing(s);
     const what = tryWork(p, this.party.active.verb);
     if (what === 'work') return void ((this.work = new Work(p)), sfx(this, 'work'));
     const who = this.party.members.find((m) => m.verb === p.verb);
@@ -1337,6 +1347,13 @@ export class LevelScene extends Phaser.Scene {
         .setPosition(door.x, door.y - 38).setVisible(true);
       shown = true;
     }
+    const thing = !shown && this.iso && !this.runner && this.actions && this.usable(s);
+    if (thing) {
+      const a = flora(thing.kind), at = this.iso!.projectFeet(this.actions!.foot(thing));
+      this.prompt.setText(`${lastDevice.pad ? 'B' : 'F'} ${this.actions!.can(thing)!.does === 'read' ? 'READ' : 'OPEN'}`).setTint(0xffdf8b)
+        .setPosition(at.x, at.y - Math.min(56, a.anchor[1] - a.bounds[1]) - 10 + (blink ? 0 : -1)).setVisible(true);
+      shown = true;
+    }
     if (!shown || this.work) this.prompt.setVisible(false);
   }
 
@@ -1448,6 +1465,8 @@ export class LevelScene extends Phaser.Scene {
         const at = this.shotPoint(shot);
         const wall = (result === 'bounce' || result === 'wall') && shot.back ? this.secrets?.wallBeside(shot.pos) : undefined;
         if (wall) this.strikeWall(wall, shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage);
+        const thing = (result === 'bounce' || result === 'wall') && shot.back ? this.actions?.at(shot.pos, ['break'], 3) : undefined;
+        if (thing) this.strikeThing(thing, shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage);
         if (result === 'bounce') {
           this.chip(at, worldToScreenDir(shot.vel), 3, 0.8, 40, 110);
           return true;
@@ -1706,7 +1725,7 @@ export class LevelScene extends Phaser.Scene {
       if (this.reached.has(z.id)) continue;
       this.reached.add(z.id);
       sfx(this, 'checkpoint');
-      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id), beaten: [...(this.arrivals?.beaten ?? [])], secrets: [...(this.secrets?.done ?? [])] };
+      this.checkpoint = { id: z.id, x: s.x, y: s.y, active: this.party.activeIndex, hp: this.party.health.map((h) => h.hp), time: this.runTime, reached: [...this.reached], taken: [...this.taken], solved: this.puzzles.filter((p) => p.done).map((p) => p.id), beaten: [...(this.arrivals?.beaten ?? [])], secrets: [...(this.secrets?.done ?? [])], acts: this.actions?.remember() };
       this.drawFlag(this.flags.get(z.id)!, true);
       const actor = this.iso?.sprite ?? s;
       const label = note(this, actor.x, actor.y - 36, 'Checkpoint', SLOWMO.gold).setDepth(DEPTH.ui);
@@ -1829,7 +1848,7 @@ export class LevelScene extends Phaser.Scene {
   }
 
   /** How many times harder the squad hits: more with the golden power from a chest. */
-  private get might() { return this.secrets?.power ?? 1; }
+  private get might() { return this.actions?.golden ? POWER : this.secrets?.power ?? 1; }
 
   /** A melee swing also cracks the walls in its arc, from the ground they stand on. */
   private hitWalls(sw: NonNullable<LevelScene['swing']>, s: Vec, f: Vec) {
@@ -1843,6 +1862,101 @@ export class LevelScene extends Phaser.Scene {
       this.strikeWall(w, sw.def.damage);
       this.freeze((sw.def.hitstop ?? tuning.hitstop) / this.swingRate());
     }
+    for (const a of this.actions?.with('break') ?? []) {
+      const p = this.actions!.nearest(a, s);
+      if (sw.hit.has(a) || !inArc(sw.def, s, f, p, TILE / 2) || !this.actions!.level(a, s) || !this.isoNav!.melee(s, this.actions!.beside(a, s))) continue;
+      sw.hit.add(a);
+      this.strikeThing(a, sw.def.damage);
+      this.freeze((sw.def.hitstop ?? tuning.hitstop) / this.swingRate());
+    }
+  }
+
+  // ---------- things from the asset library that do something (painterly/actions.ts) ----------
+
+  /** Everything in the level that something can be done with, as it was at the checkpoint. */
+  private useThings(level: IsoLevel, before: readonly Remembered[] = []) {
+    const { iso } = this;
+    if (!(iso instanceof PainterlyView)) return;
+    this.actions = new Actions(level.flora ?? [], level.grid, iso.trunks, before);
+    for (const a of this.actions.changed) {
+      this.showThing(a);
+      if (a.drop && !this.taken.has(-1 - a.id)) this.layTreat(a, a.drop);
+    }
+  }
+  /** Draws it as it is now, and lets it be heard from there. */
+  private showThing(a: Acting, slides = false) {
+    (this.iso as PainterlyView).change(a.id, a.gone ? undefined : a.kind, a.t, slides);
+    const hum = a.gone ? undefined : flora(a.kind).card?.sound, at = this.actions!.foot(a);
+    this.ambience?.replace(a.id, hum && { ...hum, x: at.x / TILE, y: at.y / TILE });
+  }
+  private get feetOfAll(): Feet[] { return [{ ...this.playerFeet, w: this.party.active.body.w, h: this.party.active.body.h }, ...this.brains.filter((d) => !d.out).map((d) => ({ ...d.feet, ...DOG_FEET }))]; }
+
+  /** What there is to open or read right here. */
+  private usable(s: Vec): Acting | undefined { const a = this.actions?.at(s, ['open', 'read'], THING_REACH.use); return a && this.isoNav!.melee(s, this.actions!.beside(a, s)) ? a : undefined; }
+  private useThing(s: Vec) {
+    const a = this.usable(s), { actions } = this;
+    if (!a || !actions) return;
+    if (actions.can(a)!.does === 'read') return this.playSteps(READING - a.id, [...actions.text(a).map((text) => ({ do: 'say' as const, who: '', text, ms: Infinity })), { do: 'back', ms: 1 }]);
+    if (actions.jams(a, this.feetOfAll)) { const at = this.iso!.projectFeet(actions.foot(a)); return this.note(at.x, at.y - 30, 'Something is in the way', 0xffdf8b); }
+    this.finishThing(a, 'chest');
+  }
+  /** It takes a hit: bits fly off it, until it breaks. */
+  private strikeThing(a: Acting, damage: number) {
+    const { actions, iso } = this, tall = flora(a.kind).anchor[1] - flora(a.kind).bounds[1], at = iso!.projectFeet(actions!.nearest(a, this.playerFeet));
+    for (const c of (iso as PainterlyView).coloursOf(a.kind)) this.chip({ x: at.x, y: at.y - Math.min(14, tall / 2) }, { x: Math.random() - 0.5, y: -0.8 }, 2, 1.2, 55, 260, c);
+    if (!actions!.strike(a, damage * this.might)) return sfx(this, 'crack');
+    this.shake(120, 0.004);
+    this.finishThing(a, 'crumble');
+  }
+  /** It broke, opened or was picked up: it changes, and what it held comes out. */
+  private finishThing(a: Acting, sound: Sfx) {
+    const actions = this.actions!, broke = actions.can(a)!.does === 'break', out = actions.finish(a), foot = actions.foot(a);
+    if (broke) (this.iso as PainterlyView).shatter(a.id);
+    this.showThing(a);
+    sfx(this, sound);
+    if (out.gift !== 'treat') return this.give(out.gift, foot);
+    const at = a.gone || !flora(a.kind).collision.length ? foot : actions.beside(a, this.playerFeet);
+    actions.drops(a, at), this.layTreat(a, at);
+  }
+  /** Health for everyone, or the golden power. */
+  private give(gift: Gift | undefined, foot: Vec) {
+    if (!gift) return;
+    const at = this.iso!.projectFeet(foot);
+    if (gift === 'health') for (const h of this.party.health) h.hp = h.max;
+    this.chip({ x: at.x, y: at.y - 12 }, { x: 0, y: -1 }, 18, 1.2, 70, 600, SLOWMO.gold);
+    this.shockwave(this.active, 0.25);
+    this.note(at.x, at.y - 24, gift === 'power' ? 'Golden power!' : 'Everyone is healed!', SLOWMO.gold);
+  }
+  /** A dog treat that came out of something lies on the ground. */
+  private layTreat(a: Acting, p: Vec) {
+    const at = this.iso!.projectFeet(p), img = this.add.image(at.x, at.y, pickupTexture('heal')).setOrigin(0.5, 1).setDepth(at.depth);
+    this.tweens.add({ targets: img, y: at.y - 2, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    this.pickups.push({ id: -1 - a.id, kind: 'heal', world: { x: p.x, y: p.y }, img });
+  }
+  /** Walking up to something picks it up. A treat stays when whoever is out is at full health. */
+  private checkThings() {
+    const { actions } = this, s = this.playerFeet;
+    if (!actions || this.done || this.runner || !this.active.active) return;
+    const a = actions.at(s, ['take'], THING_REACH.take), health = this.party.health[this.party.activeIndex];
+    if (!a || !this.isoNav!.melee(s, actions.beside(a, s)) || actions.jams(a, this.feetOfAll)) return;
+    const heals = !a.gave && actions.can(a)!.gives === 'treat', name = flora(a.kind).card!.name;
+    if (heals && health.hp >= health.max) return;
+    const foot = actions.foot(a), at = this.iso!.projectFeet(foot), out = actions.finish(a);
+    this.showThing(a);
+    sfx(this, 'pickup');
+    if (heals) health.hp = Math.min(health.max, health.hp + HEAL);
+    if (out.gift === 'treat' || !out.gift) this.note(at.x, at.y - 24, heals ? `+${HEAL}` : name, heals ? 0x9bd36a : 0xffdf8b); else this.give(out.gift, foot);
+  }
+  /** Walking against something that can be pushed moves it a tile, when there is room behind it. */
+  private pushThings(move: Vec, dt: number) {
+    const { actions } = this, feet = this.feetOfAll, on = actions && !this.swing && !this.hurt ? actions.leaning(feet[0], move) : undefined;
+    if (!on) return void (this.lean = 0);
+    if ((this.lean += dt) < LEAN) return;
+    this.lean = -SLIDE; // the next tile comes after this one
+    if (!actions!.free(on.a, on.dir, feet.slice(1))) return;
+    actions!.push(on.a, on.dir);
+    this.showThing(on.a, true);
+    sfx(this, 'work');
   }
 
   /** A wall takes a hit: stone flies and the cracks grow, until it falls and the way is open. */
@@ -1872,7 +1986,7 @@ export class LevelScene extends Phaser.Scene {
     if (!iso || !secrets || this.done || this.runner || !this.active.active) return;
     const s = this.playerFeet;
     if (secrets.walk(s)) this.foundSecret();
-    if (secrets.power > 1 && this.time.now >= this.nextGleam) {
+    if (this.might > 1 && this.time.now >= this.nextGleam) {
       this.nextGleam = this.time.now + 120;
       this.chip({ x: iso.sprite.x + (Math.random() - 0.5) * 14, y: iso.sprite.y - Math.random() * 16 }, { x: 0, y: -1 }, 1, 0, 18, 500, SLOWMO.gold);
     }
@@ -1946,6 +2060,7 @@ export class LevelScene extends Phaser.Scene {
     this.checkZones();
     this.checkPickups();
     this.checkSecrets();
+    this.checkThings();
     // Checked every frame against the clock: a timer here ran on smoothed frame time and could fire early, leaving the world paused for good.
     if (this.frozenUntil && this.time.now >= this.frozenUntil) {
       this.frozenUntil = 0;

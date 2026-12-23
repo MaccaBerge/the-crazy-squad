@@ -58,7 +58,8 @@ export function writeVoice(kind: SoundKind, data: unknown): Partial<Voice> | und
 
 // ---------- what is heard where ----------
 /** Something that sounds, in tiles. */
-export interface Source extends Vec, Voice { loop: Loop }
+/** `of`: the plant or prop it comes from, by its place in the level's list. */
+export interface Source extends Vec, Voice { loop: Loop; of?: number }
 /** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. */
 export type Heard = Record<Loop, { loud: number; pan: number }>;
 export interface Air { night: number; rain: number; wind: Wind; snowy: boolean; indoors?: boolean }
@@ -72,11 +73,14 @@ const WATER = { reach: 7, enough: 8 }; // tiles; a pool with fewer tiles than `e
 export class Soundscape {
   private readonly water: Vec[] = [];
   private readonly own: Source[];
-  constructor(grid: IsoGrid, falls: Vec[], fires: Vec[], private readonly placed: Source[]) {
+  constructor(grid: IsoGrid, falls: Vec[], fires: Vec[], private placed: Source[]) {
     grid.tiles.forEach((t, i) => { if (t.water || t.ground === 'bridge') this.water.push({ x: (i % grid.w) + 0.5, y: Math.floor(i / grid.w) + 0.5 }); });
     const at = (loop: Loop, reach: number, loud: number) => ({ x, y }: Vec): Source => ({ loop, reach, loud, x: x + 0.5, y: y + 0.5 });
     this.own = [...falls.map(at('falls', PLACED_SOUNDS['sound-falls'], 100)), ...fires.map(at('fire', PLACED_SOUNDS['sound-fire'], 100))];
   }
+
+  /** Something is not what or where it was: this is what is heard from it now. */
+  replace(of: number, now?: Source) { this.placed = [...this.placed.filter((s) => s.of !== of), ...(now ? [{ ...now, of }] : [])]; }
 
   /** `at` in tiles. The loudest of a kind is the one you hear, so ten fires are not ten times as loud. */
   heard(at: Vec, air: Air, nature: boolean): Heard {

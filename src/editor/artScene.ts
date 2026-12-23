@@ -16,7 +16,8 @@ import { drawItems, picture, type Item } from './picture';
 
 export type SceneGround = Extract<Material, 'forest-grass' | 'trail' | 'rocky-ground'>;
 export type SceneHour = 'day' | 'evening' | 'night';
-const SIZE = 18, MID = 9, TILE = 16, HOURS: Record<SceneHour, number> = { day: 13, evening: PRESETS[2].hour, night: PRESETS[3].hour };
+const SIZE = 18, MID = 9, TILE = 16;
+export const HOURS: Record<SceneHour, number> = { day: 13, evening: PRESETS[2].hour, night: PRESETS[3].hour };
 
 /** Where the pointer is: px from the foot as the picture was drawn, the ground there in tiles from the foot, and how many px still count as a hit. */
 export interface Held { x: number; y: number; tile: [number, number]; near: number }

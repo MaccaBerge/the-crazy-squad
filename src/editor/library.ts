@@ -129,6 +129,8 @@ export class Library {
     if (this.inbox.some((o) => o !== n && o.draft.id === id)) n.remarks.push({ text: 'Another one in the inbox has the same id.', stops: true });
     const { of } = n.draft;
     if (typeof of === 'string' && !this.cardOf(of) && !this.inbox.some((o) => o.draft.id === of)) n.remarks.push({ text: `It says that it is another look of “${of.slice(0, 48)}”, which is not here. Until that comes, it is an asset of its own.`, stops: false });
+    const then = (n.draft.action as { then?: unknown } | undefined)?.then;
+    if (typeof then === 'string' && !this.cardOf(then) && !this.inbox.some((o) => o.draft.id === then)) n.remarks.push({ text: `It says that it turns into “${then.slice(0, 48)}”, which is not here. Until that comes, it turns into nothing.`, stops: false });
     const there = this.cardOf(id);
     if (there && !n.sure) n.remarks.push({ text: `“${there.name}” in the library has this id. Say below if this is a new drawing of it.`, stops: true, fix: 'same' });
   }

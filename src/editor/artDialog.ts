@@ -2,12 +2,14 @@
 // library already. It shows and asks; library.ts does the work.
 
 import { LIMITS, libId, readCard, toFlora, type Card, type Group } from '../library/card';
+import { trialLevel } from './artTrial';
+import type { Level } from '../world/levelFile';
 import { carry, forEach, partsOf, type PartOf } from '../library/carry';
-import { FAR, HEARD, solidFields, usualGlow, usualGrowth, type Box, type EffectKind, type Glow } from '../library/extras';
+import { FAR, HEARD, solidFields, tidyAction, usualGlow, usualGrowth, type Action, type Box, type EffectKind, type Glow } from '../library/extras';
 import { casts } from '../world/painterly/parts';
 import type { Material } from '../world/painterly/materials';
 import type { Loop } from '../world/levelSound';
-import { decode } from '../library/intake';
+import { decode, encode } from '../library/intake';
 import { isAhead } from '../library/mine';
 import { report, type Pixels } from '../library/picture';
 import { pictureOf } from '../library/pictures';
@@ -30,6 +32,8 @@ export interface ArtHooks {
   uses: (id: string) => number;
   /** Takes it in the hand, to place it. Undefined when the level that is open can't have it. */
   place?: (id: string) => void;
+  /** Plays a level with these in it as they are now, and comes back here after. */
+  tryOut: (level: Level, art: { card: Card; png: Uint8Array }[]) => void;
   closed: () => void;
   /** Whether this person may add to the library, and change what is in it. */
   may: () => boolean;
@@ -81,6 +85,10 @@ export class ArtDialog {
     this.said = '';
     if (id) (this.tab = 'library'), (this.at = id), (this.pick = 0);
     else this.tab = this.lib.inbox.length || !this.lib.shelf.length ? 'new' : 'library';
+    this.back();
+  }
+  /** Opens it where it was. */
+  back() {
     if (!this.root.open) this.root.showModal();
     this.scene ??= new ArtScene(this.part('.artscene'), this.art, { down: (p) => this.grab(p), move: (p) => this.held?.move(p), up: () => { if (this.held) (this.held = undefined), void this.settle(); }, key: (dx, dy) => this.nudge(dx, dy), over: (p) => this.cursor(p) });
     this.scene.start();
@@ -177,14 +185,14 @@ export class ArtDialog {
     if (this.chosen) box.innerHTML = this.together(this.chosen);
     else if (!d) return void (box.innerHTML = this.tab === 'new' ? `<h3>How new art gets here</h3><ul class="arthow"><li><b>Codex on this computer</b> saves it in the inbox of the art folder${this.lib.canChoose ? '' : ', which the Mac app watches'}.</li><li><b>ChatGPT in a browser</b> gives you a ZIP file. Drag it onto the editor.</li><li><b>Your own drawing:</b> drag the picture onto the editor and fill in the rest here.</li></ul>` : '');
     else {
-      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.open_, pick: this.pick, looks: this.looks(d), hears: this.hears };
+      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.open_, pick: this.pick, looks: this.looks(d), others: this.others(d), hears: this.hears };
       box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
       <div class="artparts">${sections(shown)}</div>
       ${(n || may) && this.copied && this.copied.card.id !== d.id ? pasting(this.copied.card, partsOf(this.copied.card), this.copied.on) : this.card ? '<button class="wide" data-do="copy">Copy these settings</button>' : ''}
       <div class="artdo">${n ? `${may ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button>` : '<p>Someone who may approve new art has to add it to the library.</p>'}<button class="wide" data-do="drop">Leave it out</button>`
         : `${e!.changed ? `${may ? '<button class="wide go" data-do="save">Save changes</button>' : ''}<button class="wide" data-do="undo">Undo</button>` : this.on.place && !e!.card.retired ? '<button class="wide go" data-do="place">Place it</button>' : ''}${may ? `<button class="wide" data-do="retire">${e!.card.retired ? 'Offer it again' : 'Put it away'}</button>` : ''}${may ? '' : '<p>Only someone who may approve art can change it.</p>'}<p>${uses ? `There ${uses === 1 ? 'is 1' : `are ${uses}`} in your levels${e!.changed ? '. They change too' : ''}. ` : ''}${e!.card.retired ? 'It is not offered any more. Levels that have it keep it.' : !may ? '' : 'Putting it away only takes it out of the tools. Levels keep theirs.'}</p>`}</div>`;
-      if (!n && !may) for (const i of box.querySelectorAll<HTMLInputElement>('.artparts :is(input, select, .switch, .dots button, .wide)')) i.disabled = true;
+      if (!n && !may) for (const i of box.querySelectorAll<HTMLInputElement>('.artparts :is(input, select, textarea, .switch, .dots button, .wide)')) i.disabled = true;
     }
     box.scrollTop = scrollTop;
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
@@ -193,6 +201,26 @@ export class ArtDialog {
   private looks(d: Partial<Card>) {
     const all: Partial<Card>[] = this.tab === 'new' ? this.lib.inbox.map((n) => n.draft as Partial<Card>) : this.lib.shelf, id = d.of ?? d.id, head = all.find((c) => c.id === id) ?? this.lib.cardOf(id ?? '');
     return head ? [head, ...all.filter((c) => c.of === id && !c.retired)].map((c) => ({ id: String(c.id), name: String(c.name) })) : undefined;
+  }
+  /** Everything it could turn into, in the inbox and in the library. */
+  private others(d: Partial<Card>) {
+    const all = new Map<string, string>([...this.lib.shelf.map((c) => [c.id, c.name] as const), ...(this.tab === 'new' ? this.lib.inbox.map((n) => [String(n.draft.id), String(n.draft.name)] as const) : [])]);
+    all.delete(String(d.id));
+    return [...all].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+  /** Walks round it in the game, as it is set now. What it turns into comes along. */
+  private async tryIt() {
+    const { card } = this, scene = this.scene!, art: { card: Card; png: Uint8Array }[] = [], add = async (id: string, first?: Card) => {
+      if (art.some((a) => a.card.id === id)) return;
+      const n = first ? this.picked : this.tab === 'new' ? this.lib.inbox.find((k) => k.card?.id === id) : undefined, c = first ?? n?.card ?? this.edits.get(id)?.card ?? this.lib.cardOf(id), pixels = n ? n.pixels : c && (await this.pixelsOf(id));
+      if (!c || !pixels) return;
+      art.push({ card: c, png: await encode(pixels) });
+      if (c.action?.then) await add(c.action.then);
+    };
+    if (!card) return void (this.said = 'Put right what is listed first. Then it can be tried.');
+    await add(card.id, card);
+    const { ground, hour } = scene;
+    this.root.close(), this.on.tryOut(trialLevel(card, ground, hour), art);
   }
   /** Those that were chosen, with what is known of each. */
   private each(): { n?: New; c: Partial<Card> }[] {
@@ -211,11 +239,11 @@ export class ArtDialog {
   private first(all: { c: Partial<Card> }[]) { return (all.find(({ c }) => this.looks(c)?.[0]?.id === c.id && (this.looks(c)?.length ?? 0) > 1) ?? all.find(({ c }) => !c.of) ?? all[0]).c; }
   private views() {
     const s = this.scene!, seg = (what: string, now: string, all: [string, string][]) => `<div class="seg" role="group">${all.map(([v, name]) => `<button data-do="${what}" data-v="${v}" aria-pressed="${v === now}">${name}</button>`).join('')}</div>`;
-    this.part('.artview').innerHTML = `${seg('ground', s.ground, [['forest-grass', 'Grass'], ['trail', 'Trail'], ['rocky-ground', 'Rock']])}${seg('hour', s.hour, [['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']])}${seg('side', s.flip ? 'yes' : 'no', [['no', 'As drawn'], ['yes', 'Flipped']])}`;
+    this.part('.artview').innerHTML = `${seg('ground', s.ground, [['forest-grass', 'Grass'], ['trail', 'Trail'], ['rocky-ground', 'Rock']])}${seg('hour', s.hour, [['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']])}${seg('side', s.flip ? 'yes' : 'no', [['no', 'As drawn'], ['yes', 'Flipped']])}${this.card && !this.chosen ? '<button class="wide go" data-do="try">Try it in the game</button>' : ''}`;
   }
   /** The scene shows what is picked, as far as its description can be read. */
   private async stage() {
-    (this.scene!.part = !this.open_ || this.open_ === 'basics' || this.chosen ? 'none' : this.open_), (this.scene!.pick = this.pick);
+    (this.scene!.part = !this.open_ || this.open_ === 'basics' || this.open_ === 'action' || this.chosen ? 'none' : this.open_), (this.scene!.pick = this.pick);
     const n = this.picked, e = this.edit, scene = this.scene!;
     if (e && !e.pixels) { const { id } = e.card; e.pixels = await this.pixelsOf(id); if (this.edit !== e) return; }
     const pixels = n ? n.pixels : e?.pixels, card = n ? showable(n) : e?.card, fits = pixels && card && pixels.w >= card.frame[0] && pixels.h >= card.frame[1], beside = n?.sure ? String(n.draft.id) : undefined;
@@ -301,6 +329,7 @@ export class ArtDialog {
     if (d.sound && (what === 'far' || what === 'loud')) this.live({ sound: { ...d.sound, [what === 'far' ? 'reach' : 'loud']: v } });
     if (what === 'long' || what === 'turn') this.live({ shadow: { ...shadow, [what === 'long' ? 'size' : 'turn']: v } });
     if (this.card?.grows && (what === 'often' || what === 'apart')) this.live({ grows: { ...this.card.grows, [what]: v } });
+    if (what === 'hits' && d.action) this.live({ action: { ...d.action, hits: v } });
     if (what === 'bend') this.live({ bend: v });
     if (what === 'reach' || what === 'bright') this.live({ lights: all.map((l, i) => (i === this.pick ? { ...l, [what]: v } : l)) });
     if (done) void this.settle();
@@ -312,6 +341,7 @@ export class ArtDialog {
       if (what.length) this.bulk[f] = what; else delete this.bulk[f];
       return this.form();
     }
+    if (f === 'does' || f === 'gives' || f === 'then' || f === 'text') { const a = this.now?.action; return this.change({ action: f === 'does' && !v ? undefined : tidyAction({ hits: 3, does: 'break', ...a, [f]: v || undefined } as Action) }); }
     if (f === 'loop') { this.hush(); return this.change({ sound: v ? { reach: HEARD, loud: 100, ...this.now?.sound, loop: v } : undefined }); }
     if (f === 'wide' || f === 'long') { // to both sides, from the middle
       const all = boxesIn(this.now ?? {}), k = f === 'wide' ? 0 : 1, half = Math.max(0.1, Math.min(2 * FAR, num)) / 2;
@@ -359,6 +389,7 @@ export class ArtDialog {
       if (what === 'tab') (this.tab = v as 'new' | 'library'), (this.at = undefined), (this.pick = 0), this.letGo();
       if (what === 'pick') { if (this.chosen && !this.chosen.delete(v)) this.chosen.add(v); (this.at = v), (this.pick = 0); }
       if (what === 'part') { (this.open_ = this.open_ === v ? undefined : (v as Part)), (this.pick = 0); if (v === 'lights' && scene.hour === 'day') (scene.hour = 'evening'), scene.build(); }
+      if (what === 'try') return void (await this.tryIt());
       if (what === 'nth' || what === 'more' || what === 'less' || what === 'effect') await this.nth(what, v);
       if (what === 'colour') await this.setLight({ colour: v as Glow['colour'] });
       if (what === 'light') { const l = lightsIn(this.now ?? {})[this.pick], k = v as 'steady' | 'always'; if (l) await this.setLight({ [k]: !l[k] }); }

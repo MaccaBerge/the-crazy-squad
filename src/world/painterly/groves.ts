@@ -85,7 +85,7 @@ function random(x: number, y: number, s: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export interface Sprout extends Planted { kind: FloraId; dx: number; dy: number; flip: boolean }
+export interface Sprout extends Planted { kind: FloraId; dx: number; dy: number; flip: boolean; says?: string }
 export interface Around {
   standing: readonly (Planted & { kind: FloraId })[]; // plants that stay
   taken: ReadonlySet<number>; // tiles with anything else on them, water, stairs

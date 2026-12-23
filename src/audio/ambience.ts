@@ -6,7 +6,7 @@ import type { Vec } from '../movement';
 import { settings } from '../save/storage';
 import { TILE } from '../world/constants';
 import type { IsoLevel } from '../world/isoTestLevel';
-import { DEFAULT_SOUND, LOOPS, Soundscape, type Air, type LevelSound, type Loop } from '../world/levelSound';
+import { DEFAULT_SOUND, LOOPS, Soundscape, type Air, type LevelSound, type Loop, type Source } from '../world/levelSound';
 import { fetchSound, LOOP_FILES } from './sound';
 
 /** How loud each is at its loudest, so they sit under the music and the fighting. */
@@ -29,6 +29,9 @@ export class Ambience {
 
   /** The level editor can change this while the level runs. */
   tune(sound: LevelSound) { Object.assign(this.sound, sound); }
+
+  /** Something was broken, opened or pushed: what is heard from it now. */
+  replace(of: number, now?: Source) { this.scape.replace(of, now); }
 
   /** `at`: the squad's feet, in world px. */
   update(at: Vec, air: Air, dt: number) {

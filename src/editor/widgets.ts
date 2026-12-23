@@ -19,6 +19,7 @@ const READS = {
   tone: (n: number) => (n > 0 ? `+${n}` : `${n}`),
   tiles: (n: number) => `${n} tiles`,
   minutes: (n: number) => `${n} min`,
+  blows: (n: number) => (n === 1 ? '1 blow' : `${n} blows`),
   turn: (n: number) => `${n}°`,
   px: (n: number) => `${(n / 16).toFixed(1)} tiles`,
 };

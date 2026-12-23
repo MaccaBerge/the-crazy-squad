@@ -86,6 +86,12 @@ export function looksOf(k: FloraId): FloraId[] {
   const head = headOf(k);
   return isLib(head) ? [head, ...[...FLORA.values()].filter((a) => a.card?.of && a.id !== head && headOf(a.id) === head && !a.card.retired).map((a) => a.id).sort()] : [head];
 }
+/** These, and all that they can turn into when the squad breaks, opens or picks them up. Only what this version has. */
+export function andLater(ids: Iterable<FloraId>): Set<FloraId> {
+  const all = new Set(ids);
+  for (const k of all) { const then = FLORA.get(k)?.card?.action?.then; if (then && FLORA.has(libId(then))) all.add(libId(then)); }
+  return all;
+}
 /** Stands on water. */
 export const floats = (k: unknown): boolean => isLib(k) && FLORA.get(k)?.card?.on === 'water';
 /** Nobody walks through it. */

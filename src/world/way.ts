@@ -10,6 +10,7 @@ import { TILE } from './constants';
 import type { Vec } from '../movement';
 import { flora, isFlora, isSolidFlora } from './painterly/pack';
 import { placed } from './painterly/place';
+import { givesWay } from './painterly/actions';
 import { cabinRing, doorTile } from './cabin';
 import { cornerOf, spotOf } from './offGrid';
 import { isTree } from './valleyNature';
@@ -141,7 +142,7 @@ export function surveyWay(from: Level): Way {
   const { level: l, rooms } = wholeWorld(from, placeId), { w } = l.grid;
   const start = l.things.find((t) => t.kind === 'start'), exits = l.things.filter((t) => t.kind === 'exit');
   const key = (t: { x: number; y: number }) => t.y * w + t.x;
-  const solid = solidTiles(l.things.filter(standsInTheWay), w, l.grid.h);
+  const solid = solidTiles(l.things.filter((t) => standsInTheWay(t) && !(isFlora(t.kind) && givesWay(t.kind))), w, l.grid.h); // what the squad can break or push is no wall
   const shut = () => { const grid = walls(l); startStory(storyRun(l.things, placeId).story, grid); return grid; }; // gates shut
 
   // Where a room's tiles are in the builder's own level.
