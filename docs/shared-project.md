@@ -43,7 +43,7 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 ## Putting it online
 
 1. Fill in `GITHUB_APP_ID` in `server/wrangler.jsonc`: the App ID of the Crazy Squad Editor GitHub App. It isn't secret. Without it nobody can be admin.
-2. Deploy `server/` to Cloudflare (`npx wrangler deploy` there, or Workers Builds with `server` as the root directory).
+2. Deploy `server/` to Cloudflare (`npx wrangler deploy` there, or Workers Builds with `/server` as the root directory: every push to main then deploys). The name of the Worker there must be the `name` in `wrangler.jsonc`.
 3. Put the address in `public/project.json`. The usual update takes it to every Mac.
 
 If a mistake destroys data, Cloudflare can take the database back to any moment in the last 30 days.
