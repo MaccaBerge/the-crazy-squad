@@ -11,6 +11,7 @@
     "levels": "node scripts/importLevels.mjs",
     "library": "node scripts/importLibrary.mjs",
     "art": "node art/build.mjs && node art/tilesets.mjs && node art/trees/autumn.mjs && node art/dogs.mjs && node art/rooms.mjs && node art/twilight.mjs",
+    "service": "node server/local.mjs",
     "kit": "node art/kit/build.mjs",
     "sounds": "node art/sounds/build.mjs",
     "art:title": "node art/title.mjs"

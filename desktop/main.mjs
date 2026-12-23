@@ -3,11 +3,13 @@
 
 import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { basename, extname, join } from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, shell } from 'electron';
 import { doneArt, keepArt, packages, prepare, watchInbox } from './art.mjs';
 import { check, checkHome } from './check.mjs';
 import { CODE_PAGE, github, REPO } from './github.mjs';
+import { inviteIn, project } from './project.mjs';
 import { RELEASE, updates } from './updates.mjs';
 import { ICLOUD_FOLDER, readIf, shareLevel, siteFile, workFiles, writeSafely } from './files.mjs';
 
@@ -99,18 +101,37 @@ async function chooseArt() {
 }
 const inArt = (work) => (...args) => { const folder = artFolder(); if (!folder) throw new Error('The art folder is not there.'); return work(folder, ...args); };
 
-/** GitHub (github.mjs). Its key is locked with the Mac's own keychain, and the page never gets to see it. */
-const keyFile = () => join(app.getPath('userData'), 'github.key');
+/** Where a key is kept: locked with the Mac's own keychain. The page never gets to see one. */
+const keep = (name) => {
+  const file = () => join(app.getPath('userData'), name);
+  return {
+    get: async () => { const locked = readIf(file()); return locked ? (await safeStorage.decryptStringAsync(Buffer.from(locked, 'base64'))).result : null; },
+    async set(text) {
+      if (text === undefined) return rmSync(file(), { force: true });
+      if (!await safeStorage.isAsyncEncryptionAvailable()) throw new Error('This computer can\'t keep the key safe, so it was not saved.');
+      writeSafely(file(), (await safeStorage.encryptStringAsync(text)).toString('base64'));
+    },
+  };
+};
+/** GitHub (github.mjs). */
 const hub = github({
   fetch: trial ? (...a) => pretend.github(...a) : (...a) => net.fetch(...a),
-  store: {
-    get: async () => { const locked = readIf(keyFile()); return locked ? (await safeStorage.decryptStringAsync(Buffer.from(locked, 'base64'))).result : null; },
-    async set(text) {
-      if (text === undefined) return rmSync(keyFile(), { force: true });
-      if (!await safeStorage.isAsyncEncryptionAvailable()) throw new Error('This computer can\'t keep the key safe, so it was not saved.');
-      writeSafely(keyFile(), (await safeStorage.encryptStringAsync(text)).toString('base64'));
-    },
-  },
+  store: keep('github.key'),
+});
+/** The shared project (project.mjs). Where it is comes with the site, so an update can move it. SQUAD_PROJECT=<address> looks elsewhere. */
+const shared = project({
+  fetch: trial ? (...a) => pretend.project(...a) : (...a) => net.fetch(...a),
+  store: keep('project.key'), token: () => hub.token(), mac: hostname().replace(/\.local$/, ''),
+  address: () => { if (process.env.SQUAD_PROJECT) return process.env.SQUAD_PROJECT; try { return JSON.parse(readIf(join(sites.site, 'project.json')) ?? '{}').address; } catch { return undefined; } },
+});
+let invite; // the code of an invite link, until the page asks for it
+app.on('open-url', (event, url) => {
+  const code = inviteIn(url);
+  event.preventDefault();
+  if (!code) return;
+  invite = code;
+  if (win) win.webContents.send('invite'), win.isMinimized() && win.restore(), win.focus();
+  else if (app.isReady()) open();
 });
 const tellHub = (state) => win?.webContents.send('github', state);
 async function connect(client) {
@@ -195,6 +216,13 @@ else {
     answer('art:keep', 'handle', inArt((folder, id, text, png) => keepArt(folder, String(id), String(text), png)));
     answer('art:done', 'handle', inArt((folder, names) => doneArt(folder, names.map(String))));
 
+    answer('project:state', 'handle', shared.state);
+    answer('project:ask', 'handle', shared.ask);
+    answer('project:join', 'handle', shared.join);
+    answer('project:admin', 'handle', shared.admin);
+    answer('project:leave', 'handle', shared.leave);
+    answer('project:address', 'handle', shared.address);
+    answer('project:invite', 'handle', () => { const code = invite; invite = undefined; return code; });
     answer('github:who', 'handle', hub.who);
     answer('github:connect', 'handle', connect);
     answer('github:cancel', 'handle', hub.cancel);

@@ -1,0 +1,33 @@
+---
+type: object
+cluster: world
+universe: live
+status: verified
+verified: 2026-12-23 (new)
+description: Levels shared between Macs, who may do what, and the service that holds them
+entity: server/project.ts
+---
+
+# Shared project
+
+`server/` is a small service with the accounts, the levels and their older versions. `src/project/` keeps the editor's levels the same as there. How it works for people, and why, is in [its document](../../../docs/shared-project.md).
+
+## Connected to
+
+- **joins:** [level-editor](level-editor.md) (`main.ts` holds the levels, and beside each a `Tag`), [level-file](level-file.md) (levels travel as its text)
+- **uses:** the GitHub sign-in of the [art library](art-library.md) (`hub.token()` in `desktop/main.mjs`) for the admin
+
+## If you change this
+
+- **Hits:** `levels` and `tags` in `src/editor/main.ts` go together. Whoever adds or removes one does it to both.
+- **Hits:** a change to a level has to pass `LevelDoc` (`edited`), or it is never sent. `changed` alone only saves.
+- **Hits:** `Link` in `src/project/link.ts` must match `desktop/preload.cjs`. Apps from before it lack `desktop.project`, and the editor must work without it.
+- **Hits:** apps that are not updated yet, if the service stops answering what they ask. Add to it, and don't take away.
+- **Hits:** the data that is there, if a table changes: `CREATE TABLE IF NOT EXISTS` does not change one. Add the change in the constructor of `Project`.
+- **Hits:** `server/*.ts` runs in Node as it is (`npm run service`, tests), so no TypeScript that needs translating, such as `constructor(private x)`.
+- **Hits:** the key is in `project.key` in the app's folder, and the tags under `shared` in `Work/levels.json`.
+- **Does not hit:** the game.
+
+## See
+
+- Tests: `server/project.test.mjs` (the rules), `server/together.test.mjs` (two editors and the service), `desktop/project.test.mjs`

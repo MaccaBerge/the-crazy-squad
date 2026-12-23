@@ -127,8 +127,8 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 | `src/editor/desktop.ts` | the app's `LevelStore` |
 | `scripts/importLevels.mjs` | `npm run levels`: checks the shared levels and copies them into the game |
 
-- **Work in progress stays on that Mac**, in the app's own folder. Two people never save over each other while building.
-- **"Save to the shared folder" is a choice.** The folder is `Crazy Squad Levels` in iCloud Drive if it is there, otherwise the app asks. It never makes that folder, because a second one with the same name would not be the shared one.
+- **Work in progress is kept on that Mac**, in the app's own folder. In the [shared project](shared-project.md) it is sent on from there. Two people never save over each other.
+- **"Save to the shared folder" is for those without the shared project.** The folder is `Crazy Squad Levels` in iCloud Drive if it is there, otherwise the app asks. It never makes that folder, because a second one with the same name would not be the shared one.
 - **Sharing never loses a level.** What it replaces moves to `Older versions`.
 - **The app is not signed by Apple.** It has a local signature only, so the first open on a Mac goes through System Settings, Privacy & Security, Open Anyway.
 

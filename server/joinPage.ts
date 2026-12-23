@@ -1,0 +1,10 @@
+// The page an invite link opens. The code is after the #, so it is never sent to the service or used up by a chat app's preview.
+
+const CSS = 'body{margin:0;min-height:100vh;display:grid;place-items:center;background:#191a1b;color:#eee;font:17px/1.5 system-ui,sans-serif}main{max-width:26rem;padding:2rem;text-align:center}h1{font-size:1.6rem;margin:0 0 .5rem}a{display:block;margin:1.5rem 0;padding:.9rem;border-radius:10px;background:#ffd75e;color:#241520;font-weight:600;text-decoration:none}code{display:block;margin:.5rem 0;font:600 1.15rem ui-monospace,monospace;letter-spacing:.04em;user-select:all}small{color:#aaa}[hidden]{display:none}';
+const JS = "const c=decodeURIComponent(location.hash.slice(1)).toUpperCase();if(/^[A-Z0-9]{4}(-[A-Z0-9]{4}){3}$/.test(c)){document.querySelector('a').href='crazysquad://join/'+c;document.querySelector('code').textContent=c}else{document.querySelector('#yes').hidden=true;document.querySelector('#no').hidden=false}";
+const HTML = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Join Crazy Squad</title><style>${CSS}</style><main><h1>Build levels for Crazy Squad</h1><div id="yes"><p>Open this on the Mac that has the Crazy Squad Editor.</p><a>Open the editor</a><small>Nothing happens? In the editor, open the level menu, choose Shared project, and paste this code:</small><code></code></div><p id="no" hidden>This link is not complete. Copy all of it, or ask for a new one.</p></main><script>${JS}</script></html>`;
+
+export async function joinPage(): Promise<Response> {
+  const seal = async (s: string) => `'sha256-${btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))))}'`;
+  return new Response(HTML, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Referrer-Policy': 'no-referrer', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': `default-src 'none'; style-src ${await seal(CSS)}; script-src ${await seal(JS)}; frame-ancestors 'none'; base-uri 'none'` } });
+}

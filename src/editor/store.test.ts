@@ -19,7 +19,7 @@ test('a first visit starts with a sample and an empty level, and work is kept', 
   const s = memory(), store = new BrowserStore(false, s);
   expect(store.load().levels.map((l) => l.name)).toEqual(['My first level', 'Terrace Trail']);
   store.save([newLevel('A', 8), newLevel('B', 8)], 1, []);
-  expect(store.load()).toEqual({ levels: [newLevel('A', 8), newLevel('B', 8)], open: 1, stamps: [] });
+  expect(store.load()).toEqual({ levels: [newLevel('A', 8), newLevel('B', 8)], open: 1, stamps: [], tags: [undefined, undefined] });
 });
 
 test('a level that can not be read is skipped and backed up, not lost', () => {

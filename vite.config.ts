@@ -49,6 +49,8 @@ function quietLevels(): Plugin {
 }
 
 export default defineConfig({
+  // Dev server only: the shared project from `npm run service`, for trying the editor with it.
+  server: { proxy: { '/__project': { target: 'http://localhost:5190', rewrite: (path) => path.replace('/__project', '') } } },
   plugins: [saveLevels(), quietLevels()],
   build: { rollupOptions: { input: { game: resolve(import.meta.dirname, 'index.html'), editor: resolve(import.meta.dirname, 'editor.html') } } },
 });

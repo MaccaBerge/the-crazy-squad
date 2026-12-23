@@ -63,6 +63,9 @@ import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStor
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { KeysDialog } from './keysDialog';
 import { ArtDialog } from './artDialog';
+import { ProjectDialog } from './projectDialog';
+import { devLink, type Link } from '../project/link';
+import { Shared, type Shelf } from '../project/sync';
 import { Library } from './library';
 import { libId } from '../library/card';
 import { useMine } from '../library/mine';
@@ -75,9 +78,9 @@ const LANDING = 260; // ms a placed thing takes to settle
 
 function run(art: Art) {
   const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), store: LevelStore = window.desktop ? new DesktopStore(window.desktop) : new BrowserStore(import.meta.env.DEV);
-  const saved = store.load(), levels = saved.levels;
+  const saved = store.load(), levels = saved.levels, { tags } = saved;
   let open = saved.open;
-  const doc = new LevelDoc(levels[open], changed);
+  const doc = new LevelDoc(levels[open], edited, refused);
   const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, plants: startPlants(), nature: startNature(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
@@ -140,23 +143,86 @@ function run(art: Art) {
   function goIn(home: Thing) { typed(), doc.enter(home), (picked = undefined), history(), refresh(); }
   function goOut() { cancel(); const { home: h } = doc; doc.leave(), refresh(); picked = h; refresh(); }
 
+  // ---------- the shared project ----------
+  const link: Link | undefined = window.desktop ? window.desktop.project : import.meta.env.DEV ? devLink : undefined;
+  let joinable = false; // there is a shared project to be in
+  const shelf: Shelf = {
+    tags, open: () => open, busy: () => !!drag || !!playing || doc.busy,
+    read: (i) => ({ name: levels[i].name, text: JSON.stringify(writeLevel(levels[i])) }),
+    write(i, text) { levels[i] = readLevel(JSON.parse(text)); if (i === open) reopen(); },
+    add(text, tag, name) { const l = readLevel(JSON.parse(text)); if (name) l.name = name; levels.push(l), tags.push(tag); },
+    remove(i) {
+      if (levels.length === 1) levels.push(newPainterly('My first level')), tags.push(undefined);
+      levels.splice(i, 1), tags.splice(i, 1);
+      if (i === open) show(Math.max(0, i - 1)); else if (i < open) open--;
+    },
+    changed() { keep(), holdOff(), projectBox.refresh(); if (!$('menu').hidden && document.activeElement?.id !== 'lname') menu(); },
+  };
+  const shared = new Shared(link!, shelf);
+  const projectBox = new ProjectDialog($<HTMLDialogElement>('project'), shared, link!, {
+    locals: () => levels.flatMap((l, i) => (tags[i] ? [] : [{ i, name: l.name }])),
+    share: (i) => shared.share(i),
+    copy(text, name) { add(readLevel(JSON.parse(text)), true); doc.whole.name = `${name} (copy)`.slice(0, 40); title(), edited(); },
+    changed(entered) { if (entered) clearOut(); holdOff(), where(); }, closed: () => view.focus(),
+  }, window.desktop?.github);
+  /** The levels a new editor starts with are in the way beside the shared ones, unless they were built on. */
+  function clearOut() {
+    if (!tags.some(Boolean)) return;
+    const text = (l: Level) => JSON.stringify(writeLevel(l)), fresh = [newPainterly('My first level'), sampleLevel()].map(text);
+    for (let i = levels.length - 1; i >= 0; i--) if (!tags[i] && fresh.includes(text(levels[i]))) shelf.remove(i);
+    keep();
+  }
+  let sendTimer = 0;
+  /** Soon after a change, and never more than once in a few seconds. */
+  function sendSoon() { if (shared.signedIn && !sendTimer) sendTimer = setTimeout(() => { sendTimer = 0; void shared.now(); }, 4000); }
+  /** The open level came from the project anew: undo starts over. */
+  function reopen() { const at = doc.home; afresh(), (picked = undefined); if (at) { const h = doc.whole.things.find((t) => t.kind === 'cabin' && t.x === at.x && t.y === at.y && t.inside); if (h) doc.enter(h); } title(), history(), refresh(), lookOver(); }
+  function afresh() { const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next); }
+  /** Whether the open level can be changed now, and what the bar over it says. */
+  function holdOff() {
+    const { closed, news } = shared, was = doc.frozen;
+    doc.frozen = !!closed;
+    if (was !== doc.frozen) history();
+    $('held').hidden = !closed && !news;
+    $('held').querySelector('span')!.textContent = closed ? (closed.who ? `${closed.who} is changing this level` : 'You can look at this level, but not change it.') : news;
+    $('take').hidden = !closed?.who, $('mycopy').hidden = !closed, $('heard').hidden = !!closed;
+  }
+  /** What the level is, where it is kept, in a word at the top. */
+  function where() {
+    const t = tags[open], text = !t || !shared.signedIn ? 'Saved' : shared.state === 'offline' ? 'Saved on this Mac' : t.changed ? 'Sharing…' : 'Shared';
+    if (!unsaved) $('saved').textContent = text;
+  }
+  function refused() { levels[open] = doc.whole, (picked = undefined), (o.armed = false); $('held').animate?.([{ transform: 'translateX(-50%)' }, { transform: 'translateX(-50%) scale(1.05)' }, { transform: 'translateX(-50%)' }], 250); refresh(); }
+  $('take').onclick = () => { void shared.take(); };
+  $('mycopy').onclick = () => { const l = readLevel(writeLevel(doc.whole)); l.name = `${l.name.slice(0, 33)} (copy)`; add(l, true); };
+  $('heard').onclick = () => { shared.news = ''; holdOff(); };
+  async function startSharing() {
+    if (!link) return;
+    const { ready, signedIn } = await link.state();
+    joinable = ready || signedIn;
+    if (signedIn) (shared.state = 'offline'), await shared.now();
+    link.onInvite((code) => { joinable = true; closePops(), projectBox.invited(code); });
+    setInterval(() => { if (!document.hidden) void shared.now(); }, 15_000);
+    addEventListener('visibilitychange', () => void shared.now());
+    addEventListener('online', () => void shared.now());
+  }
+
   // ---------- keeping the work ----------
+  /** The level itself was changed, by hand. */
+  function edited() { levels[open] = doc.whole, shared.touched(), sendSoon(), changed(); }
   let saveTimer = 0, unsaved = false;
   function changed() {
     levels[open] = doc.whole;
-    unsaved = true;
     $('saved').textContent = 'Saving…';
-    clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveNow, 400);
-    history();
-    lookOver();
+    keep(), history(), lookOver();
   }
+  function keep() { unsaved = true, clearTimeout(saveTimer), (saveTimer = setTimeout(saveNow, 400)); }
   function saveNow() {
     if (!unsaved) return;
     try {
-      store.save(levels, open, o.stamps);
+      store.save(levels, open, o.stamps, tags);
       unsaved = false;
-      $('saved').textContent = 'Saved';
+      where();
     } catch (e) {
       console.error(e);
       $('saved').textContent = window.desktop ? 'Not saved: the disk may be full' : 'Not saved: the browser is out of space';
@@ -1095,30 +1161,33 @@ function run(art: Art) {
   function menu() {
     const l = doc.whole;
     const unopened = GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)); // the others are in the list already
-    $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
-      <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><h3>Your levels</h3>
-      ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
+    const both = (i: number) => !!tags[i], here = (i: number) => !tags[i], mine = tags[open], { me } = shared;
+    const rows = (which: (i: number) => boolean) => levels.map((k, i) => (which(i) ? `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}"><span>${esc(k.name)}</span>${shared.signedIn && shared.listed(i)?.editing ? `<i>${esc(shared.listed(i)!.editing!)}</i>` : ''}</button>` : '')).join('');
+    $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}"${doc.frozen ? ' disabled' : ''}>
+      ${shared.signedIn && window.desktop ? '' : `<button class="wide" data-m="deliver">${store.deliverLabel}</button>`}${mine && shared.signedIn ? '<button class="wide" data-m="versions">Older versions</button>' : ''}<p id="said" class="edited" role="status">${esc(said)}</p>
+      ${shared.signedIn ? `${rows(both) ? `<h3>Shared levels</h3>${rows(both)}` : ''}${rows(here) ? `<h3>Only on this Mac</h3>${rows(here)}` : ''}${shared.unread.length ? `<p class="edited">${shared.unread.map(esc).join(', ')}: made with a newer editor. Update to open ${shared.unread.length === 1 ? 'it' : 'them'}.</p>` : ''}` : `<h3>Your levels</h3>${rows(() => true)}`}
       ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
       <div class="row"><button class="wide" data-m="file">Open file</button><button class="wide" data-m="sample">Open sample</button></div>
       <button class="wide" data-m="art">Art library</button>
+      ${joinable ? '<button class="wide" data-m="project">Shared project</button>' : ''}
       ${unopened.length ? `<h3>From the game</h3>${unopened.map((f) => `<button class="lv" data-m="game" data-v="${f}">${f.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())}</button>`).join('')}` : ''}
-      ${levels.length > 1 ? `<button class="wide danger" data-m="remove">${removing ? 'Really delete it? This can\'t be undone' : 'Delete this level'}</button>` : ''}
+      ${mine && shared.signedIn ? (me?.access.away && !doc.frozen ? `<button class="wide danger" data-m="away">${removing ? 'Really put it away for everyone?' : 'Put this level away'}</button>` : '') : levels.length > 1 ? `<button class="wide danger" data-m="remove">${removing ? 'Really delete it? This can\'t be undone' : 'Delete this level'}</button>` : ''}
       <input id="file" type="file" accept=".json,application/json" hidden>`;
   }
   function show(i: number) {
     doc.cancel();
     open = i;
-    const next = new LevelDoc(levels[i], changed);
-    next.version = doc.version + 1;
-    Object.assign(doc, next);
+    afresh();
     (picked = undefined), delete o.copying.area, (said = ''), (sizing = removing = false);
-    title(), history(), resize(), refresh(), home(), changed();
+    title(), holdOff(), history(), resize(), refresh(), home(), changed();
+    if (shared.signedIn) void shared.now();
   }
-  function add(l: Level) { levels.push(l); show(levels.length - 1); }
+  /** `share`: it is for the shared project too, if this person may put levels there. */
+  function add(l: Level, share = false) { levels.push(l), tags.push(undefined); if (share && shared.me?.access.create) shared.share(levels.length - 1); show(levels.length - 1); }
   $('menu').addEventListener('input', (e) => {
     if ((e.target as Element).id !== 'lname') return;
     doc.whole.name = (e.target as HTMLInputElement).value.trim() || 'Untitled';
-    title(), changed();
+    title(), edited();
     const row = $('menu').querySelector('[aria-current=true]');
     if (row) row.textContent = doc.whole.name;
   });
@@ -1128,22 +1197,25 @@ function run(art: Art) {
     openFile(() => file.text());
   });
   async function openFile(read: () => Promise<string | undefined>) {
-    try { const text = await read(); if (text !== undefined) add(readLevel(JSON.parse(text))); } catch (err) { said = err instanceof SyntaxError ? 'That file is not a level.' : (err as Error).message; }
+    try { const text = await read(); if (text !== undefined) add(readLevel(JSON.parse(text)), true); } catch (err) { said = err instanceof SyntaxError ? 'That file is not a level.' : (err as Error).message; }
     menu();
   }
   $('menu').addEventListener('click', async (e) => {
     const b = (e.target as Element).closest<HTMLElement>('button[data-m]');
     if (!b) return;
     const { m, v } = b.dataset;
-    if (m !== 'remove') removing = false;
+    if (m !== 'remove' && m !== 'away') removing = false;
+    if (m === 'project') return closePops(), projectBox.show();
+    if (m === 'versions') return closePops(), projectBox.show({ id: tags[open]!.id, name: doc.whole.name });
+    if (m === 'away') { if (removing) try { await shared.do('POST', `levels/${tags[open]!.id}/away`, { away: true }), (removing = false); } catch (err) { said = (err as Error).message; } else removing = true; }
     if (m === 'open') show(+v!);
     if (m === 'art') return openArt();
     if (m === 'sizes') sizing = true;
-    if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!));
-    if (m === 'game') try { add(await gameLevel(v!)); } catch (err) { said = (err as Error).message; }
+    if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!), true);
+    if (m === 'game') try { add(await gameLevel(v!), true); } catch (err) { said = (err as Error).message; }
     if (m === 'sample') add(sampleLevel());
     if (m === 'file') return store.pick ? void openFile(() => store.pick!()) : $('file').click();
-    if (m === 'remove') { if (removing) { levels.splice(open, 1); show(Math.max(0, open - 1)); } else removing = true; }
+    if (m === 'remove') { if (removing) { levels.splice(open, 1), tags.splice(open, 1); show(Math.max(0, open - 1)); } else removing = true; }
     if (m === 'deliver') try { said = await store.deliver(doc.whole); } catch (err) { said = `Not saved. ${(err as Error).message}`; }
     menu();
   });
@@ -1290,7 +1362,7 @@ function run(art: Art) {
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
-    if (keys.shown || artBox.open) return;
+    if (keys.shown || artBox.open || projectBox.open) return;
     if ((e.target as Element).matches?.('input, textarea, select')) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops()));
     const name = pressed(e), does = name && whose(name, keys.changes);
     if (does) {
@@ -1347,6 +1419,7 @@ function run(art: Art) {
   // Drawn at once: a covered window gets no animation frames, and the app would take that for an editor that never started.
   render(performance.now());
   void window.desktop?.started?.();
+  void startSharing().catch((e: Error) => console.error('The shared project could not start:', e));
   void library.start().catch((e: Error) => console.error('The art library could not start:', e));
   if (import.meta.env.DEV) Object.assign(window, { editor: { doc, cam, options: o } }); // for poking at it from the console
 }

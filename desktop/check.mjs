@@ -99,6 +99,30 @@ export async function check(win, home, site) {
     if (await ask("!!document.querySelector('#artlib [data-do=connect]')")) await sending();
     await click('#artlib [data-do=close]');
   };
+  /** Joins a pretended shared project with an invite, and shares the level that is open. */
+  const joining = async () => {
+    const me = { id: 'c', name: 'Checker', role: 'builder', access: { levels: 'all', create: true, restore: true, away: false } }, levels = [];
+    site.project = async (url, { method, headers, body }) => {
+      const path = new URL(url).pathname, sent = body ? JSON.parse(body) : {};
+      if (path === '/join') return Response.json({ key: 'project_check', me });
+      if (headers.Authorization !== 'Bearer project_check') return Response.json({ error: 'Who?' }, { status: 401 });
+      if (method === 'PUT') levels.push({ id: path.split('/')[2], name: sent.name, version: 1, by: me.name, at: 0, away: false, mayEdit: true });
+      return Response.json(path === '/sync' ? { me, levels, yours: true } : { version: 1 });
+    };
+    process.env.SQUAD_PROJECT = 'https://project.test';
+    page.reload();
+    await wait(500);
+    await until('the editor opens with a shared project', ready);
+    await wait(300);
+    await click('#lvl');
+    await click('[data-m=project]');
+    await ask("(() => { const f = document.querySelector('#project form'); f.querySelector('input').value = 'ABCD-2345-WXYZ-6789'; f.requestSubmit(); })()");
+    await until('the invite is taken', () => ask("!!document.querySelector('#project [data-do=share]')"));
+    if (Buffer.from(readFileSync(join(home, 'project.key'), 'utf8'), 'base64').includes('project_check')) throw new Error('The key is not encrypted.');
+    await click('#project [data-do=share]');
+    await until('a level is in the shared project', () => levels.length === 1 && JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')).shared?.some((t) => t?.version === 1));
+    await click('#project [data-do=close]');
+  };
   const ready = () => ask("!document.getElementById('loading') && !!window.desktop");
   try {
     await until('the editor opens', ready);
@@ -127,6 +151,8 @@ export async function check(win, home, site) {
     await until('the game plays the level', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
     await click('#stop');
     await updating();
+    await click('#stop');
+    await joining();
     if (process.env.SQUAD_PICTURES) await pictures(page, process.env.SQUAD_PICTURES, wait);
     console.log(DONE);
     return true;

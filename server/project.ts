@@ -1,0 +1,277 @@
+// The shared project: who is in it, what each may do, and the levels with their older versions. Every rule is checked here,
+// since an app on someone's Mac can be changed. It knows nothing of Cloudflare: worker.ts and local.mjs give it a database.
+
+import { FULL, mayEdit, readAccess, START, type Access, type Invite, type Kept, type Listed, type Me, type News, type Person, type Role } from './access.ts';
+
+type Value = string | number | null;
+type Row = Record<string, any>;
+export interface Db {
+  run(sql: string, ...values: Value[]): Row[];
+  /** All of it, or nothing. */
+  together<T>(work: () => T): T;
+}
+export interface Setup {
+  /** The GitHub account of the admin, and the GitHub App the editor signs in with. Without both, nobody can be admin. */
+  adminId?: number; githubApp?: number;
+  now?: () => number;
+  fetch?: typeof fetch;
+}
+
+const MINUTE = 60_000, DAY = 24 * 60 * MINUTE;
+export const INVITE_LASTS = 7 * DAY;
+/** Someone who has not been heard from this long no longer holds a level. The editor asks every 15 seconds. */
+export const HOLDS = MINUTE;
+/** Changes by one person within this time are one older version. */
+export const ONE_SITTING = 10 * MINUTE;
+const BIGGEST = 1_000_000, MOST_LEVELS = 1000;
+
+const TABLES = [
+  'CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, access TEXT NOT NULL, joined INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS macs (id TEXT PRIMARY KEY, person TEXT NOT NULL, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, seen INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, access TEXT NOT NULL, until INTEGER NOT NULL)',
+  // `mac` wrote the newest version, and `since` is the version before that Mac began: nobody else has written after it.
+  'CREATE TABLE IF NOT EXISTS levels (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, mac TEXT, since INTEGER NOT NULL, away INTEGER NOT NULL DEFAULT 0, holder TEXT, held INTEGER NOT NULL DEFAULT 0)',
+  'CREATE TABLE IF NOT EXISTS versions (level TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, began INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (level, version))',
+];
+
+class No extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+const no = (status: number, message: string): never => { throw new No(status, message); };
+
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((n) => n.toString(16).padStart(2, '0')).join('');
+/** Keys and codes are kept only as this, so a copy of the database lets nobody in. */
+const sealed = async (secret: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
+const LETTERS = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ'; // 32 of them, none that look alike
+const newCode = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => LETTERS[n % 32]).join('').replace(/(.{4})(?=.)/g, '$1-');
+const newKey = () => hex(crypto.getRandomValues(new Uint8Array(32)));
+const tidyCode = (s: unknown) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-');
+const nameOf = (v: unknown, otherwise = '') => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60) : '') || otherwise;
+
+interface Caller extends Me { mac: string }
+
+export class Project {
+  private readonly now: () => number;
+  private readonly db: Db;
+  private readonly setup: Setup;
+  constructor(db: Db, setup: Setup) { // no shorthand here: Node runs this file as it is, and can't read it
+    (this.db = db), (this.setup = setup);
+    this.now = setup.now ?? Date.now;
+    for (const t of TABLES) db.run(t);
+  }
+
+  async handle(req: Request): Promise<Response> {
+    try {
+      return Response.json(await this.answer(req) ?? {}, { headers: { 'Cache-Control': 'no-store' } });
+    } catch (e) {
+      if (e instanceof No) return Response.json({ error: e.message }, { status: e.status });
+      console.error(e);
+      return Response.json({ error: 'The shared project had a problem.' }, { status: 500 });
+    }
+  }
+
+  private async answer(req: Request): Promise<unknown> {
+    const { method } = req, [, what, id, more, which] = new URL(req.url).pathname.split('/'), ask = `${method} ${[what, id && ':id', more].filter(Boolean).join('/')}`;
+    const body = method === 'GET' || method === 'DELETE' ? {} : await read(req);
+    if (ask === 'POST join') return this.join(body);
+    if (ask === 'POST admin') return this.admin(body);
+    const me = await this.caller(req);
+    switch (ask) {
+      case 'POST sync': return this.sync(me, body);
+      case 'POST leave': return this.signOut(me.mac);
+      case 'GET levels/:id': return this.level(id);
+      case 'PUT levels/:id': return this.db.together(() => this.write(me, id, body));
+      case 'GET levels/:id/versions': return which ? this.version(id, which) : this.versions(id);
+      case 'POST levels/:id/restore': return this.db.together(() => this.restore(me, id, body));
+      case 'POST levels/:id/away': return this.away(me, id, body);
+    }
+    if (me.role !== 'admin') no(403, 'Only the admin can do that.');
+    switch (ask) {
+      case 'GET people': return this.people(me);
+      case 'POST invites': return this.invite(body);
+      case 'DELETE invites/:id': return void this.db.run('DELETE FROM invites WHERE id = ?', id);
+      case 'PUT people/:id': return this.change(id, body);
+      case 'DELETE people/:id': return this.db.together(() => this.remove(id));
+      case 'DELETE macs/:id': return this.signOut(id);
+    }
+    return no(404, 'The shared project doesn\'t know that. The editor may need an update.');
+  }
+
+  // ---------- who is asking ----------
+  private async caller(req: Request): Promise<Caller> {
+    const key = req.headers.get('Authorization')?.match(/^Bearer ([0-9a-f]{64})$/)?.[1];
+    const row = key && this.db.run('SELECT p.*, m.id AS mac, m.seen FROM macs m JOIN people p ON p.id = m.person WHERE m.key = ?', await sealed(key))[0];
+    if (!row) return no(401, 'This Mac is not signed in to the shared project.');
+    if (this.now() - row.seen > MINUTE) this.db.run('UPDATE macs SET seen = ? WHERE id = ?', this.now(), row.mac);
+    return { id: row.id, name: row.name, role: row.role, access: accessOf(row), mac: row.mac };
+  }
+
+  private async signIn(person: string, mac: unknown) {
+    const key = newKey(), hash = await sealed(key);
+    this.db.run('INSERT INTO macs (id, person, key, name, seen) VALUES (?, ?, ?, ?, ?)', crypto.randomUUID(), person, hash, nameOf(mac, 'A Mac'), this.now());
+    const p = this.db.run('SELECT * FROM people WHERE id = ?', person)[0];
+    return { key, me: { id: p.id, name: p.name, role: p.role, access: accessOf(p) } satisfies Me };
+  }
+
+  /** A code works once. Two people with the same link: the second is told it is used. */
+  private async join(body: Row) {
+    const code = await sealed(tidyCode(body.code));
+    const person = this.db.together(() => {
+      const [invite] = this.db.run('DELETE FROM invites WHERE code = ? RETURNING *', code);
+      if (!invite || invite.until < this.now()) return;
+      const id = crypto.randomUUID();
+      this.db.run('INSERT INTO people (id, name, role, access, joined) VALUES (?, ?, ?, ?, ?)', id, invite.name, 'builder', invite.access, this.now());
+      return id;
+    });
+    return person ? this.signIn(person, body.mac) : no(403, 'This invite is used or too old. Ask for a new one.');
+  }
+
+  /** GitHub says who it is. The token is used for that and forgotten. It has to come from our own GitHub App: another app's token is not a sign-in here. */
+  private async admin(body: Row) {
+    const { adminId, githubApp } = this.setup;
+    if (!adminId || !githubApp) no(503, 'The shared project is not set up for an admin yet.');
+    if (typeof body.token !== 'string' || !/^[\w-]{20,300}$/.test(body.token)) no(400, 'The GitHub sign-in is missing.');
+    const ask = async (path: string) => {
+      let res: Response;
+      try { res = await (this.setup.fetch ?? fetch)(`https://api.github.com${path}`, { headers: { Authorization: `Bearer ${body.token}`, Accept: 'application/vnd.github+json', 'User-Agent': 'crazy-squad-editor' } }); } catch { return no(502, 'GitHub doesn\'t answer. Try again in a moment.'); }
+      if (res.status >= 500) no(502, 'GitHub doesn\'t answer. Try again in a moment.');
+      return res.ok ? (res.json() as Promise<Row>) : no(403, 'GitHub doesn\'t accept this sign-in. Sign in to GitHub again.');
+    };
+    const [user, apps] = await Promise.all([ask('/user'), ask('/user/installations?per_page=100')]);
+    if (user.id !== adminId || !apps.installations?.some((i: Row) => i.app_id === githubApp)) no(403, 'This GitHub account is not the admin.');
+    const name = nameOf(user.name, nameOf(user.login, 'Admin'));
+    this.db.run("INSERT INTO people (id, name, role, access, joined) VALUES ('admin', ?, 'admin', ?, ?) ON CONFLICT (id) DO NOTHING", name, JSON.stringify(FULL), this.now());
+    return this.signIn('admin', body.mac);
+  }
+
+  private signOut(mac: string) {
+    this.db.run('UPDATE levels SET holder = NULL WHERE holder = ?', mac);
+    this.db.run('DELETE FROM macs WHERE id = ?', mac);
+  }
+
+  // ---------- levels ----------
+  private row(id: string): Row { return this.db.run('SELECT * FROM levels WHERE id = ?', id)[0] ?? no(404, 'That level is not in the shared project.'); }
+  /** The name of whoever else is changing the level now. */
+  private editing(l: Row, mac: string): string | undefined {
+    if (!l.holder || l.holder === mac || this.now() - l.held > HOLDS) return;
+    return this.db.run('SELECT p.name FROM macs m JOIN people p ON p.id = m.person WHERE m.id = ?', l.holder)[0]?.name;
+  }
+
+  /** What is new, and holding the level that is open. `take`: also when someone else has it. */
+  private sync(me: Caller, body: Row): News {
+    const { open, take } = body;
+    let yours = false;
+    this.db.together(() => {
+      this.db.run('UPDATE levels SET holder = NULL WHERE holder = ? AND id IS NOT ?', me.mac, typeof open === 'string' ? open : null);
+      const l = typeof open === 'string' ? this.db.run('SELECT * FROM levels WHERE id = ?', open)[0] : undefined;
+      if (!l || l.away || !mayEdit(me.access, l.id) || (this.editing(l, me.mac) && take !== true)) return;
+      yours = true;
+      this.db.run('UPDATE levels SET holder = ?, held = ? WHERE id = ?', me.mac, this.now(), l.id);
+    });
+    const levels = this.db.run('SELECT id, name, version, by, at, away, holder, held FROM levels ORDER BY name COLLATE NOCASE, id').map((l): Listed => {
+      const editing = this.editing(l, me.mac);
+      return { id: l.id, name: l.name, version: l.version, by: l.by, at: l.at, away: !!l.away, mayEdit: mayEdit(me.access, l.id), ...(editing ? { editing } : {}) };
+    });
+    const { mac: _, ...known } = me;
+    return { me: known, levels, yours };
+  }
+
+  private level(id: string) { const { name, version, text, by, at } = this.row(id); return { name, version, text, by, at }; }
+
+  /** Takes a change if it was made on the newest version. `base`: the version it was made on, 0 for a new level. */
+  private write(me: Caller, id: string, body: Row) {
+    const { base, text } = body, name = nameOf(body.name, 'Untitled');
+    if (!/^[a-z0-9-]{8,40}$/.test(id) || !Number.isSafeInteger(base) || base < 0 || typeof text !== 'string') no(400, 'That is not a level.');
+    if (text.length > BIGGEST) no(413, 'The level is too big for the shared project.');
+    try { if (typeof JSON.parse(text)?.format !== 'number') throw 0; } catch { no(400, 'That is not a level.'); }
+    const l = this.db.run('SELECT * FROM levels WHERE id = ?', id)[0];
+    if (!l) {
+      if (base !== 0) no(404, 'That level is not in the shared project.');
+      if (!me.access.create) no(403, 'You can\'t make new levels in the shared project.');
+      if (this.db.run('SELECT count(*) AS n FROM levels')[0].n >= MOST_LEVELS) no(413, 'The shared project is full.');
+      this.db.run('INSERT INTO levels (id, name, version, text, by, at, mac, since) VALUES (?, ?, 1, ?, ?, ?, ?, 0)', id, name, text, me.name, this.now(), me.mac);
+      if (me.access.levels !== 'all') this.setAccess(me.id, { ...me.access, levels: [...me.access.levels, id] }); // whoever makes a level may go on with it
+      this.keep(id, 1, name, text, me.name);
+      return { version: 1 };
+    }
+    if (!mayEdit(me.access, id)) no(403, 'You can\'t change this level.');
+    if (l.text === text && l.name === name) return { version: l.version };
+    if (l.away) no(409, 'This level is put away.');
+    // An answer can get lost on the way: what this same Mac wrote last is not someone else's change.
+    if (base !== l.version && !(l.mac === me.mac && base >= l.since && base < l.version)) no(409, 'Someone else has changed this level.');
+    if (this.editing(l, me.mac)) no(409, 'Someone else is changing this level.');
+    return this.next(l, name, text, me.name, me.mac);
+  }
+
+  private next(l: Row, name: string, text: string, by: string, mac: string | null, apart = false) {
+    const version = l.version + 1;
+    this.db.run('UPDATE levels SET name = ?, version = ?, text = ?, by = ?, at = ?, mac = ?, since = ? WHERE id = ?', name, version, text, by, this.now(), mac, mac && l.mac === mac ? l.since : l.version, l.id);
+    this.keep(l.id, version, name, text, by, apart);
+    return { version };
+  }
+
+  /** One older version per sitting, or a day of building would be hundreds. */
+  private keep(level: string, version: number, name: string, text: string, by: string, apart = false) {
+    const last = this.db.run('SELECT version, by, began FROM versions WHERE level = ? ORDER BY version DESC LIMIT 1', level)[0], now = this.now();
+    if (!apart && last && last.by === by && last.version > 0 && now - last.began < ONE_SITTING) this.db.run('UPDATE versions SET version = ?, name = ?, text = ?, at = ? WHERE level = ? AND version = ?', version, name, text, now, level, last.version);
+    else this.db.run('INSERT INTO versions (level, version, name, text, by, began, at) VALUES (?, ?, ?, ?, ?, ?, ?)', level, version, name, text, by, apart ? 0 : now, now); // 0: the next change starts a version of its own
+  }
+
+  private versions(id: string): Kept[] { this.row(id); return this.db.run('SELECT version, name, by, at FROM versions WHERE level = ? ORDER BY version DESC LIMIT 200', id) as Kept[]; }
+  private version(id: string, n: string) { return this.db.run('SELECT version, name, text, by, at FROM versions WHERE level = ? AND version = ?', id, Number(n) || 0)[0] ?? no(404, 'That version is not there any more.'); }
+
+  /** An older version becomes the newest one. The one it replaces stays in the list. */
+  private restore(me: Caller, id: string, body: Row) {
+    const l = this.row(id);
+    if (!me.access.restore || !mayEdit(me.access, id)) no(403, 'You can\'t go back to older versions of this level.');
+    if (l.away) no(409, 'This level is put away.');
+    if (this.editing(l, me.mac)) no(409, 'Someone else is changing this level.');
+    const old = this.version(id, String(body.version));
+    return this.next(l, old.name, old.text, me.name, null, true);
+  }
+
+  private away(me: Caller, id: string, body: Row) {
+    const l = this.row(id);
+    if (!me.access.away || !mayEdit(me.access, id)) no(403, 'You can\'t put levels away.');
+    if (body.away === true && this.editing(l, me.mac)) no(409, 'Someone else is changing this level.');
+    this.db.run('UPDATE levels SET away = ?, holder = NULL WHERE id = ?', body.away === true ? 1 : 0, id);
+  }
+
+  // ---------- the admin's page ----------
+  private people(me: Caller): { people: Person[]; invites: Invite[] } {
+    const macs = this.db.run('SELECT id, person, name, seen FROM macs ORDER BY seen DESC');
+    return {
+      people: this.db.run('SELECT * FROM people ORDER BY joined, id').map((p) => ({ id: p.id, name: p.name, role: p.role as Role, access: accessOf(p), macs: macs.filter((m) => m.person === p.id).map((m) => ({ id: m.id, name: m.name, seen: m.seen, here: m.id === me.mac })) })),
+      invites: this.db.run('SELECT id, name, until FROM invites WHERE until > ? ORDER BY until', this.now()) as Invite[],
+    };
+  }
+
+  private async invite(body: Row) {
+    const code = newCode(), hash = await sealed(code), id = crypto.randomUUID(), until = this.now() + INVITE_LASTS;
+    this.db.run('DELETE FROM invites WHERE until <= ?', this.now());
+    this.db.run('INSERT INTO invites (id, code, name, access, until) VALUES (?, ?, ?, ?, ?)', id, hash, nameOf(body.name) || no(400, 'Who is the invite for?'), JSON.stringify(body.access === undefined ? START : readAccess(body.access)), until);
+    return { id, code, until };
+  }
+
+  private setAccess(id: string, access: Access) { this.db.run('UPDATE people SET access = ? WHERE id = ?', JSON.stringify(access), id); }
+  private builder(id: string) { return this.db.run("SELECT * FROM people WHERE id = ? AND role = 'builder'", id)[0] ?? no(404, 'That person is not in the project, or is the admin.'); }
+  private change(id: string, body: Row) {
+    const p = this.builder(id), access = readAccess(body.access);
+    this.setAccess(p.id, access);
+    // A level they may no longer change is free at once.
+    for (const l of this.db.run('SELECT l.id FROM levels l JOIN macs m ON m.id = l.holder WHERE m.person = ?', id)) if (!mayEdit(access, l.id)) this.db.run('UPDATE levels SET holder = NULL WHERE id = ?', l.id);
+  }
+  private remove(id: string) {
+    this.builder(id);
+    for (const m of this.db.run('SELECT id FROM macs WHERE person = ?', id)) this.signOut(m.id);
+    this.db.run('DELETE FROM people WHERE id = ?', id);
+  }
+}
+
+const accessOf = (p: Row): Access => (p.role === 'admin' ? FULL : readAccess(JSON.parse(p.access)));
+
+async function read(req: Request): Promise<Row> {
+  if (Number(req.headers.get('Content-Length') ?? 0) > 2 * BIGGEST) no(413, 'That is too big for the shared project.');
+  const text = await req.text();
+  if (text.length > 2 * BIGGEST) no(413, 'That is too big for the shared project.');
+  try { const v = text ? JSON.parse(text) : {}; if (typeof v === 'object' && v && !Array.isArray(v)) return v; } catch { /* below */ }
+  return no(400, 'The shared project didn\'t understand that.');
+}
