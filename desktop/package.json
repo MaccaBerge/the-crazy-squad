@@ -23,6 +23,7 @@
       "art.mjs",
       "files.mjs",
       "github.mjs",
+      "project.mjs",
       "check.mjs",
       "updates.mjs",
       "preload.cjs"
@@ -31,6 +32,14 @@
       {
         "from": "../dist",
         "to": "site"
+      }
+    ],
+    "protocols": [
+      {
+        "name": "Crazy Squad invite",
+        "schemes": [
+          "crazysquad"
+        ]
       }
     ],
     "mac": {

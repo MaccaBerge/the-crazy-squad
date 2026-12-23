@@ -26,6 +26,16 @@ contextBridge.exposeInMainWorld('desktop', {
     done: (names) => later('art:done', names),
     watch: (changed) => { ipcRenderer.on('art', () => changed()); },
   },
+  /** The shared project (project.mjs). Its key stays in the app too. */
+  project: {
+    state: () => later('project:state'),
+    ask: (method, path, body) => later('project:ask', method, path, body),
+    join: (code) => later('project:join', code),
+    admin: () => later('project:admin'),
+    leave: () => later('project:leave'),
+    address: () => later('project:address'),
+    onInvite: (show) => { const look = () => later('project:invite').then((code) => { if (code) show(code); }); ipcRenderer.on('invite', look); return look(); },
+  },
   /** GitHub (github.mjs). The key stays in the app. */
   github: {
     who: () => later('github:who'),

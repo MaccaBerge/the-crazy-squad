@@ -4,6 +4,7 @@
 import { fromIsoLevel, newPainterly, readLevel, writeLevel, type Level, type LevelFile } from '../world/levelFile';
 import { readStamp, writeStamp, type Stamp } from './area';
 import { isoRun } from '../world/isoRun';
+import type { Tag } from '../project/sync';
 import { isoTestLevel } from '../world/isoTestLevel';
 
 export const slug = (name: string) => name.normalize('NFKD').replace(/ø/gi, 'o').replace(/æ/gi, 'ae').replace(/[^\w\s-]/g, '').trim().toLowerCase().replace(/[\s_-]+/g, '-') || 'level';
@@ -16,9 +17,9 @@ export function levelText(l: Level): string {
 }
 
 export interface LevelStore {
-  /** The levels being worked on, and the areas saved to use again. */
-  load(): { levels: Level[]; open: number; stamps: Stamp[] };
-  save(levels: Level[], open: number, stamps: Stamp[]): void;
+  /** The levels being worked on, the areas saved to use again, and beside each level what ties it to the shared project. */
+  load(): { levels: Level[]; open: number; stamps: Stamp[]; tags: (Tag | undefined)[] };
+  save(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[]): void;
   /** Hands over a finished level. Resolves to where it went, in words. */
   deliver(l: Level): Promise<string>;
   readonly deliverLabel: string;
@@ -46,17 +47,17 @@ export class BrowserStore implements LevelStore {
   load() {
     const saved = this.storage.getItem(KEY);
     if (saved) {
-      const data = JSON.parse(saved) as { levels: LevelFile[]; open: number; stamps?: LevelFile[] };
+      const data = JSON.parse(saved) as { levels: LevelFile[]; open: number; stamps?: LevelFile[]; shared?: (Tag | null)[] };
       const read = <T>(files: LevelFile[], how: (f: LevelFile) => T) => files.flatMap((f) => { try { return [how(f)]; } catch (e) { console.error('Skipped something saved:', e); return []; } });
-      const levels = read(data.levels, (f) => readLevel(f)), stamps = read(data.stamps ?? [], readStamp);
+      const both = read(data.levels, (f) => ({ level: readLevel(f), tag: data.shared?.[data.levels.indexOf(f)] ?? undefined })), levels = both.map((b) => b.level), stamps = read(data.stamps ?? [], readStamp);
       if (levels.length < data.levels.length || stamps.length < (data.stamps?.length ?? 0)) this.storage.setItem(`${KEY}/backup`, saved); // never lose what couldn't be read
-      if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)), stamps };
+      if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)), stamps, tags: both.map((b) => b.tag) };
     }
-    return { levels: [newPainterly('My first level'), sampleLevel()], open: 0, stamps: [] };
+    return { levels: [newPainterly('My first level'), sampleLevel()], open: 0, stamps: [], tags: [undefined, undefined] };
   }
 
-  save(levels: Level[], open: number, stamps: Stamp[]) {
-    this.storage.setItem(KEY, JSON.stringify({ levels: levels.map(writeLevel), open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}) }));
+  save(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = []) {
+    this.storage.setItem(KEY, JSON.stringify({ levels: levels.map(writeLevel), open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}), ...(tags.some(Boolean) ? { shared: levels.map((_, i) => tags[i] ?? null) } : {}) }));
   }
 
   get deliverLabel(): string { return this.inGame ? 'Save into the game' : 'Download level file'; }

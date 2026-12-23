@@ -184,3 +184,11 @@ body.playing.tuning #side{display:flex;z-index:1;max-height:calc(100% - 88px)}
 @media(max-width:560px){#artlib[open]{grid-template:auto 150px minmax(0,1fr) minmax(0,1.1fr)/minmax(0,1fr)}.artlist{grid-row:auto;border:0}#artlib header p{display:none}}
 .artcode{font-size:26px;letter-spacing:2px;text-align:center;padding:8px;user-select:all;background:var(--back);border-radius:8px}
 .artmore.stuck{position:sticky;bottom:-12px;margin:auto -12px -12px;padding:10px 12px 12px;background:var(--panel);border-top:1px solid var(--line)}
+
+#held{left:50%;top:76px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;font-size:15px;max-width:min(620px,calc(100% - 340px));z-index:2}#held[hidden]{display:none}#held .wide{white-space:nowrap;flex:none;min-height:38px;width:auto}
+#project{border:0;color:inherit;padding:0 20px 20px;width:min(520px,calc(100% - 32px));max-height:min(820px,calc(100% - 32px));overflow:auto;margin:auto;scrollbar-width:thin;scrollbar-color:var(--line) transparent}#project::backdrop{background:#0008}
+#project header{position:sticky;top:0;background:var(--panel);z-index:1;padding:16px 0 10px;border-bottom:1px solid var(--line)}#project h2{font-size:18px}#project>p{font-size:14px;margin:12px 0}#project>p:empty{display:none}
+.project,.project section,.project form{display:flex;flex-direction:column;gap:8px}.project{gap:18px;padding-top:12px}.project section{border-top:1px solid var(--line);padding-top:14px}.project h3{margin:0;font-size:15px}.project p{margin:0;font-size:14px}.project .row .wide{flex:none;width:auto;white-space:nowrap}
+.project .line{display:flex;align-items:center;gap:8px;min-height:40px}.project .line span{flex:1;overflow-wrap:anywhere}.project .line i,#menu .lv i{font-style:normal;color:var(--soft);font-size:13px}.project .line .wide{width:auto;flex:none;min-height:36px;font-size:14px}
+.project .chosen{padding-left:14px;border-left:2px solid var(--line)}.project .chosen .switch{font-weight:400;min-height:38px}.project .link{overflow-wrap:anywhere;user-select:all;-webkit-user-select:all;margin:6px 0 10px}
+@media(max-width:720px){#held{top:64px;max-width:calc(100% - 16px);width:max-content;flex-wrap:wrap}}

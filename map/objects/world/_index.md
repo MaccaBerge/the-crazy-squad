@@ -15,6 +15,7 @@
 - [Plants](plants.md) - Sizes and colours of plants, wild plants, and the editor's planting brush (verified)
 - [Rooms](rooms.md) - The insides of buildings, from the level file to the running game (verified)
 - [Secrets](secrets.md) - Hidden paths, cracked walls and treat chests in isometric levels, from the level file to the running game (verified)
+- [Shared project](shared-project.md) - Levels shared between Macs, who may do what, and the service that holds them (verified)
 - [Snow](snow.md) - Snow painted on isometric levels, the tracks in it, and what it does to Jonas' ice (verified)
 - [Spawner](spawner.md) - Entity objects in a map to game objects (verified)
 - [Story](story.md) - Scenes, puzzles and gates in isometric levels, from the level file to the running game (verified)

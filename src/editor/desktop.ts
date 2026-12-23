@@ -1,5 +1,6 @@
 // The level store of the Mac app (desktop/): work in progress in the app's own files, finished levels in the shared folder.
 
+import type { Link } from '../project/link';
 import type { Level } from '../world/levelFile';
 import { BrowserStore, levelText, slug } from './store';
 
@@ -18,6 +19,8 @@ export interface Desktop {
   update?(): Promise<void>;
   /** The art folder: an inbox for new art, and the library. An app from before the art library lacks it. */
   art?: ArtFolder;
+  /** The shared project. An app from before it lacks this. */
+  project?: Link;
   /** GitHub. An app from before it lacks this. */
   github?: {
     who(): Promise<string | undefined>;

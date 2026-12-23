@@ -18,10 +18,12 @@ export class LevelDoc {
   private at?: Cell;
   /** While the game runs, its panel is about the whole level, also when a room is open. */
   outdoors = false;
+  /** The level can be looked at, not changed: someone else has it, or it is not this person's (src/project/sync.ts). */
+  frozen = false;
   /** Counts every change, so the picture knows when to redraw from scratch. */
   version = 0;
 
-  constructor(public whole: Level, private readonly changed: () => void = () => {}) {}
+  constructor(public whole: Level, private readonly changed: () => void = () => {}, private readonly refused: () => void = () => {}) {}
 
   /** The building the open room is in. */
   get home() { const { at } = this; return at && this.whole.things.find((t) => t.kind === 'cabin' && t.x === at.x && t.y === at.y && t.inside); }
@@ -38,8 +40,8 @@ export class LevelDoc {
   private shot(): Shot { return { text: JSON.stringify(writeLevel(this.whole)), at: this.at }; }
   private restore({ text, at }: Shot) { (this.whole = readLevel(JSON.parse(text))), (this.at = at), this.version++; }
 
-  get canUndo() { return this.past.length > 0; }
-  get canRedo() { return this.future.length > 0; }
+  get canUndo() { return !this.frozen && this.past.length > 0; }
+  get canRedo() { return !this.frozen && this.future.length > 0; }
   get busy() { return this.before !== undefined; }
 
   begin() { this.before ??= this.shot(); }
@@ -49,6 +51,12 @@ export class LevelDoc {
   commit() {
     if (this.before === undefined) return;
     tidyStory(this.level.things);
+    if (this.frozen) {
+      const tried = this.shot().text !== this.before.text;
+      if (tried) this.rewind();
+      this.before = undefined;
+      return tried ? this.refused() : undefined;
+    }
     if (this.shot().text !== this.before.text) {
       this.past.push(this.before);
       if (this.past.length > STEPS) this.past.shift();
@@ -69,7 +77,7 @@ export class LevelDoc {
   undo() { this.step(this.past, this.future); }
   redo() { this.step(this.future, this.past); }
   private step(from: Shot[], to: Shot[]) {
-    if (this.busy || !from.length) return;
+    if (this.busy || this.frozen || !from.length) return;
     const back = from.pop()!;
     to.push({ text: this.shot().text, at: back.at });
     this.restore(back);
