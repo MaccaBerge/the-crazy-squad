@@ -17,6 +17,7 @@ import { characterTexture, FRAME, makePlaceholderTextures } from '../art/placeho
 import { type AnimsFile, createAnims } from '../art/sprites';
 import { defaultStamina } from '../party/stamina';
 import { CameraRig } from '../camera/cameraRig';
+import { nextZoom, wholePixels } from '../camera/wholePixels';
 import { SQUAD } from '../characters';
 import type { CharacterDef } from '../characters/types';
 import { cornerNudge, rectFree, type SolidAt } from '../collision/cornerAssist';
@@ -380,6 +381,7 @@ export class LevelScene extends Phaser.Scene {
     const painterly = this.iso instanceof PainterlyView ? this.iso : undefined, artScale = this.iso && !painterly ? 2 : 1;
     if (painterly) painterly.also = this.attackView;
     this.cameras.main.setZoom(artScale);
+    wholePixels(this.cameras.main);
     this.rig = new CameraRig(this.cameras.main, tuning);
     this.rig.follow(this.iso?.sprite ?? this.active);
 
@@ -397,7 +399,7 @@ export class LevelScene extends Phaser.Scene {
       });
     }
 
-    // Dev: the mouse wheel or -/+ zooms the view out and in, 0 resets. For testing only: below 1× the pixels shimmer.
+    // Dev: the mouse wheel or -/+ zooms the view out and in by whole sizes, 0 resets. For testing only: below 1× the pixels shimmer.
     const cam = this.cameras.main;
     this.speedFx = new SpeedFx(this);
     // Slow-mo's look: the world darkens under the lightning and the screen edges glow orange. Off until it runs
@@ -413,10 +415,16 @@ export class LevelScene extends Phaser.Scene {
       this.shimmer = cam.filters.external.add(new Shimmer(cam)) as Shimmer;
       this.wave = cam.filters.external.add(new Shockwave(cam)) as Shockwave;
     }
-    const zoomTo = (z: number) => { if(!this.runner) cam.setZoom(Phaser.Math.Clamp(z, 0.25*artScale, 3*artScale)); };
-    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => zoomTo(cam.zoom * Math.exp(-dy * 0.002))); // smooth on trackpads too
-    this.input.keyboard!.on('keydown-MINUS', () => zoomTo(cam.zoom / 1.25));
-    this.input.keyboard!.on('keydown-PLUS', () => zoomTo(cam.zoom * 1.25));
+    const zoomTo = (z: number) => { if(!this.runner) cam.setZoom(z); };
+    const zoomBy = (step: 1 | -1) => zoomTo(nextZoom(cam.zoom, step, 3 * artScale));
+    let turned = 0, turnedAt = 0;
+    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+      if (this.time.now - turnedAt > 300) turned = 0; // a brush over the trackpad now and then doesn't add up to a step
+      (turned += dy), (turnedAt = this.time.now);
+      if (Math.abs(turned) >= 100) zoomBy(turned < 0 ? 1 : -1), (turned = 0);
+    });
+    this.input.keyboard!.on('keydown-MINUS', () => zoomBy(-1));
+    this.input.keyboard!.on('keydown-PLUS', () => zoomBy(1));
     this.input.keyboard!.on('keydown-ZERO', () => zoomTo(artScale));
 
     if (!this.iso) {
