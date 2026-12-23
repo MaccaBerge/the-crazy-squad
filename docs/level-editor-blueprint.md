@@ -61,6 +61,14 @@ Rules for anything new:
 
 Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings, Art library and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
 
+### Placing things
+
+- **The hand starts empty.** Pick a picture on the right, and each click on the level places one. Esc, or a click on the same picture, lets it go. With an empty hand, a click on something that is there picks it.
+- **The hint says what is in the hand** and which keys help. When there is no room, its last parts go first.
+- **A list of more than 20 has search, kinds and "Used lately".** Build has Lamps, Props, Buildings and Ways. Nature has Trees, Bushes, Rocks and Small. `src/editor/palette.ts` sorts them, by the words of each asset.
+- **Everything that is picked has the same row of buttons** under its name: Flip, Turn, Duplicate, Remove, those that fit it.
+- **A tool's panel folds to its title.** In a narrow window it folds by itself while something is in the hand, so the level shows.
+
 Under 1000 wide or 660 high the tools show only their icons. Under 1000 wide the panels are narrower and the hint sits under the top bar. The app's window can't be smaller than 800 by 600. Under 720 is the layout for a phone.
 
 ## How it is built
@@ -86,6 +94,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/picture.ts`, `art.ts` | draws the level on a canvas with the game's own art |
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place and which tool has them, and the options panel |
 | `src/editor/find.ts` | the search: general words for every thing, tool and setting |
+| `src/editor/palette.ts` | what Build and Nature list: kinds, search and what was used last |
+| `src/editor/hint.ts` | draws the line that says what to do now, with its keys |
 | `src/editor/shortcuts.ts` | every shortcut: its usual keys, the chosen ones, and reading what is pressed |
 | `src/editor/chrome.ts` | the bars in small windows, the "…" menus and the tips |
 | `src/editor/levelMenu.ts` | what the level menu and Share show |

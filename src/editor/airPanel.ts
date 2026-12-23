@@ -3,7 +3,7 @@
 import { AIR, AIR_KINDS, AIR_RANGES, isAir, readAir, usualAir, writeAir, type AirKind, type AirLook } from '../world/painterly/air';
 import type { Thing } from '../world/levelFile';
 import type { LevelDoc } from './document';
-import { card, slider, toggle } from './widgets';
+import { acts, heading, slider, toggle } from './widgets';
 
 /** A small round sign for each kind. */
 export function paintAir(kind: AirKind): HTMLCanvasElement {
@@ -28,12 +28,11 @@ const ABOUT: Record<AirKind, string> = {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export function airPanel(t: Thing): string {
   const kind = t.kind as AirKind, a = readAir(kind, t.air);
-  return `<section><div class="bar"><h2>${AIR[kind].name}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div><p>${ABOUT[kind]}</p>
+  return `<section>${heading(AIR[kind].name)}${acts('copy', 'remove')}<p>${ABOUT[kind]}</p>
       <label class="field" for="air-name">Name</label><input id="air-name" maxlength="40" data-act="air-name" placeholder="${AIR[kind].name}" value="${esc(a.name)}">
       ${toggle('air-on', 'Shown', a.on)}</section>
     <section>${slider('air-power', 'Strength', a.power, AIR_RANGES.power, 'share')}${slider('air-radius', 'Reach', a.radius, AIR_RANGES.radius, 'px', 2)}${kind === 'air-flies' ? slider('air-count', 'How many', a.count, AIR_RANGES.count, 'tone', 1) : ''}
-      <div class="row"><button class="wide" data-act="air-roll">Another shape</button>${t.air ? '<button class="wide" data-act="air-usual">Back to normal</button>' : ''}</div></section>
-    <section><div class="row"><button class="wide" data-act="copy">Copy</button><button class="wide" data-act="remove">Remove</button></div></section>`;
+      <div class="row"><button class="wide" data-act="air-roll">Another shape</button>${t.air ? '<button class="wide" data-act="air-usual">Back to normal</button>' : ''}</div></section>`;
 }
 
 /** A click or a drag in it. True when the panel should stay as it is, because someone is typing. */

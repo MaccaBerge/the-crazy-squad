@@ -7,7 +7,7 @@ import { SIZES } from '../world/story';
 import { needs, sight } from './enemyTool';
 import { ASK, button, esc, nameOf, type Aim } from './storyPanel';
 import { CATALOGUE } from './tools';
-import { card, seg, slider } from './widgets';
+import { acts, card, heading, seg, slider } from './widgets';
 
 const PLACE = [...DOG_KINDS, 'group'] as const;
 
@@ -21,15 +21,15 @@ export function enemyPalette(l: Level, armed?: string): string {
 
 export function enemyThing(l: Level, t: Thing, aim?: Aim): string {
   const { things } = l, need = needs(l, t), n = t.dog?.walk?.length ?? 0, say = (id?: number) => { const on = things.find((o) => o.id === id); return on && id !== undefined ? esc(nameOf(things, on)) : ''; };
-  const head = `<section><div class="bar"><h2>${esc(nameOf(things, t))}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;
-  if (aim) return `${head}<p><b>${ASK[aim.what][0]}</b><br>${ASK[aim.what][1]}</p>${aim.what === 'walk' && n ? `<p>${n} of ${STOPS} stops</p>` : ''}${button('aimed', '', aim.what === 'walk' ? 'Done' : 'Cancel')}</section>`;
+  const title = `<section>${heading(esc(nameOf(things, t)))}`;
+  if (aim) return `${title}<p><b>${ASK[aim.what][0]}</b><br>${ASK[aim.what][1]}</p>${aim.what === 'walk' && n ? `<p>${n} of ${STOPS} stops</p>` : ''}${button('aimed', '', aim.what === 'walk' ? 'Done' : 'Cancel')}</section>`;
   const note = need ? `<ul class="notes"><li>${need}</li></ul>` : '';
-  const foot = `<section><div class="row">${button('copy', '', 'Copy')}${button('remove', '', 'Remove')}</div></section>`;
+  const head = `${title}${acts('copy', 'remove')}`;
 
   if (!t.group) return `${head}${note}<h3>Sees</h3>${slider('sees', 'How far it sees', sight(t), SEES, 'tiles', 1, true)}
       <p>The ring in the level shows it. Cliffs, trees and closed gates hide the squad.</p>${t.dog?.sees ? button('usual', '', `Back to ${USUAL_SIGHT} tiles`) : ''}</section>
     <section><h3>Walks</h3>${n > 1 ? seg('round', !!t.dog?.round, [[false, 'Back and forth'], [true, 'Round']], 'How it walks') : ''}
-      ${n ? '' : '<p>It stands still until it sees the squad.</p>'}<div class="row">${button('aim', 'walk', n ? 'Change' : 'Choose where it walks')}${n ? button('stay', '', 'Stand still') : ''}</div></section>${foot}`;
+      ${n ? '' : '<p>It stands still until it sees the squad.</p>'}<div class="row">${button('aim', 'walk', n ? 'Change' : 'Choose where it walks')}${n ? button('stay', '', 'Stand still') : ''}</div></section>`;
 
   const g = t.group, all = headCount(g);
   const step = (act: string, icon: string, label: string, off: boolean) => `<button class="tiny" data-act="${act}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${icon}</svg></button>`;
@@ -41,7 +41,7 @@ export function enemyThing(l: Level, t: Thing, aim?: Aim): string {
       ${g.start === 'walk' ? `<p>When the squad walks here. The outline in the level shows how close.</p>${seg('near', g.size, SIZES.map((s, i) => [s, ['Close', 'Near', 'Wide'][i]]), 'How close')}`
     : `<p>${g.after === undefined ? 'After a puzzle, a scene, or another group is beaten.' : `After ${say(g.after)}`}</p>${button('aim', 'after', g.after === undefined ? 'Choose in the level' : 'Change')}`}</section>
     <section><h3>From</h3>${button('aim', 'from', g.from ? 'Choose another spot' : 'Choose where they come from')}</section>
-    <section>${button('watch', '', 'Try it', need ? ' disabled' : '')}</section>${foot}`;
+    <section>${button('watch', '', 'Try it', need ? ' disabled' : '')}</section>`;
 }
 
 /** The marker of a group, which the game doesn't show: a paw on a pin. */

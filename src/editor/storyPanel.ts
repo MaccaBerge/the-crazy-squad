@@ -4,7 +4,7 @@ import type { Level, Thing } from '../world/levelFile';
 import { gateRow, isDoor, isPuzzle, isStory, JOBS, LINE, numberOf, SIZES, SPEAKERS, STEPS, TITLE, unfinished, WAITS, type Start, type Step, type StoryKind } from '../world/story';
 import { seek } from '../world/rooms';
 import { CATALOGUE } from './tools';
-import { card, seg } from './widgets';
+import { acts, card, heading, seg } from './widgets';
 
 /** What a click on the level will answer: what a puzzle opens, where a step looks, which gate it opens, which puzzle or group starts the scene. */
 export type Aim = { what: 'opens' } | { what: 'puzzle' } | { what: 'look' | 'gate'; step: number } | { what: 'group' }
@@ -57,19 +57,19 @@ const ABOUT: Record<string, string> = {
 
 export function storyThing(l: Level, t: Thing, aim?: Aim): string {
   const { things } = l, need = unfinished(things, t, seek(l)), say = (id?: number) => { const on = things.find((o) => o.id === id); return on && id !== undefined ? esc(nameOf(things, on)) : ''; };
-  const head = `<section><div class="bar"><h2>${esc(nameOf(things, t))}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;
-  if (aim) return `${head}<p><b>${ASK[aim.what][0]}</b><br>${ASK[aim.what][1]}</p>${aim.what === 'opens' && t.opens?.length ? `<p>Chosen: ${t.opens.map(say).join(', ')}</p>` : ''}${button('aimed', '', aim.what === 'opens' ? 'Done' : 'Cancel')}</section>`;
-  const foot = `<section><div class="row">${t.kind === 'gate' ? button('flip', '', 'Turn') : ''}${button('copy', '', 'Copy')}${button('remove', '', 'Remove')}</div></section>`;
+  const title = `<section>${heading(esc(nameOf(things, t)))}`;
+  if (aim) return `${title}<p><b>${ASK[aim.what][0]}</b><br>${ASK[aim.what][1]}</p>${aim.what === 'opens' && t.opens?.length ? `<p>Chosen: ${t.opens.map(say).join(', ')}</p>` : ''}${button('aimed', '', aim.what === 'opens' ? 'Done' : 'Cancel')}</section>`;
+  const head = `${title}${acts(t.kind === 'gate' && 'flip', 'copy', 'remove')}`;
   const note = `<ul class="notes" id="need"${need ? '' : ' hidden'}><li>${need ?? ''}</li></ul>`;
 
   if (isPuzzle(t.kind)) {
     const scenes = things.filter((o) => o.scene?.start === 'solved' && o.scene.puzzle === t.id && t.id !== undefined || o.group?.after === t.id && t.id !== undefined);
     return `${head}<p>${ABOUT[t.kind]}</p>${note}</section><section><h3>Opens</h3>${t.opens?.length ? `<p>${t.opens.map(say).join(', ')}</p>` : ''}${button('aim', 'opens', t.opens?.length ? 'Change' : 'Choose gates in the level')}</section>`
-      + (scenes.length ? `<section><h3>Starts</h3>${scenes.map((o) => button('goto', o.id ?? 0, esc(nameOf(things, o)))).join('')}</section>` : '') + foot;
+      + (scenes.length ? `<section><h3>Starts</h3>${scenes.map((o) => button('goto', o.id ?? 0, esc(nameOf(things, o)))).join('')}</section>` : '');
   }
   if (isDoor(t.kind)) {
     const row = gateRow(things, t.id).map((g) => g.id), by = things.filter((o) => o.opens?.some((id) => row.includes(id)) || o.scene?.steps.some((s) => s.do === 'open' && row.includes(s.gate)));
-    return `${head}<p>${ABOUT[t.kind]}</p>${note}</section>${by.length ? `<section><h3>Opened by</h3>${by.map((o) => button('goto', o.id ?? 0, esc(nameOf(things, o)))).join('')}</section>` : ''}${foot}`;
+    return `${head}<p>${ABOUT[t.kind]}</p>${note}</section>${by.length ? `<section><h3>Opened by</h3>${by.map((o) => button('goto', o.id ?? 0, esc(nameOf(things, o)))).join('')}</section>` : ''}`;
   }
 
   const { start, size, puzzle, group, steps } = t.scene!;
@@ -91,5 +91,5 @@ export function storyThing(l: Level, t: Thing, aim?: Aim): string {
       : start === 'beaten' ? `${group === undefined ? '' : `<p>${say(group)}</p>`}${button('aim', 'group', group === undefined ? 'Choose the group' : 'Change')}` : `<p>${WHEN[start][1]}</p>`)
     + `</section><section><h3>What happens</h3>${steps.length ? `<ol class="steps">${steps.map(row).join('')}</ol>` : ''}`
     + (steps.length < STEPS ? `<h3>Add</h3><div class="grid">${Object.entries(DOES).map(([k, name]) => button('add', k, k === 'open' ? 'Gate' : name)).join('')}</div>` : '')
-    + `</section><section>${button('watch', '', 'Watch this scene', steps.length ? '' : ' disabled')}</section>${foot}`;
+    + `</section><section>${button('watch', '', 'Watch this scene', steps.length ? '' : ' disabled')}</section>`;
 }

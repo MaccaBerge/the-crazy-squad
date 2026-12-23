@@ -19,6 +19,10 @@ export function fitBars() {
   const room = slim ? (side.width ? side.left : innerWidth) - 76 - 12 : 2 * Math.min(half - map - 12, $('zoom').getBoundingClientRect().left - 12 - half);
   hint.style.setProperty('--room', `${Math.max(0, Math.floor(room))}px`);
   hint.classList.toggle('none', room < 160);
+  // One line, and the last parts give way first.
+  const extra = [...hint.querySelectorAll<HTMLElement>('.extra')];
+  for (const e of extra) e.hidden = false;
+  while (extra.length && hint.scrollWidth > hint.clientWidth) extra.pop()!.hidden = true;
 }
 /** Keeps the bars right when the window or what they say changes. */
 export function keepFitting() {

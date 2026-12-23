@@ -6,7 +6,7 @@ import { seek } from '../world/rooms';
 import { button, esc, nameOf } from './storyPanel';
 import type { Placeable } from './edit';
 import { CATALOGUE, offered } from './tools';
-import { card, seg, toggle } from './widgets';
+import { acts, card, heading, seg, toggle } from './widgets';
 
 const WAY: readonly Placeable[] = ['start', 'checkpoint', 'exit', 'heal'], FIND: readonly Placeable[] = ['treat', 'chest', 'hidden', 'wall'];
 const ABOUT: Record<string, string> = {
@@ -35,12 +35,11 @@ export function goalPalette({ things, room, look }: Level, armed?: string): stri
 
 export function secretThing(l: Level, t: Thing): string {
   const { things } = l, need = secretNeeds(things, t, seek(l)), as = disguise(t), holds = t.secret?.holds ?? 'health';
-  return `<section><div class="bar"><h2>${esc(nameOf(things, t))}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  return `<section>${heading(esc(nameOf(things, t)))}${acts('copy', 'remove')}
       <p>${ABOUT[t.kind]}</p>${need ? `<ul class="notes"><li>${need}</li></ul>` : ''}</section>`
     + (as ? `<section><h3>Looks like</h3>${seg('as', as, LOOKS)}${toggle('glint', 'Glints now and then', !t.secret?.plain)}<p>${t.secret?.plain ? 'Nothing gives it away.' : 'A small sparkle gives it away to whoever looks closely.'}</p></section>` : '')
     + (isBlock(t) ? '<section><p>It is as tall as the cliff it stands in.</p></section>' : '')
-    + (t.kind === 'chest' ? `<section><h3>What is in it</h3>${seg('holds', holds, HOLDS.map(([k, name]) => [k, name]))}<p>${HOLDS.find(([k]) => k === holds)![2]}</p></section>` : '')
-    + `<section><div class="row">${button('copy', '', 'Copy')}${button('remove', '', 'Remove')}</div></section>`;
+    + (t.kind === 'chest' ? `<section><h3>What is in it</h3>${seg('holds', holds, HOLDS.map(([k, name]) => [k, name]))}<p>${HOLDS.find(([k]) => k === holds)![2]}</p></section>` : '');
 }
 
 /** A click in the panel. A hidden path changes along its whole length. */

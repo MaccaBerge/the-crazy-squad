@@ -5,7 +5,7 @@ import type { Level, Thing } from '../world/levelFile';
 import type { LevelDoc } from './document';
 import type { Options } from './panel';
 import { CATALOGUE } from './tools';
-import { slider, toggle } from './widgets';
+import { acts, heading, slider, toggle } from './widgets';
 
 const MUSIC: Record<Track, [name: string, about: string]> = {
   valley: ['Quiet valley', 'Guitar and flute, for a calm day.'],
@@ -34,11 +34,10 @@ export function musicPanel(o: Options, { sound }: Level): string {
 /** One sound, picked in the level. */
 export function soundThing(o: Options, t: Thing): string {
   const kind = t.kind as SoundKind, v = readVoice(kind, t.voice), key = `loop:${loopOf(kind)}`, on = o.hears === key;
-  return `<section><div class="bar"><h2>${CATALOGUE[kind].name}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  return `<section>${heading(CATALOGUE[kind].name)}${acts('copy', 'remove')}
       <button class="wide" data-act="listen" data-v="${key}" aria-pressed="${on}">${on ? 'Stop' : 'Listen'}</button></section>
     <section>${slider('reach', 'Heard from', v.reach, VOICE_RANGES.reach, 'tiles', 1)}${slider('loud', 'Loudness', v.loud, VOICE_RANGES.loud, 'share')}
-      <p>It gets louder as the squad comes closer.</p>${writeVoice(kind, v) ? '<button class="wide" data-act="usual">Back to normal</button>' : ''}</section>
-    <section><div class="row"><button class="wide" data-act="copy">Copy</button><button class="wide" data-act="remove">Remove</button></div></section>`;
+      <p>It gets louder as the squad comes closer.</p>${writeVoice(kind, v) ? '<button class="wide" data-act="usual">Back to normal</button>' : ''}</section>`;
 }
 
 /** A click in the panel, about the whole level. */
