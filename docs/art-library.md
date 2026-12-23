@@ -74,10 +74,13 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 |---|---|
 | Basics | name, kind, words, how it behaves, how much it bends in the wind. The cross where it stands is dragged, and drawn shapes and lights stay where they are on the picture (in a level, the picture is dragged). Whether the Nature brush plants it, on what ground, how often and how far apart |
 | Blocking | up to 8 shapes nobody walks through: blocks, rounds, areas and walls, where any point can be rounded. Ready-made ones, drawn point by point, or fitted to the drawing. Corners, sides and points are dragged |
+| In front and behind | up to 8 shapes on the picture itself. What is drawn inside them is always in front of the squad (the beam of a gate) or always behind it (the planks one walks on). Made, moved and turned as blocking is, but flat on the picture and in px. Also whether it goes see-through, on from the start |
 | Light and shadow | up to 4 lights: where, colour, reach, strength, flicker, by day too. The length and the direction of its shadow |
 | Effects and sound | up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
 | Actions | what the squad can do with it: break, open, push, read or pick up. How many blows it takes, what it gives, and which asset it turns into |
 
+- **A way through** takes two things: Blocking with room between the posts, and a shape in "In front and behind" over what is above the squad's heads. What no shape is about goes by where the squad stands, as always. Where two shapes lie on each other, the last one counts.
+- **See-through:** a big thing the squad is behind goes see-through. One with shapes in "In front and behind" does so only when it really hides someone, so a gate stays whole while they can be seen in it. What is always behind the squad never does. Switched off, nothing of it does. The built-in plants have no such switch.
 - **"Change several at once"** changes those that are ticked. It never touches what they don't have in common until it is set.
 - **Several looks:** "Make them looks of ..." joins those that are ticked. Each stays an asset of its own, with a foot and a shape of its own, and names the first one in `of`. The tools offer the first only, and each one placed gets one of the looks. "Another look" on a placed one takes the next.
 - **"Try it in the game"** walks round it in a small clearing, as it is set now, saved or not. What it turns into comes along. "Back to the library" goes on where you were.

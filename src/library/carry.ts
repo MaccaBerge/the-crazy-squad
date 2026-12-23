@@ -3,11 +3,13 @@
 
 import { LIMITS, type Card } from './card';
 import { shapesOf } from './extras';
+import { PICTURE, shifted } from '../editor/shapeTool';
 
 /** What can be taken along, a part at a time. */
 export const PARTS = {
   kind: { name: 'Kind and behaviour', has: () => true },
   blocks: { name: 'Blocking', has: (c: Card) => c.blocks[0] > 0 },
+  mask: { name: 'Over and under', has: (c: Card) => !!c.mask },
   lights: { name: 'Light', has: (c: Card) => !!c.lights },
   effects: { name: 'Effects', has: (c: Card) => !!c.effects },
   sound: { name: 'Sound', has: (c: Card) => !!c.sound },
@@ -19,7 +21,7 @@ export type PartOf = keyof typeof PARTS;
 export const partsOf = (c: Card) => (Object.keys(PARTS) as PartOf[]).filter((p) => PARTS[p].has(c));
 
 type Change = Partial<Record<keyof Card, unknown>>;
-type Flag = 'cover' | 'lies' | 'sways' | 'mirror';
+type Flag = 'cover' | 'lies' | 'sways' | 'mirror' | 'fades';
 
 /** Turns something on or off, with what has to follow. Two of these can rule each other out: the one that was asked for wins. */
 export function turn(k: Flag, on: boolean, solid: boolean): Change {
@@ -34,8 +36,9 @@ const moved = (at: readonly [number, number], from: Card, to: Pick<Card, 'foot' 
 /** The change that gives `to` these parts of `from`. */
 export function carry(from: Card, parts: readonly PartOf[], to: Pick<Card, 'foot' | 'frame'> & Partial<Card>): Change {
   const out: Change = {}, does = (p: PartOf) => parts.includes(p);
-  if (does('kind')) Object.assign(out, { group: from.group, lies: from.lies, sways: from.sways && (to.frames ?? 1) === 1, mirror: from.mirror, on: from.on });
+  if (does('kind')) Object.assign(out, { group: from.group, lies: from.lies, sways: from.sways && (to.frames ?? 1) === 1, mirror: from.mirror, fades: from.fades, on: from.on });
   if (does('blocks')) Object.assign(out, { blocks: [...from.blocks], solid: structuredClone(from.solid), cover: from.cover });
+  if (does('mask')) { const by = [0, 1].map((i) => to.foot[i] - from.foot[i]) as [number, number]; out.mask = from.mask?.map((m) => ({ ...m, shape: shifted(m.shape, by, undefined, PICTURE) })); }
   if (does('effects')) out.effects = from.effects?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
   if (does('sound')) out.sound = from.sound && { ...from.sound };
   if (does('action')) out.action = from.action && { ...from.action, then: from.action.then === to.id ? undefined : from.action.then };
@@ -52,7 +55,7 @@ export function forEach(change: Change, c: Partial<Card>): Change {
   const out: Change = {};
   for (const [k, v] of Object.entries(change)) {
     if (k === 'words') out.words = [...new Set([...(Array.isArray(c.words) ? c.words : []), ...(v as string[])])].slice(0, LIMITS.words);
-    else if (k === 'cover' || k === 'lies' || k === 'sways' || k === 'mirror') { if (!(k === 'sways' && v && (c.frames ?? 1) > 1)) Object.assign(out, turn(k, v as boolean, !!c.blocks && shapesOf(c as Card).length > 0)); }
+    else if (k === 'cover' || k === 'lies' || k === 'sways' || k === 'mirror' || k === 'fades') { if (!(k === 'sways' && v && (c.frames ?? 1) > 1)) Object.assign(out, turn(k, v as boolean, !!c.blocks && shapesOf(c as Card).length > 0)); }
     else out[k as keyof Card] = v;
   }
   return out;

@@ -9,7 +9,7 @@ import { libId, type Card } from '../library/card';
 import { around, shapesOf } from '../library/extras';
 import { isDrawn, outlineOf, turnOf, type Drawn, type Solid } from '../library/shapes';
 import { LAMP_COLOURS } from '../world/lighting';
-import { boxRound, pointsOf, type Grip } from './shapeTool';
+import { boxRound, GROUND, PICTURE, pointsOf, type Grip } from './shapeTool';
 import { boundsOf, type Pixels } from '../library/picture';
 import type { Vec } from '../movement';
 import { PRESETS } from '../world/painterly/sky';
@@ -55,6 +55,7 @@ export class ArtScene {
   /** What it is held up against, on the left: the drawing it takes the place of. */
   private beside?: string;
   private card?: Card;
+  private masked?: Card['mask']; // the mask its picture was split by last
   private level?: Level;
   private items: Item[] = [];
   private version = 0;
@@ -72,7 +73,7 @@ export class ArtScene {
   private foot = { x: 0, y: 0 }; // on the canvas
   private stood: readonly [number, number] = [0, 0]; // and on the picture, as it was drawn last
   /** What can be taken hold of now, and which of them is picked. */
-  part: 'ground' | 'lights' | 'effects' | 'none' = 'ground';
+  part: 'ground' | 'mask' | 'lights' | 'effects' | 'none' = 'ground';
   pick = 0;
 
   constructor(private readonly root: HTMLElement, private readonly art: Art, hand: Hand) {
@@ -138,7 +139,7 @@ export class ArtScene {
   /** Shows all of it if this shape is not in view. */
   reveal(o: Solid) {
     const { width: w, height: h } = this.marks, side = this.flip ? -1 : 1;
-    if (outlineOf(o).some(([a, b]) => { const x = this.foot.x + (a - b) * TILE * this.scale * side, y = this.foot.y + (a + b) * TILE / 2 * this.scale; return x < 0 || y < 0 || x > w || y > h; })) this.fit();
+    if (outlineOf(o).some(([a, b]) => { const flat = this.part === 'mask', x = this.foot.x + (flat ? a - this.stood[0] : (a - b) * TILE) * this.scale * side, y = this.foot.y + (flat ? b - this.stood[1] : (a + b) * TILE / 2) * this.scale; return x < 0 || y < 0 || x > w || y > h; })) this.fit();
   }
   /** Between the picture alone and a level. */
   turn(plain: boolean) { if (this.plain !== plain) (this.plain = plain), this.fit(), this.build(); }
@@ -151,6 +152,7 @@ export class ArtScene {
     this.img = card && pixels ? canvasOf(pixels) : undefined;
     if (this.card) {
       shelve(this.card);
+      this.masked = this.card.mask;
       if (pixels) await this.art.painterly.restock({ id: libId(TRYING), img: canvasOf(pixels) });
     }
     this.build();
@@ -160,7 +162,7 @@ export class ArtScene {
   get stands(): readonly [number, number] { return this.card?.foot ?? [0, 0]; }
   get shows() { return this.card?.shows ?? [0, 0, 0, 0]; }
   /** The same picture with another description, while it is dragged. */
-  move(card: Card) { this.card = { ...card, id: TRYING, shows: this.card?.shows }; shelve(this.card), this.build(); }
+  move(card: Card) { this.card = { ...card, id: TRYING, shows: this.card?.shows }; shelve({ ...this.card, mask: this.masked }), this.build(); }
 
   /** How much ground it takes to either side of its foot, twice. */
   private wide(c: Card) { const [l, u, r, d] = around(shapesOf(c)), all = [2 * Math.max(-l, r), 2 * Math.max(-u, d)]; return this.flip ? [all[1], all[0]] : all; }
@@ -213,29 +215,34 @@ export class ArtScene {
     else if (lit) this.screen!.draw({ width: w, height: h }, dpr, l!, inOrder(this.items), `${this.version}`, origin, s, { lit: true, seconds: still, marks: false, squash: () => 1, still: () => false });
     else { const p = page.getContext('2d')!; p.clearRect(0, 0, w, h), drawItems(p, this.items, origin, s, 0, () => 1); }
 
+    // A shape lies on the ground, or flat on the picture when it says what is over the squad and what is under it.
+    const flat = this.part === 'mask', plane = flat ? PICTURE : GROUND;
+    let lie = flat ? on : at;
     // Where it stands, what nobody walks through, and what else can be set in the picture.
     const line = (colour = '#ffd75e', bold = 2) => { for (const [c, width] of [['#241520', bold + 2], [colour, bold]] as const) (ctx.strokeStyle = c), (ctx.lineWidth = width * dpr), ctx.stroke(); };
-    const path = (all: readonly (readonly [number, number])[], shut = true) => { ctx.beginPath(); for (const p of all) ctx.lineTo(...at(p)); if (shut) ctx.closePath(); };
+    const path = (all: readonly (readonly [number, number])[], shut = true) => { ctx.beginPath(); for (const p of all) ctx.lineTo(...lie(p)); if (shut) ctx.closePath(); };
     /** A thing to take hold of: square, or a dot where the line is rounded. It grows under the pointer. */
     const knob = (p: readonly [number, number], hot: boolean, dot = false, picked = false, small = false) => {
-      const [u, v] = at(p), r = (small ? 3 : 4) * dpr + (hot ? 2 * dpr : 0);
+      const [u, v] = lie(p), r = (small ? 3 : 4) * dpr + (hot ? 2 * dpr : 0);
       for (const [colour, k] of [['#241520', r + 2 * dpr], [picked ? '#fff' : hot ? '#ffefb0' : '#ffd75e', r]] as const) { ctx.fillStyle = colour, ctx.beginPath(); if (dot) ctx.arc(u, v, k, 0, 7); else ctx.rect(u - k, v - k, 2 * k, 2 * k); ctx.fill(); }
     };
-    const { group, band } = this, several = !!band || group.size > 0, shapes = shapesOf(c), ground = this.part === 'ground', { over: hot } = this;
-    const fill = (alpha: string) => { (ctx.fillStyle = `#ffd75e${alpha}`), ctx.fill(); };
-    shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch && !several ? '40' : hot?.i === i ? '38' : '1c'); if (several && group.has(`solid:${i}`)) return fill('50'), line('#fff', 2.5); line(!several && ground && i !== this.pick ? '#b9975a' : '#ffd75e'); });
+    const { group, band } = this, several = !!band || group.size > 0, masks = c.mask ?? [], shapes = flat ? masks.map((m) => m.shape) : shapesOf(c), ground = flat || this.part === 'ground', { over: hot } = this, its = flat ? 'mask' : 'solid', tone = (i: number) => (!flat ? '#ffd75e' : masks[i]?.as === 'under' ? '#d9a2ff' : '#7fe7ff');
+    const fill = (alpha: string, colour = '#ffd75e') => { (ctx.fillStyle = `${colour}${alpha}`), ctx.fill(); };
+    shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch && !several ? '40' : hot?.i === i ? '38' : flat ? '30' : '1c', tone(i)); if (several && group.has(`${its}:${i}`)) return fill('50', tone(i)), line('#fff', 2.5); line(flat ? tone(i) : !several && ground && i !== this.pick ? '#b9975a' : '#ffd75e', flat && i !== this.pick ? 1 : 2); });
     if (ground && !several && !this.sketch && shapes[this.pick]) {
-      const o = shapes[this.pick], t = this.turning, box = boxRound(t && isDrawn(o) ? t.of : o, 10 * dpr / s, t?.by), its = hot?.i === this.pick ? hot : undefined, turns = !!t || its?.on === 'turn';
+      const o = shapes[this.pick], t = this.turning, box = boxRound(t && isDrawn(o) ? t.of : o, 10 * dpr / s, t?.by, plane), its = hot?.i === this.pick ? hot : undefined, turns = !!t || its?.on === 'turn';
       if (isDrawn(o)) ctx.setLineDash([5 * dpr, 4 * dpr]), path(box.corners), line('#ffffffb0', 1), ctx.setLineDash([]);
       path([box.stem, box.handle], false), line(turns ? '#fff' : '#ffd75e', 1.5);
       this.knobs(o, box, knob, its), knob(box.handle, turns, true, turns);
-      if (t) { const [u, v] = at(box.handle), deg = isDrawn(o) ? t.by : turnOf(o), text = `${((deg + 540) % 360) - 180}°`; (ctx.font = `600 ${13 * dpr}px 'Figtree Variable', system-ui`), (ctx.textAlign = 'center'), (ctx.lineWidth = 4 * dpr), (ctx.strokeStyle = '#241520'), ctx.strokeText(text, u, v - 14 * dpr), (ctx.fillStyle = '#fff'), ctx.fillText(text, u, v - 14 * dpr); }
+      if (t) { const [u, v] = lie(box.handle), deg = isDrawn(o) ? t.by : turnOf(o), text = `${((deg + 540) % 360) - 180}°`; (ctx.font = `600 ${13 * dpr}px 'Figtree Variable', system-ui`), (ctx.textAlign = 'center'), (ctx.lineWidth = 4 * dpr), (ctx.strokeStyle = '#241520'), ctx.strokeText(text, u, v - 14 * dpr), (ctx.fillStyle = '#fff'), ctx.fillText(text, u, v - 14 * dpr); }
     }
     if (ground && this.sketch) {
-      const { points: all } = this.sketch, next = this.at && [...this.at.tile] as [number, number], so: Drawn = { ...this.sketch, points: next ? [...all, next] : all };
+      const { points: all } = this.sketch, next = this.at && [...(flat ? this.at.on : this.at.tile)] as [number, number], so: Drawn = { ...this.sketch, points: next ? [...all, next] : all };
       if (so.points.length > 1) path(outlineOf(so)), fill('30'), line('#fff', 1.5);
       all.forEach(([a, b, r], i) => knob([a, b], i === this.over?.i, !!r));
     }
+    // Chosen with a square, those of the other kind show too.
+    if (several) (lie = flat ? at : on), (flat ? shapesOf(c) : masks.map((m) => m.shape)).forEach((o, i) => { path(outlineOf(o)); if (group.has(`${flat ? 'solid' : 'mask'}:${i}`)) fill('50', flat ? '#ffd75e' : '#7fe7ff'), line('#fff', 2.5); else line(flat ? '#ffd75e' : '#7fe7ff', 1); }), (lie = flat ? on : at);
     const spots = this.part === 'lights' ? c.lights : this.part === 'effects' ? c.effects : undefined, r = 6 * dpr;
     if (ground || this.part === 'none') ctx.beginPath(), ctx.moveTo(x - r, y), ctx.lineTo(x + r, y), ctx.moveTo(x, y - r), ctx.lineTo(x, y + r), line(ground ? '#fff' : '#ffd75e');
     if (this.part === 'none' && this.plain) ctx.beginPath(), ctx.arc(x, y, 10 * dpr, 0, 7), line();

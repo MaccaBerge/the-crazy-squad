@@ -3,17 +3,18 @@
 
 import { shapesOf } from '../../library/extras';
 import { around, blocksIn } from '../../library/shapes';
+import { has, lowestOver, type Layer } from '../../library/mask';
 import { TILE } from '../constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../iso';
 import type { Flora } from './pack';
 import { placed, type Planted } from './place';
 import { POSE_PAD } from './poses';
-import { onGround } from './turn';
+import { boxOf, framed, onGround } from './turn';
 
 /** Flat ground lies under everything, small plants just over it, and what lies on the ground in between. */
 export const SMALL = -1e6, LYING = SMALL - 1e5;
 /** A standing column of the picture. `from`, `to`: px in its cell on the sheet of poses; `ox`: px from its left edge to the foot, as it is drawn. `down`: how much nearer the ground under it is, in px on the screen. */
-export interface Part { key: number; from: number; to: number; ox: number; down: number }
+export interface Part { key: number; from: number; to: number; ox: number; down: number; /** Only these px of the picture, when some of them are always over or under the squad. */ layer?: Layer }
 export interface Put { x: number; y: number; z: number; root: { x: number; y: number }; parts: Part[] }
 
 const SLICE = 8, LONG = 0.8; // px a slice; tiles longer one way than the other
@@ -24,9 +25,25 @@ const SLICE = 8, LONG = 0.8; // px a slice; tiles longer one way than the other
  * what is solid in several places, such as a tent with an open side.
  */
 export function put(grid: IsoGrid, a: Flora, t: Planted): Put {
-  const p = placed(a, t), z = surfaceZ(grid, p.x, p.y), at = project(p.x, p.y, z), high = tileAt(grid, t.x, t.y)?.h ?? 0, w = a.w + 2 * POSE_PAD, foot = a.anchor[0] + POSE_PAD;
+  const all = stood(grid, a, t), m = a.card?.mask;
+  if (!m) return all;
+  const { x, y } = all.root, frame = a.card!.frame, w = a.w + 2 * POSE_PAD, foot = a.anchor[0] + POSE_PAD, part = (key: number, layer: Layer, down = 0): Part => ({ key, from: 0, to: w, down, ox: t.flip ? w - foot : foot, layer }), parts = all.parts.map((p): Part => ({ ...p, layer: 'rest' }));
+  if (has(m, frame, 'under')) parts.unshift(part(lyingKey(grid, t, all), 'under'));
+  const low = lowestOver(m, frame);
+  if (low !== undefined) {
+    // Over everyone whose head can reach it, and still under a tree that stands well in front of it.
+    const [, , , b] = boxOf(framed({ anchor: a.anchor, bounds: [0, 0, a.w, low] }, t.flip), t.turn), down = Math.max(0, b + HEAD);
+    parts.push(part(Math.max(sortKey(x + down + TILE / 2, y + down + TILE / 2, all.z), ...parts.map((p) => p.key + 0.01)), 'over', down));
+  }
+  return { ...all, parts };
+}
+const HEAD = 30; // px on the screen from the feet to over the head of the tallest
+/** Under everyone, and over the ground it lies on. */
+const lyingKey = (grid: IsoGrid, t: Planted, { root: { x, y }, z }: Put, small = false) => { const high = tileAt(grid, t.x, t.y)?.h ?? 0; return high ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + (small ? 0.5 : 0.4) + (x + y) * 1e-6 : (small ? SMALL : LYING) + x + y; };
+function stood(grid: IsoGrid, a: Flora, t: Planted): Put {
+  const p = placed(a, t), z = surfaceZ(grid, p.x, p.y), at = project(p.x, p.y, z), w = a.w + 2 * POSE_PAD, foot = a.anchor[0] + POSE_PAD;
   const spot = { x: Math.round(at.x), y: Math.round(at.y), z, root: { x: p.x, y: p.y } }, part = (key: number, from = 0, to = w, down = 0): Part => ({ key, from, to, down, ox: t.flip ? to - foot : foot - from });
-  if (a.layer === 'ground') return { ...spot, parts: [part(high ? sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, z - STEP) + (a.card?.lies ? 0.4 : 0.5) + (p.x + p.y) * 1e-6 : (a.card?.lies ? LYING : SMALL) + p.x + p.y)] };
+  if (a.layer === 'ground') return { ...spot, parts: [part(lyingKey(grid, t, { ...spot, parts: [] }, !a.card?.lies))] };
   const shapes = a.card ? shapesOf(a.card) : [], [first] = [around(shapes)].map((b) => b.map((n) => n * TILE));
   if (!shapes.length || (shapes.length === 1 && Math.abs(first[2] - first[0] - first[3] + first[1]) < LONG * TILE && Math.hypot(first[0] + first[2], first[1] + first[3]) < LONG * TILE)) return { ...spot, parts: [part(sortKey(p.x, p.y, z))] };
   const boxes = shapes.flatMap(blocksIn).map(([l, u, r, d]) => (t.flip ? [u, l, d, r] : [l, u, r, d]).map((n) => n * TILE)), parts: Part[] = [];

@@ -200,6 +200,10 @@ var boundsIn = (all) => all.length ? [
 ];
 /** How far they go from the foot, each way. */
 var around = (all) => boundsIn(all.flatMap(outlineOf));
+// src/library/mask.ts
+var SIDES = ["over", "under"];
+/** How far a shape may reach round the picture, in px. */
+var REACH = [-32, 288];
 // src/world/painterly/materials.ts
 /** What the ground of a Painterly Twilight level can be, by the digit it has in a level file. */
 var MATERIALS = [
@@ -255,6 +259,7 @@ var GIFTS = [
 var HITS = [1, 12];
 var MOST = {
 	solid: 8,
+	mask: 8,
 	lights: 4,
 	effects: 6
 };
@@ -301,12 +306,14 @@ function yes(v, name, no) {
 	if (v !== void 0 && typeof v !== "boolean") no(`"${name}" must be true or false.`);
 	return v === true;
 }
-var isFar = (n) => isNumber(n) && Math.abs(n) <= 4;
 var fine = (n) => Math.round(n * 100) / 100 || 0;
-function readSolid(data, no) {
+var readSolid = (data, no) => list(data, "solid", MOST.solid, no, readShape([-4, 4], true));
+/** One shape, with every place in it from `lo` to `hi`. */
+var readShape = ([lo, hi], walls) => {
+	const isFar = (n) => isNumber(n) && n >= lo && n <= hi;
 	const box = (v, no) => {
 		const ok = Array.isArray(v) && v.length === 4 && v.every(isFar) && v[2] - v[0] >= .0999 && v[3] - v[1] >= .0999;
-		if (!ok) no(`it must be four numbers from -4 to 4: from x, from y, to x, to y, each "to" larger than its "from".`);
+		if (!ok) no(`it must be four numbers from ${lo} to ${hi}: from x, from y, to x, to y, each "to" larger than its "from".`);
 		return ok ? v.map(fine) : [
 			0,
 			0,
@@ -314,20 +321,20 @@ function readSolid(data, no) {
 			1
 		];
 	};
-	return list(data, "solid", MOST.solid, no, (d, no) => {
+	return (d, no) => {
 		if ("round" in d || "block" in d) {
 			const k = "round" in d ? "round" : "block", turn = within(d.turn, "turn", [-180, 180], 0, no), b = box(d[k], no);
 			return only(d, [k, "turn"], no), reframed(k === "round" ? { round: b } : b, b, turn);
 		}
 		if (!("points" in d)) return box(d, no);
-		only(d, ["points", "wide"], no);
+		only(d, walls ? ["points", "wide"] : ["points"], no);
 		const { points: all, wide } = d, least = wide === void 0 ? 3 : 2, usual = { points: [
 			[0, 0],
 			[1, 0],
 			[0, 1]
 		] };
 		if (wide !== void 0 && !(isNumber(wide) && wide >= WIDE[0] && wide <= WIDE[1])) return no(`"wide" must be from ${WIDE[0]} to ${WIDE[1]} tiles.`), usual;
-		if (!Array.isArray(all) || all.length < least || all.length > 24 || !all.every((p) => Array.isArray(p) && (p.length === 2 || p.length === 3 && p[2] === 1) && isFar(p[0]) && isFar(p[1]))) return no(`"points" must be ${least} to 24 points, each two numbers from -4 to 4, and a 1 after them where the line is rounded.`), usual;
+		if (!Array.isArray(all) || all.length < least || all.length > 24 || !all.every((p) => Array.isArray(p) && (p.length === 2 || p.length === 3 && p[2] === 1) && isFar(p[0]) && isFar(p[1]))) return no(`"points" must be ${least} to 24 points, each two numbers from ${lo} to ${hi}, and a 1 after them where the line is rounded.`), usual;
 		const out = {
 			points: all.map((p) => [
 				fine(p[0]),
@@ -338,6 +345,18 @@ function readSolid(data, no) {
 		}, [l, t, r, b] = boundsIn(out.points.map((p) => [p[0], p[1]]));
 		if (wide === void 0 ? r - l < .0999 || b - t < .0999 : Math.max(r - l, b - t) < .0999) return no("its points lie on top of each other."), usual;
 		return out;
+	};
+};
+/** What is drawn over or under whoever walks there. */
+function readMask(data, no) {
+	const shape = readShape(REACH, false);
+	return list(data, "mask", MOST.mask, no, (d, no) => {
+		only(d, ["as", "shape"], no);
+		if (!SIDES.includes(d.as)) no("\"as\" must be \"over\" or \"under\": over the squad, or under it.");
+		return {
+			as: d.as,
+			shape: shape(d.shape && typeof d.shape === "object" ? d.shape : {}, no)
+		};
 	});
 }
 /** How far they go in all, both ways. */
@@ -524,6 +543,7 @@ var FIELDS = [
 	"foot",
 	"blocks",
 	"solid",
+	"mask",
 	"lights",
 	"effects",
 	"sound",
@@ -537,6 +557,7 @@ var FIELDS = [
 	"on",
 	"sways",
 	"mirror",
+	"fades",
 	"words",
 	"made",
 	"rev",
@@ -577,7 +598,7 @@ function readCard(data) {
 	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
 	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
 	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
-	const solid = readSolid(d.solid, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), action = readAction(d.action, id, no), grows = readGrowth(d.grows, no), of = d.of;
+	const solid = readSolid(d.solid, no), mask = readMask(d.mask, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), action = readAction(d.action, id, no), grows = readGrowth(d.grows, no), of = d.of;
 	if (of !== void 0 && (typeof of !== "string" || !SLUG.test(of) || of.length > LIMITS.id || of === id)) no("\"of\" must be the id of another asset, the one this is another look of.");
 	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
 	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
@@ -591,7 +612,7 @@ function readCard(data) {
 		"with",
 		"note"
 	].includes(k) || typeof v !== "string" || v.length > 400))) no("\"made\" can only have \"by\", \"with\" and \"note\", each a short text.");
-	const cover = yes("cover", false), mirror = yes("mirror", true), retired = yes("retired", false), speed = number("speed", LIMITS.speed, 8), rev = number("rev", [0, 1e6], 0);
+	const cover = yes("cover", false), mirror = yes("mirror", true), fades = yes("fades", true), retired = yes("retired", false), speed = number("speed", LIMITS.speed, 8), rev = number("rev", [0, 1e6], 0);
 	const shows = Array.isArray(d.shows) && d.shows.length === 4 && d.shows.every((n) => Number.isInteger(n) && n >= 0 && n <= LIMITS.frame[1]) ? d.shows : void 0;
 	if (cover && !blocks[0] && !solid) no("\"cover\" is true, but \"blocks\" is [0, 0]. What stops shots has to be solid.");
 	if (wrong.length) return { wrong };
@@ -608,11 +629,13 @@ function readCard(data) {
 			foot,
 			blocks: solid ? extent(solid) : blocks,
 			...solid ? { solid } : {},
+			...mask ? { mask } : {},
 			cover,
 			lies,
 			on: d.on === "water" ? "water" : "land",
 			sways: sways && frames === 1,
 			mirror,
+			fades,
 			...lights ? { lights } : {},
 			...effects ? { effects } : {},
 			...sound ? { sound } : {},
@@ -644,11 +667,13 @@ function cardText(c) {
 		foot: c.foot,
 		blocks: c.blocks,
 		...c.solid ? { solid: c.solid } : {},
+		...c.mask ? { mask: c.mask } : {},
 		...c.cover ? { cover: true } : {},
 		...c.lies ? { lies: true } : {},
 		...c.on === "water" ? { on: "water" } : {},
 		...c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {},
 		...c.mirror ? {} : { mirror: false },
+		...c.fades ? {} : { fades: false },
 		...c.lights ? { lights: writeLights(c.lights) } : {},
 		...c.effects ? { effects: writeEffects(c.effects) } : {},
 		...c.sound ? { sound: writeHum(c.sound) } : {},

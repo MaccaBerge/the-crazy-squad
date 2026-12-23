@@ -3,6 +3,7 @@
 // with the pictures of a loop side by side. One sheet for the game and the level editor.
 
 import type { Vec } from '../../movement';
+import { has, maskOf, SIDES, type Layer } from '../../library/mask';
 import { FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 
 export const POSES = 3; // to either side
@@ -16,6 +17,8 @@ export const yields = (a: Flora) => a.wind && !a.collision.length;
 const steps = (a: Flora) => (a.wind ? Array.from({ length: 2 * POSES + 1 }, (_, i) => i - POSES) : Array.from({ length: a.card?.frames ?? 1 }, (_, i) => i));
 
 export interface PoseCut { x: number; y: number; w: number; h: number }
+/** The layers it is drawn in, when parts of it are always over or under the squad. */
+const layersOf = (a: Flora): Layer[] => { const m = a.card?.mask; return m ? ['rest', ...SIDES.filter((s) => has(m, a.card!.frame, s))] : []; };
 const cells = new Map<string, PoseCut>();
 /** The sheet's size. It changes with what lies on it. */
 export const POSE_SHEET = { w: WIDE, h: 0 };
@@ -27,20 +30,20 @@ export function layOut(ids: Iterable<FloraId> = FLORA.keys(), last?: FloraId) {
   let x = 0, y = 0, row = 0;
   cells.clear();
   on = [...new Set(ids), STRANGE].filter((id) => !isUnknown(id)).map(flora);
-  for (const a of [...on].sort((p, q) => +(p.id === last) - +(q.id === last) || q.h - p.h)) for (const p of steps(a)) {
+  for (const a of [...on].sort((p, q) => +(p.id === last) - +(q.id === last) || q.h - p.h)) for (const p of steps(a)) for (const layer of [undefined, ...layersOf(a)]) {
     const w = a.w + 2 * PAD;
     if (x + w > WIDE) (x = 0), (y += row), (row = 0);
-    cells.set(`${a.id}:${p}`, { x, y, w, h: a.h });
+    cells.set(`${a.id}:${p}${layer ? `:${layer}` : ''}`, { x, y, w, h: a.h });
     (x += w), (row = Math.max(row, a.h));
   }
   POSE_SHEET.h = y + row;
 }
 layOut();
 
-/** Where a plant's picture is, bent `pose` steps to the right (or left, below 0). Of a loop: that step of it. */
-export function poseCut(id: FloraId, pose = 0): PoseCut {
+/** Where a plant's picture is, bent `pose` steps to the right (or left, below 0). Of a loop: that step of it. `layer`: only that part of it. */
+export function poseCut(id: FloraId, pose = 0, layer?: Layer): PoseCut {
   const a = flora(id), n = a.card?.frames ?? 1, p = a.wind ? Math.max(-POSES, Math.min(POSES, pose)) : ((pose % n) + n) % n;
-  return cells.get(`${isUnknown(id) ? STRANGE : id}:${p}`) ?? { x: 0, y: 0, w: a.w + 2 * PAD, h: a.h };
+  return cells.get(`${isUnknown(id) ? STRANGE : id}:${p}${layer ? `:${layer}` : ''}`) ?? { x: 0, y: 0, w: a.w + 2 * PAD, h: a.h };
 }
 export const POSE_PAD = PAD;
 
@@ -48,9 +51,10 @@ export const POSE_PAD = PAD;
 export function paintPoses(ctx: CanvasRenderingContext2D, from: Record<'trees' | 'props' | 'details', CanvasImageSource>, library: (id: FloraId) => CanvasImageSource | undefined = () => undefined) {
   ctx.imageSmoothingEnabled = false;
   for (const a of on) {
-    const img = a.sheet === 'library' ? library(a.id) : from[a.sheet];
-    for (const p of steps(a)) {
-      const c = poseCut(a.id, p), foot = a.anchor[1], tall = Math.max(1, foot - a.bounds[1]);
+    const whole = a.sheet === 'library' ? library(a.id) : from[a.sheet], parts = whole && a.card?.mask ? split(a, whole) : undefined;
+    for (const layer of [undefined, ...layersOf(a)]) for (const p of steps(a)) {
+      const img = layer ? parts?.[layer] : whole;
+      const c = poseCut(a.id, p, layer), foot = a.anchor[1], tall = Math.max(1, foot - a.bounds[1]);
       if (!img) { if (a.id === STRANGE) question(ctx, c.x + PAD, c.y); continue; }
       if (!a.wind) { ctx.drawImage(img, a.sx + p * a.w, a.sy, a.w, a.h, c.x + PAD, c.y, a.w, a.h); continue; }
       for (let y = 0; y < a.h; y++) {
@@ -59,6 +63,23 @@ export function paintPoses(ctx: CanvasRenderingContext2D, from: Record<'trees' |
       }
     }
   }
+}
+const covers = new Map<FloraId, Uint8Array>();
+/** Which layer has something to see at this px of the picture. */
+export const layerAt = (a: Flora, x: number, y: number): Layer | undefined => (x >= 0 && y >= 0 && x < a.w && y < a.h ? ([undefined, 'rest', 'over', 'under'] as const)[covers.get(a.id)?.[Math.floor(y) * a.w + Math.floor(x)] ?? 0] : undefined);
+/** The picture in its layers, each a picture of the same size with only its own px. */
+function split(a: Flora, img: CanvasImageSource): Record<Layer, CanvasImageSource> {
+  const w = a.w * (a.card!.frames ?? 1), { h } = a, of = maskOf(a.card!.mask!, a.card!.frame), sheet = () => { const c = document.createElement('canvas'); (c.width = w), (c.height = h); return c; };
+  const all = sheet().getContext('2d', { willReadFrequently: true })!;
+  all.drawImage(img, a.sx, a.sy, w, h, 0, 0, w, h);
+  const { data } = all.getImageData(0, 0, w, h);
+  covers.set(a.id, Uint8Array.from(of, (n, i) => (data[(Math.floor(i / a.w) * w + (i % a.w)) * 4 + 3] > 127 ? n + 1 : 0)));
+  return Object.fromEntries((['rest', 'over', 'under'] as const).map((layer, n) => {
+    const c = sheet(), px = new ImageData(new Uint8ClampedArray(data), w, h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (of[y * a.w + (x % a.w)] !== n) px.data[(y * w + x) * 4 + 3] = 0;
+    c.getContext('2d')!.putImageData(px, 0, 0);
+    return [layer, c];
+  })) as unknown as Record<Layer, CanvasImageSource>;
 }
 /** What stands where something is that this version has not got. */
 function question(ctx: CanvasRenderingContext2D, x: number, y: number) {

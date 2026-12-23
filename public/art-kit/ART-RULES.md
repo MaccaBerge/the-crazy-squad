@@ -96,6 +96,8 @@ Leave these out unless they are needed:
 | `"of": "old-oak"` | It is another drawing of the same thing. See "Several looks" below. |
 | `"grows": { "on": ["forest-grass"] }` | The Nature brush plants it. See below. |
 | `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
+| `"mask": [...]` | The squad walks through or under it: a gate, an arch, a porch. See below. |
+| `"fades": false` | It should not go see-through when the squad is behind it. Big things do by themselves. |
 
 ### Blocks
 
@@ -182,6 +184,20 @@ A shape can also be a `round` inside such a block, an area with 3 to 24 `points`
 ```
 
 Only use these when a block does not fit. Marcus can draw and change them in the editor.
+
+### Things to walk under
+
+`mask` is a list of up to 8 shapes on the picture. What is drawn inside one is always `over` the squad, such as the beam of a gate, or always `under` it, such as the planks they walk on. The shapes are written as in `solid`, but without `wide`, and in **px from the top left corner of the picture**, from -32 to 288. Leave room between the posts in `solid` as well. This is a gate with a beam at the top and a doorstep:
+
+```json
+"solid": [[-1, 0.6, 1, 1.4], [-1, -1.4, 1, -0.6]],
+"mask": [
+  { "as": "over", "shape": [20, 0, 100, 50] },
+  { "as": "under", "shape": { "points": [[56, 82], [68, 78], [106, 87], [62, 104]] } }
+]
+```
+
+Draw the ground seen through the opening as empty, so that the level shows there.
 
 ### Things that move
 

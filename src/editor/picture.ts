@@ -22,6 +22,7 @@ import { furnitureItems, shellItems } from './roomArt';
 import { isFurniture } from '../world/rooms';
 import { dressOf } from '../world/snowDress';
 import { inOrder, landItems, painterlyThing } from './painterlyPicture';
+import type { Layer } from '../library/mask';
 import type { Flora } from '../world/painterly/pack';
 import { twilightGround } from './twilightArt';
 import { groundSnow, snowSample, snowy, type Use } from './snowArt';
@@ -45,6 +46,7 @@ export interface Item {
   plant?: Flora;
   root?: Vec; // its foot in the level
   from?: number; // px into its picture, when it is one of several columns of it
+  layer?: Layer; // only the part of it that is over or under the squad, or the rest
   down?: number; // px: how much nearer the ground under that column is
   z?: number; // how high the ground is that it stands on
   casts?: boolean; // a shadow

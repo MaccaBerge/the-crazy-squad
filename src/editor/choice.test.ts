@@ -54,3 +54,9 @@ describe('several things at once on a picture', () => {
     expect([saying(on('solid:0')), saying(on('solid:0', 'solid:1', 'lights:0')), saying(on('solid:0', 'lights:0', 'effects:0'))]).toEqual(['1 shape', '2 shapes and 1 light', '1 shape, 1 light and 1 effect']);
   });
 });
+it('takes masks along too, in px of the picture', () => {
+  const d = { ...card!, mask: [{ as: 'over' as const, shape: [10, 10, 30, 20] as [number, number, number, number] }] };
+  expect(caught(d, [50, 80], [5, 5], [42, 25])).toEqual(['mask:0', 'lights:0']);
+  expect(moveAll(d, new Set(['mask:0', 'lights:0'] as const), [4, 2], [100, 100])).toMatchObject({ mask: [{ as: 'over', shape: [14, 12, 34, 22] }], lights: [{ at: [44, 22] }, { at: [90, 20] }] });
+  expect(removeAll(d, new Set(['mask:0'] as const)).mask).toBeUndefined();
+});
