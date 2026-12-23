@@ -18,8 +18,8 @@ import type { IsoLevel } from './isoTestLevel';
 import { addLight } from './lamps';
 import { FLAMES } from './lightArt';
 import { DEFAULT_LIGHT, moodSky, phaseAt, type Lamp, type LevelLight } from './lighting';
-import { DEFAULT_SKY, steadyCloud, type LevelWeather } from './levelWeather';
-import { rainfall, wetGround } from './rain';
+import { DEFAULT_SKY, puddlesIn, steadyCloud, type LevelWeather } from './levelWeather';
+import { fillPuddles, fullPuddles, rainfall, wetGround } from './rain';
 import { CHEST, CRACKS, paintChest, paintCracks, paintRubble } from './secretArt';
 import { middleOf, type SecretSpot } from './secrets';
 import { pressure } from './tallGrass';
@@ -31,6 +31,7 @@ import { airSpot, glowAt, PLAIN_AIR, poolsOf } from './painterly/moment';
 import { layered } from './painterly/layers';
 import { flora, INK, type Flora, type FloraId } from './painterly/pack';
 import { placed, trunksOf, type Planted } from './painterly/place';
+import { basinsOf, type Basins } from './painterly/puddles';
 import { paintPoses, poseCut, POSES, POSE_PAD, POSE_SHEET, windPose, yields, type PoseCut } from './painterly/poses';
 import { airAt } from './painterly/sky';
 import { FLAT, landOf } from './painterly/slabs';
@@ -83,11 +84,12 @@ export class PainterlyView {
   private readonly lamps: Lamp[] = [];
   private readonly zones: AirSpot[];
   private readonly drops: Drops;
+  private basins!: Basins;
   private readonly layers: { extern: Phaser.GameObjects.Extern; from: number; to: number; last: boolean }[] = [];
   private readonly over: Phaser.GameObjects.Extern;
   private standing: { list: Quad[]; keys: number[] } = { list: [], keys: [] };
   private flying: Quad[] = [];
-  private moment: Moment = { time: 0, air: PLAIN_AIR, wet: 0, zones: [], lamps: [], rings: [] };
+  private moment: Moment = { time: 0, air: PLAIN_AIR, wet: 0, rain: 0, pool: 0, blow: 0, zones: [], lamps: [], rings: [] };
   private casting: Quad[] = [];
   private mirrored: Quad[] = [];
   private ready = false; // whether this frame's shadows are drawn
@@ -166,7 +168,7 @@ export class PainterlyView {
       this.cracks = this.stage.texture(halved(paintCracks()));
     });
   }
-  private land() { this.outside(() => { this.stage.setLand(landOf(this.grid, findFalls(this.grid), this.blocks)); for (const [id, a] of this.faded) this.stage.fade(id, a); }); }
+  private land() { this.basins = basinsOf(this.grid, this.blocks); this.outside(() => { this.stage.setLand(landOf(this.grid, findFalls(this.grid), this.blocks)), this.stage.setBasins(this.basins, this.grid); for (const [id, a] of this.faded) this.stage.fade(id, a); }); }
 
   private plant(id: FloraId, t: Planted, under?: ReadonlySet<number>) {
     const a = flora(id), p = placed(a, t), z = surfaceZ(this.grid, p.x, p.y), at = project(p.x, p.y, z), c = poseCut(id), flip = !!t.flip, high = tileAt(this.grid, t.x, t.y)?.h ?? 0;
@@ -290,6 +292,7 @@ export class PainterlyView {
     const preset = ['dawn', 'midday', 'golden-hour', 'night'].indexOf(params.get('time') ?? '');
     if (preset >= 0) clock.select(preset);
     let mode: string | null = preview ?? sky.rain, overcast = preview ? 0 : steadyCloud(sky.rain), rain = rainfall(0, mode), wet = rain ? 1 : 0, elapsed = 0, enabled = true;
+    let puddles = sky.puddles, left = fullPuddles(rain), pool = puddlesIn({ puddles }, left), blow = 0;
     // The same keys as in the other looks: 5 to 8 pick an hour, C stops the clock, Y runs it fast, H takes the light away.
     this.scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
       if (e.repeat) return;
@@ -305,11 +308,14 @@ export class PainterlyView {
       rain = enabled ? rainfall(elapsed, mode) : 0;
       const cloud = enabled ? Math.max(overcast, rain, rainfall(elapsed + 4, mode), rainfall(Math.max(0, elapsed - 4), mode)) : 0;
       wet = wetGround(wet, rain, 1 - moodSky(light, clock.phase).night, dt);
+      left = fillPuddles(left, rain, 1 - moodSky(light, clock.phase).night, dt);
+      pool += (puddlesIn({ puddles }, left) - pool) * Math.min(1, dt * 1.5);
       const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), breeze = windFrame(elapsed, wind)(view.x + view.w / 2, view.y + view.h / 2);
-      const dots = this.drops.step(dt, view, rain, breeze);
+      blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
+      const lamps = enabled ? poolsOf(this.lamps, light, clock.phase, elapsed) : [], dots = this.drops.step(dt, view, rain, breeze, lamps);
       for (const z of this.zones) if (z.kind === 'air-flies') dots.push(...glowAt(z, elapsed, air.flies));
       this.flying = dots.map((d) => this.stage.dot(d));
-      this.moment = { time: elapsed, air, wet, zones: enabled ? this.zones : [], lamps: enabled ? poolsOf(this.lamps, light, clock.phase, elapsed) : [], rings: this.drops.ripples() };
+      this.moment = { time: elapsed, air, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, blow, zones: enabled ? this.zones : [], lamps, rings: this.drops.ripples() };
       if (probe.enabled) probe.weather = performance.now() - start;
     };
     return Object.assign(step, {
@@ -318,7 +324,7 @@ export class PainterlyView {
         if (next.time !== light.time) clock.phase = phaseAt(next.time);
         clock.running = next.moves;
         Object.assign(light, next);
-        (mode = weather.rain), (overcast = steadyCloud(weather.rain));
+        (mode = weather.rain), (overcast = steadyCloud(weather.rain)), (puddles = weather.puddles);
       },
       indoors(_on: boolean) {},
       light: light as Readonly<LevelLight>,
@@ -329,11 +335,13 @@ export class PainterlyView {
 
   /** Plants give way to feet and blades, and sway in the wind. */
   private makeGrass(): PainterlyView['grass'] {
+    const wade = (pos: Vec, z: number) => this.drops.wade(pos, z, this.basins, this.moment.pool);
     const { grid, byTile, awake } = this, reachOf = (n: number) => Math.floor(n / TILE);
     const show = (s: Sprig) => this.bend(s, Math.max(-POSES, Math.min(POSES, s.wind + Math.round(s.push))));
     return {
       disturb(pos, width, strength, swing, facing) {
         const feet = { ...pos, z: surfaceZ(grid, pos.x, pos.y) }, reach = Math.max(AURA * (width / 2 + 4), swing?.radius ?? 0);
+        wade(pos, feet.z);
         for (let y = reachOf(pos.y - reach); y <= reachOf(pos.y + reach); y++) for (let x = Math.max(0, reachOf(pos.x - reach)); x <= Math.min(grid.w - 1, reachOf(pos.x + reach)); x++)
           for (const s of byTile.get(y * grid.w + x) ?? []) {
             if (s.root.z !== feet.z) continue;

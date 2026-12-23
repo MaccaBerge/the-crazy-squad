@@ -26,7 +26,7 @@ export function poolsOf(lamps: readonly Lamp[], light: LevelLight, phase: number
 }
 
 /** Light that changes nothing: the art as it was painted. */
-export const PLAIN_AIR: Air = { gain: [1, 1, 1], lift: [0, 0, 0], tint: [0, 0, 0], shade: 0, rays: 0, fog: 0, flies: 0, slope: 0, sun: { angle: 0, length: 0, strength: 0, moon: false } };
+export const PLAIN_AIR: Air = { gain: [1, 1, 1], lift: [0, 0, 0], tint: [0, 0, 0], shade: 0, rays: 0, fog: 0, flies: 0, slope: 0, skies: [[0, 0, 0], [0, 0, 0]], sun: { angle: 0, length: 0, strength: 0, moon: false } };
 
 const RGB = SQUAD_64.map((c) => parseInt(c.replace('#', ''), 16)).map((n) => [n >> 16, (n >> 8) & 255, n & 255]);
 /** The number of the Squad 64 colour nearest to 0xrrggbb. */

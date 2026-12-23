@@ -50,6 +50,14 @@ Everything below was checked in the real editor and the real game in a headless 
 - The level file has format 12: `look: "painterly"`, `soil` (a digit per tile corner), `groves` (planted areas), and `keep` (protected ground). Older levels keep their format.
 - The clock, weather and wind are the game's own (`valleyClock.ts`, `levelWeather.ts`, `wind.ts`). Nothing runs twice: a Painterly level never starts the older looks' light and shadows.
 
+## Rain and puddles
+
+- **The rain follows the weather.** A drizzle has few, short, slow drops and small puddles. Rain has long drops at three depths and full puddles. Wind slants the drops, and strong wind drives them in sheets. Drops near a lamp catch its light.
+- **Puddles start in the lowest spots and spread from there** (`puddles.ts`). In changing weather they fill during a shower and shrink for longer than the ground stays wet.
+- **Water mirrors** the sky of the hour with drifting clouds, plants, the squad and dogs, and lamps as a long smear. Wind breaks the picture up. Rivers mirror lamps too.
+- **Drops land where they are seen to:** rings on water, a small leap on the ground. Feet in a puddle make rings and spray. Rings start each row elsewhere, so they never stand in a grid.
+- Cliffs and bridges are not mirrored. Puddles are for the eye only: nobody slows down or slips.
+
 ## Choices Claude made
 
 Marcus has not confirmed these.
@@ -61,6 +69,7 @@ Marcus has not confirmed these.
 - Growing an area again leaves plants that are locked. A plant moved or flipped by hand no longer belongs to its area.
 - The nature brush keeps clear of the start, exits, checkpoints, stairs, bridges, dogs and puzzles, and leaves out trees that would close a way.
 - Both rails of a bridge are drawn. In 5J only one shows.
+- Where puddles lie, how large they get and the colours of the sky in them. All of it is drawn by code, in Squad 64 colours, with no new art.
 - No snow, tall grass or cabins in this look until there is art for them.
 
 ## Missing art, for Codex

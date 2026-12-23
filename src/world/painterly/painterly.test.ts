@@ -131,3 +131,12 @@ test('land: flat ground first, faces where it drops, a river with its banks, a b
   expect(frames(PASS.nearRail)[0].depth).not.toBe(FLAT);
   expect(land.filter((s) => s.kind === 2)).toHaveLength(30);
 });
+
+test('puddles chosen for a level are saved, and only then ask for a newer editor', () => {
+  const l = newPainterly('Wet', 10);
+  expect(writeLevel(l).format).toBe(12);
+  l.weather.puddles = 'always';
+  const file = writeLevel(l);
+  expect(file.format).toBe(14);
+  expect(readLevel(round(file)).weather.puddles).toBe('always');
+});

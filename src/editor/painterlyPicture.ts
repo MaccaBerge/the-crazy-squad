@@ -6,7 +6,7 @@ import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../world/iso';
 import { isDog, type Level, type Thing } from '../world/levelFile';
-import { steadyCloud, steadyRain, windOf } from '../world/levelWeather';
+import { puddlesIn, steadyCloud, steadyRain, windOf } from '../world/levelWeather';
 import { spotOf } from '../world/offGrid';
 import { isLight, type Lamp } from '../world/lighting';
 import { isAir, readAir } from '../world/painterly/air';
@@ -18,6 +18,8 @@ import { poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
 import { airAt, phaseOf } from '../world/painterly/sky';
 import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
 import { groundAt } from '../world/painterly/soil';
+import { basinsOf } from '../world/painterly/puddles';
+import { fullPuddles } from '../world/rain';
 import { Stage, type Moment, type Quad, type View } from '../world/painterly/stage';
 import { disguise, riseOf } from '../world/secrets';
 import { windFrame } from '../nature/wind';
@@ -89,6 +91,7 @@ export class PainterlyScreen {
   private readonly textures = new WeakMap<Picture, WebGLTexture>();
   private land?: string;
   private sent?: number; // the land the graphics card has
+  private basins?: number; // and the land its puddles are for: worked out only when they show
   private readonly gl: WebGLRenderingContext;
   lost = false;
 
@@ -117,13 +120,15 @@ export class PainterlyScreen {
     const view: View = { x: left, y: top, w: Math.ceil(size.width / scale) + 1, h: Math.ceil(size.height / scale) + 1 };
     if (this.canvas.width !== view.w || this.canvas.height !== view.h) (this.canvas.width = view.w), (this.canvas.height = view.h);
     if (this.land !== key) { const { mark, slabs } = landNow(l.grid, this.art); if (this.sent !== mark) stage.setLand(slabs), (this.sent = mark); this.land = key; }
+    const rain = (s.lit && steadyRain(l.weather.rain)) || 0, pool = s.lit ? puddlesIn(l.weather, fullPuddles(rain)) : 0;
+    if (pool && this.basins !== this.sent) stage.setBasins(basinsOf(l.grid), l.grid), (this.basins = this.sent);
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 100 > view.x && i.x - 100 < view.x + view.w && i.y + 60 > view.y && i.y - 120 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant?.wind && !s.still(i.thing) ? { img: i.cut.img, ...poseCut(i.plant.id, windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i)) } : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
     const lamps = l.things.flatMap((o): Lamp[] => { if (!isLight(o.kind)) return []; const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
     const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
-    const moment: Moment = { time: t, air, wet: s.lit && steadyRain(l.weather.rain) ? 1 : 0, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t) : [], rings: [] };
+    const moment: Moment = { time: t, air, wet: rain ? 1 : 0, rain, pool, blow: windOf(l.weather).windBase, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t) : [], rings: [] };
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && (seen[n].plant?.layer !== 'ground') && seen[n].alpha === undefined));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);

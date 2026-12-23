@@ -5,14 +5,16 @@
 import { AIR, type AirSpot } from './air';
 import { CAST_VERT, FINAL_FRAG, FINAL_VERT, LAMPS, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
 import { PASS, SHEETS, SQUAD_64 } from './pack';
+import { waterLine, type Basins } from './puddles';
 import { paintWater, WATER } from './river';
+import { TILE } from '../constants';
 import type { Air } from './sky';
 import type { LandSheet, Slab } from './slabs';
 
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
 export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number } // foot in projected px
 export interface Ring { x: number; y: number; r: number; strength: number }
-export interface Moment { time: number; air: Air; wet: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; rings: readonly Ring[] }
+export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; rings: readonly Ring[] }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
 export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; alpha?: number }
 /** A small rectangle in a Squad 64 colour. */
@@ -23,7 +25,7 @@ export interface Run { depth: number; from: number; count: number; left: number;
 const SHEET_NUMBER: Record<LandSheet, number> = { 'terrain-0': 0, 'terrain-1': 1, 'twilight-pass': 2, water: 3 };
 const SIZES: Record<LandSheet, readonly [number, number]> = { 'terrain-0': SHEETS['terrain-0'], 'terrain-1': SHEETS['terrain-1'], 'twilight-pass': SHEETS['twilight-pass'], water: [WATER.w, WATER.h] };
 const FLOATS = 12, SPRITES = 512;
-const LOOSE = 6, SQUAD = 7;
+const LOOSE = 6, SQUAD = 7, BASIN = 7; // the land needs no colours, and the last pass no puddles
 
 /** Tells apart the 32 × 32 × 32 colours the last pass looks up: the nearest Squad 64 colour, green weighed most. */
 export function squadTable(): Uint8Array {
@@ -56,6 +58,7 @@ export class Stage {
   private readonly looseAlpha: WebGLBuffer;
   private readonly index: WebGLBuffer;
   private readonly full: WebGLBuffer;
+  private basin?: { tex: WebGLTexture; w: number; h: number }; // w, h: px of the world
   private colours?: WebGLTexture;
   private indexed = 0;
   private alphas = new Float32Array(0);
@@ -157,6 +160,15 @@ export class Stage {
     gl.bufferData(gl.ARRAY_BUFFER, this.alphas, gl.DYNAMIC_DRAW);
   }
 
+  /** Where puddles gather. It goes with the land; without it there are none. */
+  setBasins(b: Basins, tiles: { w: number; h: number }) {
+    const { gl } = this, all = new Uint8Array(b.low.length * 4);
+    b.low.forEach((v, i) => { all[i * 4] = v; });
+    if (this.basin) gl.deleteTexture(this.basin.tex);
+    this.basin = { tex: this.texture(all, b.w, b.h), w: tiles.w * TILE, h: tiles.h * TILE };
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR), gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  }
+
   /** Lets what is behind a raised tile show through. */
   fade(tile: number, a: number) {
     const { gl } = this;
@@ -239,7 +251,7 @@ export class Stage {
   begin(view: View, m: Moment) {
     const { gl, scene: p } = this, { air } = m;
     gl.useProgram(p.program);
-    ['uSheet0', 'uSheet1', 'uSheet2', 'uSheet3', 'uShade', 'uMirror', 'uLoose'].forEach((n, i) => gl.uniform1i(p.to(n), i));
+    ['uSheet0', 'uSheet1', 'uSheet2', 'uSheet3', 'uShade', 'uMirror', 'uLoose', 'uBasin'].forEach((n, i) => gl.uniform1i(p.to(n), i));
     gl.uniform4f(p.to('uView'), view.x, view.y, view.w, view.h);
     gl.uniform1f(p.to('uTime'), m.time);
     gl.uniform1f(p.to('uTick'), Math.floor(m.time * 1000 / 105) % 24);
@@ -253,6 +265,10 @@ export class Stage {
     gl.uniform3f(p.to('uTint'), air.tint[0], air.tint[1], air.tint[2]);
     gl.uniform4f(p.to('uAir'), this.lit ? air.shade : 0, air.rays, air.fog, m.wet);
     gl.uniform1f(p.to('uSlope'), air.slope);
+    const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
+    gl.uniform2f(p.to('uLevel'), this.basin?.w ?? 1, this.basin?.h ?? 1);
+    gl.uniform4f(p.to('uRain'), m.rain, waterLine(pool), pool, m.blow);
+    gl.uniform3f(p.to('uSkyDeep'), deep[0], deep[1], deep[2]), gl.uniform3f(p.to('uSkyPale'), pale[0], pale[1], pale[2]);
     const middle = { x: view.x + view.w / 2, y: view.y + view.h / 2 }, near = <T extends { x: number; y: number }>(list: readonly T[], most: number) => (list.length <= most ? list : [...list].sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y)).slice(0, most));
     const seen = (a: AirSpot) => a.on && AIR[a.kind].zone >= 0 && Math.abs(a.x - middle.x) < view.w / 2 + 3 * a.radius && Math.abs(a.y - middle.y) < view.h / 2 + 2.2 * a.radius;
     const zone = new Float32Array(ZONES * 4), is = new Float32Array(ZONES * 2);
@@ -272,6 +288,7 @@ export class Stage {
     this.blend(true);
     this.sheets.forEach((t, i) => (gl.activeTexture(gl.TEXTURE0 + i), gl.bindTexture(gl.TEXTURE_2D, t)));
     (['shade', 'mirror'] as const).forEach((n, i) => (gl.activeTexture(gl.TEXTURE0 + 4 + i), gl.bindTexture(gl.TEXTURE_2D, this.targets.get(n)?.tex ?? this.squad)));
+    gl.activeTexture(gl.TEXTURE0 + BASIN), gl.bindTexture(gl.TEXTURE_2D, this.basin?.tex ?? this.squad);
   }
   private points(buffer: WebGLBuffer, alpha: WebGLBuffer, from: number) {
     const { gl } = this, { at } = this.scene, wide = FLOATS * 4, start = from * 4 * wide;
@@ -379,7 +396,7 @@ export class Stage {
   destroy() {
     const { gl } = this;
     for (const t of this.targets.values()) gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.frame);
-    for (const t of [...this.sheets, this.squad, ...(this.colours ? [this.colours] : [])]) gl.deleteTexture(t);
+    for (const t of [...this.sheets, this.squad, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin.tex] : [])]) gl.deleteTexture(t);
     for (const b of [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full]) gl.deleteBuffer(b);
     for (const p of [this.scene, this.shade, this.mirror, this.last]) gl.deleteProgram(p.program);
   }
