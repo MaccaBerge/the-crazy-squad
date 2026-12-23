@@ -32,7 +32,7 @@ export async function check(win, home, site) {
   const saved = () => { const { levels, open } = JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')); return levels[open]; };
   const inShared = () => readdirSync(shared).filter((f) => f.endsWith('.json'));
   const sharedLevel = () => JSON.parse(readFileSync(join(shared, inShared()[0]), 'utf8'));
-  const share = async () => { await click('#lvl'); await click('[data-m=deliver]'); };
+  const share = async () => { await click('#sharebtn'); await click('[data-m=deliver]'); await click('#sharebtn'); };
   const paint = async () => {
     const [x, y] = await ask('(() => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round); })()');
     const mouse = (type, x, y) => page.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, ...(type === 'mouseMove' ? { modifiers: ['leftButtonDown'] } : {}) });
@@ -93,8 +93,8 @@ export async function check(win, home, site) {
     const png = await ask(`(() => { const c = document.createElement('canvas'), x = c.getContext('2d'); c.width = 24; c.height = 30; x.fillStyle = '#${colour}'; x.fillRect(4, 6, 15, 20); x.clearRect(7, 9, 5, 3); return c.toDataURL().split(',')[1]; })()`);
     writeFileSync(join(at, 'inbox/check-box.json'), JSON.stringify({ format: 1, id: 'check-box', name: 'Check box', group: 'prop', frame: [24, 30], foot: [12, 24], blocks: [0.6, 0.6] }));
     writeFileSync(join(at, 'inbox/check-box.png'), Buffer.from(png, 'base64'));
-    await until('new art is noticed', () => ask("!document.getElementById('newart').hidden"));
-    await click('#newart');
+    await until('new art is noticed', () => ask("!document.querySelector('#libbtn .badge').hidden"));
+    await click('#libbtn');
     await until('new art follows the rules', () => ask("document.querySelector('#artlib [data-do=add]')?.disabled === false"));
     await click('#artlib [data-do=add]');
     await until('approved art is in the library folder', () => readdirSync(join(at, 'library/check-box')).length === 2 && !readdirSync(join(at, 'inbox')).length);
@@ -122,22 +122,25 @@ export async function check(win, home, site) {
     await until('the editor opens with a shared project', ready);
     await wait(300);
     await click('#lvl');
-    await click('[data-m=sample]'); // it can be played, so it may go in the game
-    await click('[data-m=project]');
-    await ask("(() => { const f = document.querySelector('#project form'); f.querySelector('input').value = 'ABCD-2345-WXYZ-6789'; f.requestSubmit(); })()");
-    await until('the invite is taken', () => ask("!!document.querySelector('#project [data-do=share]')"));
+    await click('[data-m=openmore]');
+    await click('.moremenu [data-row="1"]'); // the sample can be played, so it may go in the game
+    await click('#sharebtn');
+    await click('[data-m=join]');
+    await ask("(() => { const f = document.querySelector('#prefs form'); f.querySelector('input').value = 'ABCD-2345-WXYZ-6789'; f.requestSubmit(); })()");
+    await until('the invite is taken', () => ask("!!document.querySelector('#prefs [data-do=signout]')"));
+    await click('#prefs header button');
     if (Buffer.from(readFileSync(join(home, 'project.key'), 'utf8'), 'base64').includes('project_check')) throw new Error('The key is not encrypted.');
-    await ask("[...document.querySelectorAll('#project [data-do=share]')].at(-1).click()");
+    await click('#sharebtn');
+    await click('[data-m=sharethis]');
     await until('a level is in the shared project', () => levels.length === 1 && JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')).shared?.some((t) => t?.version === 1));
-    await click('#project [data-do=close]');
     await until('art approved elsewhere is here', () => readdirSync(join(home, 'Art/library/check-pine')).length === 2);
     if (await ask("window.desktop.github.who().then((w) => !w)")) return;
     // The same person as the admin, with the level approved.
     const files = putting();
     (me.role = 'admin'), Object.assign(me.access, { approve: true, art: true }), (levels[0].review = { state: 'approved', version: 1, by: me.name, at: 0 });
     await ask("dispatchEvent(new Event('online'))");
-    await until('an approved level can be put in the game', () => ask("!!document.querySelector('#held [data-step=put]')"));
-    await click('#held [data-step=put]');
+    await until('an approved level can be put in the game', () => ask("!!document.querySelector('#share [data-step=put]')"));
+    await click('#share [data-step=put]');
     await until('the level is on GitHub', () => files.some((f) => f.startsWith('public/assets/levels/')) && sent?.number === 1);
   };
   const ready = () => ask("!document.getElementById('loading') && !!window.desktop");
@@ -159,11 +162,9 @@ export async function check(win, home, site) {
     page.reload();
     await wait(500);
     await until('the editor opens again', ready);
-    await click('#lvl');
-    await click('[data-m=deliver]');
+    await share();
     await wait(500);
     if (water(sharedLevel()) !== wet) throw new Error('The level changed when it was opened again.');
-    await click('#lvl');
     await click('#from');
     await until('the game plays the level', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
     await click('#stop');

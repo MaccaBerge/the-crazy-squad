@@ -169,7 +169,7 @@ function menu() {
 
 function open() {
   win = new BrowserWindow({
-    width: 1440, height: 900, minWidth: 760, minHeight: 560, backgroundColor: '#191a1b', show: false,
+    width: 1440, height: 900, minWidth: 800, minHeight: 600, backgroundColor: '#191a1b', show: false,
     webPreferences: { preload: join(import.meta.dirname, 'preload.cjs') }, // sandboxed and isolated, as Electron does by default
   });
   win.once('ready-to-show', () => win.show());

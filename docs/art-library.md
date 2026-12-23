@@ -13,8 +13,9 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | Codex saves in the inbox | `inbox/` in the art folder on the Mac. The Mac app watches it |
 | ChatGPT in a browser gives a ZIP, or someone has a drawing of their own | dragged onto the editor, or "Open files" |
 | Checked | the moment it comes in. The words are written so they can be pasted back: "Copy what to fix" |
-| Seen in a real scene, and adjusted | Art library in the level menu, or "5 new assets" at the top |
+| Seen in a real scene, and adjusted | Art library at the top. The number on it says how much is new |
 | Approved | "Add to library". Usable in levels at once: on that computer, and for everyone in the [shared project](shared-project.md) |
+| Connected | GitHub and the art folder are set in the window, or in Settings, This Mac |
 | Sent | "Send to GitHub" in the Mac app puts it in a pull request, in `public/assets/library/<id>/` |
 | In the game for everyone | once that is merged, the usual update takes it to every app |
 | Without the Mac app | `npm run library` brings it from the art folder into the same place |
@@ -64,7 +65,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **Things click into place** when they line up, and a thin blue line shows with what: the foot, the sides and the middle of other shapes, the other points of a drawn one, and for lights and effects the middle of the picture and each other. ⌥ moves freely. Several things moved at once don't click.
 - **A click beside everything lets go** of what is picked. ⌘X removes it, and ⌘V puts it back or on another asset.
 - **⌘C and ⌘V take shapes, lights and effects to another asset**, as far from its foot as they were. With nothing chosen in the picture, ⌘C copies the settings as before. What was copied last is what is pasted.
-- **The editor's shortcuts work here too**, with the keys chosen in Editor settings: undo, redo, save (Save changes), find, remove (leave it out, or put it away), copy and paste (its settings), flip and play (Try it in the game).
+- **The editor's shortcuts work here too**, with the keys chosen in Settings: undo, redo, save (Save changes), find, remove (leave it out, or put it away), copy and paste (its settings), flip and play (Try it in the game).
 - **Everything that changes an asset can be undone**, and undo leads to where it was done. The steps are the window's own, apart from the level's. Undoing "Add to library" puts the asset away and back in the inbox, as nothing is ever deleted. What came in, what was sent to GitHub and what was copied are no steps.
 
 - **Two ways to look at it.** "Picture" shows it alone on a plain background with the tiles under it, and it stays put while things are set on it. "In a level" shows it as the game does. Both are zoomed and moved as the level is: two fingers or the wheel, a pinch, Space and drag, and the editor's zoom keys. The choice is kept on this computer.

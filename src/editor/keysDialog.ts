@@ -1,4 +1,4 @@
-// Editor settings: how the editor works for the person at this computer, not anything in a level. It holds the shortcuts, to see and to change.
+// The Shortcuts page in Settings: every shortcut, to find and to change.
 
 import { caps, COMMANDS, give, GROUPS, inGroup, keysNow, nameOfCommand, pressed, readChanges, taken, usual, whose, writeChanges, written, type Changes, type Command } from './shortcuts';
 
@@ -14,10 +14,11 @@ export class KeysDialog {
   private waits?: { for: Command; at: number; keys?: string };
   private said = '';
 
-  constructor(private readonly root: HTMLDialogElement, /** The small box that waits for the keys. */ private readonly box: HTMLDialogElement, private readonly storage: Storage, private readonly changed: () => void) {
+  constructor(private readonly root: HTMLElement, /** The small box that waits for the keys. */ private readonly box: HTMLDialogElement, private readonly storage: Storage, private readonly changed: () => void) {
     this.changes = readChanges(storage);
+    root.innerHTML = '<div class="bar"><h2>Shortcuts</h2><button class="wide small" data-do="all">Reset all</button></div><p role="status"></p><input type="search" placeholder="Find a shortcut" aria-label="Find a shortcut" autocomplete="off" spellcheck="false"><div class="sets"></div>';
+    root.addEventListener('input', () => this.draw());
     root.addEventListener('click', (e) => {
-      if (e.target === root) return root.close(); // beside it
       const b = (e.target as Element).closest<HTMLElement>('button[data-do]');
       if (b) this.click(b.dataset.do!, b.dataset.c as Command, +(b.dataset.at ?? 0));
     });
@@ -25,20 +26,18 @@ export class KeysDialog {
       const { c, at } = (e.target as HTMLElement).dataset;
       if (c && at && (e.key === 'Delete' || e.key === 'Backspace')) e.preventDefault(), this.click('none', c as Command, +at);
     });
-    root.addEventListener('close', () => document.getElementById('view')!.focus()); // the keyboard goes back to the level
     box.addEventListener('click', (e) => { if (e.target === box) box.close(); });
     box.addEventListener('close', () => { const c = this.waits?.for; this.waits = undefined; if (c) this.focus(c); });
     // Before anything else hears it: while the box is open, every key is an answer.
     addEventListener('keydown', (e) => { if (this.waits) this.key(e); }, true);
   }
 
-  get shown() { return this.root.open; }
-  open() { (this.said = ''), this.draw(), this.root.showModal(), (this.root.scrollTop = 0); }
+  show() { (this.said = ''), (this.part<HTMLInputElement>('input').value = ''), this.draw(), (this.root.scrollTop = 0); }
+  private part = <T extends HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
   /** The first keys of a shortcut, as they are written, or nothing. */
   first(c: Command) { const [keys] = keysNow(this.changes)[c]; return keys ? written(keys, MAC) : ''; }
 
   private click(what: string, c: Command, at: number) {
-    if (what === 'close') return this.root.close();
     this.said = '';
     if (what === 'change') return this.ask(c, at);
     const own = keysNow(this.changes)[c];
@@ -80,11 +79,12 @@ export class KeysDialog {
   /** The shortcut being worked on keeps the keyboard. */
   private focus(c: Command) { this.root.querySelector<HTMLElement>(`.key[data-c="${c}"]`)?.focus(); }
   private draw(at?: Command) {
-    const now = keysNow(this.changes), { scrollTop } = this.root, changed = COMMANDS.some((c) => this.changes[c]);
-    this.root.innerHTML = `<header><div class="bar"><h2 id="prefstitle">Editor settings</h2><button class="tiny" data-do="close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
-      <div class="bar"><p role="status">${esc(this.said) || 'Click a shortcut to change it. Your choices stay on this computer.'}</p>${changed ? '<button class="wide" data-do="all">Reset all</button>' : ''}</div></header>
-      <h3>Shortcuts</h3><div class="sets">${GROUPS.map((g) => `<section><h4>${g}</h4><ul>${inGroup(g).map((c) => this.row(c, now[c])).join('')}</ul></section>`).join('')}
-      <section><h4>Always the same</h4><ul>${FIXED.map(([k, what]) => `<li><span>${what}</span><b>${k}</b></li>`).join('')}</ul></section></div>`;
+    const now = keysNow(this.changes), { scrollTop } = this.root, q = this.part<HTMLInputElement>('input').value.trim().toLowerCase(), fits = (...words: string[]) => !q || words.some((w) => w.toLowerCase().includes(q));
+    const set = (name: string, rows: string[]) => (rows.length ? `<section><h3>${name}</h3><ul>${rows.join('')}</ul></section>` : '');
+    this.part('p').textContent = this.said || 'Click a shortcut to change it. Your choices stay on this computer.';
+    this.part('[data-do=all]').hidden = !COMMANDS.some((c) => this.changes[c]);
+    this.part('.sets').innerHTML = GROUPS.map((g) => set(g, inGroup(g).filter((c) => fits(nameOfCommand(c), g, ...now[c].map((k) => written(k, MAC)))).map((c) => this.row(c, now[c])))).join('')
+      + set('Always the same', FIXED.filter((f) => fits(...f)).map(([k, what]) => `<li><span>${what}</span><b>${k}</b></li>`)) || '<p>No shortcut with that name.</p>';
     this.root.scrollTop = scrollTop;
     if (at) this.focus(at);
   }

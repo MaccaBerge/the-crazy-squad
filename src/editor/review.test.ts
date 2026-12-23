@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { FULL, START, type Listed, type Me } from '../../server/access';
 import { newPainterly } from '../world/levelFile';
-import { fileFor, stageOf, waiting, wordFor } from './review';
+import { fileFor, reached, stageOf, waiting, wordFor } from './review';
 import { sampleLevel } from './store';
 
 const marcus: Me = { id: 'admin', name: 'Marcus', role: 'admin', access: FULL }, christian: Me = { id: 'c', name: 'Christian', role: 'builder', access: START };
@@ -24,13 +24,17 @@ test('each has the steps that are theirs, and is told when it is their turn', ()
   expect(steps(level({ mayEdit: false }), christian)).toEqual([false]);
   expect(stageOf(level(), { ...marcus, access: { levels: 'all', create: true, restore: true, away: true } as Me['access'] })).toBeUndefined();
 });
-test('the button at the top counts the levels that wait for this person', () => {
+test('Share counts the levels that wait for this person', () => {
   const list = [says('ready', 'Christian'), says('changes', 'Marcus', 'x'), level()];
-  expect(waiting(list, marcus)).toEqual({ ids: ['aaaaaaaa'], text: '1 level ready' });
-  expect(waiting(list, christian).text).toBe('1 level to change');
-  expect(waiting([...list, says('approved', 'Marcus')], marcus).text).toBe('2 levels waiting');
-  expect(waiting(list, undefined).ids).toEqual([]);
-  expect(list.map(wordFor)).toEqual(['Ready', 'To change', '']);
+  expect(waiting(list, marcus)).toEqual([list[0]]);
+  expect(waiting(list, christian)).toEqual([list[1]]);
+  expect(waiting([...list, says('approved', 'Marcus')], marcus)).toHaveLength(2);
+  expect(waiting(list, undefined)).toEqual([]);
+});
+test('one word says how far a level has come', () => {
+  const sent = { version: 3, file: 'mill', at: 0 }, all = [level(), says('changes', 'Marcus', 'x'), says('ready', 'Christian'), says('approved', 'Marcus'), { ...says('approved', 'Marcus'), sent }, { ...level(), sent: { ...sent, version: 2 } }, undefined, level({ sent: { ...sent, number: 4 } })];
+  expect(all.map(wordFor)).toEqual(['Building', 'To change', 'Ready', 'Approved', 'In the game', 'Building', 'Building', 'Sent']);
+  expect(all.map(reached)).toEqual([0, 0, 1, 2, 3, 0, 0, 3]);
 });
 test('a level becomes a file only when it can be played, and never takes another one\'s place unasked', () => {
   const good = sampleLevel(), bad = newPainterly('Empty');

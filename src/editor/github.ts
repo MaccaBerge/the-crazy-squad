@@ -15,15 +15,20 @@ export class Hub {
   /** The pull request with what was sent last. */
   number?: number;
 
-  constructor(private readonly app: NonNullable<Desktop['github']>, private readonly changed: (said?: string) => void, private readonly client = CLIENT) {
-    app.onChange(({ who, error }) => { (this.code = undefined), (this.who = who ?? this.who), changed(error ?? `Connected as ${who}.`); });
-    void app.who().then((who) => { (this.who = who), changed(); }).catch(() => {});
+  private readonly hears: ((said?: string) => void)[] = [];
+
+  /** There is one, shared by the windows that show it: `listen` tells each of them when something changed. */
+  constructor(private readonly app: NonNullable<Desktop['github']>, private readonly client = CLIENT) {
+    app.onChange(({ who, error }) => { (this.code = undefined), (this.who = who ?? this.who), this.changed(error ?? `Connected as ${who}.`); });
+    void app.who().then((who) => { (this.who = who), this.changed(); }).catch(() => {});
   }
+  listen(hear: (said?: string) => void) { this.hears.push(hear); }
+  private changed(said?: string) { for (const hear of this.hears) hear(said); }
   /** Nothing to connect to before the app is registered. */
   get ready() { return !!this.client; }
-  async connect() { this.code = await this.app.connect(this.client); }
-  async cancel() { (this.code = undefined), await this.app.cancel(); }
-  async disconnect() { await this.app.disconnect(), (this.who = undefined); }
+  async connect() { (this.code = await this.app.connect(this.client)), this.changed(); }
+  async cancel() { (this.code = undefined), await this.app.cancel(), this.changed(); }
+  async disconnect() { await this.app.disconnect(), (this.who = undefined), this.changed(); }
   show() { return this.app.show(this.number!); }
 
   private sent(): Record<string, number> { try { return JSON.parse(localStorage.getItem(SENT) ?? '{}'); } catch { return {}; } }
