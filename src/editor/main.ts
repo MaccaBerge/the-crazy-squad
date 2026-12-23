@@ -41,7 +41,7 @@ import { paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, type Item } from './picture';
 import { Outline, thingUnder } from './under';
-import { PainterlyScreen } from './painterlyPicture';
+import { inOrder, PainterlyScreen } from './painterlyPicture';
 import { isAir } from '../world/painterly/air';
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
@@ -235,7 +235,7 @@ function run(art: Art) {
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off)) {
       const next: Thing = { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) };
       stand(next, hover.off);
-      shown = [...shown, ...thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
+      shown = inOrder([...shown, ...thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))]);
     }
     if (behind) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) });
     else drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
