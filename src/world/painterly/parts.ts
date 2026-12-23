@@ -8,6 +8,7 @@ import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../iso';
 import type { Flora } from './pack';
 import { placed, type Planted } from './place';
 import { POSE_PAD } from './poses';
+import { onGround } from './turn';
 
 /** Flat ground lies under everything, small plants just over it, and what lies on the ground in between. */
 export const SMALL = -1e6, LYING = SMALL - 1e5;
@@ -40,7 +41,8 @@ export function put(grid: IsoGrid, a: Flora, t: Planted): Put {
       const across = Math.max(x0 - y1, Math.min(x1 - y0, line)), x = (Math.max(x0, across + y0) + Math.min(x1, across + y1)) / 2, off = Math.abs(line - across), y = x - across;
       if (off < best.off - 0.01 || (off < best.off + 0.01 && (x + y > best.x + best.y) === off < 0.01)) best = { off, x, y };
     }
-    parts.push(part(sortKey(p.x + best.x, p.y + best.y, z), l, r, (best.x + best.y) / 2));
+    const [bx, by] = onGround([best.x, best.y], t.turn); // the drawing and the ground it stands on turn together
+    parts.push(part(sortKey(p.x + bx, p.y + by, z), l, r, (bx + by) / 2));
   }
   return { ...spot, parts };
 }

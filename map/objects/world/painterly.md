@@ -19,6 +19,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 ## Shape
 
 - `pack.ts`: every sheet, plant and material there is, and the words for what is missing
+- `turn.ts`: turned things. Whatever places a part of a picture (blocking, lights, effects, layers, shadow) must go through it
 - `parts.ts`: where something stands and what it goes in front of, for editor and game
 - `effects.ts`: smoke, sparks, fireflies and drops from library assets
 - `glow.ts`: the lamps that library assets carry

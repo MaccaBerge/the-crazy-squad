@@ -5,10 +5,13 @@
 export type Point = [x: number, y: number, round?: 1];
 /** From x, from y, to x, to y. */
 export type Box = [number, number, number, number];
-export interface Round { round: Box }
+/** `turn`: whole degrees round its middle, on the ground, with the clock as it is seen on screen. */
+export interface Round { round: Box; turn?: number }
+/** A block that is turned. */
+export interface Turned { block: Box; turn: number }
 /** An area with these corners. With `wide` it is a wall of that thickness along them, and what is between them stays open. */
 export interface Drawn { points: Point[]; wide?: number }
-export type Solid = Box | Round | Drawn;
+export type Solid = Box | Round | Turned | Drawn;
 type P = readonly [number, number];
 
 export const FAR = 4; // tiles from the foot
@@ -16,8 +19,22 @@ export const WIDE = [0.1, 2] as const, POINTS = 24;
 export const isBox = (s: Solid): s is Box => Array.isArray(s);
 export const isRound = (s: Solid): s is Round => 'round' in s;
 export const isDrawn = (s: Solid): s is Drawn => 'points' in s;
-/** The block that a block or a round fills. */
-export const frameOf = (s: Box | Round): Box => (isBox(s) ? s : s.round);
+type Framed = Exclude<Solid, Drawn>;
+/** The block that a block or a round fills, before it is turned. */
+export const frameOf = (s: Framed): Box => (isBox(s) ? s : isRound(s) ? s.round : s.block);
+export const turnOf = (s: Solid): number => (isBox(s) || isDrawn(s) ? 0 : s.turn ?? 0);
+/** The same kind of shape with another block or another turn. */
+export function reframed(s: Framed, b: Box, turn = turnOf(s)): Solid {
+  const d = ((Math.round(turn) % 360) + 360) % 360, to = d > 180 ? d - 360 : d;
+  return isRound(s) ? { round: b, ...(to ? { turn: to } : {}) } : to ? { block: b, turn: to } : b;
+}
+export const middleOf = (b: Box): P => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+/** A place on the ground turned round another one. */
+export function spin([x, y]: P, [u, v]: P, deg: number): P {
+  if (!deg) return [x, y];
+  const c = Math.cos((deg * Math.PI) / 180), s = Math.sin((deg * Math.PI) / 180), a = x - u, b = y - v;
+  return [u + a * c - b * s, v + a * s + b * c];
+}
 
 const spot = (p: Point): P => [p[0], p[1]];
 const BEND = 8; // pieces between two points of a bend
@@ -41,7 +58,9 @@ export function lineOf({ points: all, wide }: Drawn): P[] {
 /** The edge all the way round it. */
 export function outlineOf(s: Solid): P[] {
   if (isBox(s)) return [[s[0], s[1]], [s[2], s[1]], [s[2], s[3]], [s[0], s[3]]];
+  if (!isDrawn(s) && turnOf(s)) { const b = frameOf(s), mid = middleOf(b); return outlineOf(isRound(s) ? { round: b } : b).map((p) => spin(p, mid, turnOf(s))); }
   if (isRound(s)) { const [a, b, c, d] = s.round; return Array.from({ length: 32 }, (_, i) => [(a + c) / 2 + Math.cos(i * Math.PI / 16) * (c - a) / 2, (b + d) / 2 + Math.sin(i * Math.PI / 16) * (d - b) / 2]); }
+  if (!isDrawn(s)) return outlineOf(s.block);
   const line = lineOf(s);
   if (s.wide === undefined) return line;
   const half = s.wide / 2, side = (to: 1 | -1) => line.map((p, i): P => {
@@ -105,7 +124,7 @@ const known = new WeakMap<Solid, number[][]>(); // the shapes are never changed,
 export function circlesIn(s: Solid): number[][] {
   let all = known.get(s);
   if (!all) {
-    if (isBox(s)) { const x = (s[0] + s[2]) * TILE / 2, y = (s[1] + s[3]) * TILE / 2; all = circles([s[2] - s[0], s[3] - s[1]]).map(([i, j]) => [x + i, y + j]); } else all = isDrawn(s) && s.wide !== undefined ? along(s) : filled(outlineOf(s));
+    if (!isDrawn(s) && !isRound(s)) { const b = frameOf(s), x = (b[0] + b[2]) * TILE / 2, y = (b[1] + b[3]) * TILE / 2; all = circles([b[2] - b[0], b[3] - b[1]]).map(([i, j]) => [...spin([x + i, y + j], [x, y], turnOf(s))]); } else all = isDrawn(s) && s.wide !== undefined ? along(s) : filled(outlineOf(s));
     known.set(s, (all = all.map((p) => p.map((n) => Math.round(n * 10) / 10 || 0))));
   }
   return all;

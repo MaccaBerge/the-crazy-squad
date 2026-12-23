@@ -4,14 +4,15 @@ import type { Vec } from '../../movement';
 import { TILE } from '../constants';
 import { surfaceZ, type IsoGrid, type Trunk } from '../iso';
 import { flora, type Flora, type FloraId } from './pack';
+import { solidOf } from './turn';
 
-/** A plant on tile (x, y), `dx`, `dy` px from the middle. */
-export interface Planted { x: number; y: number; dx?: number; dy?: number; flip?: boolean }
+/** A plant on tile (x, y), `dx`, `dy` px from the middle, turned so many degrees round its foot. */
+export interface Planted { x: number; y: number; dx?: number; dy?: number; flip?: boolean; turn?: number }
 
 /** Its foot, and the middles of the circles nobody walks through. Mirrored on screen, world x and y change places. */
 export function placed(a: Flora, t: Planted): Vec & { blockers: Vec[] } {
   const x = TILE * t.x + TILE / 2 + (t.dx ?? 0), y = TILE * t.y + TILE / 2 + (t.dy ?? 0);
-  return { x, y, blockers: a.collision.map(([p, q]) => ({ x: x + (t.flip ? q : p), y: y + (t.flip ? p : q) })) };
+  return { x, y, blockers: solidOf(a.collision, t.flip, t.turn).map(([p, q]) => ({ x: x + p, y: y + q })) };
 }
 /** The foot's px from the left of the picture, as it is drawn. */
 export const originX = (a: Flora, flip?: boolean) => (flip ? a.w - a.anchor[0] : a.anchor[0]);

@@ -6,10 +6,10 @@ import { trialLevel } from './artTrial';
 import type { Level } from '../world/levelFile';
 import { carry, forEach, partsOf, type PartOf } from '../library/carry';
 import { FAR, HEARD, MOST, solidFields, tidyAction, usualGlow, usualGrowth, type Action, type EffectKind, type Glow } from '../library/extras';
-import { frameOf, isBox, isDrawn, isRound, POINTS, type Box, type Solid } from '../library/shapes';
+import { frameOf, isDrawn, isRound, POINTS, reframed, turnOf, type Box, type Solid } from '../library/shapes';
 import { snapShape, snapSpot } from './snap';
 import { caught, copyAll, inClip, itemsIn, layAll, liftAll, moveAll, removeAll, saying, type Clip, type Item, type Kind } from './choice';
-import { asPoints, canLose, cursorOf, dragged, fitTo, gripAt, made, rounded, shifted, without, type Ready } from './shapeTool';
+import { asPoints, canLose, cursorOf, dragged, fitTo, gripAt, made, rounded, shifted, turnedBy, turnTo, without, type Ready } from './shapeTool';
 import { casts } from '../world/painterly/parts';
 import type { Material } from '../world/painterly/materials';
 import type { Loop } from '../world/levelSound';
@@ -338,7 +338,7 @@ export class ArtDialog {
     if (this.open_ === 'ground') {
       if (scene.sketch) { const ends = this.ending(p); if (ends) scene.over = { on: 'point', i: scene.sketch.wide ? scene.sketch.points.length - 1 : 0, n: 0 }; return ends ? 'pointer' : 'crosshair'; }
       const g = (scene.over = gripAt(shapesIn(this.now ?? {}), this.pick, p.tile, p.near));
-      return g?.on === 'body' && p.even ? 'copy' : cursorOf(g, scene.flip) ?? view;
+      return g?.on === 'body' && p.even ? 'copy' : cursorOf(g, scene.flip, this.shape) ?? view;
     }
     return this.open_ === 'basics' && this.now && (!scene.plain || Math.hypot(p.x, p.y) < 1.5 * p.near) ? 'move' : view;
   }
@@ -379,8 +379,9 @@ export class ArtDialog {
       const twin = g.on === 'body' && p.even;
       if (twin && all.length >= MOST.solid) return this.full(), true;
       const from = twin ? [...all, structuredClone(all[g.i])] : all, pick = twin ? all.length : this.pick, pace = (q: Held) => (q.fine ? 'fine' : q.even && !twin ? 'even' : undefined);
-      const to = (q: Held) => { if (twin) scene.pick = this.pick = pick; const now = dragged(from[pick], g, p.tile, q.tile, pace(q)), s = pace(q) ? undefined : snapShape(now, g, from.filter((_, k) => k !== pick), 0.6 * q.near); (scene.guides = s && { tile: s.tile }), this.live({ ...solidFields(from.map((o, k) => (k === pick ? s?.s ?? now : o))), lies: false }); };
+      const to = (q: Held) => { if (twin) scene.pick = this.pick = pick; const now = dragged(from[pick], g, p.tile, q.tile, pace(q)), s = pace(q) || g.on === 'turn' ? undefined : snapShape(now, g, from.filter((_, k) => k !== pick), 0.6 * q.near); (scene.guides = s && { tile: s.tile }), this.live({ ...solidFields(from.map((o, k) => (k === pick ? s?.s ?? now : o))), lies: false }); };
       if (g.on === 'line') to(p);
+      if (g.on === 'turn') return (this.held = { move: (q) => { to(q), (scene.turning = { of: from[pick], by: turnTo(from[pick], p.tile, q.tile, pace(q)) }); }, up: () => { scene.turning = undefined; } }), true;
       let far = false; // a click that shakes a little is still a click
       return (this.held = { move: (q) => { if ((far ||= Math.hypot(q.x - p.x, q.y - p.y) > p.near / 4)) to(q); } }), true;
     }
@@ -453,6 +454,7 @@ export class ArtDialog {
     if (this.open_ !== 'ground' || !this.may || this.chosen) return;
     if (s?.points.length) return void (scene.sketch = rounded(s, s.points.length - 1));
     const g = gripAt(shapesIn(this.now ?? {}), this.pick, p.tile, p.near);
+    if (g?.on === 'turn' && this.shape && turnOf(this.shape)) return void this.change(this.reshape(turnedBy(this.shape, -turnOf(this.shape))));
     if (g?.on === 'point') (this.point = g.n), void this.click('bent', '');
   }
   /** `fine`: as little as can be. `far`: five times as much. */
@@ -477,6 +479,7 @@ export class ArtDialog {
     if (this.card?.grows && (what === 'often' || what === 'apart')) this.live({ grows: { ...this.card.grows, [what]: v } });
     if (what === 'hits' && d.action) this.live({ action: { ...d.action, hits: v } });
     if (what === 'bend') this.live({ bend: v });
+    if (what === 'spin' && this.shape && !isDrawn(this.shape)) this.live(this.reshape(reframed(this.shape, frameOf(this.shape), v)));
     if (what === 'thick' && this.shape && isDrawn(this.shape)) this.live(this.reshape({ ...this.shape, wide: v }));
     if (what === 'reach' || what === 'bright') this.live({ lights: all.map((l, i) => (i === this.pick ? { ...l, [what]: v } : l)) });
     if (done) void this.settle();
@@ -493,7 +496,7 @@ export class ArtDialog {
     if (f === 'loop') { this.hush(); return this.change({ sound: v ? { reach: HEARD, loud: 100, ...this.now?.sound, loop: v } : undefined }); }
     if (f === 'wide' || f === 'long') { // to both sides, from the middle
       const all = shapesIn(this.now ?? {}), k = f === 'wide' ? 0 : 1, half = Math.max(0.1, Math.min(2 * FAR, num)) / 2;
-      return this.change(solidFields(all.map((b, i) => { if (i !== this.pick || isDrawn(b)) return b; const o = b; b = frameOf(o); const n = [...b] as Box, mid = Math.max(half - FAR, Math.min(FAR - half, (b[k] + b[k + 2]) / 2)); (n[k] = mid - half), (n[k + 2] = mid + half); return isBox(o) ? n : { round: n }; })));
+      return this.change(solidFields(all.map((b, i) => { if (i !== this.pick || isDrawn(b)) return b; const o = b; b = frameOf(o); const n = [...b] as Box, mid = Math.max(half - FAR, Math.min(FAR - half, (b[k] + b[k + 2]) / 2)); (n[k] = mid - half), (n[k + 2] = mid + half); return reframed(o, n); })));
     }
     await this.change(f === 'words' ? { words: list() } : f === 'speed' ? { speed: Math.max(1, Math.round(num)) } : { [f]: f === 'group' ? v || undefined : v.trim() });
   }
@@ -536,9 +539,9 @@ export class ArtDialog {
     if (what === 'again' && s) await add(shifted(s, [0.3, 0.3]));
     if (what === 'fit') {
       const pixels = this.picked?.pixels ?? this.edit?.pixels, o = pixels && scene.size && fitTo(pixels, scene.size[0], scene.stands);
-      if (o && s && !isDrawn(s)) await this.change({ ...this.reshape(isBox(s) ? shrunk(frameOf(o as { round: Box })) : o), lies: false }); else if (o) await add(o);
+      if (o && s && !isDrawn(s)) await this.change({ ...this.reshape(isRound(s) ? o : shrunk(frameOf(o as { round: Box }))), lies: false }); else if (o) await add(o);
     }
-    if (what === 'form' && s && !isDrawn(s)) await this.change(this.reshape(v === 'points' ? asPoints(s) : v === 'round' ? { round: frameOf(s) } : [...frameOf(s)] as Box));
+    if (what === 'form' && s && !isDrawn(s)) await this.change(this.reshape(v === 'points' ? asPoints(s) : v === 'round' ? reframed({ round: frameOf(s) }, frameOf(s), turnOf(s)) : reframed(frameOf(s), [...frameOf(s)] as Box, turnOf(s))));
     if (s && isDrawn(s) && n !== undefined && what === 'bent') await this.change(this.reshape(rounded(s, n)));
     if (s && isDrawn(s) && n !== undefined && what === 'unpoint' && canLose(s)) (this.point = undefined), await this.change(this.reshape(without(s, n)));
   }

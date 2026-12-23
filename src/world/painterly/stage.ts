@@ -2,6 +2,7 @@
 // the game lets it draw between its own sprites (painterlyView.ts): the same shaders and numbers, so both look the same.
 // It draws the land, the shadows on it and what the water mirrors. No Phaser.
 
+import { turned } from './turn';
 import { AIR, type AirSpot } from './air';
 import { CAST_VERT, FINAL_FRAG, FINAL_VERT, LAMPS, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
 import { PASS, SHEETS, SQUAD_64 } from './pack';
@@ -16,7 +17,7 @@ export interface PoolOfLight { x: number; y: number; z: number; reach: number; p
 export interface Ring { x: number; y: number; r: number; strength: number }
 export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; rings: readonly Ring[] }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
-export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; alpha?: number; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
+export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; alpha?: number; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
 /** A small rectangle in a Squad 64 colour. */
 export interface Dot { x: number; y: number; w: number; h: number; c: number; a: number }
 /** Slabs that lie at one depth, one after the other in the buffer. */
@@ -227,7 +228,7 @@ export class Stage {
       for (; i < list.length && list[i].tex === tex && n < SPRITES; i++, n++) {
         const q = list[i], k = q.scale ?? 1;
         for (let c = 0; c < 4; c++) {
-          const px = (c & 1) * q.w, py = (c >> 1) * q.h, high = put(q, (px - q.ox) * k, (q.oy - py) * k * (q.sy ?? 1), on), along = q.flip ? 1 - (c & 1) : c & 1;
+          const [a, b] = turned([((c & 1) * q.w - q.ox) * k, ((c >> 1) * q.h - q.oy) * k * (q.sy ?? 1)], q.turn), high = put(q, a, -b, on), along = q.flip ? 1 - (c & 1) : c & 1;
           this.verts.set([on[0], on[1], q.u0 + (q.u1 - q.u0) * along, q.v0 + (q.v1 - q.v0) * (c >> 1), high, 0], (n * 4 + c) * 6);
         }
       }
@@ -323,8 +324,8 @@ export class Stage {
       for (; i < to && list[i].tex === tex && n < SPRITES; i++, n++) {
         const q = list[i], k = q.scale ?? 1, left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * k * (q.sy ?? 1));
         for (let c = 0; c < 4; c++) {
-          const along = q.flip ? 1 - (c & 1) : c & 1;
-          verts.set([left + (c & 1) * q.w * k, top + (c >> 1) * q.h * k * (q.sy ?? 1), q.u0 + (q.u1 - q.u0) * along, q.v0 + (q.v1 - q.v0) * (c >> 1), 4, 0, 0, 0, 0, 0, 0, 0], (n * 4 + c) * FLOATS);
+          const along = q.flip ? 1 - (c & 1) : c & 1, [a, b] = turned([left - q.x + (c & 1) * q.w * k, top - q.y + (c >> 1) * q.h * k * (q.sy ?? 1)], q.turn);
+          verts.set([q.x + a, q.y + b, q.u0 + (q.u1 - q.u0) * along, q.v0 + (q.v1 - q.v0) * (c >> 1), 4, 0, 0, 0, 0, 0, 0, 0], (n * 4 + c) * FLOATS);
           fades[n * 4 + c] = q.alpha ?? 1;
         }
       }

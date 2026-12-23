@@ -108,6 +108,28 @@ var LAMP_COLOURS = {
 var WIDE = [.1, 2];
 var isBox = (s) => Array.isArray(s);
 var isRound = (s) => "round" in s;
+var isDrawn = (s) => "points" in s;
+/** The block that a block or a round fills, before it is turned. */
+var frameOf = (s) => isBox(s) ? s : isRound(s) ? s.round : s.block;
+var turnOf = (s) => isBox(s) || isDrawn(s) ? 0 : s.turn ?? 0;
+/** The same kind of shape with another block or another turn. */
+function reframed(s, b, turn = turnOf(s)) {
+	const d = (Math.round(turn) % 360 + 360) % 360, to = d > 180 ? d - 360 : d;
+	return isRound(s) ? {
+		round: b,
+		...to ? { turn: to } : {}
+	} : to ? {
+		block: b,
+		turn: to
+	} : b;
+}
+var middleOf = (b) => [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2];
+/** A place on the ground turned round another one. */
+function spin([x, y], [u, v], deg) {
+	if (!deg) return [x, y];
+	const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180), a = x - u, b = y - v;
+	return [u + a * c - b * s, v + a * s + b * c];
+}
 var spot$1 = (p) => [p[0], p[1]];
 var BEND$1 = 8;
 /** The line through the points, with its bends. */
@@ -143,10 +165,15 @@ function outlineOf(s) {
 		[s[2], s[3]],
 		[s[0], s[3]]
 	];
+	if (!isDrawn(s) && turnOf(s)) {
+		const b = frameOf(s), mid = middleOf(b);
+		return outlineOf(isRound(s) ? { round: b } : b).map((p) => spin(p, mid, turnOf(s)));
+	}
 	if (isRound(s)) {
 		const [a, b, c, d] = s.round;
 		return Array.from({ length: 32 }, (_, i) => [(a + c) / 2 + Math.cos(i * Math.PI / 16) * (c - a) / 2, (b + d) / 2 + Math.sin(i * Math.PI / 16) * (d - b) / 2]);
 	}
+	if (!isDrawn(s)) return outlineOf(s.block);
 	const line = lineOf(s);
 	if (s.wide === void 0) return line;
 	const half = s.wide / 2, side = (to) => line.map((p, i) => {
@@ -288,7 +315,10 @@ function readSolid(data, no) {
 		];
 	};
 	return list(data, "solid", MOST.solid, no, (d, no) => {
-		if ("round" in d) return only(d, ["round"], no), { round: box(d.round, no) };
+		if ("round" in d || "block" in d) {
+			const k = "round" in d ? "round" : "block", turn = within(d.turn, "turn", [-180, 180], 0, no), b = box(d[k], no);
+			return only(d, [k, "turn"], no), reframed(k === "round" ? { round: b } : b, b, turn);
+		}
 		if (!("points" in d)) return box(d, no);
 		only(d, ["points", "wide"], no);
 		const { points: all, wide } = d, least = wide === void 0 ? 3 : 2, usual = { points: [

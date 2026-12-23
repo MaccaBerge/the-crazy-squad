@@ -3,6 +3,7 @@
 import type { Vec } from '../movement';
 import { isPlant, type Thing } from '../world/levelFile';
 import type { Cut } from './art';
+import { roundFoot, turned } from '../world/painterly/turn';
 import type { Item } from './picture';
 
 /** Is this pixel of a picture there to be seen? */
@@ -20,13 +21,13 @@ const drawnAt: Solid = ({ img, x, y }, u, v) => {
 };
 
 /** Where a picture lies, in px of the level. */
-function box({ x, y, ox, oy, scale, flip, cut: { w, h } }: Item) {
-  const left = x - (flip ? w - ox : ox) * scale, top = y - oy * scale;
-  return { left, top, right: left + w * scale, low: top + h * scale };
+function box(i: Item) {
+  const [l, t, r, b] = roundFoot(i);
+  return { left: i.x + l, top: i.y + t, right: i.x + r, low: i.y + b };
 }
 
 function covers(i: Item, p: Vec, solid: Solid): boolean {
-  const u = Math.floor((i.flip ? i.x - p.x : p.x - i.x) / i.scale + i.ox), v = Math.floor((p.y - i.y) / i.scale + i.oy);
+  const [x, y] = turned([p.x - i.x, p.y - i.y], -(i.turn ?? 0)), u = Math.floor((i.flip ? -x : x) / i.scale + i.ox), v = Math.floor(y / i.scale + i.oy);
   return u >= 0 && v >= 0 && u < i.cut.w && v < i.cut.h && solid(i.cut, u, i.upsideDown ? i.cut.h - 1 - v : v);
 }
 
@@ -90,7 +91,7 @@ export class Outline {
     const own = this.seen.items, first = own[0];
     if (!first) return false;
     const line = Math.max(1, Math.min(4, Math.round(1.75 * dpr / scale * FINE)));
-    const shape = [thing.kind, line, colour, tint, ...own.map((i) => [i.cut.img.width, i.cut.img.height, i.cut.x, i.cut.y, i.cut.w, i.cut.h, i.ox, i.oy, i.scale, !!i.flip, (i.x - first.x).toFixed(1), (i.y - first.y).toFixed(1)])].join();
+    const shape = [thing.kind, line, colour, tint, ...own.map((i) => [i.cut.img.width, i.cut.img.height, i.cut.x, i.cut.y, i.cut.w, i.cut.h, i.ox, i.oy, i.scale, !!i.flip, i.turn ?? 0, (i.x - first.x).toFixed(1), (i.y - first.y).toFixed(1)])].join();
     if (this.made?.key !== shape) this.made = { key: shape, ...this.make(own.map((i) => ({ ...i, x: i.x - first.x, y: i.y - first.y })), line, colour, tint) };
     const { pic, x, y } = this.made;
     ctx.imageSmoothingEnabled = scale < FINE;
@@ -106,6 +107,10 @@ export class Outline {
     c.imageSmoothingEnabled = false;
     items.forEach((i, n) => {
       const { cut } = i, b = boxes[n], iw = cut.w * i.scale * FINE, ih = cut.h * i.scale * FINE;
+      if (i.turn) {
+        c.setTransform(1, 0, 0, 1, (i.x - x) * FINE, (i.y - y) * FINE), c.rotate((i.turn * Math.PI) / 180), c.scale(i.flip ? -1 : 1, 1);
+        return c.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, -i.ox * i.scale * FINE, -i.oy * i.scale * FINE, iw, ih);
+      }
       c.setTransform(i.flip ? -1 : 1, 0, 0, i.upsideDown ? -1 : 1, (b.left - x) * FINE + (i.flip ? iw : 0), (b.top - y) * FINE + (i.upsideDown ? ih : 0));
       c.drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, 0, 0, iw, ih);
     });

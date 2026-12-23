@@ -3,8 +3,8 @@
 
 import type { Card } from '../library/card';
 import { MOST, shapesOf, solidFields, type Effect, type Glow } from '../library/extras';
-import { boundsIn, FAR, outlineOf, type Solid } from '../library/shapes';
-import { shifted } from './shapeTool';
+import { boundsIn, FAR, frameOf, outlineOf, type Solid } from '../library/shapes';
+import { cornersOf, shifted } from './shapeTool';
 
 export const KINDS = ['solid', 'lights', 'effects'] as const;
 export type Kind = (typeof KINDS)[number];
@@ -39,7 +39,7 @@ function shift(all: All, on: Choice, [dx, dy]: P, [w, h]: P): All {
   let by: P = [(dy + dx / 2) / 16, (dy - dx / 2) / 16];
   if (shapes.length) {
     // `shifted` measures a drawn shape by its points, so this does too.
-    const [l, t, r, b] = boundsIn(shapes.flatMap((s): P[] => ('points' in s ? s.points.map(([x, y]) => [x, y] as const) : outlineOf(s) as P[])));
+    const [l, t, r, b] = boundsIn(shapes.flatMap((s): P[] => ('points' in s ? s.points.map(([x, y]) => [x, y] as const) : cornersOf(frameOf(s)))));
     by = [between(by[0], -FAR - l, FAR - r), between(by[1], -FAR - t, FAR - b)];
     if (spots.length) (dx = Math.round((by[0] - by[1]) * 16)), (dy = Math.round((by[0] + by[1]) * 8));
   }

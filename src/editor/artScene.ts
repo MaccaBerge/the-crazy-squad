@@ -7,9 +7,9 @@ import { makeTile, newPainterly, type Level } from '../world/levelFile';
 import { FLORA, MATERIALS, shelve, type Material } from '../world/painterly/pack';
 import { libId, type Card } from '../library/card';
 import { around, shapesOf } from '../library/extras';
-import { isDrawn, frameOf, outlineOf, type Drawn, type Solid } from '../library/shapes';
+import { isDrawn, outlineOf, turnOf, type Drawn, type Solid } from '../library/shapes';
 import { LAMP_COLOURS } from '../world/lighting';
-import { cornersOf, pointsOf, sidesOf, type Grip } from './shapeTool';
+import { boxRound, pointsOf, type Grip } from './shapeTool';
 import { boundsOf, type Pixels } from '../library/picture';
 import type { Vec } from '../movement';
 import { PRESETS } from '../world/painterly/sky';
@@ -48,6 +48,8 @@ export class ArtScene {
   /** The square that is drawn round things, in px of the picture, and what is chosen with it. */
   band?: readonly [readonly [number, number], readonly [number, number]];
   group: Choice = new Set();
+  /** A shape that is being turned: as it was, and how far. */
+  turning?: { of: Solid; by: number };
   /** What it lines up with, while something is dragged. */
   guides?: Guides;
   /** What it is held up against, on the left: the drawing it takes the place of. */
@@ -183,7 +185,7 @@ export class ArtScene {
   }
 
   start() { if (!this.running) (this.running = true), this.frame(); }
-  stop() { this.running = false; this.cam = this.over = this.sketch = this.at = this.band = this.guides = undefined; FLORA.delete(libId(TRYING)); (this.card = undefined), (this.level = undefined); }
+  stop() { this.running = false; this.cam = this.over = this.sketch = this.at = this.band = this.guides = this.turning = undefined; FLORA.delete(libId(TRYING)); (this.card = undefined), (this.level = undefined); }
   private frame = () => { if (!this.running) return; this.draw(performance.now() / 1000), requestAnimationFrame(this.frame); };
 
   private draw(t: number) {
@@ -222,7 +224,13 @@ export class ArtScene {
     const { group, band } = this, several = !!band || group.size > 0, shapes = shapesOf(c), ground = this.part === 'ground', { over: hot } = this;
     const fill = (alpha: string) => { (ctx.fillStyle = `#ffd75e${alpha}`), ctx.fill(); };
     shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch && !several ? '40' : hot?.i === i ? '38' : '1c'); if (several && group.has(`solid:${i}`)) return fill('50'), line('#fff', 2.5); line(!several && ground && i !== this.pick ? '#b9975a' : '#ffd75e'); });
-    if (ground && !several && !this.sketch && shapes[this.pick]) this.knobs(shapes[this.pick], knob, hot?.i === this.pick ? hot : undefined);
+    if (ground && !several && !this.sketch && shapes[this.pick]) {
+      const o = shapes[this.pick], t = this.turning, box = boxRound(t && isDrawn(o) ? t.of : o, 10 * dpr / s, t?.by), its = hot?.i === this.pick ? hot : undefined, turns = !!t || its?.on === 'turn';
+      if (isDrawn(o)) ctx.setLineDash([5 * dpr, 4 * dpr]), path(box.corners), line('#ffffffb0', 1), ctx.setLineDash([]);
+      path([box.stem, box.handle], false), line(turns ? '#fff' : '#ffd75e', 1.5);
+      this.knobs(o, box, knob, its), knob(box.handle, turns, true, turns);
+      if (t) { const [u, v] = at(box.handle), deg = isDrawn(o) ? t.by : turnOf(o), text = `${((deg + 540) % 360) - 180}°`; (ctx.font = `600 ${13 * dpr}px 'Figtree Variable', system-ui`), (ctx.textAlign = 'center'), (ctx.lineWidth = 4 * dpr), (ctx.strokeStyle = '#241520'), ctx.strokeText(text, u, v - 14 * dpr), (ctx.fillStyle = '#fff'), ctx.fillText(text, u, v - 14 * dpr); }
+    }
     if (ground && this.sketch) {
       const { points: all } = this.sketch, next = this.at && [...this.at.tile] as [number, number], so: Drawn = { ...this.sketch, points: next ? [...all, next] : all };
       if (so.points.length > 1) path(outlineOf(so)), fill('30'), line('#fff', 1.5);
@@ -248,11 +256,10 @@ export class ArtScene {
     }
     if (!several) spots?.forEach((g, i) => { ctx.beginPath(), ctx.arc(...on(g.at), (i === this.pick ? 9 : 6) * dpr, 0, 7), line(i === this.pick ? '#fff' : '#ffd75e'); });
   }
-  private knobs(o: Solid, knob: (p: readonly [number, number], hot: boolean, dot?: boolean, picked?: boolean, small?: boolean) => void, hot?: Grip) {
+  private knobs(o: Solid, box: ReturnType<typeof boxRound>, knob: (p: readonly [number, number], hot: boolean, dot?: boolean, picked?: boolean, small?: boolean) => void, hot?: Grip) {
     if (!isDrawn(o)) {
-      const b = frameOf(o);
-      sidesOf(b).forEach((p, k) => knob(p, hot?.on === 'side' && hot.k === k, false, false, true));
-      return cornersOf(b).forEach((p, k) => knob(p, hot?.on === 'corner' && (hot.x === 0) === (k === 0 || k === 3) && (hot.y === 1) === k < 2));
+      box.sides.forEach((p, k) => knob(p, hot?.on === 'side' && hot.k === k, false, false, true));
+      return box.corners.forEach((p, k) => knob(p, hot?.on === 'corner' && (hot.x === 0) === (k === 0 || k === 3) && (hot.y === 1) === k < 2));
     }
     if (hot?.on === 'line') knob(hot.at, false, true, true, true);
     pointsOf(o).forEach((p, n) => knob(p, hot?.on === 'point' && hot.n === n, !!o.points[n][2], n === this.point));

@@ -1,7 +1,7 @@
 // Clicking into place, in the asset library: what is dragged stops where it lines up with the foot, the middle of the picture
 // or something else that is set there. No screen, so it has tests. artDialog.ts asks, and artScene.ts draws the lines.
 
-import { boundsIn, frameOf, isDrawn, type Solid } from '../library/shapes';
+import { boundsIn, frameOf, isDrawn, outlineOf, turnOf, type Solid } from '../library/shapes';
 import { dragged, pointsOf, type Grip } from './shapeTool';
 
 type P = readonly [number, number];
@@ -15,7 +15,7 @@ function nearest(from: readonly number[], to: readonly number[], limit: number):
   for (const v of from) for (const at of to) if (Math.abs(at - v) <= limit && (!best || Math.abs(at - v) < Math.abs(best.by))) best = { by: at - v, at };
   return best;
 }
-const boundsOf = (s: Solid) => (isDrawn(s) ? boundsIn(pointsOf(s)) : frameOf(s));
+const boundsOf = (s: Solid) => (isDrawn(s) ? boundsIn(pointsOf(s)) : turnOf(s) ? boundsIn(outlineOf(s)) : frameOf(s));
 
 /** A shape that was just dragged, lined up with the foot, the others and its own other points. `near`: px on the picture. */
 export function snapShape(s: Solid, g: Grip, others: readonly Solid[], near: number): { s: Solid; tile: [number?, number?] } {
@@ -23,6 +23,7 @@ export function snapShape(s: Solid, g: Grip, others: readonly Solid[], near: num
   for (const k of [0, 1] as const) {
     const edges = [0, ...all.flatMap((b) => [b[k], b[k + 2]])], mids = [0, ...all.map((b) => (b[k] + b[k + 2]) / 2)];
     let hit: ReturnType<typeof nearest>;
+    if (turnOf(s) && at.on !== 'body') continue; // its sides don't run along the tiles
     if (at.on === 'body') { const a = nearest([(own[k] + own[k + 2]) / 2], mids, limit), b = nearest([own[k], own[k + 2]], edges, limit); hit = a && (!b || Math.abs(a.by) <= Math.abs(b.by)) ? a : b; }
     if (at.on === 'corner') hit = nearest([own[k ? at.y : at.x]], edges, limit);
     if (at.on === 'side' && at.k % 2 === k) hit = nearest([own[at.k]], edges, limit);
