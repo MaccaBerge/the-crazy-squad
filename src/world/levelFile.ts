@@ -255,7 +255,7 @@ export function toIsoLevel(from: Level): IsoLevel {
 /** A new level in the Painterly Twilight: forest grass, in the light that look was approved in. */
 export function newPainterly(name: string, size = 32): Level {
   const l = newLevel(name, size);
-  return { ...l, look: 'painterly', scatter: false, light: PAINTERLY_LIGHT(DEFAULT_LIGHT), grid: { ...l.grid, soil: newSoil(size, size) } };
+  return { ...l, look: 'painterly', scatter: false, light: PAINTERLY_LIGHT(DEFAULT_LIGHT), weather: { ...DEFAULT_SKY, rain: 'clear' }, grid: { ...l.grid, soil: newSoil(size, size) } };
 }
 
 export function newLevel(name: string, size = 32): Level {

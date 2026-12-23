@@ -30,7 +30,7 @@ export const TOOLS: { id: ToolId; name: string; icon: string; hint: string }[] =
 export const INDOOR_TOOLS: readonly ToolId[] = ['move', 'ground', 'things', 'erase', 'light', 'story', 'enemies', 'secrets', 'sound'];
 
 /** What a tool says it does. Inside a building there is a floor to click, not a level. */
-export const hintOf = (id: ToolId, indoors: boolean) => id === 'ground' && indoors ? 'Drag to lay floor. The walls follow by themselves.' : id === 'erase' && indoors ? 'Click or drag over what should go. The floor stays.' : id === 'things' && indoors ? 'Click the floor to place, or drag something in from the right.' : TOOLS.find((t) => t.id === id)!.hint;
+export const hintOf = (id: ToolId, indoors: boolean, look?: Look) => look === 'painterly' && !indoors && id === 'plants' ? 'Drag to pick an area. Return plants it, Esc lets it go.' : look === 'painterly' && !indoors && id === 'light' ? 'Click the level to place light or air. Click a sign to change it.' : id === 'ground' && indoors ? 'Drag to lay floor. The walls follow by themselves.' : id === 'erase' && indoors ? 'Click or drag over what should go. The floor stays.' : id === 'things' && indoors ? 'Click the floor to place, or drag something in from the right.' : TOOLS.find((t) => t.id === id)!.hint;
 export const nameIn = (id: ToolId, indoors: boolean) => (id === 'ground' && indoors ? 'Floor' : TOOLS.find((t) => t.id === id)!.name);
 
 /** The Painterly Twilight has more plants than one page holds. */

@@ -17,7 +17,7 @@ test('the file text reads back as the level', () => {
 
 test('a first visit starts with a sample and an empty level, and work is kept', () => {
   const s = memory(), store = new BrowserStore(false, s);
-  expect(store.load().levels.map((l) => l.name)).toEqual(['Terrace Trail', 'My first level']);
+  expect(store.load().levels.map((l) => l.name)).toEqual(['My first level', 'Terrace Trail']);
   store.save([newLevel('A', 8), newLevel('B', 8)], 1, []);
   expect(store.load()).toEqual({ levels: [newLevel('A', 8), newLevel('B', 8)], open: 1, stamps: [] });
 });

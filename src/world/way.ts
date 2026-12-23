@@ -13,7 +13,7 @@ import { placed } from './painterly/place';
 import { isTree, standsAt } from './valleyNature';
 
 /** What can be in the way. */
-export type Why = 'water' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door';
+export type Why = 'water' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door' | 'bridge' | 'stuck' | 'cut' | 'plant' | 'crowd' | 'art'; // the last six: checks.ts
 /** A tile of the level, or of the inside of this building. */
 export interface Spot { x: number; y: number; home?: Thing }
 /** Tiles next to each other that stop the squad for the same reason. */
@@ -68,7 +68,7 @@ const slips = (solid: ReadonlyMap<number, Solid>, w: number, x: number, y: numbe
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
 /** How hard it would be for the builder to clear. The way goes where the least is wrong, and is as short as it can be after that. */
-const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, furniture: 8, stairs: 9, floor: 10, water: 10, cliff: 10, cabin: 40 };
+const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, furniture: 8, stairs: 9, floor: 10, water: 10, cliff: 10, cabin: 40, bridge: 0, stuck: 0, cut: 0, plant: 0, crowd: 0, art: 0 };
 const FAR = 100_000; // longer than any way there is
 
 /** Everywhere the squad gets to. Opens the gates it can on `grid`. `solid`: tiles that something stands on. */

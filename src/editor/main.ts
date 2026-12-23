@@ -13,7 +13,7 @@ import { project, STEP, surfaceZ, tileAt } from '../world/iso';
 import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
 import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
-import { footOf, surveyWay, type Finding, type Way } from '../world/way';
+import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
@@ -29,6 +29,7 @@ import { guardsOf, letGo, natured, startNature } from './nature';
 import { floraAct, natureAct } from './naturePanel';
 import { flora, isFlora, isMaterial, isSolidFlora } from '../world/painterly/pack';
 import { placed as standing, nudge } from '../world/painterly/place';
+import { painterlyCopy } from '../world/painterly/convert';
 import { sameSoil, soilAt } from '../world/painterly/soil';
 import { MATERIALS } from '../world/painterly/pack';
 import { clockText } from '../world/lighting';
@@ -52,7 +53,8 @@ import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
-import { drawWay, findingsList, stopAt, tipOf, wayPanel } from './wayView';
+import { drawWay, findingsList, stopAt, tipOf } from './wayView';
+import { check, checkPanel, drawCheck, type Checked, type CheckView } from './checkView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, INDOOR_TOOLS, nameIn, offered, PLACEABLE, TOOLS, type Category, type ToolId } from './tools';
@@ -180,19 +182,20 @@ function run(art: Art) {
   let ghostOf: Stamp | undefined;
 
   /** Where the squad can walk, worked out again when the level changes. On a level so big that it takes a while, once a stroke is done. */
-  let way: Way | undefined, wayOf = -1, wayTook = 0, ways = false;
+  let checked: Checked | undefined, checking: CheckView = 'way', wayOf = -1, wayTook = 0, ways = false;
+  function tellWay() { if (!ways || !checked) return; const html = checkPanel(checked, checking); if ($('way').dataset.now !== html) ($('way').innerHTML = html), ($('way').dataset.now = html); }
   function wayNow(): Way {
-    if (!way || (wayOf !== doc.version && !(drag && wayTook > 12))) {
+    if (!checked || (wayOf !== doc.version && !(drag && wayTook > 12))) {
       const began = performance.now();
-      (way = surveyWay(doc.whole)), (wayOf = doc.version), (wayTook = performance.now() - began);
-      if (ways) { const html = wayPanel(way); if ($('way').dataset.now !== html) ($('way').innerHTML = html), ($('way').dataset.now = html); }
+      (checked = check(doc.whole)), (wayOf = doc.version), (wayTook = performance.now() - began);
+      tellWay();
     }
-    return way;
+    return checked.way;
   }
 
   // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
   let screen: PainterlyScreen | undefined, plain = false;
-  try { screen = new PainterlyScreen(art); } catch (e) { console.warn(e); }
+  try { screen = new PainterlyScreen(art); screen.canvas.id = 'screen'; view.before(screen.canvas); } catch (e) { console.warn(e); }
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
   /** The signs of placed light and air, which the game doesn't show. */
   /** The Plants tool as the nature brush. */
@@ -202,12 +205,14 @@ function run(art: Art) {
   const signs = () => o.tool === 'light' || o.tool === 'erase' || isAir(picked?.kind) || (o.tool === 'things' && isAir(o.thing));
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
-    ctx.fillStyle = '#191a1b';
-    ctx.fillRect(0, 0, view.width, view.height);
+    const behind = painterly() && !!screen && !screen.lost;
+    if (screen) screen.canvas.hidden = !behind;
+    if (behind) ctx.clearRect(0, 0, view.width, view.height);
+    else (ctx.fillStyle = '#191a1b'), ctx.fillRect(0, 0, view.width, view.height);
     let shown = next?.items ?? list();
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l)))
       shown = [...shown, ...thingItems(l, art, { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}), ...(isPlant(o.thing) ? { plant: hover.off } : isFlora(o.thing) ? nudge(o.thing, hover.off) : {}) }).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))].sort((a, b) => a.depth - b.depth);
-    if (painterly() && screen && !screen.lost) screen.draw(ctx, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now) });
+    if (behind) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now) });
     else drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (dusk || o.tool === 'light' || o.tool === 'weather' || (l.room && o.tool === 'ground')) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     if (o.tool === 'weather') drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
@@ -270,7 +275,7 @@ function run(art: Art) {
 
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
-    if (ways && shown === doc.level) drawWay(ctx, wayNow(), doc.level, doc.home, origin, cam);
+    if (ways && (shown === doc.level || nature())) { const now = wayNow(); if (checking === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else drawCheck(ctx, checked!, checking, list(), origin, cam); }
     if (shown.room && o.tool === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
     if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
     if (o.tool === 'ground' && !o.auto && !shown.room) {
@@ -752,7 +757,7 @@ function run(art: Art) {
     if (picked && !o.live && isPlant(picked.kind)) lookAct(doc, picked, what, v);
     if (picked && !o.live && isFlora(picked.kind)) floraAct(doc, picked, what, v);
     if (what === 'soak') o.soak = !o.soak;
-    if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), $('hint').textContent = hintOf(o.tool, indoors());
+    if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), $('hint').textContent = hintOf(o.tool, indoors(), doc.whole.look);
     if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
     if (nature() && !o.live) natureAct(doc, o.nature, what, v), ghostNow();
     else if (o.tool === 'plants' && !o.live) {
@@ -839,7 +844,7 @@ function run(art: Art) {
   function typed() { if (typing) clearTimeout(typing), (typing = 0), doc.commit(); }
   $('side').addEventListener('focusout', typed);
   function startAim(aim: NonNullable<Options['aim']>) { o.aim = aim; $('hint').textContent = askText(aim); }
-  function endAim() { o.aim = undefined; $('hint').textContent = hintOf(o.tool, indoors()); }
+  function endAim() { o.aim = undefined; $('hint').textContent = hintOf(o.tool, indoors(), doc.whole.look); }
   /** Brings a thing into view. */
   function look(t: Cell) {
     const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP);
@@ -876,7 +881,7 @@ function run(art: Art) {
     if (id === 'things' && (isStory(o.thing) || isSecret(o.thing) || isSound(o.thing) || isAir(o.thing) || !fits)) o.thing = indoors() ? 'table' : dusk ? 'twilight-spruce' : 'spruce';
     if (id === 'things') o.category = CATALOGUE[o.thing].category;
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === id)));
-    $('hint').textContent = hintOf(id, indoors());
+    $('hint').textContent = hintOf(id, indoors(), doc.whole.look);
     $('side').scrollTop = 0;
     refresh();
     chip();
@@ -920,6 +925,7 @@ function run(art: Art) {
     $('waybtn').setAttribute('aria-pressed', String(on));
     $('way').hidden = !on;
     wayOf = -1;
+    if (on) checking = 'way';
     chip(), redraw();
   }
   $('waybtn').onclick = () => showWay(!ways);
@@ -932,7 +938,7 @@ function run(art: Art) {
     look(at);
     showWay(true);
   }
-  $('way').onclick = (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-show]'); if (b) showFinding(wayNow().findings[+b.dataset.show!]); };
+  $('way').onclick = (e) => { const to = (e.target as Element).closest<HTMLElement>('[data-check]'); if (to) return (checking = to.dataset.v as CheckView), tellWay(), redraw(); const b = (e.target as Element).closest<HTMLElement>('[data-show]'); if (b) showFinding(wayNow().findings[+b.dataset.show!]); };
 
   /** The map stays the way it was left. */
   const MAP_KEY = 'crazy-squad/editor-map';
@@ -956,12 +962,13 @@ function run(art: Art) {
     const found = wayNow(), wrong = [...asks(l), ...l.things.flatMap((t) => (t.inside ? asks(t.inside).map((n) => `Inside a cabin. ${n}`) : []))];
     const unopened = GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)); // the others are in the list already
     $('menu').innerHTML = `<label for="lname"><h2>Level name</h2></label><input id="lname" maxlength="40" value="${esc(l.name)}">
-      <h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight', painterly: 'Painterly Twilight' }[k]}</button>`).join('')}</div>
-      <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>
+      ${l.look === 'painterly' ? '' : `<h3>Look</h3><div class="seg" role="group" aria-label="Look">${LOOKS.filter((k) => k !== 'painterly').map((k) => `<button data-m="look" data-v="${k}" aria-pressed="${k === l.look}">${{ valley: 'Valley', summer: 'Summer', twilight: 'Twilight', painterly: '' }[k]}</button>`).join('')}</div>
+      <button class="wide" data-m="copy">Make a Painterly Twilight copy</button><p class="edited">With the newest art. This level stays as it is.</p>
+      <button class="switch" data-m="scatter" role="switch" aria-checked="${l.scatter}">Wild plants<b></b></button><p class="edited">Ferns, heather and rocks grow by themselves along water, paths and cliffs.</p>`}
       ${found.findings.length || wrong.length ? `<ul class="notes">${findingsList(found)}${wrong.map((w) => `<li>${esc(w)}</li>`).join('')}</ul>` : ''}
       <button class="wide" data-m="deliver">${store.deliverLabel}</button><p id="said" class="edited" role="status">${esc(said)}</p><hr>
       ${levels.map((k, i) => `<button class="lv" data-m="open" data-v="${i}" aria-current="${i === open}">${esc(k.name)}</button>`).join('')}
-      ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[24, 'Small'], [32, 'Medium'], [48, 'Large']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
+      ${sizing ? `<h3>How big?</h3><div class="seg" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge']].map(([n, name]) => `<button data-m="new" data-v="${n}">${name}</button>`).join('')}</div>` : '<button class="wide" data-m="sizes">New level</button>'}
       <div class="row"><button class="wide" data-m="file">Open file</button><button class="wide" data-m="sample">Open sample</button></div>
       ${unopened.length ? `<h3>From the game</h3>${unopened.map((f) => `<button class="lv" data-m="game" data-v="${f}">${f.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase())}</button>`).join('')}` : ''}
       ${levels.length > 1 ? `<button class="wide danger" data-m="remove">${removing ? 'Really delete it? This can\'t be undone' : 'Delete this level'}</button>` : ''}
@@ -1001,6 +1008,7 @@ function run(art: Art) {
     const { m, v } = b.dataset;
     if (m !== 'remove') removing = false;
     if (m === 'look') doc.edit((_, l) => { const mood = readyMood(l.light, l.look === 'twilight'); l.look = v as Look; if (mood) l.light = moodLight(mood, l.look === 'twilight'); }), (o.ground = isFloor(o.ground) ? 'path' : o.ground), (o.thing = isTwilightOnly(o.thing) ? 'spruce' : o.thing), refresh();
+    if (m === 'copy') { const { level, left } = painterlyCopy(doc.whole); add(level); said = left.length ? `Left out, because there is no art for it yet: ${left.join(', ')}.` : ''; }
     if (m === 'scatter') doc.edit((_, l) => { l.scatter = !l.scatter; }), refresh();
     if (m === 'open') show(+v!);
     if (m === 'sizes') sizing = true;

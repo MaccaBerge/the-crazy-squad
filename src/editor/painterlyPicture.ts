@@ -1,9 +1,10 @@
 // The Painterly Twilight in the level editor: the same land, plants and light as in the game, drawn by the same shaders
-// (world/painterly/stage.ts) on a canvas of its own, at one px for each px of the level, and laid on the editor's enlarged.
+// (world/painterly/stage.ts) on a canvas of its own, at one px for each px of the level. It lies enlarged behind the editor's canvas, so
+// the browser never copies it.
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
+import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../world/iso';
 import { isDog, type Level, type Thing } from '../world/levelFile';
 import { steadyCloud, steadyRain, windOf } from '../world/levelWeather';
 import { isLight, type Lamp } from '../world/lighting';
@@ -58,17 +59,28 @@ export function painterlyThing(l: Level, art: Art, t: Thing): Item[] | undefined
   if (isAir(t.kind)) { const cut = art.thing[t.kind]; return [{ cut, ...p, ox: cut.w / 2, oy: cut.h / 2, scale: 1, depth: 9e9, thing: t, z, mark: true }]; }
 }
 
-export const landItems = (l: Level, art: Art): Item[] => landOf(l.grid).map((s) => slabItem(s, art));
+/** A number that changes when anything the land is drawn from does. */
+function landMark({ w, h, tiles, soil }: IsoGrid): number {
+  let n = w * 131 + h;
+  const add = (v: number) => { n = Math.imul(n ^ v, 16777619); };
+  for (const t of tiles) add(t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? 64 : 0));
+  for (const s of soil ?? []) add(s + 256);
+  return n;
+}
+let kept: { mark: number; art: Art; slabs: Slab[]; items: Item[] } | undefined; // the land worked out last: most changes leave it as it is
+const landNow = (g: IsoGrid, art: Art) => { const mark = landMark(g); if (kept?.mark !== mark || kept.art !== art) { const slabs = landOf(g); kept = { mark, art, slabs, items: slabs.map((s) => slabItem(s, art)) }; } return kept; };
+export const landItems = (l: Level, art: Art): Item[] => landNow(l.grid, art).items;
 
 /** What the picture is drawn with at one moment. */
 export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number }
 
 /** The editor's own Painterly canvas. */
 export class PainterlyScreen {
-  private readonly canvas = document.createElement('canvas');
+  readonly canvas = document.createElement('canvas');
   private readonly stage: Stage;
   private readonly textures = new WeakMap<Picture, WebGLTexture>();
   private land?: string;
+  private sent?: number; // the land the graphics card has
   private readonly gl: WebGLRenderingContext;
   lost = false;
 
@@ -91,12 +103,12 @@ export class PainterlyScreen {
     return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, alpha: i.alpha };
   }
 
-  /** Draws the level on `ctx`. `key` names the land, so it is only sent to the graphics card when it changed. */
-  draw(ctx: CanvasRenderingContext2D, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing) {
+  /** Draws the level where a canvas of this size shows it. `key` names the land, so it is only sent to the graphics card when it changed. */
+  draw(size: { width: number; height: number }, dpr: number, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing) {
     const { stage, gl } = this, left = Math.floor(-origin.x / scale), top = Math.floor(-origin.y / scale);
-    const view: View = { x: left, y: top, w: Math.ceil(ctx.canvas.width / scale) + 1, h: Math.ceil(ctx.canvas.height / scale) + 1 };
-    if (this.canvas.width < view.w || this.canvas.height < view.h || this.canvas.width > view.w * 2) (this.canvas.width = view.w), (this.canvas.height = view.h);
-    if (this.land !== key) stage.setLand(landOf(l.grid)), (this.land = key);
+    const view: View = { x: left, y: top, w: Math.ceil(size.width / scale) + 1, h: Math.ceil(size.height / scale) + 1 };
+    if (this.canvas.width !== view.w || this.canvas.height !== view.h) (this.canvas.width = view.w), (this.canvas.height = view.h);
+    if (this.land !== key) { const { mark, slabs } = landNow(l.grid, this.art); if (this.sent !== mark) stage.setLand(slabs), (this.sent = mark); this.land = key; }
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 100 > view.x && i.x - 100 < view.x + view.w && i.y + 60 > view.y && i.y - 120 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant?.wind ? { img: i.cut.img, ...poseCut(i.plant.id, windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i)) } : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
@@ -111,8 +123,10 @@ export class PainterlyScreen {
     stage.drawSprites(zones.flatMap((z) => glowAt(z, t, air.flies)).map((d) => stage.dot(d)));
     gl.viewport(0, 0, view.w, view.h);
     stage.finish({ ...view }, !s.lit);
-    ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.canvas, 0, this.canvas.height - view.h, view.w, view.h, origin.x + left * scale, origin.y + top * scale, view.w * scale, view.h * scale);
+    const k = scale / dpr, place = `translate(${(origin.x + left * scale) / dpr}px,${(origin.y + top * scale) / dpr}px)`, { style } = this.canvas;
+    if (style.transform !== place) style.transform = place;
+    if (style.width !== `${view.w * k}px`) style.width = `${view.w * k}px`;
+    if (style.height !== `${view.h * k}px`) style.height = `${view.h * k}px`;
   }
 }
 

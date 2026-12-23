@@ -1,7 +1,7 @@
 // Where levels live. Everything is kept in this browser as you work; a finished level becomes a file, written straight
 // into the game when the editor runs from the dev server, downloaded otherwise. The Mac app has its own (desktop.ts).
 
-import { fromIsoLevel, newLevel, readLevel, writeLevel, type Level, type LevelFile } from '../world/levelFile';
+import { fromIsoLevel, newPainterly, readLevel, writeLevel, type Level, type LevelFile } from '../world/levelFile';
 import { readStamp, writeStamp, type Stamp } from './area';
 import { isoRun } from '../world/isoRun';
 import { isoTestLevel } from '../world/isoTestLevel';
@@ -52,7 +52,7 @@ export class BrowserStore implements LevelStore {
       if (levels.length < data.levels.length || stamps.length < (data.stamps?.length ?? 0)) this.storage.setItem(`${KEY}/backup`, saved); // never lose what couldn't be read
       if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)), stamps };
     }
-    return { levels: [sampleLevel(), newLevel('My first level')], open: 0, stamps: [] };
+    return { levels: [newPainterly('My first level'), sampleLevel()], open: 0, stamps: [] };
   }
 
   save(levels: Level[], open: number, stamps: Stamp[]) {
