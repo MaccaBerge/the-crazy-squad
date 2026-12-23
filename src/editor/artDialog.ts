@@ -73,7 +73,7 @@ export class ArtDialog {
     if (!files.length) return;
     if (!this.root.open) this.show();
     this.tab = 'new';
-    try { const before = new Set(this.lib.inbox.map((n) => n.key)), n = await this.lib.bring(files); (this.said = n ? `${n === 1 ? '1 asset' : `${n} assets`} came in.` : 'There is no art in that. It takes pictures (PNG) with their descriptions, or a ZIP file with both.'), (this.at = this.lib.inbox.find((k) => !before.has(k.key))?.key ?? this.at); } catch (e) { this.said = (e as Error).message; }
+    try { const before = new Set(this.lib.inbox.map((n) => n.key)), n = await this.lib.bring(files), had = Math.min(n, this.lib.had), came = n - had; (this.said = n ? [came && `${came === 1 ? '1 asset' : `${came} assets`} came in.`, had && `${had === 1 ? '1 is' : `${had} are`} in the library already.`].filter(Boolean).join(' ') : 'There is no art in that. It takes pictures (PNG) with their descriptions, or a ZIP file with both.'), (this.at = this.lib.inbox.find((k) => !before.has(k.key))?.key ?? this.at); } catch (e) { this.said = (e as Error).message; }
     void this.draw();
   }
 

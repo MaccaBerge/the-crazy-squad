@@ -38,6 +38,8 @@ export class Library {
   private readonly known = new Map<string, { url: string; mark: string; mirrored: string }>();
   private busy?: Promise<void>;
   private again = false;
+  /** How many the last look put away, as the library has them already. */
+  had = 0;
 
   /** `changed`: the inbox or the library is not what it was. */
   constructor(private readonly changed: () => void, private readonly art?: ArtFolder) {}
@@ -92,7 +94,10 @@ export class Library {
       next.push(old.get(w.key) ?? this.open({ key: w.key, stem: w.stem, png: w.png, came: w.text ?? '' }, w.text));
     }
     if (gone.length) await unwait(...gone);
-    this.inbox = (await Promise.all(next)).sort((a, b) => a.stem.localeCompare(b.stem));
+    // A picture the library has under the same id is a copy that was left over, such as in the folder after its ZIP was dragged in.
+    const all = await Promise.all(next), known = all.filter((n) => { const o = this.others.find((o) => o.id === n.draft.id); return !!n.mark && o?.mark === n.mark && !this.cardOf(o.id)?.retired; });
+    await this.away(known), (this.had = known.length);
+    this.inbox = all.filter((n) => !known.includes(n)).sort((a, b) => a.stem.localeCompare(b.stem));
     for (const n of this.inbox) this.check(n);
     this.changed();
   }
@@ -159,11 +164,15 @@ export class Library {
   }
   /** Takes it out of the inbox. In the art folder it moves to "done". */
   async drop(list: readonly New[]) {
+    await this.away(list);
+    this.inbox = this.inbox.filter((n) => !list.includes(n));
+    await this.look();
+  }
+
+  private async away(list: readonly New[]) {
     const names = list.flatMap((n) => (n.folder !== undefined ? [n.folder] : []));
     if (names.length) await this.art!.done([...new Set(names)]);
     if (list.length) await unwait(...list.map((n) => n.key));
-    this.inbox = this.inbox.filter((n) => !list.includes(n));
-    await this.look();
   }
 
   private async put(card: Card, png: Uint8Array<ArrayBuffer>) {
