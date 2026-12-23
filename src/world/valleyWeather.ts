@@ -12,6 +12,7 @@ import { lampLight, tintLit, type Lit } from './lamps';
 import { steadyCloud, type LevelWeather } from './levelWeather';
 import { lampPower, MIST_BANKS, mistAt, moodSky, multiply, phaseAt, underCloud, windowPower, type Lamp, type LevelLight } from './lighting';
 import { ValleyClock, daySeconds, shadowAt } from './valleyClock';
+import { give } from './valleyNature';
 
 type Image = Phaser.GameObjects.Image;
 type Caster = Image | Phaser.GameObjects.Sprite;
@@ -162,8 +163,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     for(const img of foliage) {
       if(Math.abs(img.x-view.centerX)>view.width/2+70 || Math.abs(img.y-view.centerY)>view.height/2+110) continue;
       const gust=windAt(img.x,img.y);
-      const tall=img.height>100;
-      img.rotation=(gust.x+.04*Math.sin(t*3+img.x))*(tall ? .12 : .44);
+      img.rotation=(gust.x+.04*Math.sin(t*3+img.x))*give(img.height);
     }
     const sun=shadowAt(clock.phase);
     const rayAngle=rayLean(sun.angle);

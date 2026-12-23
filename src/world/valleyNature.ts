@@ -12,6 +12,8 @@ export const twilightArt = ['oak', 'pine', 'sapling', 'young-birch', 'shrub', 'b
 export type ValleyArt = typeof valleyArt[number] | typeof twilightArt[number];
 export const plantArt: readonly ValleyArt[] = [...valleyArt, ...twilightArt];
 export const isTwilightOnly = (kind: string) => (twilightArt as readonly string[]).includes(kind);
+/** How far a plant tilts in the wind, in radians at full wind, by its picture's height. A bush's top moves no further than a fern's, however big the bush is drawn. */
+export const give = (height: number) => (height > 100 ? 0.12 : 0.44 * Math.min(1, 40 / height));
 /** What a wild plant is drawn as. The twilight look has smaller ones for plants that grow by themselves. */
 export const wildArt = (kind: ValleyArt, twilight: boolean): ValleyArt => !twilight ? kind : kind === 'heather' ? 'blueberry' : kind === 'granite' ? 'stones' : kind;
 /** The game's texture for a plant. The start of the name says whether it has roots and sways, which others look at. */

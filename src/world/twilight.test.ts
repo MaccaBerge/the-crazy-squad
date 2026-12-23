@@ -3,6 +3,7 @@ import { paint } from '../editor/edit';
 import { stamp, take } from '../editor/area';
 import { tileAt } from './iso';
 import { newLevel, readLevel, writeLevel } from './levelFile';
+import { give } from './valleyNature';
 import { cornersOf, FIELD, isBare, paintGround, PIECE } from './twilight';
 
 const level = () => { const l = newLevel('t', 16); l.look = 'twilight'; return l; };
@@ -62,4 +63,11 @@ describe('twilight ground', () => {
     stamp(l, s, { x: 9, y: 9, w: 4, h: 4 }, true);
     expect(tileAt(l.grid, 11, 11)!.floor).toBe('wet');
   });
+});
+
+it('a big bush moves no further in the wind than a small one', () => {
+  const top = (height: number) => give(height) * height;
+  expect(top(90)).toBeCloseTo(top(40));
+  expect(give(32)).toBe(0.44);
+  expect(give(192)).toBe(0.12);
 });
