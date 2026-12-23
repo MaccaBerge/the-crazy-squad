@@ -5,6 +5,6 @@
   "workers_dev": true,
   "durable_objects": { "bindings": [{ "name": "PROJECT", "class_name": "SharedProject" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["SharedProject"] }],
-  // Neither is a secret. GITHUB_APP_ID is the "App ID" of the Crazy Squad Editor GitHub App; until it is filled in, nobody can be admin.
-  "vars": { "ADMIN_GITHUB_ID": "72506241", "GITHUB_APP_ID": "" }
+  // Neither is a secret. GITHUB_APP_ID is the "App ID" of the Crazy Squad Editor GitHub App; without it, nobody can be admin.
+  "vars": { "ADMIN_GITHUB_ID": "72506241", "GITHUB_APP_ID": "6363542" }
 }
