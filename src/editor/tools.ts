@@ -33,28 +33,24 @@ export const toolsFor = (indoors: boolean) => TOOLS.filter((t) => !indoors || t.
 export const nameIn = (id: ToolId, indoors: boolean) => (id === 'land' && indoors ? 'Floor' : TOOLS.find((t) => t.id === id)!.name);
 
 const HINTS: Record<Mode, string> = {
-  select: 'Click something to change it, or drag it. Hold ⇧ and drag to copy it. Hold ⌘ and drag to choose several.',
-  ground: 'Drag to paint. Hold ⌥ and click to use what is under the pointer.',
-  height: 'Hold and drag up or down. A click raises one step, ⇧ click lowers.',
-  snow: 'Drag to paint snow. Hold ⌥ and click to use the depth under the pointer.',
-  plants: 'Drag to plant. Then change the settings, and the plants follow.',
-  single: 'Click anywhere to plant one, or drag it in from the right. Hold ⇧ to line it up with the grid.',
-  build: 'Click the level to place, or drag something in from the right. Hold ⇧ to line it up with the grid.',
-  enemies: 'Click a dog or a group to change it, or pick a new one on the right.',
-  goals: 'Pick what to put down on the right, or click one that is there to change it.',
-  story: 'Click a story piece to change it, or pick a new one on the right.',
-  effects: 'Click anywhere to place light, mist or sound. Hold ⇧ to line it up with the grid.',
-  erase: 'Click or drag over plants, enemies, stairs and bridges. The ground stays.',
+  select: 'Click something to change it|⇧ drag copies|⌘ drag chooses several',
+  ground: 'Drag to paint|⌥ click uses what is under the pointer',
+  height: 'Hold and drag up or down|⇧ click lowers one step',
+  snow: 'Drag to paint snow|⌥ click uses the depth under the pointer',
+  plants: 'Drag to plant. The plants follow the settings after',
+  single: 'Pick something on the right, or click one that is there',
+  build: 'Pick something on the right, or click one that is there',
+  enemies: 'Pick one on the right, or click one that is there',
+  goals: 'Pick one on the right, or click one that is there',
+  story: 'Pick one on the right, or click one that is there',
+  effects: 'Pick light, air or sound on the right, or click one that is there',
+  erase: 'Click or drag over what should go. The ground stays',
 };
-const INSIDE: Partial<Record<Mode, string>> = {
-  effects: 'Click the floor to place a sound. Click one that is there to change it.',
-  select: 'Click something to change it, or drag it.',
-  ground: 'Drag to lay floor. The walls follow by themselves.',
-  build: 'Click the floor to place, or drag something in from the right.',
-  erase: 'Click or drag over what should go. The floor stays.',
-};
-/** What to do now. Inside a building there is a floor to click, not a level. */
-export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return') => (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? `Drag to pick an area. ${plant || 'The Plant button'} plants it, Esc lets it go.` : HINTS[m]);
+const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to change it, or drag it', ground: 'Drag to lay floor. The walls follow by themselves', erase: 'Click or drag over what should go. The floor stays' };
+/** A name in the middle of a sentence. */
+export const lower = (name: string) => (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
+/** What to do now, in the parts hint.ts draws. `hand`: what the next click places, by name. */
+export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return', hand?: string) => (hand ? `Click the ${indoors ? 'floor' : 'level'} to place the ${lower(hand)}|⇧ lines up with the grid|Esc stops` : (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? `Drag to pick an area${plant ? `|${plant}: plants it` : ''}|Esc lets it go` : HINTS[m]));
 
 /** The Painterly Twilight has more plants than one page holds. */
 export const PLANT_CATEGORIES = ['Trees', 'Bushes', 'Rocks', 'Small'] as const;

@@ -31,7 +31,7 @@ import { guardsOf, letGo, natured, startNature } from './nature';
 import { framed, readTurn, turned } from '../world/painterly/turn';
 import { TURNING } from './shapeTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
-import { flora, isFlora, isMaterial, isSolidFlora, looksOf } from '../world/painterly/pack';
+import { flora, headOf, isFlora, isMaterial, isSolidFlora, looksOf } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
 import { painterlyCopy } from '../world/painterly/convert';
@@ -63,10 +63,12 @@ import { drawWay, stopAt, tipOf } from './wayView';
 import { check, checkPanel, drawCheck, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
-import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
+import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey } from './chrome';
 import { levelMenu, sharePanel } from './levelMenu';
+import { hintHtml } from './hint';
+import { keepLately, readLately, used, type Chip } from './palette';
 import { SettingsDialog, type PageId } from './settingsDialog';
 import { Hub } from './github';
 import { usedIn } from '../library/pictures';
@@ -91,7 +93,7 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels, { tags } = saved;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], edited, refused);
-  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', category: 'Plants', armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, fill: false, pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -103,7 +105,7 @@ function run(art: Art) {
     looked = look;
     if (dusk !== isMaterial(o.ground) && o.ground !== 'water') o.ground = dusk ? 'trail' : 'path';
     if (o.ground === 'tall' && dusk) o.ground = 'trail';
-    if (!offered(o.thing, indoors(), look)) (o.thing = dusk ? 'twilight-spruce' : 'spruce'), (o.category = CATALOGUE[o.thing].category);
+    if (!offered(o.thing, indoors(), look)) (o.thing = dusk ? 'twilight-spruce' : 'spruce'), (o.armed = false);
     letGo(o.nature), (o.watching = false);
     lastMode.land = 'ground';
     rail();
@@ -134,7 +136,7 @@ function run(art: Art) {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing) typed(), closePops(), void artBox.bring(files); });
 
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), showPanel(), redraw());
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), showPanel(), sayHint(false), redraw());
   /** Several things are only chosen in Select, and while they are there. */
   function keepGroup() { if (!o.group.size) return; const all = new Set(doc.level.things); if (picked || o.mode !== 'select' || o.copying.stamp || o.copying.area || [...o.group].some((t) => !all.has(t))) o.group = new Set(); }
   /** Undo makes every thing anew. Those that were chosen stay it, as long as nothing came or went. */
@@ -318,11 +320,11 @@ function run(art: Art) {
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
-  const arms = (mode: Mode) => mode === 'story' || mode === 'enemies' || mode === 'goals';
+  const arms = (mode: Mode) => mode === 'single' || mode === 'build' || mode === 'effects' || mode === 'story' || mode === 'enemies' || mode === 'goals';
   /** Clicking the level puts down `o.thing`. */
-  const placing = () => o.side !== 'level' && (o.mode === 'single' || o.mode === 'build' || o.mode === 'effects' || (arms(o.mode) && o.armed));
+  const placing = () => o.side !== 'level' && arms(o.mode) && (o.armed || !!carry?.on);
   /** Things a tool picks when they are clicked, and places anywhere else. */
-  const own = (t?: Thing) => !!t && ((o.mode === 'effects' && (isAir(t.kind) || t.kind === 'sunbeam' || isSound(t.kind))) || (o.mode === 'build' && isLight(t.kind)) || (o.mode === 'goals' && (CATALOGUE[t.kind].category === 'Squad' || t.kind === 'treat')));
+  const own = (t?: Thing) => !!t && ((!o.armed && (o.mode === 'single' || o.mode === 'build') && homeOf(t.kind) === o.mode) || (o.mode === 'effects' && (isAir(t.kind) || t.kind === 'sunbeam' || isSound(t.kind))) || (o.mode === 'build' && isLight(t.kind)) || (o.mode === 'goals' && (CATALOGUE[t.kind].category === 'Squad' || t.kind === 'treat')));
   /** The tool that sets up what stands here, if it is one with settings of its own. */
   const setter = (t?: Thing): 'story' | 'enemies' | 'goals' | undefined => (!t ? undefined : isStory(t.kind) ? 'story' : isSecret(t.kind) ? 'goals' : isEnemy(t.kind) ? 'enemies' : undefined);
   /** An area of the level is picked, or a copy of one is in the hand. */
@@ -736,6 +738,7 @@ function run(art: Art) {
     const made = place(doc.level, o.thing, h.x, h.y, h.off);
     if (made) doc.touch();
     if (made && isFlora(o.thing)) { const all = looksOf(o.thing); o.thing = all[Math.floor(Math.random() * all.length)]; } // the next one may look different
+    if (made) keepLately((o.lately = used(o.lately, isFlora(o.thing) ? headOf(o.thing) : o.thing)));
     if (!made || made === true) return;
     settle(made);
     const tool = setter(made);
@@ -805,9 +808,16 @@ function run(art: Art) {
   /** Takes a thing in the hand, with the tool it belongs to. */
   function inHand(kind: Options['thing']) {
     const mode = homeOf(kind);
-    (o.thing = kind), (o.category = CATALOGUE[kind].category), (picked = undefined);
+    (o.thing = kind), (picked = undefined);
     setMode(mode);
-    (o.armed = arms(mode)), refresh();
+    takeUp(true), refresh();
+  }
+  /** Takes `o.thing` in the hand, or lets it go. In a narrow window the options fold away meanwhile, so the level shows. */
+  function takeUp(on: boolean) {
+    o.armed = on && arms(o.mode);
+    if (o.armed && document.documentElement.classList.contains('slim')) o.mini ??= 'while placing';
+    if (!o.armed && o.mini === 'while placing') delete o.mini;
+    sayHint();
   }
   /** One dab of a brush. */
   let dries = false; // this stroke began on water, and turns it into land
@@ -892,7 +902,7 @@ function run(art: Art) {
     if (all && !on && !indoors()) return (picked = undefined), (drag = { kind: 'area', from: { x: h.x, y: h.y } }), refresh();
     if (all || mine || (arms(o.mode) && !o.armed)) {
       if (on) o.side = undefined; // its settings take the place of what is wrong
-      if (mine) o.armed = false;
+      if (mine) takeUp(false);
       picked = all || mine ? on : undefined;
       drag = picked ? { kind: 'move', thing: picked, start: at, moved: false, grab: isLoose(picked.kind) ? held(picked, at) : undefined } : { kind: 'pan', last: at };
       if (picked) doc.begin();
@@ -1019,7 +1029,7 @@ function run(art: Art) {
     if (grip && picked) typed(), (drag = { kind: 'turn', thing: picked, way: grip.side, from: wayTo(at, grip.at), was: readTurn(picked.turn) }), doc.begin();
     else if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
     else if (e.button || space || !hover) drag = { kind: 'pan', last: at, ...(e.button || space || o.side ? {} : { from: at }) };
-    else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || placing())) eyedrop(at, hover);
+    else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || arms(o.mode))) eyedrop(at, hover);
     else press(e, hover);
     chip(), sayPointer();
     redraw();
@@ -1135,6 +1145,7 @@ function run(art: Art) {
     if (what === 'listen') return hear(v);
     if (what === 'settings') return v && (o.settings = v as SettingsTab), openSide('level');
     if (o.live || o.side === 'level') return settingsAct(what, v, held);
+    if (what === 'seek') return (o.query = v), panel.found(o, doc.level);
     if (what === 'goto') return typed(), goTo(+v);
     if (o.side === 'checks') return what === 'done' ? showWay(false) : undefined;
     if (what === 'tab') return setTab(v);
@@ -1166,8 +1177,9 @@ function run(art: Art) {
     if (what === 'auto') o.auto = !o.auto;
     if (what === 'size') (o.fill = v === 'fill'), (o.size = +v || o.size);
     if (what === 'pull') o.pull = v === 'true';
-    if (what === 'thing') { if (carried) return; (o.thing = v as Options['thing']), (o.armed = arms(o.mode)), (picked = undefined); }
-    if (what === 'category') (o.category = v as Category), (o.thing = inCategory(o.category, indoors(), doc.whole.look)[0]);
+    if (what === 'thing') { if (carried) return; const again = o.armed && o.thing === v; (o.thing = v as Options['thing']), (picked = undefined), takeUp(!again); }
+    if (what === 'chip') (o.chip = v as Chip), (o.query = ''), ($('side').scrollTop = 0);
+    if (what === 'mini') { if (o.mini) delete o.mini; else o.mini = 'by hand'; }
     if (what === 'floor') o.floor = v === 'true';
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
@@ -1262,7 +1274,14 @@ function run(art: Art) {
   $('side').addEventListener('focusout', typed);
   function startAim(aim: NonNullable<Options['aim']>) { o.aim = aim; $('hint').textContent = askText(aim); }
   function endAim() { o.aim = undefined; sayHint(); }
-  function sayHint() { $('hint').textContent = o.side === 'level' ? (indoors() ? 'This is for the whole room.' : 'This is for the whole level. Drag to look around.') : hintOf(o.mode, indoors(), doc.whole.look, keys.first('plant')); }
+  let hinted = '';
+  /** `again`: also when it says the same, over a message that is shown there. */
+  function sayHint(again = true) {
+    if (!again && (o.aim || carry?.on || o.watching)) return;
+    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it|⇧ drag copies|Esc lets go` : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined);
+    const text = o.side === 'level' ? (inside ? 'This is for the whole room' : 'This is for the whole level. Drag to look around') : plain;
+    if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
+  }
   /** Brings a thing into view. */
   function look(t: Cell | Thing) {
     const f = middle(t), p = project(f.x, f.y, (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP);
@@ -1303,7 +1322,7 @@ function run(art: Art) {
     setMode(id === 'land' ? (indoors() ? 'ground' : lastMode.land) : id === 'nature' ? lastMode.nature : id);
   }
   function setMode(mode: Mode, keepsCopy = false) {
-    if (mode !== o.mode) (planting = undefined), letGo(o.nature), (o.armed = false), (o.aim = undefined);
+    if (mode !== o.mode) (planting = undefined), letGo(o.nature), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), delete o.mini;
     quiet(), (o.watching = false), (o.side = undefined);
     if (!keepsCopy) o.copying = { ground: o.copying.ground };
     o.mode = mode;
@@ -1311,10 +1330,8 @@ function run(art: Art) {
     if (tool === 'land' || tool === 'nature') lastMode[tool] = mode;
     if (mode !== 'select' && !(picked && (setter(picked) === mode || own(picked)))) picked = undefined;
     if (mode === 'single' || mode === 'build' || mode === 'effects') {
-      // Each of these has something in the hand at once.
       const fits = (k: Options['thing']) => homeOf(k) === mode && offered(k, indoors(), look), first = (['lantern', 'air-beam', 'sunbeam', 'twilight-spruce', 'spruce', ...placeables()] as const).find(fits);
-      if (!fits(o.thing) && first) o.thing = first;
-      if (mode === 'single') o.category = CATALOGUE[o.thing].category;
+      if (!fits(o.thing) && first) o.thing = first; // something that belongs here, ready to be picked
     }
     document.querySelectorAll<HTMLElement>('#rail button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
     sayHint();
@@ -1660,7 +1677,7 @@ function run(art: Art) {
     else if (copying() && !drag) hold(undefined);
     else if (o.group.size && !drag) gather([]);
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
-    else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), (o.armed = false)), refresh();
+    else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), takeUp(false)), refresh();
   });
   addEventListener('keyup', (e) => { if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
   addEventListener('blur', () => { (space = choosing = false), (view.style.cursor = ''), redraw(); });

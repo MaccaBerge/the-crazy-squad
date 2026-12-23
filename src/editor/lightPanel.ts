@@ -9,7 +9,7 @@ import type { Room } from '../world/rooms';
 import type { LevelDoc } from './document';
 import type { Options } from './panel';
 import { CATALOGUE } from './tools';
-import { fold, seg, slider, toggle } from './widgets';
+import { acts, fold, heading, seg, slider, toggle } from './widgets';
 
 const FIRST = 3; // the slider runs from the small hours, so night comes last, as in the row above it
 const MIST_NAMES: Record<Mist, string> = { natural: 'Natural', none: 'None', thick: 'Thick' };
@@ -63,13 +63,12 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** One lamp or sunbeam, picked in the level. */
 export function lampPanel(t: Thing): string {
-  const head = `<section><div class="bar"><h2>${CATALOGUE[t.kind].name}</h2><button class="tiny" data-act="done" aria-label="Close" title="Close"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>`;
-  const foot = '<section><div class="row"><button class="wide" data-act="copy">Copy</button><button class="wide" data-act="remove">Remove</button></div></section>';
-  if (!isLight(t.kind)) return `${head}<p>Shines by day, most in the evening, and leans with the sun. How strong they are is set for the whole level, in Level settings.</p></section>${foot}`;
+  const head = `<section>${heading(CATALOGUE[t.kind].name)}${acts('copy', 'remove')}`;
+  if (!isLight(t.kind)) return `${head}<p>Shines by day, most in the evening, and leans with the sun. How strong they are is set for the whole level, in Level settings.</p></section>`;
   const l = readLamp(t.lamp);
   return `${head}<h3>Colour</h3><div class="dots" role="group" aria-label="Colour">${(Object.keys(LAMP_COLOURS) as LampColour[]).map((c) => `<button data-act="colour" data-v="${c}" aria-pressed="${c === l.colour}" aria-label="${COLOUR_NAMES[c]}" title="${COLOUR_NAMES[c]}" style="--dot:${hex(LAMP_COLOURS[c].air)}"></button>`).join('')}</div></section>
     <section>${slider('reach', 'Reach', l.reach, LAMP_RANGES.reach, 'share')}${slider('bright', 'Brightness', l.bright, LAMP_RANGES.bright, 'share')}${toggle('steady', 'Flickers', !l.steady)}
-      ${writeLamp(l) ? '<button class="wide" data-act="usual">Back to normal</button>' : ''}</section>${foot}`;
+      ${writeLamp(l) ? '<button class="wide" data-act="usual">Back to normal</button>' : ''}</section>`;
 }
 
 export function lampAct(doc: LevelDoc, t: Thing, what: string, v: string) {

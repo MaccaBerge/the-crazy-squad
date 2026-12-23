@@ -89,7 +89,15 @@ body:has(#views:not([hidden])):not(.playing) #side{display:none}
 #hits button{flex:none;min-height:48px;padding:4px 8px;display:flex;align-items:center;gap:12px;text-align:left}#hits button:focus-visible{outline-offset:-2px}#hits i{width:34px;height:36px;display:grid;place-items:center;flex:none}#hits canvas{max-width:34px;max-height:36px;object-fit:contain;image-rendering:pixelated}#hits span{flex:1}#hits small{color:var(--soft);font-size:14px}
 dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:4px 0 0;font-size:14px}dt{font-weight:600}dd{margin:0;color:var(--soft)}
 #zoom{right:12px;bottom:12px}
-#hint{left:50%;bottom:12px;transform:translateX(-50%);padding:8px 16px;font-size:14px;color:var(--ink);width:max-content;max-width:min(560px,var(--room,560px));min-height:52px;display:grid;place-items:center;text-align:center;pointer-events:none}#hint.none{visibility:hidden}
+#hint{left:50%;bottom:12px;transform:translateX(-50%);padding:0 16px;font-size:14px;color:var(--ink);width:max-content;max-width:min(640px,var(--room,640px));min-height:52px;display:flex;align-items:center;gap:16px;pointer-events:none}#hint.none{visibility:hidden}#hint .extra{color:var(--soft);white-space:nowrap;flex:none}#hint kbd{font:600 13px/20px 'Figtree Variable',system-ui,sans-serif;background:var(--raise);border-radius:4px;padding:0 8px;margin-right:4px;color:var(--ink);display:inline-block}#hint:has(.extra:not([hidden]))>:first-child{white-space:nowrap;flex:none}
+/* What can be done with what is picked, the same row on every panel */
+.acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-bottom:4px}.acts button{background:var(--raise);height:56px;font-size:13px;line-height:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}.acts button:hover{background:var(--over)}
+/* A long list of things to place */
+.seek{position:sticky;top:-16px;z-index:1;background:var(--panel);display:flex;flex-direction:column;gap:12px;margin:-8px -16px;padding:8px 16px}.chips{display:flex;gap:4px}.chips button{height:32px;padding:0 8px;font-size:14px;color:var(--soft);border-radius:16px;flex:auto}.chips button[aria-pressed=true]{background:var(--ink);color:#1c1c1c;font-weight:500}.slim .chips{gap:0;margin:0 -4px}
+#found{display:flex;flex-direction:column;gap:16px}#found .grid{grid-auto-rows:1fr}#found .pic{min-height:100px}
+/* The panel folded to its title */
+#side.mini{padding:8px 16px}#side.mini>:not(:first-child){display:none}#side>.bar .tiny{margin-right:-8px}#side>.bar:first-child{min-height:32px}
+#side .folds details:first-child{border-top:1px solid var(--line)}.lv.more{border-radius:8px;margin:-8px;width:calc(100% + 16px)}
 #chip{position:fixed;pointer-events:none;background:#111c;color:#fff;border-radius:6px;padding:3px 9px;font-size:14px;font-weight:500;white-space:nowrap}
 #chip.no{background:#8e3a2c}
 #playbar{left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:4px 4px 4px 16px;white-space:nowrap}

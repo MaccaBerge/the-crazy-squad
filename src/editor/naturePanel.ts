@@ -10,8 +10,8 @@ import type { LevelDoc } from './document';
 import { stand } from './edit';
 import { dropGrove, growAll, letGo, plantGrove, type NatureOptions } from './nature';
 import { esc } from './storyPanel';
-import { CATALOGUE, homeOf } from './tools';
-import { fold, heading, seg, slider, toggle } from './widgets';
+import { CATALOGUE, homeOf, lower } from './tools';
+import { acts, fold, heading, seg, slider, toggle } from './widgets';
 
 export const MATERIAL_NAMES: Record<Material, string> = { 'forest-grass': 'Forest grass', 'deep-floor': 'Deep forest', 'packed-earth': 'Packed earth', trail: 'Trail', 'rocky-ground': 'Rocky ground', 'wet-ground': 'Wet ground' };
 const LAYERS = { solids: 'Trees and boulders', shrubs: 'Bushes', details: 'Small plants', keepClear: 'Keep trails clear' } as const;
@@ -60,13 +60,14 @@ export function natureAct(doc: LevelDoc, n: NatureOptions, what: string, v: stri
 export function floraPanel(t: Thing): string {
   const a = flora(t.kind as FloraId), off = !!(t.dx || t.dy), arrow = (v: string, name: string, d: string) => `<button class="wide" data-act="nudge" data-v="${v}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`;
   const missing = isUnknown(t.kind), planted = homeOf(t.kind) === 'single';
-  return `<section>${heading(CATALOGUE[t.kind].name)}<div class="pic"><canvas data-art="thing:${t.kind}"></canvas></div>
-      ${looksOf(t.kind as FloraId).length > 1 ? '<button class="wide" data-act="flora-next">Another look</button>' : ''}<p>${missing ? 'This is from the art library, but its picture is not here yet. It comes with an update, or when it is added on this computer.' : a.collision.length ? 'Nobody walks through the ringed part.' : a.card?.lies ? 'The squad walks on it.' : 'The squad walks through it.'}</p>${a.card ? '<button class="wide" data-act="art-card">Change it in the art library</button>' : ''}</section>
-    ${a.card?.action?.does === 'read' ? `<section><h3>What it says</h3><textarea id="florasays" data-act="flora-says" rows="4" maxlength="${WORDS}" placeholder="${esc(a.card.action.text || 'A new line starts a new page.')}" aria-label="What it says">${esc(t.says ?? '')}</textarea><p>The squad reads it with F.${a.card.action.text ? ' Leave it empty, and it says the same as all of them.' : ''}</p></section>` : ''}
-    <section><h3>Move it a little</h3><div class="row">${arrow('-1,0', 'Left', 'm14 6-6 6 6 6')}${arrow('1,0', 'Right', 'm10 6 6 6-6 6')}${arrow('0,-1', 'Up', 'm6 14 6-6 6 6')}${arrow('0,1', 'Down', 'm6 10 6 6 6-6')}</div>
-      <p>Or use the arrow keys. It can stand anywhere, off the grid too.</p>${off ? '<button class="wide" data-act="flora-middle">Middle of the tile</button>' : ''}</section>
-    <section>${slider('flora-turn', 'Turned', readTurn(t.turn), [-180, 180], 'turn', 5)}<p>Or drag the round handle on its box. ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} turns it in finer steps, Shift by 45°.</p>${t.turn ? '<button class="wide" data-act="flora-straight">Straight</button>' : ''}</section>
-    <section>${planted ? `${toggle('flora-lock', 'Locked', !!t.locked)}<p>A locked plant stays when its area is grown again.</p>` : ''}<div class="row"><button class="wide" data-act="flip">Flip</button><button class="wide" data-act="copy">Copy</button></div><button class="wide" data-act="remove">Remove</button></section>`;
+  const name = CATALOGUE[t.kind].name, says = a.card?.action?.does === 'read' && a.card.action, turned = readTurn(t.turn);
+  return `<section>${heading(esc(name))}${acts(a.card?.mirror !== false && 'flip', looksOf(t.kind as FloraId).length > 1 && 'flora-next', 'copy', 'remove')}
+      <p>${missing ? 'This is from the art library, but its picture is not here yet. It comes with an update, or when it is added on this computer.' : a.collision.length ? 'Nobody walks through the ringed part.' : a.card?.lies ? 'The squad walks on it.' : 'The squad walks through it.'}</p></section>
+    ${says ? `<section><h3>What it says</h3><textarea id="florasays" data-act="flora-says" rows="4" maxlength="${WORDS}" placeholder="${esc(says.text || 'A new line starts a new page.')}" aria-label="What it says">${esc(t.says ?? '')}</textarea><p>The squad reads it with F.${says.text ? ' Leave it empty, and it says the same as all of them.' : ''}</p></section>` : ''}
+    ${planted ? `<section>${toggle('flora-lock', 'Locked', !!t.locked)}<p>A locked plant stays when its area is grown again.</p></section>` : ''}
+    <div class="folds">${fold('exact', 'Exact position', `${slider('flora-turn', 'Turned', turned, [-180, 180], 'turn', 5)}<h3>Move it a little</h3><div class="row">${arrow('-1,0', 'Left', 'm14 6-6 6 6 6')}${arrow('1,0', 'Right', 'm10 6 6 6-6 6')}${arrow('0,-1', 'Up', 'm6 14 6-6 6 6')}${arrow('0,1', 'Down', 'm6 10 6 6 6-6')}</div>
+      ${off || turned ? `<div class="row">${turned ? '<button class="wide" data-act="flora-straight">Straight</button>' : ''}${off ? '<button class="wide" data-act="flora-middle">Middle of the tile</button>' : ''}</div>` : ''}<p>Or drag it, and the round handle on its box to turn it. The arrow keys move it too.</p>`)}</div>
+    ${a.card ? `<button class="lv more" data-act="art-card"><span>Change every ${esc(lower(name))}<small>Opens it in the art library</small></span></button>` : ''}`;
 }
 /** Turns it round its foot. It is changed by hand then, so growing its area again leaves it alone. */
 export function turnThing(t: Thing, deg: number) { const to = readTurn(deg); delete t.made; if (to) t.turn = to; else delete t.turn; }

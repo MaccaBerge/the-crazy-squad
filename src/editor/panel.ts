@@ -33,8 +33,9 @@ import type { MixName } from './grow';
 import { readPlant, type PlantColour } from '../world/plants';
 import { isTree } from '../world/valleyNature';
 import { snowPanel } from './snowPanel';
-import { CATALOGUE, inCategory, nameFor, BUILD_CATEGORIES, PLANT_CATEGORIES, type Category, type Mode } from './tools';
-import { card, fold, folded, heading, moved, seg, tabs, toggle } from './widgets';
+import { allOf, CHIPS, latelyOf, LONG, shown, type Chip } from './palette';
+import { CATALOGUE, inCategory, nameFor, type Category, type Mode } from './tools';
+import { acts, card, fold, folded, heading, moved, seg, tabs, toggle } from './widgets';
 
 export interface Options {
   mode: Mode;
@@ -47,8 +48,11 @@ export interface Options {
   fill: boolean;
   pull: boolean; // Land: pull heights, or level them out
   thing: Placeable;
-  category: Category;
-  armed: boolean; // Story, Enemies and Goals: clicking the level puts down `thing`
+  chip: Chip; // which kind of thing Build and Nature show
+  query: string; // what is searched for there
+  lately: string[]; // what was placed last
+  mini?: 'by hand' | 'while placing'; // the panel is folded to its title
+  armed: boolean; // `thing` is in the hand: clicking the level puts it down
   aim?: Aim; // Story and Enemies: a click on the level answers this
   live?: boolean; // the game is running and the panel shows its settings
   hears?: Listening; // what is being listened to while building
@@ -88,9 +92,23 @@ export class Panel {
   show(o: Options, l: Level, picked?: Thing, checks = '') {
     const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
     this.root.innerHTML = o.live || o.side === 'level' ? settingsPanel(o, l) : o.side === 'checks' ? checks : picked ? this.picked(o, l, picked) : this.tool(o, l);
+    this.titled(o, l, picked);
     this.paint(this.root, o, l.look);
     if (focused) this.root.querySelector<HTMLInputElement>(`#${focused}`)?.focus();
   }
+  /** A tool's own panel folds to its title, which says what is in the hand then. */
+  private titled(o: Options, l: Level, picked?: Thing) {
+    const h = !picked && !o.live && !o.side && this.root.querySelector('h2'), mini = !!h && !!o.mini;
+    this.root.classList.toggle('mini', mini);
+    if (!h || h.closest('.bar')) return;
+    const bar = document.createElement('div'), name = mini ? 'Show the options' : 'Fold away';
+    bar.className = 'bar';
+    if (mini && o.armed) h.textContent = nameFor(o.thing, l.look);
+    this.root.prepend(bar), bar.append(h);
+    bar.insertAdjacentHTML('beforeend', `<button class="tiny" data-act="mini" aria-expanded="${!mini}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24"><path d="${mini ? 'm6 9 6 6 6-6' : 'm6 15 6-6 6 6'}"/></svg></button>`);
+  }
+  /** Only what is found, so the search field stays as it is. */
+  found(o: Options, l: Level) { const box = this.root.querySelector<HTMLElement>('#found'); if (box) (box.innerHTML = this.results(o, l)), this.paint(box, o, l.look); }
   /** Draws the pictures on the buttons in `root`. */
   paint(root: HTMLElement, o: Options, look: Look) { root.querySelectorAll<HTMLCanvasElement>('canvas[data-art]').forEach((c) => this.draw(c, o, look)); }
 
@@ -133,17 +151,28 @@ export class Panel {
 
   private nature(o: Options, l: Level) {
     const painterly = l.look === 'painterly', now = o.mode === 'single' ? 'single' : painterly ? (o.nature.show === 'keep' ? 'keep' : 'area') : o.plants.show === 'wild' ? 'wild' : 'area';
-    const inside = now === 'single' ? (painterly ? seg('category', o.category, PLANT_CATEGORIES.map((c) => [c, c]), 'Kind') : '') + this.cards(o, l, inCategory(painterly ? o.category : 'Plants', false, l.look))
+    const inside = now === 'single' ? this.palette(o, l)
       : now === 'keep' ? keepPanel(o.nature) : now === 'wild' ? wildPanel(l) : painterly ? naturePanel(o.nature, l) : plantPanel(o);
     return `<h2>Nature</h2>${tabs('tab', now, [['area', 'Area'], ['single', 'Single'], painterly ? ['keep', 'Protect'] : ['wild', 'Wild']])}${inside}`;
   }
 
-  private cards = (o: Options, l: Level, kinds: Placeable[]) => `<div class="grid">${kinds.map((k) => card('thing', k, nameFor(k, l.look), k === o.thing || (isLib(o.thing) && headOf(o.thing) === k))).join('')}</div>`;
+  private cards = (o: Options, l: Level, kinds: Placeable[]) => `<div class="grid">${kinds.map((k) => card('thing', k, nameFor(k, l.look), o.armed && (k === o.thing || (isLib(o.thing) && headOf(o.thing) === k)))).join('')}</div>`;
+
+  /** Everything the tool can place. A long list gets search and kinds. */
+  private palette(o: Options, l: Level): string {
+    const all = allOf(o.mode, !!l.room, l.look);
+    if (all.length <= LONG) return this.cards(o, l, all);
+    return `<div class="seek"><input id="seek" type="search" data-act="seek" placeholder="Find, such as ${o.mode === 'build' ? 'lamp or tent' : 'tree or moss'}" aria-label="Find something to place" autocomplete="off" spellcheck="false" value="${esc(o.query)}">
+      <div class="chips" role="group" aria-label="Kind">${CHIPS[o.mode as 'build' | 'single'].map((c) => `<button data-act="chip" data-v="${c}" aria-pressed="${c === o.chip}">${c}</button>`).join('')}</div></div><div id="found">${this.results(o, l)}</div>`;
+  }
+  private results(o: Options, l: Level): string {
+    const all = allOf(o.mode, !!l.room, l.look), list = shown(all, o.mode, l.look, o.chip, o.query), lately = o.chip === 'All' && !o.query.trim() ? latelyOf(o.lately, all) : [];
+    return `${lately.length ? `<section><h3>Used lately</h3>${this.cards(o, l, lately)}</section>` : ''}<section>${lately.length ? '<h3>Everything</h3>' : ''}${list.length ? this.cards(o, l, list) : '<p>Nothing with that name.</p>'}</section>`;
+  }
 
   private build(o: Options, l: Level) {
-    const { look } = l, inside = !!l.room, build = this.cards(o, l, inCategory('Build', inside, look));
-    return inside ? `<h2>Build</h2><section><h3>Furniture</h3>${this.cards(o, l, inCategory('Furniture', true))}</section><section><h3>Lamps</h3>${build}</section>`
-      : `<h2>Build</h2>${build}<p>Click a lamp in the level to change its colour and reach.${look === 'painterly' ? ` ${MISSING.cabin}` : ''}</p>${BUILD_CATEGORIES.map((c) => { const kinds = inCategory(c, false, look); return kinds.length ? `<section><h3>${c}</h3>${this.cards(o, l, kinds)}</section>` : ''; }).join('')}`;
+    const { look } = l, lamps = l.room ? inCategory('Build', true, look) : [];
+    return l.room ? `<h2>Build</h2><section><h3>Furniture</h3>${this.cards(o, l, inCategory('Furniture', true))}</section><section><h3>Lamps</h3>${this.cards(o, l, lamps)}</section>` : `<h2>Build</h2>${this.palette(o, l)}${look === 'painterly' ? `<p>${MISSING.cabin}</p>` : ''}`;
   }
 
   private effects(o: Options, l: Level) {
@@ -156,7 +185,7 @@ export class Panel {
 
   /** Nothing is picked: what there is, and the areas that can be used again. */
   private select(o: Options, l: Level) {
-    if (o.group.size) return `<section><h2>${o.group.size} things chosen</h2><p>Drag one of them, or use the arrow keys, to move them all. Shift and drag makes copies.</p><button class="wide" data-act="group-copy">Duplicate</button><button class="wide" data-act="group-less">Remove</button><button class="wide" data-act="group-none">Let go</button></section>`;
+    if (o.group.size) return `<section>${heading(`${o.group.size} things chosen`).replace('data-act="done"', 'data-act="group-none"')}${acts('copy', 'remove').replace('data-act="copy"', 'data-act="group-copy"').replace('data-act="remove"', 'data-act="group-less"')}<p>Drag one of them, or use the arrow keys, to move them all. Shift and drag makes copies.</p></section>`;
     if (!l.room && (o.copying.stamp || o.copying.area)) return areaPanel(o.copying, l, o.stamps);
     const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
     return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>${l.look === 'painterly' ? 'plants and props' : 'plants'}</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>${savedAreas(o.stamps)}`}`;
@@ -172,8 +201,9 @@ export class Panel {
     if (isPlaced(picked.kind)) return lampPanel(picked);
     if (isSound(picked.kind)) return soundThing(o, picked);
     const plant = CATALOGUE[picked.kind].category === 'Plants';
-    const buttons = [plant ? '<button class="wide" data-act="flip">Flip</button>' : furnitureBack(picked.kind) ? '<button class="wide" data-act="turn">Turn</button>' : '', ONLY_ONE.includes(picked.kind) ? '' : '<button class="wide" data-act="copy">Copy</button>'].join('');
-    return `<section>${heading(CATALOGUE[picked.kind].name)}<div class="pic"><canvas data-art="thing:${picked.kind}${plant ? `:${readPlant(picked.plant).colour}` : ''}"></canvas></div>${plant ? `</section>${plantLook(picked)}<section>` : ''}${picked.kind === 'cabin' ? `<button class="wide go" data-act="inside">${picked.inside ? 'Edit the inside' : 'Make the inside your own'}</button><p>${picked.inside ? 'The squad goes in through the door.' : 'Until you do, the squad finds the usual cabin room behind the door.'}</p>` : ''}${buttons ? `<div class="row">${buttons}</div>` : ''}${canErase(picked) ? '<button class="wide" data-act="remove">Remove</button>' : `<p>${picked.kind === 'mat' ? 'The squad comes in and goes out here.' : 'The squad starts here when the level begins.'}</p>`}</section>`;
+    const only = ONLY_ONE.includes(picked.kind);
+    return `<section>${heading(CATALOGUE[picked.kind].name)}${acts(plant && 'flip', furnitureBack(picked.kind) && 'turn', !only && 'copy', canErase(picked) && 'remove')}
+      ${picked.kind === 'cabin' ? `<button class="wide go" data-act="inside">${picked.inside ? 'Edit the inside' : 'Make the inside your own'}</button><p>${picked.inside ? 'The squad goes in through the door.' : 'Until you do, the squad finds the usual cabin room behind the door.'}</p>` : ''}${canErase(picked) ? '' : `<p>${picked.kind === 'mat' ? 'The squad comes in and goes out here.' : 'The squad starts here when the level begins.'}</p>`}</section>${plant ? plantLook(picked) : ''}`;
   }
 
   private draw(c: HTMLCanvasElement, o: Options, look: Look) {
