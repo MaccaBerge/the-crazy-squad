@@ -10,9 +10,10 @@ import { puddlesIn, steadyCloud, steadyRain, windOf } from '../world/levelWeathe
 import { spotOf } from '../world/offGrid';
 import { isLight, type Lamp } from '../world/lighting';
 import { isAir, readAir } from '../world/painterly/air';
+import { haloOf, lampsOn } from '../world/painterly/glow';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
-import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
+import { FLORA, flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
 import { casts, put } from '../world/painterly/parts';
 import { loopStep, poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
 import { airAt, phaseOf } from '../world/painterly/sky';
@@ -128,7 +129,7 @@ export class PainterlyScreen {
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + 140 > view.x && i.x - 140 < view.x + view.w && i.y + 130 > view.y && i.y - 260 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
-    const lamps = l.things.flatMap((o): Lamp[] => { if (!isLight(o.kind)) return []; const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
+    const lamps = l.things.flatMap((o): Lamp[] => { if (isFlora(o.kind)) return FLORA.get(o.kind)?.card?.lights ? lampsOn(flora(o.kind), put(l.grid, flora(o.kind), o), o.flip) : []; if (!isLight(o.kind)) return []; const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
     const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
     const moment: Moment = { time: t, air, wet: rain ? 1 : 0, rain, pool, blow: windOf(l.weather).windBase, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t) : [], rings: [] };
@@ -136,7 +137,7 @@ export class PainterlyScreen {
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
     stage.drawSorted(view, quads, seen.map((i) => i.depth));
-    stage.drawSprites(zones.flatMap((z) => glowAt(z, t, air.flies)).map((d) => stage.dot(d)));
+    stage.drawSprites([...zones.flatMap((z) => glowAt(z, t, air.flies)), ...moment.lamps.flatMap((p, i) => haloOf(lamps[i], p))].map((d) => stage.dot(d)));
     gl.viewport(0, 0, view.w, view.h);
     stage.finish({ ...view }, !s.lit);
     const k = scale / dpr, place = `translate(${(origin.x + left * scale) / dpr}px,${(origin.y + top * scale) / dpr}px)`, { style } = this.canvas;

@@ -4,7 +4,7 @@
 import { FLORA } from '../world/painterly/pack';
 import { cardText, isLib, libId, readCard, type Card } from '../library/card';
 import { decode, encode, parcelsOf, type Parcel } from '../library/intake';
-import { isAhead, keep, keptAll, unwait, use, useMine, wait, waitingAll } from '../library/mine';
+import { isAhead, keep, keptAll, unwait, use, useMine, wait, waitingAll, type Waiting } from '../library/mine';
 import { boundsOf, guess, inspect, markOf, matchColours, type Other, type Pixels, type Remark } from '../library/picture';
 import { pictureOf } from '../library/pictures';
 import { zip } from '../library/zip';
@@ -138,9 +138,16 @@ export class Library {
     for (const o of this.inbox) this.check(o);
     await this.save(n);
   }
-  private async save(n: New) {
+  /** Changes many. They are looked at once, when all are changed. */
+  async setAll(list: readonly (readonly [New, Record<string, unknown>])[]) {
+    for (const [n, change] of list) for (const [k, v] of Object.entries(change)) if (v === undefined) delete n.draft[k]; else n.draft[k] = v;
+    for (const o of this.inbox) this.check(o);
+    await wait(...list.map(([n]) => this.note(n)));
+  }
+  private async save(n: New) { await wait(this.note(n)); }
+  private note(n: New): Waiting {
     const text = JSON.stringify(n.draft, null, 2);
-    await wait(n.folder !== undefined ? { key: n.key, stem: n.stem, text, was: n.came, at: 0 } : { key: n.key, stem: n.stem, text, png: n.png, at: +n.key.split(':')[1] || 0 });
+    return n.folder !== undefined ? { key: n.key, stem: n.stem, text, was: n.came, at: 0 } : { key: n.key, stem: n.stem, text, png: n.png, at: +n.key.split(':')[1] || 0 };
   }
   /** Gives every pixel the nearest of the 64 colours. */
   async recolour(n: New) {
@@ -206,13 +213,18 @@ export class Library {
   /** What was approved, and is not in the game yet. */
   mine = async () => (await keptAll()).flatMap(({ id, text, png }) => { const { card } = readCard(JSON.parse(text)); return card && isAhead(card) ? [{ id, rev: card.rev, text, png }] : []; });
   /** Changes one that is in the library already. Its id never changes. */
-  async change(id: string, change: Partial<Card>): Promise<string | undefined> {
-    const old = this.cardOf(id);
-    if (!old) return;
-    const { card, wrong } = readCard({ ...old, ...change, id, rev: old.rev + 1 });
-    if (!card) return wrong[0];
-    await this.put(card, await bytesOf(pictureOf(libId(id))));
+  async change(id: string, change: Partial<Card>): Promise<string | undefined> { return (await this.changeAll([[id, change]])).get(id); }
+  /** Changes many. Returns what is wrong with those that could not be. */
+  async changeAll(list: readonly (readonly [string, Partial<Card>])[]): Promise<Map<string, string>> {
+    const no = new Map<string, string>();
+    for (const [id, change] of list) {
+      const old = this.cardOf(id);
+      if (!old) continue;
+      const { card, wrong } = readCard({ ...old, ...change, id, rev: old.rev + 1 });
+      if (card) await this.put(card, await bytesOf(pictureOf(libId(id)))); else no.set(id, wrong[0]);
+    }
     this.changed();
+    return no;
   }
   /** An asset as its two files. */
   files = async (c: Card) => ({ text: cardText(c), png: await bytesOf(pictureOf(libId(c.id))) });

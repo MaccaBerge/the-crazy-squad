@@ -1,0 +1,91 @@
+// What can be set about an asset, in sections of which one is open at a time. Only the words and the buttons: artDialog.ts
+// does what they ask, and what is picked in the picture is in `Part` and `pick`.
+
+import { GROUPS, LIMITS, type Card, type Group } from '../library/card';
+import { PARTS, type PartOf } from '../library/carry';
+import { boxesOf, FAR, GLOW_RANGES, MOST, type Box, type Glow } from '../library/extras';
+import { LAMP_COLOURS, type LampColour } from '../world/lighting';
+import { COLOUR_NAMES } from './lightPanel';
+import { slider } from './widgets';
+
+export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+export const GROUP_NAMES: Record<Group, string> = { tree: 'Tree', bush: 'Bush', plant: 'Small plant', stone: 'Rock', wood: 'Dead wood', prop: 'Prop', building: 'Building' };
+export const PART_NAMES = { basics: 'Basics', ground: 'Blocking', lights: 'Light' } as const;
+export type Part = keyof typeof PART_NAMES;
+export const FLAGS = { lies: 'Lies flat, walked on', sways: 'Moves in the wind', mirror: 'May be flipped', cover: 'Stops shots and sight' } as const;
+export type Flag = keyof typeof FLAGS;
+
+/** A description as far as it is known: of new art some of it can still be wrong or missing. */
+export interface Shown {
+  d: Partial<Card>;
+  /** With everything filled in, when it is right. */
+  card?: Card;
+  id?: string; // in the library: it never changes
+  open?: Part;
+  pick: number;
+}
+
+const field = (f: string, name: string, v: unknown, more = '') => `<label class="field"><span>${name}</span><input id="art-${f}" data-f="${f}" value="${esc(v ?? '')}" ${more}></label>`;
+const number = (f: string, v: unknown, name: string, [lo, hi]: readonly [number, number], step = '0.1') => `<input id="art-${f}" data-f="${f}" type="number" min="${lo}" max="${hi}" step="${step}" value="${esc(v ?? 0)}" aria-label="${name}">`;
+export const sw = (what: string, v: string, name: string, on: boolean | undefined) => `<button class="switch" data-do="${what}" data-v="${v}" role="switch" aria-checked="${on ?? 'mixed'}">${name}<b></b></button>`;
+export const groups = (now: unknown, first: string) => `<label class="field"><span>Kind</span><select id="art-group" data-f="group">${first ? `<option value="">${first}</option>` : ''}${GROUPS.map((g) => `<option value="${g}"${g === now ? ' selected' : ''}>${GROUP_NAMES[g]}</option>`).join('')}</select></label>`;
+const flag = ({ d, card }: Shown, k: Flag) => sw('flag', k, FLAGS[k], card ? !!card[k] : d[k] === true || (k === 'mirror' && d[k] === undefined));
+/** Which one of several the settings below are for. */
+const choose = (names: string[], pick: number, what: string) => `${names.length > 1 ? `<div class="seg wrap" role="group" aria-label="${what}">${names.map((n, i) => `<button data-do="nth" data-v="${i}" aria-pressed="${i === pick}">${n}</button>`).join('')}</div>` : ''}`;
+const addOr = (n: number, most: number, what: string) => `<div class="row">${n < most ? `<button class="wide" data-do="more">Add ${n ? 'another' : `a ${what}`}</button>` : ''}${n ? '<button class="wide" data-do="less">Remove it</button>' : ''}</div>`;
+const round = (n: number) => Math.round(n * 10) / 10;
+
+export const boxesIn = (d: Partial<Card>): readonly Box[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? boxesOf({ blocks: d.blocks }) : []);
+export const lightsIn = (d: Partial<Card>): readonly Glow[] => (Array.isArray(d.lights) ? d.lights : []);
+
+const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown) => string }> = {
+  basics: {
+    sum: ({ d }) => (d.group && GROUP_NAMES[d.group]) ?? '',
+    body: (s) => `${field('name', 'Name', s.d.name, `maxlength="${LIMITS.name}"`)}
+      ${s.id ? `<div class="field"><span>Id</span><b>${esc(s.id)}</b></div>` : field('id', 'Id', s.d.id, `maxlength="${LIMITS.id}" spellcheck="false" title="Levels know it by this. It never changes once it is in the library."`)}
+      ${groups(s.d.group, s.d.group && GROUPS.includes(s.d.group) ? '' : 'Choose one')}
+      ${field('words', 'Words', Array.isArray(s.d.words) ? s.d.words.join(', ') : '', 'placeholder="To find it by"')}
+      ${(['lies', 'sways', 'mirror'] as const).map((k) => flag(s, k)).join('')}${sw('water', '', 'Floats on water', s.d.on === 'water')}
+      ${(s.d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', s.d.speed ?? 8, 'Pictures a second', LIMITS.speed, '1')}</div>` : ''}
+      <p>Drag the picture until its foot is on the cross.</p>`,
+  },
+  ground: {
+    sum: ({ d }) => { const n = boxesIn(d).length; return n > 1 ? `${n} shapes` : n ? `${(d.blocks ?? [0, 0]).map(round).join(' × ')}` : 'Walked through'; },
+    body: (s) => {
+      const all = boxesIn(s.d), b = all[s.pick];
+      return `<p>${b ? 'Nobody walks through the yellow shape. Drag its corners to change it, or drag it from the middle.' : 'The squad walks through it.'}</p>
+        ${choose(all.map((_, i) => `Shape ${i + 1}`), s.pick, 'shape')}
+        ${b ? `<div class="field two"><span>Tiles</span><div>${number('wide', round(b[2] - b[0]), 'Tiles towards the lower right', [0.1, 2 * FAR])}<i>×</i>${number('long', round(b[3] - b[1]), 'Tiles towards the lower left', [0.1, 2 * FAR])}</div></div>` : ''}
+        ${addOr(all.length, MOST.solid, 'shape')}
+        ${flag(s, 'cover')}${all.length > 1 ? '<p>Leave a gap of a tile or more where the squad should get in.</p>' : ''}`;
+    },
+  },
+  lights: {
+    sum: ({ d }) => { const n = lightsIn(d).length; return n ? (n > 1 ? `${n} lights` : 'On') : 'None'; },
+    body: (s) => {
+      const all = lightsIn(s.d), l = all[s.pick];
+      return `${l ? '<p>Click in the picture where it shines from, or drag the ring.</p>' : '<p>A lamp, a fire or a glowing window can light the ground round it.</p>'}
+        ${choose(all.map((_, i) => `Light ${i + 1}`), s.pick, 'light')}
+        ${l ? `<div class="dots" role="group" aria-label="Colour">${(Object.keys(LAMP_COLOURS) as LampColour[]).map((c) => `<button data-do="colour" data-v="${c}" aria-pressed="${c === l.colour}" aria-label="${COLOUR_NAMES[c]}" title="${COLOUR_NAMES[c]}" style="--dot:#${LAMP_COLOURS[c].air.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
+        ${slider('reach', 'Reach', l.reach, GLOW_RANGES.reach, 'px', 4)}${slider('bright', 'Strength', l.bright, GLOW_RANGES.bright, 'share')}
+        ${sw('light', 'steady', 'Flickers', !l.steady)}${sw('light', 'always', 'Lit by day too', l.always)}` : ''}
+        ${addOr(all.length, MOST.lights, 'light')}`;
+    },
+  },
+};
+
+/** The sections, with what each says in short. */
+export const sections = (s: Shown) => (Object.keys(PART_NAMES) as Part[]).map((p) => {
+  const on = p === s.open;
+  return `<section class="artpart"><button class="arthead" data-do="part" data-v="${p}" aria-expanded="${on}"><span>${PART_NAMES[p]}</span><i>${esc(SECTIONS[p].sum(s))}</i></button>${on ? `<div>${SECTIONS[p].body(s)}</div>` : ''}</section>`;
+}).join('');
+
+/** Settings that were copied, and which parts of them to take. */
+export const pasting = (from: Card, has: readonly PartOf[], on: ReadonlySet<PartOf>) => `<div class="artpaste"><p>Settings of “${esc(from.name)}”</p>${has.map((p) => sw('take', p, PARTS[p].name, on.has(p))).join('')}<div class="row"><button class="wide go" data-do="paste"${on.size ? '' : ' disabled'}>Use them here</button><button class="wide" data-do="uncopy">Forget them</button></div></div>`;
+
+/** Many at once. `same`: what they have in common; undefined where they differ. */
+export function many(n: number, same: (k: Flag | 'water') => boolean | undefined, group: Group | undefined, words: string): string {
+  return `<h3>${n ? `${n} chosen` : 'Choose some on the left'}</h3>${n ? `${groups(group, group ? '' : 'Different kinds')}
+    ${field('words', 'Add words', words, 'placeholder="To find them by"')}
+    ${(Object.keys(FLAGS) as Flag[]).map((k) => sw('flag', k, FLAGS[k], same(k))).join('')}${sw('water', '', 'Floats on water', same('water'))}` : '<p>Then change all of them in one go.</p>'}`;
+}

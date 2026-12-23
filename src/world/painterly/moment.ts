@@ -18,10 +18,10 @@ export function airSpot(g: IsoGrid, t: { kind: AirKind; tx: number; ty: number; 
 
 /** The light lamps throw on the ground. */
 export function poolsOf(lamps: readonly Lamp[], light: LevelLight, phase: number, t: number): PoolOfLight[] {
-  const power = lampPower(skyAt(phase), light), all = lamps.map(lampNumbers), shares = glowShares([...lamps], (n) => all[n].reach, true);
+  const sky = skyAt(phase), power = lampPower(sky, light), day = light.lamps === 'off' ? 0 : lampPower(sky, { ...light, lamps: 'always' }), all = lamps.map(lampNumbers), shares = glowShares([...lamps], (n) => all[n].reach, true);
   return lamps.map((l, i) => {
     const { reach, height, bright, steady, on } = all[i];
-    return { x: l.x, y: l.y, z: l.z, reach, height, colour: on, power: power * bright * (0.4 + 0.6 * shares[i]) * (steady ? 1 : flicker(t, i * 2.3)) };
+    return { x: l.x, y: l.y, z: l.z, reach, height, colour: on, power: (l.own?.always ? day : power) * bright * (0.4 + 0.6 * shares[i]) * (steady ? 1 : flicker(t, i * 2.3)) };
   });
 }
 

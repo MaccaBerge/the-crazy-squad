@@ -2,6 +2,7 @@
 // outside the app runs the very same code. Colours are the 64 of the Painterly Twilight.
 
 import squad from '../world/painterly/squad-64.json';
+import { boxesOf } from './extras';
 import { cardText, growing, readCard, type Card } from './card';
 
 /** RGBA bytes, row by row. */
@@ -129,7 +130,7 @@ export function look(p: Pixels, card: Card | undefined): Remark[] {
   const size = blownUp(p);
   if (size > 1) stop(`It is drawn in squares of ${size} × ${size} px. Save it at its real size, ${Math.round(w / size)} × ${Math.round(h / size)} px, where one pixel is one pixel.`);
   if (!card) return out;
-  const [fx, fy] = card.foot, [bx, by] = card.blocks, deep = (bx + by) * 4; // px from the foot to the nearest corner of what is solid
+  const [fx, fy] = card.foot, [bx, by] = card.blocks, deep = Math.max(0, ...boxesOf(card).map(([, , x, y]) => (x + y) * 8)); // px from the foot to the nearest corner of what is solid
   if (fy > b + 2) stop(`The foot is ${fy - b} px under the drawing, so it would float. The lowest pixel is on row ${b - 1}.`);
   else if (!card.lies && b - 1 - fy > Math.max(12, deep + 14)) stop(`The drawing goes ${b - 1 - fy} px below its foot, so it would sink into the ground. The foot is the middle of where it stands, about row ${Math.max(0, b - 1 - Math.round(deep || 4))}.`);
   if (fx < l || fx >= r) stop(`The foot is beside the drawing. The drawing goes from column ${l} to ${r - 1}, and the foot is at ${fx}.`);

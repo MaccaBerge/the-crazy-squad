@@ -58,7 +58,7 @@ export function lightAct(doc: LevelDoc, what: string, v: string) {
   if (what === 'plain') doc.edit(() => set(Object.fromEntries(MOOD.map((k) => [k, DEFAULT_LIGHT[k]]))));
 }
 
-const COLOUR_NAMES: Record<LampColour, string> = { amber: 'Amber', white: 'White', red: 'Red', pink: 'Pink', violet: 'Violet', blue: 'Blue', green: 'Green' };
+export const COLOUR_NAMES: Record<LampColour, string> = { amber: 'Amber', white: 'White', red: 'Red', pink: 'Pink', violet: 'Violet', blue: 'Blue', green: 'Green' };
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** One lamp or sunbeam, picked in the level. */

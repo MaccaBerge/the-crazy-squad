@@ -24,11 +24,15 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | File | Job |
 |---|---|
 | `src/library/card.ts` | the description: reading, checking and writing it |
+| `src/library/extras.ts` | what it can do besides standing there: shapes that block, and lights |
+| `src/library/carry.ts` | copying settings from one to another, and changing many |
 | `src/library/picture.ts` | the checks of the picture, and the guesses for a drawing without a description |
 | `src/library/intake.ts`, `zip.ts` | finding the packages in what was dropped |
 | `src/library/mine.ts` | what is only on this computer, in the browser's database |
 | `src/editor/library.ts` | the inbox and the library, as the editor works with them |
 | `src/editor/artDialog.ts`, `artScene.ts` | the window, and the scene in it |
+| `src/editor/artForm.ts` | the sections of settings on the right of it |
+| `src/world/painterly/glow.ts` | the lamps in a level that come from the library |
 | `src/world/painterly/pack.ts` | the list of all plants and props. The library's are in it as `lib:<id>` |
 | `src/world/painterly/parts.ts` | what goes in front of what. Long things are cut into columns |
 | `desktop/art.mjs` | the art folder: inbox, library, done, and the rules in it |
@@ -46,6 +50,20 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **The highest version number wins.** It goes up at each approval. Two different versions with the same number are refused, not guessed at.
 - **Checked three times by the same code:** by whoever draws it (`node check-art.mjs`), by the editor, and by `npm run library`. A test checks what is in the repo.
 
+## What can be set
+
+The settings are in sections, and one is open at a time. What is open decides what the pointer drags in the picture.
+
+| Section | What it holds |
+|---|---|
+| Basics | name, kind, words, how it behaves. The picture is dragged onto its foot |
+| Blocking | up to 8 shapes nobody walks through. Their corners are dragged |
+| Light | up to 4 lights: where, colour, reach, strength, flicker, by day too |
+
+- **"Change several at once"** changes those that are ticked. It never touches what they don't have in common until it is set.
+- **"Copy these settings"** takes the kind, the blocking or the light of one asset to another, or to all that are ticked. Places are measured from the foot, so they land alike on pictures of other sizes.
+- **Changes are kept while you look at others** and are marked "Changed, not saved" until they are saved.
+
 ## Sending to GitHub
 
 - **The app signs in with a code** (GitHub's device flow), as the GitHub App "Crazy Squad Editor" on Marcus' account. Its Client ID is `CLIENT` in `src/editor/github.ts`. It is not a secret, and there is no secret anywhere.
@@ -58,5 +76,4 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 
 - Ground, cliffs and water. They fit together in sets, which one picture and one description can't say.
 - Things that are walked on or over: bridges, piers, ramps, stepping stones.
-- Light from a lamp in the library. It is drawn lit, but doesn't light the ground.
 - The nature brush uses the plants from Phase 5I, not the library's.

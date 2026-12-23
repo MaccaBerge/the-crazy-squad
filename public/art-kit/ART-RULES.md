@@ -87,6 +87,8 @@ Leave these out unless they are needed:
 | `"sways": false` | Trees, bushes and plants bend in the wind by themselves. Say false for one that should stand still, such as a cactus. Say true for something else that should bend. |
 | `"mirror": false` | It would look wrong flipped, for example because there is writing on it. |
 | `"frames": 6, "speed": 8` | It moves in a loop. See below. |
+| `"lights": [...]` | It gives light: a lamp, a fire, a glowing window. See below. |
+| `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
 
 ### Blocks
 
@@ -102,6 +104,24 @@ One tile is a diamond of 32 × 16 px. The first number goes **down to the right*
 | tent of two by two tiles | `[2, 2]` |
 
 What blocks `[a, b]` tiles covers a diamond that is (a + b) × 16 px wide and (a + b) × 8 px high in the picture, with `foot` in the middle. Check that the drawing really stands on that diamond.
+
+### Things that give light
+
+Draw the lamp or the flame as it looks when lit, but no glow round it. Then say where the light comes from, and the game lights the ground when it is dark:
+
+```json
+"lights": [{ "at": [31, 14], "colour": "amber", "reach": 92, "bright": 100 }]
+```
+
+`at` is the flame in px from the top left corner. `colour` is one of `amber`, `white`, `red`, `pink`, `violet`, `blue` or `green`. `reach` is how far it shines, 16 to 240 px, where one tile is 16. `bright` is how strong it is, 20 to 200, where 100 is a usual lamp. Add `"steady": true` for a light that does not flicker, and `"always": true` for one that shines by day too. At most 4 lights.
+
+### Things with room inside
+
+`solid` is a list of up to 8 blocks, each with four corners `[from, from, to, to]` in tiles from `foot`: first down to the right, then down to the left. Leave `blocks` out. This is a tent of two by two tiles that is open towards the lower left:
+
+```json
+"solid": [[-1, -1, -0.7, 1], [0.7, -1, 1, 1], [-0.7, -1, 0.7, -0.7]]
+```
 
 ### Things that move
 
