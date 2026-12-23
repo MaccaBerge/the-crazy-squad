@@ -136,7 +136,8 @@ export class Project {
       return res.ok ? (res.json() as Promise<Row>) : no(403, 'GitHub doesn\'t accept this sign-in. Sign in to GitHub again.');
     };
     const [user, apps] = await Promise.all([ask('/user'), ask('/user/installations?per_page=100')]);
-    if (user.id !== adminId || !apps.installations?.some((i: Row) => i.app_id === githubApp)) no(403, 'This GitHub account is not the admin.');
+    if (user.id !== adminId) no(403, `You are on GitHub as ${nameOf(user.login, 'someone else')}, and that is not the admin.`);
+    if (!apps.installations?.some((i: Row) => i.app_id === githubApp)) no(403, 'The Crazy Squad Editor app is not installed on the game\'s repository on GitHub yet. Install it there, then try again.');
     const name = nameOf(user.name, nameOf(user.login, 'Admin'));
     this.db.run("INSERT INTO people (id, name, role, access, joined) VALUES ('admin', ?, 'admin', ?, ?) ON CONFLICT (id) DO NOTHING", name, JSON.stringify(FULL), this.now());
     return this.signIn('admin', body.mac);

@@ -25,9 +25,11 @@ test('nobody gets in without a key', async () => {
 });
 
 test('only the right GitHub account, through the right app, is admin', async () => {
-  expect((await nobody('POST', 'admin', { token: 'other-token-0123456789' })).status).toBe(403);
+  const other = await nobody('POST', 'admin', { token: 'other-token-0123456789' });
+  expect([other.status, other.error]).toEqual([403, expect.stringContaining('that is not the admin')]);
   project = localProject({ githubApp: 3 });
-  expect((await nobody('POST', 'admin', { token: 'admin-token-0123456789' })).status).toBe(403);
+  const early = await nobody('POST', 'admin', { token: 'admin-token-0123456789' });
+  expect([early.status, early.error]).toEqual([403, expect.stringContaining('is not installed')]);
   project = localProject({ githubApp: undefined });
   expect((await nobody('POST', 'admin', { token: 'admin-token-0123456789' })).status).toBe(503);
 });
