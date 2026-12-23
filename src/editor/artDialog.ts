@@ -7,6 +7,7 @@ import type { Level } from '../world/levelFile';
 import { carry, forEach, partsOf, type PartOf } from '../library/carry';
 import { FAR, HEARD, MOST, solidFields, tidyAction, usualGlow, usualGrowth, type Action, type EffectKind, type Glow } from '../library/extras';
 import { frameOf, isBox, isDrawn, isRound, POINTS, type Box, type Solid } from '../library/shapes';
+import { caught, copyAll, itemsIn, moveAll, removeAll, saying, type Item, type Kind } from './choice';
 import { asPoints, canLose, cursorOf, dragged, fitTo, gripAt, made, rounded, shifted, without, type Ready } from './shapeTool';
 import { casts } from '../world/painterly/parts';
 import type { Material } from '../world/painterly/materials';
@@ -63,8 +64,10 @@ export class ArtDialog {
   private get pick() { return this.picks[this.open_ ?? 'basics'] ?? 0; }
   private set pick(i: number) { this.picks[this.open_ ?? 'basics'] = i; }
   private point?: number; // of a drawn shape
+  /** Several things on the picture, chosen with a square round them. */
+  private group: ReadonlySet<Item> = new Set();
   private readonly steps: ArtHistory;
-  private held?: { move: (p: Held) => void }; // what the pointer drags in the scene
+  private held?: { move: (p: Held) => void; up?: () => void }; // what the pointer drags in the scene
   /** Several chosen at once, by key or id, and the change that waits for them. */
   private chosen?: Set<string>;
   private bulk: Record<string, unknown> = {};
@@ -94,7 +97,7 @@ export class ArtDialog {
       const i = e.target as HTMLInputElement;
       if (i.type === 'file') { void this.bring([...(i.files ?? [])]); i.value = ''; } else if (i.type === 'range') this.slide(i.dataset.act!, +i.value, true); else if (i.dataset.f) void this.field(i.dataset.f, i.value);
     });
-    root.addEventListener('cancel', (e) => { if (this.scene?.sketch) e.preventDefault(); });
+    root.addEventListener('cancel', (e) => { if (this.scene?.sketch || this.group.size) e.preventDefault(); });
     root.addEventListener('close', () => { this.scene?.stop(), (this.shown = undefined), (this.chosen = undefined), this.hush(), this.on.closed(); });
   }
   private part = <T extends HTMLElement = HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
@@ -109,7 +112,7 @@ export class ArtDialog {
   /** Opens it where it was. */
   back() {
     if (!this.root.open) this.root.showModal();
-    this.scene ??= new ArtScene(this.part('.artscene'), this.art, { down: (p) => this.grab(p), twice: (p) => this.twice(p), move: (p) => this.held?.move(p), up: () => { if (this.held) (this.held = undefined), void this.settle(); }, key: (dx, dy) => this.nudge(dx, dy), over: (p) => this.cursor(p) });
+    this.scene ??= new ArtScene(this.part('.artscene'), this.art, { down: (p) => this.grab(p), twice: (p) => this.twice(p), move: (p) => this.held?.move(p), up: () => { const { held } = this; (this.held = undefined), held?.up?.(); if (held) void this.settle(); }, key: (dx, dy) => this.nudge(dx, dy), over: (p) => this.cursor(p) });
     if (localStorage.getItem(VIEW) === 'level') this.scene.turn(false);
     this.scene.start();
     void this.draw();
@@ -209,6 +212,7 @@ export class ArtDialog {
       const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.opened, on: this.open_, picks: this.picks, point: this.point, sketch: this.scene?.sketch, plain: this.scene?.plain ?? true, looks: this.looks(d), others: this.others(d), hears: this.hears };
       box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
+      ${this.group.size ? `<div class="artgroup"><b>${saying(this.group)} chosen</b><p>Drag one of them, or use the arrow keys, to move them all.</p><div class="row"><button class="wide" data-do="group-copy">Duplicate</button><button class="wide" data-do="group-less">Remove</button><button class="wide" data-do="group-none">Let go</button></div></div>` : ''}
       <div class="artparts">${sections(shown)}</div>
       ${(n || may) && this.copied && this.copied.card.id !== d.id ? pasting(this.copied.card, partsOf(this.copied.card), this.copied.on) : this.card ? '<button class="wide" data-do="copy">Copy these settings</button>' : ''}
       <div class="artdo">${n ? `${may ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button>` : '<p>Someone who may approve new art has to add it to the library.</p>'}<button class="wide" data-do="drop">Leave it out</button>`
@@ -268,7 +272,7 @@ export class ArtDialog {
     const s = this.shape, scene = this.scene!;
     if (this.open_ !== 'ground' || !s || !isDrawn(s) || (this.point ?? 0) >= s.points.length) this.point = undefined;
     if (scene.part !== 'ground') scene.sketch = undefined;
-    (scene.point = this.point), (scene.over = undefined);
+    (scene.point = this.point), (scene.over = undefined), (scene.group = this.group);
   }
   /** Something in an open section is used: from now on the picture is dragged for that one. */
   private turnTo(el: Element) {
@@ -289,7 +293,8 @@ export class ArtDialog {
     if (this.shown === key) return;
     this.shown = key;
     const who = n?.key ?? e?.card.id, another = this.seen !== who;
-    if (another) (this.seen = who), (scene.sketch = undefined);
+    if (another) (this.seen = who), (scene.sketch = undefined), (this.group = new Set());
+    scene.group = this.group;
     await scene.show(fits ? card : undefined, fits ? pixels : undefined, beside, another);
   }
 
@@ -323,6 +328,8 @@ export class ArtDialog {
     const scene = this.scene!, view = 'grab';
     scene.over = undefined;
     if (this.chosen || !this.may) return view;
+    if (p.add && !scene.sketch) return 'crosshair';
+    if (this.group.has(this.itemAt(p)!)) return 'move';
     if (this.onSpots) return !this.spots.length ? view : this.spotAt(p) >= 0 ? 'move' : 'crosshair';
     if (this.open_ === 'ground') {
       if (scene.sketch) { const ends = this.ending(p); if (ends) scene.over = { on: 'point', i: scene.sketch.wide ? scene.sketch.points.length - 1 : 0, n: 0 }; return ends ? 'pointer' : 'crosshair'; }
@@ -339,8 +346,13 @@ export class ArtDialog {
   /** Takes hold of what is under the pointer: a shape or a part of one, a light, an effect, or the foot. Never of more than the
    * open section is about. False: there is nothing, so the view is moved. */
   private grab(p: Held): boolean {
-    const d = this.now, scene = this.scene!, frame = scene.size, foot = scene.stands;
+    const d = this.now, scene = this.scene!, frame = scene.size, foot = scene.stands, d_ = { ...d };
     if (!d || !frame || !this.may || this.chosen || this.working) return false;
+    if (p.add && !scene.sketch) return this.band(p), true;
+    if (this.group.size) {
+      if (this.group.has(this.itemAt(p)!)) { const { group } = this; return (this.held = { move: (q) => this.live(moveAll(d_, group, [q.x - p.x, q.y - p.y], frame)) }), true; }
+      this.gather([]); // a click beside them lets go
+    }
     if (this.onSpots) {
       const i = this.spotAt(p);
       if (!this.spots.length) return false;
@@ -367,6 +379,37 @@ export class ArtDialog {
     if (scene.plain) { if (Math.hypot(p.x, p.y) > 1.5 * p.near) return false; return (this.held = { move: (q) => this.live(stand(d, foot, onto([foot[0] + q.on[0] - p.on[0], foot[1] + q.on[1] - p.on[1]], frame))) }), true; }
     return (this.held = { move: (q) => this.live({ foot: onto([foot[0] - q.x + p.x, foot[1] - q.y + p.y], frame) }) }), true;
   }
+  /** What of all kinds is under the pointer: a light or an effect first, as they are small. */
+  private itemAt(p: Held): Item | undefined {
+    const d = this.now ?? {}, foot = this.scene!.stands, spots = (['lights', 'effects'] as const).flatMap((k) => (k === 'lights' ? lightsIn(d) : effectsIn(d)).map((g, i) => ({ item: `${k}:${i}` as Item, off: Math.hypot(g.at[0] - foot[0] - p.x, g.at[1] - foot[1] - p.y) }))).filter((s) => s.off < p.near).sort((a, b) => +this.group.has(b.item) - +this.group.has(a.item) || a.off - b.off);
+    if (spots.length) return spots[0].item;
+    const g = gripAt(shapesIn(d), -1, p.tile, p.near);
+    return g && `solid:${g.i}`;
+  }
+  /** Draws a square round things to choose them. With Shift they come in addition. A click takes one more, or lets it go. */
+  private band(p: Held) {
+    const d = this.now!, scene = this.scene!, before = p.even ? [...this.group] : [];
+    let far = false;
+    this.held = { move: (q) => { if ((far ||= Math.hypot(q.x - p.x, q.y - p.y) > p.near / 2)) (scene.band = [p.on, q.on]), this.gather([...before, ...caught(d, scene.stands, p.on, q.on)], false); }, up: () => {
+      scene.band = undefined;
+      if (far) return this.gather([...this.group]);
+      const item = this.itemAt(p), one: Item[] = this.group.size || !item ? [...this.group] : this.current;
+      if (item) this.gather(one.includes(item) ? one.filter((o) => o !== item) : [...one, item]);
+    } };
+  }
+  /** What is set in the open section now, as something that is chosen. */
+  private get current(): Item[] { const k: Kind | undefined = this.open_ === 'ground' ? 'solid' : this.onSpots ? (this.open_ as Kind) : undefined, item = k && (`${k}:${this.pick}` as Item); return item && itemsIn(this.now ?? {}).includes(item) ? [item] : []; }
+  /** Chooses these. Only one: then it is the one that its section sets, as if it was clicked. */
+  private gather(all: readonly Item[], done = true) {
+    const scene = this.scene!, was = this.group;
+    this.group = new Set(all);
+    if (done && this.group.size === 1) {
+      const [k, i] = all[0].split(':'), part: Part = k === 'solid' ? 'ground' : (k as Part);
+      this.opened.add(part), (this.open_ = part), (this.pick = +i), (this.point = undefined), (this.group = new Set());
+    }
+    scene.group = this.group;
+    if (done && (was.size || all.length)) this.aim(), this.form();
+  }
   /** One more point of what is being drawn, or the end of it. */
   private dot(p: Held) {
     const s = this.scene!.sketch!, [x, y] = p.tile.map((n) => { const step = p.even ? 0.5 : 0.05; return Math.round(Math.round(Math.max(-FAR, Math.min(FAR, n)) / step) * step * 100) / 100 || 0; });
@@ -385,6 +428,7 @@ export class ArtDialog {
   private nudge(dx: number, dy: number) {
     const d = this.now, frame = this.scene!.size, foot = this.scene!.stands;
     if (!d || !frame || !this.may || this.chosen) return;
+    if (this.group.size) return void this.change(moveAll(d, this.group, [dx, dy], frame));
     if (this.onSpots) { const s = this.spots[this.pick]; if (s) void this.change(this.put(this.pick, [s.at[0] + dx, s.at[1] + dy])); return; }
     const { shape: s, point: n } = this;
     if (this.open_ === 'ground') { // along the tiles: left and right follow one side of them, up and down the other
@@ -422,10 +466,11 @@ export class ArtDialog {
     await this.change(f === 'words' ? { words: list() } : f === 'speed' ? { speed: Math.max(1, Math.round(num)) } : { [f]: f === 'group' ? v || undefined : v.trim() });
   }
   private async change(what: Record<string, unknown>) {
-    const n = this.picked, e = this.edit;
+    const n = this.picked, e = this.edit, count = () => { const d = this.now ?? {}; return [shapesIn(d), lightsIn(d), effectsIn(d)].map((l) => l.length).join(); }, before = count();
     this.said = '';
     if (n) await this.lib.set(n, what);
     else if (e) { const { card, wrong } = readCard({ ...e.card, ...what }); if (card) (e.card = card), (e.changed = true); else this.said = wrong[0]; }
+    if (count() !== before) this.group = new Set(); // they are numbered, and the numbers changed
     if (!this.working) this.steps.mark(this.place, this.place); // one of a button is marked when the button is done
     await this.draw();
   }
@@ -481,6 +526,10 @@ export class ArtDialog {
       if (what === 'back' || what === 'forth') await this.travel(what === 'back' ? 'undo' : 'redo');
       if (what === 'try') return void (await this.tryIt());
       if (what === 'nth' || what === 'more' || what === 'less' || what === 'effect') await this.nth(what, v);
+      if (what === 'group-all') this.gather(itemsIn(this.now ?? {}));
+      if (what === 'group-none') this.gather([]);
+      if (what === 'group-less') await this.change(removeAll(this.now ?? {}, this.group));
+      if (what === 'group-copy' && scene.size) { const { change, on, left } = copyAll(this.now ?? {}, this.group, scene.size); if (on.size) await this.change(change), (this.group = on); if (left) this.said = `There was no room for ${left} of them.`; }
       if (FORMS.includes(what)) await this.form_(what, v);
       if (what === 'view') localStorage.setItem(VIEW, v), scene.turn(v === 'plain');
       if (what === 'backdrop') scene.backdrop = v as Backdrop;
@@ -549,6 +598,7 @@ export class ArtDialog {
   private async travel(way: 'undo' | 'redo') {
     const { lib, steps } = this, back = way === 'undo', next = steps.peek(way);
     if (!next) return;
+    this.group = new Set();
     if (next.shelf.length && !this.on.may()) return void (this.said = 'Only someone who may approve art can change the library.');
     // Another computer can have changed it since. That is not for undo to take away.
     const seen = (id: string, there?: Card) => { const c = lib.cardOf(id); return there ? alike(c, there) : !c || c.retired; };
@@ -583,7 +633,7 @@ export class ArtDialog {
       if (e.key === 'Enter') return void this.click('sketched', ''), true;
       if (does === 'undo' || does === 'remove') return (scene.sketch = { ...scene.sketch, points: all.slice(0, -1) }), this.form(), true;
     }
-    if (!does || (typing && !with_) || (el?.matches?.('select') && !with_)) return false;
+    if ((typing && !with_) || (el?.matches?.('select') && !with_)) return false;
     if (does === 'undo' || does === 'redo') {
       if (typing && el.id === 'artquery') return false; // the words to find it by
       if (typing && el.value !== el.defaultValue) return (el.value = el.defaultValue), true; // what was typed, and not kept yet
@@ -599,6 +649,12 @@ export class ArtDialog {
     if (typing) return false; // copying and pasting words
     if (does === 'copy') return !getSelection()?.toString() && !this.chosen && press('copy');
     if (does === 'paste') return press('paste');
+    if (this.group.size && !typing) {
+      if (e.key === 'Escape') return void this.click('group-none', ''), true;
+      if (does === 'remove' || does === 'duplicate') return void this.click(does === 'remove' ? 'group-less' : 'group-copy', ''), true;
+    }
+    if (inside && this.may && !this.chosen && with_ && e.key.toLowerCase() === 'a') return void this.click('group-all', ''), true;
+    if (!does) return false;
     if (inside && this.may && !this.chosen && (this.open_ === 'ground' || this.onSpots) && (does === 'remove' || does === 'duplicate')) { // it is about what is picked in the picture, never about the asset
       if (does === 'remove' && this.point !== undefined && this.shape && isDrawn(this.shape) && canLose(this.shape)) void this.click('unpoint', '');
       else if (does === 'remove' && (this.shape || this.onSpots)) { if (this.open_ === 'ground' ? this.shape : this.spots.length) void this.click('less', ''); }

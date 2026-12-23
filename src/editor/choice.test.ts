@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { readCard, type Card } from '../library/card';
+import { caught, copyAll, itemsIn, moveAll, removeAll, saying, type Item } from './choice';
+
+const { card } = readCard({ format: 1, id: 'hut', name: 'Hut', group: 'building', frame: [100, 100], foot: [50, 80], cover: true, solid: [[-1, -1, 0, 0], { round: [1, 1, 2, 2] }], lights: [{ at: [40, 20] }, { at: [90, 20] }], effects: [{ kind: 'smoke', at: [50, 5] }] });
+const d = card as Card, frame = d.frame, foot = d.foot, on = (...all: Item[]) => new Set(all), right = (c: Partial<Card>) => expect(readCard({ ...d, ...c }).wrong).toEqual([]);
+
+describe('several things at once on a picture', () => {
+  it('takes what is all inside the square, whichever way it is drawn', () => {
+    expect(caught(d, foot, [0, 0], [60, 30])).toEqual(['lights:0', 'effects:0']);
+    expect(caught(d, foot, [70, 82], [30, 60])).toEqual(['solid:0']);
+    expect(caught(d, foot, [30, 70], [70, 82])).toEqual([]); // only a part of the block
+    expect(caught(d, foot, [-99, -99], [199, 199])).toEqual(itemsIn(d));
+  });
+  it('moves them together, and leaves the others', () => {
+    const to = moveAll(d, on('solid:0', 'lights:0'), [16, 8], frame);
+    expect(to.solid).toEqual([[0, -1, 1, 0], { round: [1, 1, 2, 2] }]);
+    expect(to.lights!.map((l) => l.at)).toEqual([[56, 28], [90, 20]]);
+    right(to);
+  });
+  it('stops all of them where the first one has to stop', () => {
+    expect(moveAll(d, on('lights:0', 'lights:1'), [50, 0], frame).lights!.map((l) => l.at)).toEqual([[49, 20], [99, 20]]);
+    const far = moveAll(d, on('solid:0', 'solid:1'), [0, 900], frame);
+    expect(far.solid).toEqual([[1, 1, 2, 2], { round: [3, 3, 4, 4] }]);
+    right(far);
+  });
+  it('removes them, and what goes with having none', () => {
+    const none = removeAll(d, on('solid:0', 'solid:1', 'effects:0'));
+    expect(none).toMatchObject({ blocks: [0, 0], solid: undefined, cover: false, effects: undefined });
+    expect(none.lights).toHaveLength(2);
+    right(none);
+  });
+  it('copies as many as there is room for, and chooses the copies', () => {
+    const a = copyAll(d, on('solid:1', 'lights:0', 'lights:1'), frame);
+    expect([...a.on]).toEqual(['solid:2', 'lights:2', 'lights:3']);
+    right(a.change);
+    const b = copyAll({ ...d, ...a.change }, on('lights:0', 'effects:0'), frame);
+    expect([b.left, [...b.on]]).toEqual([1, ['effects:1']]);
+  });
+  it('says what is chosen', () => {
+    expect([saying(on('solid:0')), saying(on('solid:0', 'solid:1', 'lights:0')), saying(on('solid:0', 'lights:0', 'effects:0'))]).toEqual(['1 shape', '2 shapes and 1 light', '1 shape, 1 light and 1 effect']);
+  });
+});
