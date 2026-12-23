@@ -37,7 +37,7 @@ Level settings holds what is true for the whole level: Sky, Weather, Sound, and 
 
 Editor settings is for the person, not the level: how the editor works on this computer. It holds the shortcuts (⌘, or ?).
 
-- **Every shortcut is on the list and can be changed**, taken away or given a second one. Click it and press the new keys. If another shortcut has them, the editor says which and asks before it takes them.
+- **Every shortcut is on the list and can be changed**, taken away or given a second one. As in VS Code, a click opens a small box: press the keys, Return uses them, Esc cancels. If another shortcut has them, the box says which before Return moves them. The cross on a key, or Delete, removes it.
 - **A few never change**, so there is always a way out: Esc, Space, Tab, the arrows, and what is held while clicking. Keys that belong to the computer, such as ⌘Q, can't be chosen.
 - **Tooltips and hints show the keys chosen now.**
 - **Signs go by what is typed, not by where the key is**, so `/` and `[` work on Norwegian and American keyboards alike.

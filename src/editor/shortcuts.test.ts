@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { COMMANDS, give, GROUPS, inGroup, keysNow, pressed, readChanges, taken, usual, whose, writeChanges, written } from './shortcuts';
+import { caps, COMMANDS, give, GROUPS, inGroup, keysNow, pressed, readChanges, taken, usual, whose, writeChanges, written } from './shortcuts';
 import { TOOLS } from './tools';
 
 const press = (key: string, code = '', held = '') => pressed({ key, code, metaKey: held.includes('m'), ctrlKey: held.includes('c'), altKey: held.includes('a'), shiftKey: held.includes('s'), getModifierState: () => held.includes('g') });
@@ -34,6 +34,7 @@ test('a sign is the same on an American and a Norwegian keyboard', () => {
 test('keys are written the way the computer writes them', () => {
   expect([written('mod+shift+z', true), written('mod+shift+z', false)]).toEqual(['⇧⌘Z', 'Ctrl + Shift + Z']);
   expect([written('+', true), written('mod++', true), written('Enter', true), written('Enter', false)]).toEqual(['+', '⌘+', 'Return', 'Enter']);
+  expect([caps('mod+alt+shift++', true), caps('mod+k', false)]).toEqual([['⌥', '⇧', '⌘', '+'], ['Ctrl', 'K']]);
 });
 
 test('keys that do something everywhere can not be chosen', () => {
