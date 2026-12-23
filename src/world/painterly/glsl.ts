@@ -184,9 +184,13 @@ void main() {
       vec3 pool = mix(lit * 0.55, sky, 0.6 + 0.32 * far);
       if (seen.a > 0.0) pool = mix(pool, seen.rgb * vec3(110.0, 145.0, 185.0), 0.8);
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.9, glint.a * 1.3));
-      // Short bright lines where the surface tilts to the sky, quicker in the wind.
-      float line = noise(vec2(at.x * 0.075 + uTime * (0.25 + uRain.w), floor(at.y * 0.5) * 7.3 + floor(uTime * 1.5) * 0.31));
-      if (mod(floor(at.y), 2.0) < 0.5 && line > 0.8) pool = mix(pool, uSkyPale, 0.55 * far);
+      // In dry weather a few thin lines of light grow and fade slowly, each on its own clock. In rain the rings are enough.
+      float calm = 1.0 - smoothstep(0.0, 0.2, uRain.x);
+      if (calm > 0.0) {
+        float row = floor(at.y / 3.0), wide = at.x + 4096.0 + floor(hash(vec2(row, 5.0)) * 48.0), spot = floor(wide / 48.0), own = hash(vec2(spot, row));
+        float t = uTime * 0.13 + own * 9.0, turn = mod(floor(t), 89.0), bright = calm * sin(fract(t) * 3.14159) * step(hash(vec2(spot + turn, row + 11.0)), 0.16);
+        if (mod(floor(at.y), 3.0) < 0.5 && abs(mod(wide, 48.0) - 24.0) < 11.0 * bright * (0.5 + own * 0.5)) pool = mix(pool, uSkyPale, 0.45 * bright * far);
+      }
       pool = mix(pool, uSkyPale * 0.6 + vec3(80.0, 96.0, 102.0), max(rain.x * 0.8, rings));
       if (lowAt(at - vec2(0.0, 1.0), z) < uRain.y) pool = lit * 0.45; // the far bank throws a line of shade
       else if (lowAt(at + vec2(0.0, 1.0), z) < uRain.y) pool = mix(pool, uSkyPale, 0.4); // the near edge catches the sky
