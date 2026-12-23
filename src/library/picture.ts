@@ -183,7 +183,7 @@ export function guess(stem: string, p: Pixels): Omit<Card, 'group'> {
   const id = stem.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'new-asset', [l, t, r, b] = boundsOf(p), low: number[] = [];
   for (let y = Math.max(t, b - 5); y < b; y++) for (let x = l; x < r; x++) if (p.px[(y * p.w + x) * 4 + 3]) low.push(x);
   const x = low.length ? Math.round(low.reduce((s, v) => s + v, 0) / low.length) : p.w >> 1;
-  return { format: 1, id, name: id.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).slice(0, 40), frame: [p.w, p.h], frames: 1, speed: 8, foot: [x, Math.max(0, b - 4)], blocks: [0, 0], cover: false, lies: false, on: 'land', sways: false, mirror: true, words: [], rev: 0, retired: false };
+  return { format: 1, id, name: id.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).slice(0, 40), frame: [p.w, p.h], frames: 1, speed: 8, foot: [x, Math.max(0, b - 4)], blocks: [0, 0], cover: false, lies: false, on: 'land', sways: false, mirror: true, fades: true, words: [], rev: 0, retired: false };
 }
 
 /** What to send back to whoever drew it. */

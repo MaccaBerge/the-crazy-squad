@@ -8,7 +8,7 @@ const wrong = (more: object) => readCard({ ...oak, ...more }).wrong.join(' ');
 
 describe('a description', () => {
   it('fills in what is as usual', () => {
-    expect(readCard(oak)).toEqual({ wrong: [], card: { ...oak, frames: 1, speed: 8, cover: false, lies: false, on: 'land', sways: true, mirror: true, words: [], rev: 0, retired: false } });
+    expect(readCard(oak)).toEqual({ wrong: [], card: { ...oak, frames: 1, speed: 8, cover: false, lies: false, on: 'land', sways: true, mirror: true, fades: true, words: [], rev: 0, retired: false } });
   });
   it('comes back the same from its file', () => {
     for (const more of [{}, { sways: false, cover: true, rev: 3, retired: true }, { group: 'plant', blocks: [0, 0], lies: true, on: 'water', words: ['lily'], made: { by: 'ChatGPT' } }, { group: 'prop', frames: 6, speed: 5, mirror: false }, { group: 'prop', sways: true }, { shows: [1, 2, 90, 95] }]) {

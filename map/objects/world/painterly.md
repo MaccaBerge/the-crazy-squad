@@ -20,7 +20,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 - `pack.ts`: every sheet, plant and material there is, and the words for what is missing
 - `turn.ts`: turned things. Whatever places a part of a picture (blocking, lights, effects, layers, shadow) must go through it
-- `parts.ts`: where something stands and what it goes in front of, for editor and game
+- `parts.ts`: where something stands and what it goes in front of, for editor and game. A masked picture stands in up to three parts: `under`, `rest` and `over`
 - `effects.ts`: smoke, sparks, fireflies and drops from library assets
 - `glow.ts`: the lamps that library assets carry
 - `poses.ts`: one sheet with every plant in every bend, and the library's pictures
@@ -31,7 +31,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `air.ts`, `drops.ts`: beams, mist and fireflies that are placed; rain and spray
 - `puddles.ts`: where rain gathers. The shader shows it, and `drops.ts` asks it where feet splash
 - `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants
-- `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`
+- `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`. It decides what goes see-through: by `box` for most, by what is really hidden (`hides`) for masked ones
 - `src/editor/painterlyPicture.ts`: the look in the editor, on a canvas behind the tools
 - `src/fx/squad64.ts`: the 64 colours, over the game's picture
 - `convert.ts`: a Painterly copy of an older level

@@ -14,7 +14,7 @@ entity: src/library/card.ts
 
 ## Why this shape
 
-One description (`card.ts`, with lights and shapes in `extras.ts`) and one set of checks (`picture.ts`) serve the editor, the checker that ChatGPT and Codex run, and the importer. In a level an asset is a plant like any other, with the kind `lib:<id>`.
+One description (`card.ts`, with lights and shapes in `extras.ts`, over and under in `mask.ts`) and one set of checks (`picture.ts`) serve the editor, the checker that ChatGPT and Codex run, and the importer. In a level an asset is a plant like any other, with the kind `lib:<id>`.
 
 ## Connected to
 
@@ -23,7 +23,7 @@ One description (`card.ts`, with lights and shapes in `extras.ts`) and one set o
 
 ## If you change this
 
-- **Hits:** the kit people have outside the repo. Run `npm run kit` after changing `card.ts`, `extras.ts` or `picture.ts`; a test fails until then. Change `public/art-kit/ART-RULES.md` by hand to match.
+- **Hits:** the kit people have outside the repo. Run `npm run kit` after changing `card.ts`, `extras.ts`, `mask.ts`, `shapes.ts` or `picture.ts`; a test fails until then. Change `public/art-kit/ART-RULES.md` by hand to match.
 - **Hits:** every asset made so far, if a rule gets stricter: `npm test` checks those in the repo, but not those in someone's inbox.
 - **Hits:** levels, if an asset's folder is renamed or removed. Put it away in the editor instead.
 - **Hits:** art people have approved but not sent on, if the database or its stores are renamed.
@@ -34,6 +34,7 @@ One description (`card.ts`, with lights and shapes in `extras.ts`) and one set o
 - **Hits:** what the squad can do (`painterly/actions.ts` has the rules; `LevelScene` finds what is near, `PainterlyView.change` draws it), if `action` is read otherwise. The two share one list of trunks: call `forgetTrunks` after changing it. A checkpoint keeps `Actions.remember()`.
 - **Hits:** "Try it in the game" (`artTrial.ts`), which hands unsaved art to the game through `sessionStorage` (`setTrial`, `useTrial` in `mine.ts`).
 - **Hits:** what blocks (`shapes.ts`): `circlesIn` is all the game knows of a shape (feet, shots, dogs), and `put` in `parts.ts` uses `blocksIn` to know what is in front. A shape object is never changed in place, as its circles are kept.
+- **Hits:** the sheet of plants (`poses.ts` keeps one cell for each layer of a masked picture) and the parts it stands in (`put`), if `mask` is read otherwise. A mask is in px on the picture, not tiles on the ground: the tools take a `Plane` (`shapeTool.ts`) to serve both.
 - **Hits:** undo in the window (`artHistory.ts`), if there is something new to change there: it must be in the `Snap`, or it can't be undone.
 - **Hits:** the Nature brush (`added` in `groves.ts`), when `grows` is read otherwise. Areas keep what they grew until they are grown again.
 - **Hits:** what the tools offer (`placeables` in `tools.ts`), when `of` is read otherwise: only the first of several looks is on offer.

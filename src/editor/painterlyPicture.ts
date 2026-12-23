@@ -39,8 +39,8 @@ const slabItem = (s: Slab, art: Art): Item => {
 
 /** One plant, stone or log, or something from the asset library. A long one comes in columns, each with a depth of its own. */
 export function floraItems(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' | 'y' | 'dx' | 'dy' | 'flip' | 'turn'>, thing?: Thing): Item[] {
-  const a = flora(kind), { x, y, z, root, parts } = put(l.grid, a, t), cut = poseCut(kind), foot = a.anchor[0] + POSE_PAD, img = art.painterly.poses;
-  return parts.map(({ key, from, to, down }) => ({ cut: { img, x: cut.x + from, y: cut.y, w: to - from, h: cut.h }, x, y, ox: foot - from, oy: a.anchor[1], scale: 1, depth: key, flip: t.flip, turn: t.turn, thing, plant: a, z, root, down, from, casts: casts(a) }));
+  const a = flora(kind), { x, y, z, root, parts } = put(l.grid, a, t), foot = a.anchor[0] + POSE_PAD, img = art.painterly.poses;
+  return parts.map(({ key, from, to, down, layer }) => { const cut = poseCut(kind, 0, layer); return { cut: { img, x: cut.x + from, y: cut.y, w: to - from, h: cut.h }, x, y, ox: foot - from, oy: a.anchor[1], scale: 1, depth: key, flip: t.flip, turn: t.turn, thing, plant: a, z, root, down, from, layer, casts: casts(a) && layer !== 'under' }; });
 }
 
 /** The list back to front, with small plants over what they grow in front of. The items given stay as they are: the editor keeps them. */
@@ -88,7 +88,7 @@ export interface Showing { lit: boolean; hour?: number; seconds: number; marks: 
 
 const moves = (a: Flora) => a.wind || (a.card?.frames ?? 1) > 1;
 /** The same part of the plant in another pose. */
-const bent = (i: Item, pose: number): Cut => { const c = poseCut(i.plant!.id, pose); return { img: i.cut.img, x: c.x + (i.from ?? 0), y: c.y, w: i.cut.w, h: c.h }; };
+const bent = (i: Item, pose: number): Cut => { const c = poseCut(i.plant!.id, pose, i.layer); return { img: i.cut.img, x: c.x + (i.from ?? 0), y: c.y, w: i.cut.w, h: c.h }; };
 
 /** The editor's own Painterly canvas. */
 export class PainterlyScreen {
@@ -136,7 +136,7 @@ export class PainterlyScreen {
     const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
     const moment: Moment = { time: t, air, wet: rain ? 1 : 0, rain, pool, blow: windOf(l.weather).windBase, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t) : [], rings: [] };
-    stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && (seen[n].plant?.layer !== 'ground') && seen[n].alpha === undefined));
+    stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
     stage.drawSorted(view, quads, seen.map((i) => i.depth));
