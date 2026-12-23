@@ -62,7 +62,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Mist everywhere', 'fog haze sky', { settings: 'sky' }],
   ['Fireflies everywhere', 'motes light sky', { settings: 'sky' }],
   ['When lamps are lit', 'light lantern sky', { settings: 'sky' }],
-  ['Rain and wind', 'weather storm snowfall drizzle clouds', { settings: 'weather' }],
+  ['Rain and wind', 'weather storm snowfall drizzle clouds puddle wet reflection', { settings: 'weather' }],
   ['Music', 'song sound track', { settings: 'sound' }],
   ['Nature sounds', 'sound birds crickets water', { settings: 'sound' }],
   ['Look of the level', 'art style valley summer twilight', { settings: 'look' }, 'old'],

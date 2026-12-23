@@ -23,6 +23,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `stage.ts`, `glsl.ts`, `moment.ts`: the drawing, and what it needs to know about one moment
 - `sky.ts`, `presets.json`: the light by the hour, exact at the four approved hours
 - `air.ts`, `drops.ts`: beams, mist and fireflies that are placed; rain and spray
+- `puddles.ts`: where rain gathers. The shader shows it, and `drops.ts` asks it where feet splash
 - `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants
 - `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`
 - `src/editor/painterlyPicture.ts`: the look in the editor, on a canvas behind the tools
@@ -40,8 +41,9 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** planted areas that grow again, if `scatter` changes. What already stands stays.
 - **Hits:** `LevelScene`, if `PainterlyView` loses something `IsoView` has.
 - **Does not hit:** Valley, Summer and the first Twilight look.
+- **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/puddles.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`

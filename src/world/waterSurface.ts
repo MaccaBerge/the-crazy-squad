@@ -28,8 +28,8 @@ export function exposedWater(grid:IsoGrid,x:number,y:number) {
   return t?.water && t.ground!=='bridge' ? t.h*STEP : undefined;
 }
 
-export type Splash='rain'|'fish'|'leaf'|'ice';
-const sizes={rain:4,fish:10,leaf:6,ice:13};
+export type Splash='rain'|'fish'|'leaf'|'ice'|'step';
+const sizes={rain:4,fish:10,leaf:6,ice:13,step:9};
 export class Rings {
   readonly slots=Array.from({length:24},()=>({x:0,y:0,pool:0,start:0,end:0,radius:0,kind:'rain' as Splash}));
   add(x:number,y:number,pool:number,kind:Splash,time:number) {

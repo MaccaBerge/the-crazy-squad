@@ -1,5 +1,5 @@
 import {expect,test} from 'vitest';
-import {impactSites,rainfall,wetGround} from './rain';
+import {fillPuddles,fullPuddles,impactSites,rainfall,streaks,wetGround} from './rain';
 import {canopyHeights} from './canopy';
 import {isoTestLevel} from './isoTestLevel';
 import {TILE} from './constants';
@@ -32,4 +32,38 @@ test('ground spray avoids roof, canopy, water and ramps but reaches the deck',()
   const centre=(x:number,y:number)=>({x:(x-y)*TILE,y:(x+y+1)*TILE/2});
   for(const [x,y] of [[23,13],[8,17],[18,19],[8,14]]) expect(sites).not.toContainEqual(centre(x,y));
   expect(sites).toContainEqual(centre(18,20));
+});
+
+test('puddles fill through the shower, outlast the wet ground and have shrunk before the next one',()=>{
+  let pool=0,most=0,wet=0,after=0;
+  for(let i=0;i<5400;i++) {
+    const rain=rainfall(i/60,null);
+    pool=fillPuddles(pool,rain,1,1/60);
+    wet=wetGround(wet,rain,1,1/60);
+    most=Math.max(most,pool);
+    if(!wet && !after && i>3200) after=pool;
+  }
+  expect(most).toBeGreaterThan(.85);
+  expect(after).toBeGreaterThan(pool);
+  expect(pool).toBeLessThan(.6);
+  expect(fullPuddles(.25)).toBeLessThan(fullPuddles(1));
+  expect(fillPuddles(fullPuddles(.25),.25,1,60)).toBeCloseTo(fullPuddles(.25)); // lasting rain keeps them as they are
+});
+
+test('harder rain has more and longer drops, and the wind leans them its own way',()=>{
+  const view={x:0,y:0,width:427,height:240};
+  const look=(rain:number,wind:number)=>{
+    const fall=streaks();
+    let s=fall(view,rain,wind,1/60,0,0);
+    for(let i=0;i<300;i++) s=fall(view,rain,wind,1/60,0,0);
+    return s;
+  };
+  const px=(s:ReturnType<typeof look>)=>s.reduce((n,d)=>n+d.h,0);
+  expect(look(0,.5)).toEqual([]);
+  expect(px(look(1,0))).toBeGreaterThan(3*px(look(.25,0)));
+  // The pieces of a drop follow each other in the list.
+  const lean=(wind:number)=>look(1,wind).reduce((n,d,i,all)=>n+(i && d.y===all[i-1].y+all[i-1].h && Math.abs(d.x-all[i-1].x)<6 ? d.x-all[i-1].x : 0),0);
+  expect(Math.abs(lean(0))).toBeLessThan(30); // two drops can meet by chance
+  expect(lean(.8)).toBeGreaterThan(100);
+  expect(lean(-.8)).toBeLessThan(-100);
 });

@@ -28,9 +28,12 @@ void main() {
 
 export const SCENE_FRAG = `
 precision highp float;
-uniform sampler2D uSheet0, uSheet1, uSheet2, uSheet3, uShade, uMirror, uLoose;
+uniform sampler2D uSheet0, uSheet1, uSheet2, uSheet3, uShade, uMirror, uLoose, uBasin;
 uniform vec4 uView;
 uniform vec2 uMirrorPart;
+uniform vec2 uLevel; // how large the level is, in px of the world
+uniform vec4 uRain; // how hard it rains, where puddles begin, how full they are, how hard it blows
+uniform vec3 uSkyDeep, uSkyPale; // what puddles show of the sky
 uniform float uTime;
 uniform vec4 uShadeAt; // x, y, width, height of the shadow map, in level px on the plane at height 0
 uniform vec2 uSun; // how far a shadow falls, in px of the screen for each px of height
@@ -67,6 +70,28 @@ float shadeAt(vec2 at, float z) {
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 0.0;
   return step(z + 1.5, texture2D(uShade, vec2(q.x, 1.0 - q.y)).r * 255.0);
 }
+/** How low the ground lies (puddles.ts), with a frayed edge. */
+float lowAt(vec2 at, float z) {
+  vec2 p = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5) / uLevel;
+  return texture2D(uBasin, p).r + (noise(at * vec2(0.21, 0.42)) - 0.5) * 0.07;
+}
+/** Where raindrops land now. x: a ring that widens on water, y: the drop that leaps from the ground. */
+vec2 landing(vec2 at) {
+  vec2 land = vec2(0.0);
+  for (int j = 0; j < 2; j++) {
+    float n = float(j);
+    vec2 cell = vec2(15.0, 8.0) + n * vec2(6.0, 3.0), p = at + 4096.0;
+    p.x += floor(hash(vec2(floor(p.y / cell.y), n + 2.0)) * 40.0); // every row starts elsewhere, or the rings would stand in a grid
+    vec2 id = floor(p / cell);
+    float own = hash(id + n * 17.0), t = uTime * (1.3 + own * 0.5) + own * 9.0, turn = mod(floor(t), 89.0), k = floor(fract(t) * 7.0) / 7.0;
+    if (hash(id * 1.7 + vec2(turn, n * 5.0)) > uRain.x * 0.7) continue;
+    vec2 spot = floor((id + 0.5) * cell + (vec2(hash(id + turn + 3.0), hash(id - turn + 8.0)) - 0.5) * (cell - vec2(9.0, 5.0))) + 0.5, d = p - spot, a = abs(d);
+    land.x = max(land.x, step(abs(length(d * vec2(1.0, 2.0)) - 0.6 - k * 5.0), 0.75) * (1.0 - k));
+    if (k < 0.1) land.y = max(land.y, step(a.x, 0.5) * step(abs(d.y + 0.5), 1.0));
+    else if (k < 0.4) land.y = max(land.y, step(abs(a.x - floor(k * 7.0 + 0.5)), 0.4) * step(abs(d.y + (k < 0.2 ? 2.0 : k < 0.3 ? 2.0 : 0.0)), 0.4) * 0.75);
+  }
+  return land;
+}
 void main() {
   vec4 c = sheet();
   if (c.a < 0.004) discard;
@@ -75,6 +100,23 @@ void main() {
     vec2 at = floor(vAt) + 0.5;
     float z = clamp(vHigh.x, vHigh.y, vHigh.z);
     vec3 o = c.rgb * 255.0;
+    // Puddles lie on level ground only: never on a cliff, stairs or a bridge.
+    bool level = kind < 1.5 && vHigh.y == vHigh.z;
+    float under = -1.0, sway = 0.0;
+    vec4 seen = vec4(0.0);
+    vec2 rain = uRain.x > 0.0 && (level || (kind > 1.5 && kind < 2.5)) ? landing(at) : vec2(0.0);
+    if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
+    if (under > 0.0) {
+      sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + 0.5);
+      vec2 m = (at + vec2(sway, 0.0) - uView.xy) / uView.zw;
+      seen = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
+      if (abs(seen.a * 255.0 - 1.0 - z) > 1.5) seen = vec4(0.0);
+    }
+    float rings = 0.0;
+    if (under > 0.0) for (int i = 0; i < ${RINGS}; i++) {
+      vec4 g = uRing[i];
+      if (g.w > 0.0 && abs(length((at - g.xy) * vec2(1.0, 2.0)) - g.z) < 1.0) rings = max(rings, g.w);
+    }
     if (kind > 1.5 && kind < 2.5) {
       float row = floor(at.y), wave = sin(row * 0.9 + uTime * 2.3) + sin(row * 0.37 - uTime * 1.6);
       vec2 m = (at + vec2(floor(wave * 1.2 + 0.5), 0.0) - uView.xy) / uView.zw;
@@ -86,6 +128,7 @@ void main() {
         vec2 d = (at - g.xy) * vec2(1.0, 2.0);
         if (abs(length(d) - g.z) < 1.1 && mod(floor(atan(d.y, d.x) * 5.0), 4.0) > 0.5) o = mix(o, vec3(111.0, 232.0, 243.0), g.w);
       }
+      o = mix(o, vec3(111.0, 232.0, 243.0), rain.x * 0.6);
     }
     float shade = shadeAt(at, z), ray = 0.0, mist = 0.0, leaves = 0.0, moon = 0.0, deep = 0.0;
     for (int i = 0; i < ${ZONES}; i++) {
@@ -122,13 +165,34 @@ void main() {
     float dim = 1.0 - min(0.92, max(shade * uAir.x, leaves * 0.62));
     vec3 lit = o * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
+    vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     for (int i = 0; i < ${LAMPS}; i++) {
       vec4 a = uLamp[i];
       if (a.w <= 0.0) continue;
       vec4 b = uLampIs[i];
       float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (at.y + z - a.y), 1.5 * (z - b.w))) / a.z;
       if (near > 0.0) lit += a.w * near * near * (3.0 - 2.0 * near) * b.rgb * (o * 0.95 + 14.0);
+      if (under > 0.0 || (kind > 1.5 && kind < 2.5)) {
+        vec2 d = vec2(at.x + sway - a.x, at.y - (a.y - z + b.w - z));
+        glint += a.w * vec4(b.rgb, 1.0) * exp(-d.x * d.x / 16.0 - d.y * d.y / 500.0);
+      }
     }
+    if (uRain.z > 0.0 && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
+    if (under > 0.0) {
+      float far = smoothstep(0.0, 0.1, under);
+      vec3 sky = mix(uSkyDeep, uSkyPale, 0.42 * smoothstep(0.5, 0.6, noise((at + vec2(uTime * 2.0 + sway * 2.0, 0.0)) * vec2(0.022, 0.05))));
+      vec3 pool = mix(lit * 0.55, sky, 0.6 + 0.32 * far);
+      if (seen.a > 0.0) pool = mix(pool, seen.rgb * vec3(110.0, 145.0, 185.0), 0.8);
+      if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.9, glint.a * 1.3));
+      // Short bright lines where the surface tilts to the sky, quicker in the wind.
+      float line = noise(vec2(at.x * 0.075 + uTime * (0.25 + uRain.w), floor(at.y * 0.5) * 7.3 + floor(uTime * 1.5) * 0.31));
+      if (mod(floor(at.y), 2.0) < 0.5 && line > 0.8) pool = mix(pool, uSkyPale, 0.55 * far);
+      pool = mix(pool, uSkyPale * 0.6 + vec3(80.0, 96.0, 102.0), max(rain.x * 0.8, rings));
+      if (lowAt(at - vec2(0.0, 1.0), z) < uRain.y) pool = lit * 0.45; // the far bank throws a line of shade
+      else if (lowAt(at + vec2(0.0, 1.0), z) < uRain.y) pool = mix(pool, uSkyPale, 0.4); // the near edge catches the sky
+      lit = pool;
+    } else if (kind > 1.5) { if (glint.a > 0.0) lit = mix(lit, glint.rgb / glint.a * 230.0, min(0.6, glint.a * 0.8)); }
+    else lit = mix(lit, uSkyPale, rain.y * 0.6);
     lit += mist * uAir.z * vec3(41.0, 48.0, 58.0);
     lit = mix(lit, uLift * 2.0 + uTint * 0.42 + vec3(20.0, 26.0, 44.0), min(0.7, deep * 0.6 * uAir.z));
     c.rgb = clamp(lit / 255.0, 0.0, 1.0);
