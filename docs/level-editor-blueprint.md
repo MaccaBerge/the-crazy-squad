@@ -91,6 +91,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/store.ts` | where levels are kept, behind the `LevelStore` interface |
 | `src/editor/under.ts` | what the pointer is on, pixel by pixel, and the line round it |
 | `src/editor/camera.ts` | panning, whole-pixel zoom, the tile under the pointer |
+| `src/editor/enlarge.ts` | makes a level bigger |
 | `src/editor/picture.ts`, `art.ts` | draws the level on a canvas with the game's own art |
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place and which tool has them, and the options panel |
 | `src/editor/find.ts` | the search: general words for every thing, tool and setting |
@@ -176,7 +177,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -307,6 +308,16 @@ Drag over empty ground with Select and press Copy (⌘C), then click to put the 
 - **A saved area is a small level** in the same format, kept with the work in progress (`stamps`). A new thing a level can hold is copied by itself. If it points at another thing or a tile, add it to `relink` in `story.ts`.
 
 Saved areas stay on that Mac. To hand one over, put it in a level and share that.
+
+## How big a level can be
+
+A Painterly Twilight level can be 128 × 128 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 128. **Size** in Level settings makes a level bigger, on one side or all the way round.
+
+- **Nothing is lost.** Everything keeps its place in the land, and what points at a tile still points at the same one (`src/editor/enlarge.ts`). Undo takes the land away again.
+- **What leaves the level goes on:** hills, rivers and paths up to 8 tiles wide. What is wider lies along the edge, such as a shore or a road, and becomes plain land.
+- **Treats someone has found** are known by their tile. Land added up to the left or up to the right moves every tile, so in a level that is in the game already they count as new. Add land down to the left or right there.
+- **Places past the 64th tile** have numbers of their own (`placeId`), so those in older levels keep theirs.
+- There is no way to make a level smaller, other than Undo.
 
 ## Checks and the way
 

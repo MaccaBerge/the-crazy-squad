@@ -12,7 +12,7 @@ import { TILE } from '../world/constants';
 import { project, STEP, surfaceZ, tileAt } from '../world/iso';
 import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
 import { drawRoomLight } from './roomArt';
-import { isPlant, LOOKS, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
+import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { Camera } from './camera';
@@ -82,6 +82,7 @@ import { Library } from './library';
 import { libId } from '../library/card';
 import { setTrial, useMine } from '../library/mine';
 import { pressed, whose, type Command } from './shortcuts';
+import { enlarge, SIDES as EDGES, type Side as Edge } from './enlarge';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -316,7 +317,7 @@ function run(art: Art) {
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   }
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };
-  function travel(step: 'undo' | 'redo') { if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; sameGroup(() => doc[step]()); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); }
+  function travel(step: 'undo' | 'redo') { if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; keepView(() => sameGroup(() => doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); }
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
@@ -1209,6 +1210,8 @@ function run(art: Art) {
   /** A click or a drag in Level settings, also while the game runs. */
   function settingsAct(what: string, v: string, held: boolean) {
     if (what === 'done') return o.live ? tune(false) : openSide();
+    if (what === 'grow-by') o.growBy = +v;
+    if (what === 'enlarge') return makeBigger(v as Edge | 'all');
     if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), sayHint();
     if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
     if (what === 'roomlight') doc.edit((l) => { l.room!.light = v as RoomLight; });
@@ -1224,6 +1227,23 @@ function run(art: Art) {
     if (o.live) playing?.contentWindow?.focus(); // the squad can walk on
     if (what === 'settled') doc.commit();
     refresh();
+  }
+  /** New land on a side, or on all of them. The view goes to where the level ended, or shows all of it. */
+  function makeBigger(side: Edge | 'all') {
+    const by = o.growBy ?? 16, { w, h } = doc.whole.grid;
+    keepView(() => doc.edit((_, l) => { for (const s of side === 'all' ? EDGES : [side]) enlarge(l, s, by); }));
+    const { grid: g } = doc.whole;
+    if (g.w !== w || g.h !== h) { if (side === 'all') fit(); else look({ x: side === 'W' ? g.w - w : side === 'E' ? w : g.w >> 1, y: side === 'N' ? g.h - h : side === 'S' ? h : g.h >> 1 }), showZoom(); }
+    refresh();
+  }
+  /** Land that comes or goes on the far sides moves every tile. The view goes along, so nothing seems to move. */
+  function keepView(change: () => void) {
+    const spot = () => { const s = doc.whole.things.find((t) => t.kind === 'start'), { w, h } = doc.whole.grid; return { w, h, x: s?.x ?? 0, y: s?.y ?? 0 }; }, a = spot();
+    change();
+    const b = spot();
+    if (indoors() || (a.w === b.w && a.h === b.h)) return;
+    const by = project((b.x - a.x) * TILE, (b.y - a.y) * TILE);
+    (cam.x += by.x), (cam.y += by.y), cam.keepIn(doc.level.grid);
   }
   /** Level settings or Checks, in place of the tool's options. */
   function openSide(side?: Options['side']) {
@@ -1451,6 +1471,7 @@ function run(art: Art) {
     const t = shared.signedIn ? tags[open] : undefined, me = shared.me;
     return [
       { name: 'Rename', off: doc.frozen, run: () => { renaming = true, menu(); } },
+      ...(doc.whole.grid.w + doc.whole.grid.h < 2 * mostFor(doc.whole.look) ? [{ name: 'Make it bigger', off: doc.frozen, run: () => { closePops(), (o.settings = 'size'); if (indoors()) goOut(); openSide('level'); } }] : []),
       { name: 'Make a copy', run: () => { copyLevel(), pop('menu', 'lvl', true); } },
       ...(t ? [{ name: 'Older versions', run: older }] : []),
       { name: store.deliverLabel, run: () => deliver() },
