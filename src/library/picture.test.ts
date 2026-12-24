@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readCard } from './card';
-import { boundsOf, cutFrame, guess, inspect, look, markOf, matchColours, nearest, report, type Pixels } from './picture';
+import { boundsOf, cutFrame, guess, inspect, look, markOf, matchColours, nearest, report, type Pixels, gist, unseen } from './picture';
 
 /** Draws rows of letters: '.' is empty. */
 function draw(rows: string[], colours: Record<string, number[]> = { a: [13, 16, 52], b: [30, 34, 80], x: [255, 0, 255], h: [13, 16, 52, 90] }): Pixels {
@@ -69,4 +69,9 @@ it('finds the edges of what shows, in a loop too', () => {
   const p = draw(rock.map((r) => r + r));
   expect(boundsOf(p, 8)).toEqual([1, 1, 7, 5]);
   expect(cutFrame(p, 1, 8).px).toEqual(draw(rock).px);
+});
+
+it('a remark that was dismissed stays away when its numbers change, and what stops never does', () => {
+  const tall = { text: 'It stands 151 px tall.', stops: false }, plate = { text: 'A piece of ground.', stops: false }, wrong = { text: 'The picture is empty.', stops: true };
+  expect(unseen([{ ...tall, text: 'It stands 152 px tall.' }, plate, wrong], [gist(tall), gist(wrong)])).toEqual([plate, wrong]);
 });

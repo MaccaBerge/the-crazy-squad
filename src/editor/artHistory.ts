@@ -27,10 +27,10 @@ export interface Step {
   to: Place;
 }
 
-export const waits = (n: New): Back => ({ stem: n.stem, folder: n.folder, sure: n.sure, png: n.png, pixels: n.pixels, mark: n.mark, text: JSON.stringify(n.draft) });
+export const waits = (n: New): Back => ({ stem: n.stem, folder: n.folder, sure: n.sure, seen: n.seen, png: n.png, pixels: n.pixels, mark: n.mark, text: JSON.stringify(n.draft) });
 /** The same asset, whatever its number of changes. */
 export const alike = (a?: Card, b?: Card) => a === b || (!!a && !!b && cardText({ ...a, rev: 0 }) === cardText({ ...b, rev: 0 }));
-const still = (a?: Back, b?: Back) => a === b || (!!a && !!b && a.text === b.text && a.png === b.png && !!a.sure === !!b.sure);
+const still = (a?: Back, b?: Back) => a === b || (!!a && !!b && a.text === b.text && a.png === b.png && !!a.sure === !!b.sure && `${a.seen ?? ''}` === `${b.seen ?? ''}`);
 
 function between<T>(was: Map<string, T>, is: Map<string, T>, same: (a?: T, b?: T) => boolean): Change<T>[] {
   return [...new Set([...was.keys(), ...is.keys()])].filter((k) => !same(was.get(k), is.get(k))).map((k) => [k, was.get(k), is.get(k)]);

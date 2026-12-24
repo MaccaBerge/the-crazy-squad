@@ -196,7 +196,7 @@ export class ArtDialog {
     const box = this.part('.artlist'), { scrollTop } = box, { lib } = this, focus = box.contains(document.activeElement), groups: [string, string[]][] = [];
     if (this.tab === 'new') {
       const all = lib.inbox.map((n) => { const stops = n.remarks.filter((r) => r.stops).length; return { n, state: stops ? 'no' : n.remarks.length ? 'look' : 'ok', what: stops ? (stops === 1 ? '1 thing to fix' : `${stops} things to fix`) : n.remarks.length ? 'Have a look' : 'Ready' }; });
-      for (const [state, name] of [['ok', 'Ready'], ['look', 'Have a look'], ['no', 'To put right']]) groups.push([name, all.filter((a) => a.state === state).map(({ n, what }) => this.tile(n.key, String(n.draft.name || n.stem), state === 'ok' ? '' : state, what, n === this.picked))]);
+      for (const [state, name] of [['ok', 'Ready'], ['look', 'Have a look'], ['no', 'To put right']]) groups.push([state === 'look' ? `${name}<button class="wide small" data-do="seen" title="They are fine as they are">Dismiss all</button>` : name, all.filter((a) => a.state === state).map(({ n, what }) => this.tile(n.key, String(n.draft.name || n.stem), state === 'ok' ? '' : state, what, n === this.picked))]);
     } else {
       const words = this.query.trim().toLowerCase(), changed = (c: Card) => !!this.edits.get(c.id)?.changed;
       const list = this.grouped(lib.shelf).filter((c) => (!words || `${c.name} ${c.id} ${c.group} ${GROUP_NAMES[c.group]} ${c.words.join(' ')}`.toLowerCase().includes(words)) && (this.which === 'all' || (this.which === 'away' ? !!c.retired : this.which === 'changed' ? changed(c) : isAhead(c))));
@@ -224,7 +224,7 @@ export class ArtDialog {
     if (of === 'out') return use(lib.ahead.length > 0 && go('Save the new ones as a ZIP', 'pack'), !!hub?.who && lib.ahead.length > 0 && !lib.ahead.some((c) => !hub.isSent(c)) && go('Send again', 'send'), !!hub?.number && go('See it on GitHub', 'pull'), !!hub?.ready && !hub.who && !hub.code && go('Connect to GitHub', 'connect'), { name: 'GitHub and the art folder', run: () => (this.root.close(), this.on.settings()) });
     if (of === 'gives') return use(lightsIn(d).length < MOST.lights && { name: 'Light', run: () => ((this.open_ = 'lights'), void this.click('more', '')) }, ...(effectsIn(d).length < MOST.effects ? EFFECTS.map((k) => ({ name: EFFECT_NAMES[k], run: () => ((this.open_ = 'effects'), void this.click('effect', k)) })) : []), !d.sound && { name: 'Sound', run: () => void this.field('loop', lightsIn(d).length ? 'fire' : 'creak') });
     const copies = this.card && !this.chosen ? go('Copy these settings', 'copy', '', { keys: this.on.keys('copy') }) : undefined;
-    if (of === 'one') return use(copies, !!n && go('Leave it out', 'drop', '', { danger: true, keys: this.on.keys('remove') }), !!e && may && go(e.card.retired ? 'Offer it again' : 'Put it away', 'retire', '', { danger: !e.card.retired, keys: this.on.keys('remove') }));
+    if (of === 'one') return use(copies, !!n && n.remarks.some((r) => !r.stops) && go('Dismiss “Have a look”', 'fine'), !!n?.hidden && go('Show what was dismissed', 'unfine'), !!n && go('Leave it out', 'drop', '', { danger: true, keys: this.on.keys('remove') }), !!e && may && go(e.card.retired ? 'Offer it again' : 'Put it away', 'retire', '', { danger: !e.card.retired, keys: this.on.keys('remove') }));
     const all = this.each();
     return use(all.length > 1 && (all.every(({ c }) => (c.of ?? c.id) === (all[0].c.of ?? all[0].c.id)) ? go('Split them into assets of their own', 'split') : go(`Make them looks of “${this.first(all).name}”`, 'join')), all.length > 0 && (this.tab === 'new' ? go('Leave them out', 'dropall', '', { danger: true }) : go(all.every(({ c }) => c.retired) ? 'Offer them again' : 'Put them away', 'awayall', '', { danger: true })));
   }
@@ -240,7 +240,7 @@ export class ArtDialog {
   private square(e: PointerEvent) {
     const box = this.part('.artlist'), add = e.metaKey || e.ctrlKey, edge = box.getBoundingClientRect(), on = (e.target as Element).closest('.pic');
     this.dragged = false;
-    if (e.button || e.pointerType === 'touch' || (on && !add) || e.clientX > edge.left + box.clientWidth) return;
+    if (e.button || e.pointerType === 'touch' || (on ? !add : (e.target as Element).closest('button')) || e.clientX > edge.left + box.clientWidth) return;
     const here = (q: { clientX: number; clientY: number }) => [q.clientX - edge.left, q.clientY - edge.top + box.scrollTop], from = here(e), before = this.choice, keeps = add || e.shiftKey, all = [...box.querySelectorAll<HTMLElement>('.pic')];
     if (!on) e.preventDefault(); // no text is marked
     let last: PointerEvent | undefined, line: HTMLElement | undefined;
@@ -304,7 +304,7 @@ export class ArtDialog {
     else {
       const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.opened, on: this.open_, picks: this.picks, point: this.point, sketch: this.scene?.sketch, adding: this.adding, looks: this.looks(d), others: this.others(d), hears: this.hears };
       const more = `<button class="tiny" data-do="menu" data-v="one" aria-haspopup="menu" aria-label="More for this one" title="More">${DOTS}</button>`, say = e?.card.retired ? 'It is put away. Levels that have it keep it.' : uses ? `${uses === 1 ? '1 is' : `${uses} are`} in your levels${e!.changed ? ', and change too' : ''}.` : '';
-      box.innerHTML = `<h2>${esc(d.name || n?.stem || '')}</h2>${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
+      box.innerHTML = `<h2>${esc(d.name || n?.stem || '')}</h2>${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${r.stops ? '' : `<button class="tiny" data-do="fine" data-v="${esc(r.text)}" aria-label="Dismiss" title="Dismiss: it is fine as it is">${CROSS}</button>`}${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
       ${this.group.size ? `<div class="artgroup"><div class="bar"><b>${saying(this.group)} chosen</b><button class="tiny" data-do="group-none" aria-label="Let go" title="Let go">${CROSS}</button></div><div class="row"><button class="wide" data-do="group-copy">Duplicate</button><button class="wide" data-do="group-less">Remove</button><button class="wide" data-do="lift" title="${this.on.tip('Copy, to paste on another one', 'copy')}">Copy</button></div></div>` : ''}
       ${this.clip && (n || may) ? `<button class="wide" data-do="lay" title="${this.on.tip('Paste', 'paste')}">Paste ${saying(inClip(this.clip))}</button>` : ''}
@@ -358,8 +358,8 @@ export class ArtDialog {
   private together(has: ReadonlySet<string>, box: HTMLElement, foot: HTMLElement) {
     const all = this.each(), lib = this.tab === 'library', { bulk, copied } = this, one = <T,>(of: (c: Partial<Card>) => T): T | undefined => { const first = all[0] && of(all[0].c); return all.every(({ c }) => of(c) === first) ? first : undefined; };
     const same = (k: Flag | 'water') => (k === 'water' ? ('on' in bulk ? bulk.on === 'water' : one((c) => c.on === 'water')) : k in bulk ? !!bulk[k] : one((c) => (k === 'mirror' || k === 'fades' ? c[k] !== false : !!c[k])));
-    const waits = Object.keys(bulk).length > 0, good = all.filter(({ n }) => n && ready(n)).length;
-    box.innerHTML = `${many(has.size, same, (bulk.group as Group | undefined) ?? one((c) => c.group), ((bulk.words as string[] | undefined) ?? []).join(', '))}${!all.length ? '' : copied ? pasting(copied.card, partsOf(copied.card), copied.on) : '<p>To give them the light or the blocking of another one: press Done, open that one, and copy its settings.</p>'}`;
+    const waits = Object.keys(bulk).length > 0, look = all.filter(({ n }) => n?.remarks.some((r) => !r.stops)).length, good = all.filter(({ n }) => n && ready(n)).length;
+    box.innerHTML = `${look ? `<ul class="artwrong"><li class="look">${look === 1 ? '1 has something to look at.' : `${look} have something to look at.`}<button class="wide" data-do="fine">Dismiss</button></li></ul>` : ''}${many(has.size, same, (bulk.group as Group | undefined) ?? one((c) => c.group), ((bulk.words as string[] | undefined) ?? []).join(', '))}${!all.length ? '' : copied ? pasting(copied.card, partsOf(copied.card), copied.on) : '<p>To give them the light or the blocking of another one: press Done, open that one, and copy its settings.</p>'}`;
     foot.hidden = !all.length;
     foot.innerHTML = `<div class="row">${waits ? `<button class="wide go" data-do="saveall">Change ${all.length}</button><button class="wide" data-do="undoall" title="Drop the changes">Drop</button>` : lib ? `<button class="wide go" disabled>Change ${all.length}</button>` : `<button class="wide go" data-do="addall"${good ? '' : ' disabled'}>Add ${good} to the library</button>`}<button class="tiny" data-do="menu" data-v="many" aria-haspopup="menu" aria-label="More for these" title="More">${DOTS}</button></div>`;
   }
@@ -742,6 +742,11 @@ export class ArtDialog {
       if (hub && what === 'pull') await hub.show();
       if (hub && what === 'send') { const fresh = lib.ahead.filter((c) => !hub.isSent(c)); this.tell('Sending…'), (this.said = await hub.send(fresh.length ? fresh : lib.ahead, lib.files)); }
       if (what === 'pack') save(await lib.pack(), 'new-art.zip'), (this.said = 'Saved as new-art.zip.');
+      if (what === 'seen' || what === 'fine') {
+        const list = what === 'seen' ? lib.inbox.filter((k) => !k.remarks.some((r) => r.stops)) : this.chosen ? this.each().flatMap(({ n }) => n ?? []) : n ? [n] : [], on = list.filter((k) => k.remarks.some((r) => !r.stops));
+        await lib.dismiss(on, { one: v || undefined }), (this.said = on.length > 1 ? `Dismissed on ${on.length}.` : 'Dismissed.');
+      }
+      if (n && what === 'unfine') await lib.dismiss([n], { back: true });
       if (n && what === 'colours') await lib.recolour(n);
       if (n && what === 'same') (n.sure = true), lib.check(n);
       if (n && what === 'drop') { const next = after(lib.inbox, n); await lib.drop([n]), (this.at = next), (this.said = `${n.draft.name || n.stem} is left out.${n.folder !== undefined ? ' Its files are in “done” in the art folder.' : ''}`); }

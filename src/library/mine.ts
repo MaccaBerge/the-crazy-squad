@@ -8,7 +8,9 @@ import { setPicture } from './pictures';
 
 export interface Kept { id: string; text: string; png: Uint8Array<ArrayBuffer> }
 /** Something in the inbox. Of what lies in the inbox folder, only the changed description is kept here, with the one it `was` made from. */
-export interface Waiting extends Parcel { key: string; at: number; was?: string }
+export interface Waiting extends Parcel { key: string; at: number; was?: string; seen?: Seen }
+/** Remarks that someone saw and found to be fine, on the picture that looks like `mark`. */
+export interface Seen { mark?: string; notes: string[] }
 
 type Store = 'library' | 'inbox';
 let opened: Promise<IDBDatabase> | undefined;

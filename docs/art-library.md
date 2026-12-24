@@ -61,6 +61,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **Three columns.** The library or the new art on the left, the picture in the middle, what can be set on the right. In a narrow window the settings go under the picture. Nothing is drawn smaller.
 - **One green button**, at the bottom right: Place it in the level, Save changes or Add to library, whichever comes next. What is rare is behind the "…" beside it.
 - **The left column** shows pictures under their kinds, or new art by whether it is ready. A yellow dot is not in the game yet, a red one is changed and not saved or has something to put right, a green ring is sent. The list next to "Choose several" shows only those not in the game, not saved, or put away.
+- **"Have a look" can be dismissed**, when it is fine as it is: one remark with its ×, all of those that are chosen, or all in the list. The asset is then Ready, and "Copy what to fix" leaves the remark out. It stays dismissed until a new picture comes. The "…" menu shows it again. What has to be put right can't be dismissed.
 - **"View…"** under the picture holds the background, the tiles, the ground, the time of day and flipping it. The line above the picture says what can be dragged now, and with which keys.
 
 ## What can be set
