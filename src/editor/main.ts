@@ -81,6 +81,7 @@ import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placea
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey } from './chrome';
 import { levelMenu, sharePanel } from './levelMenu';
+import { Heights } from './heights';
 import { hintHtml } from './hint';
 import { keepLately, readLately, used, type Chip } from './palette';
 import { SettingsDialog, type PageId } from './settingsDialog';
@@ -636,9 +637,13 @@ function run(art: Art) {
   }
 
   const WHITE = [255, 255, 255] as const, GOLD = [255, 215, 94] as const, RED = [255, 122, 100] as const, pointed = new Outline(), chosen = new Outline();
+  const heights = new Heights(redraw);
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
-    if (over && (shown === doc.level || nature())) { const now = wayNow(); if (over === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else if (checked) drawCheck(ctx, checked, over, !painterly() ? list() : isFar ? [] : scene().items(viewOf(view, doc.level.grid, origin, cam.scale)), origin, cam); }
+    if (over && (shown === doc.level || nature())) {
+      if (over === 'height' && !doc.home) { if (heights.draw(ctx, g, doc.version, origin, cam, moving())) redraw(); }
+      else { const now = wayNow(); if (over === 'way' || over === 'height' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else if (checked) drawCheck(ctx, checked, over, () => (!painterly() ? list() : isFar ? [] : scene().items(viewOf(view, doc.level.grid, origin, cam.scale))), origin, cam); }
+    }
     if (shown.room && o.mode === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
     const part = { left: -origin.x / cam.scale, top: -origin.y / cam.scale, right: (cam.w - origin.x) / cam.scale, bottom: (cam.h - origin.y) / cam.scale };
     if (grid && cam.scale >= 0.4) tilesIn(g, part, (x, y) => outline(origin, { x, y }, '#0006', '', 1));
@@ -1677,7 +1682,7 @@ function run(art: Art) {
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
 
   /** Draws one of the views over the level, or none. It follows along while building, until it is switched off. */
-  function drawOver(view?: CheckView) { (over = view), (byChecks = false), (wayOf = -1), views(), refresh(); }
+  function drawOver(view?: CheckView) { heights.forget(), (over = view), (byChecks = false), (wayOf = -1), views(), refresh(); }
   function views() { $('overs').innerHTML = viewSwitches(over, indoors()); }
   $('overs').onclick = (e) => { const v = (e.target as Element).closest<HTMLElement>('[data-over]')?.dataset.over as CheckView | undefined; if (v) drawOver(v === over ? undefined : v); };
   /** What is wrong. Until it is closed the level shows where the squad can walk, unless something else is drawn over it already. */

@@ -1,6 +1,7 @@
 // npm run speed: how smoothly the editor moves on this computer, with its own graphics card. It starts the dev server (or takes the
 // address of one that runs), opens a window on top of the others for a minute or two (--sizes=32,512 for fewer levels), moves and zooms by itself, and says what every frame took. With --lamps=60,240 it
-// is night in a level with so many lamps to every 650 × 450 px, and the game is measured too, with the squad walking. Levels are made
+// is night in a level with so many lamps to every 650 × 450 px, and the game is measured too, with the squad walking. With --over=height
+// the land has hills and that switch in View is on (way, feet, order and dogs work too). Levels are made
 // up in the page, and nothing you have made is touched: the window has a folder of its own, which is thrown away.
 
 import { app, BrowserWindow, screen } from 'electron';
@@ -10,16 +11,16 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const home = mkdtempSync(join(tmpdir(), 'squad-speed-')), given = process.argv.find((a) => a.startsWith('http')), numbers = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3).split(',').map(Number), only = numbers('sizes'), night = numbers('lamps');
+const home = mkdtempSync(join(tmpdir(), 'squad-speed-')), given = process.argv.find((a) => a.startsWith('http')), numbers = (name) => process.argv.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3).split(',').map(Number), only = numbers('sizes'), night = numbers('lamps'), over = process.argv.find((a) => a.startsWith('--over='))?.slice(7);
 app.setPath('userData', home);
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Everything here runs in the page. */
-const tools = async (size, lamps) => {
+const tools = async (size, lamps, over) => {
   const [lf, g] = await Promise.all([import('/src/world/levelFile.ts'), import('/src/world/painterly/groves.ts')]);
   const l = lf.newPainterly('Speed', size), m = l.grid, one = Math.min(size, 64), part = lf.newPainterly('Part', one);
-  const shape = (grid) => { for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) { const t = grid.tiles[y * grid.w + x]; if (x % 32 > 26 && x % 32 < 30) Object.assign(t, y % 32 === 16 ? { ground: 'bridge' } : { water: true, ground: 'water' }); else if (x % 32 < 6 && y % 32 < 12) t.h = 2; } };
+  const shape = (grid) => { for (let y = 0; y < grid.h; y++) for (let x = 0; x < grid.w; x++) { const t = grid.tiles[y * grid.w + x]; if (x % 32 > 26 && x % 32 < 30) Object.assign(t, y % 32 === 16 ? { ground: 'bridge' } : { water: true, ground: 'water' }); else if (over) t.h = Math.round(3.5 + 3.5 * Math.sin((x % 64) * Math.PI / 16) * Math.cos((y % 64) * Math.PI / 16)); else if (x % 32 < 6 && y % 32 < 12) t.h = 2; } };
   shape(m), shape(part.grid);
   const taken = new Set(part.grid.tiles.flatMap((t, i) => (t.ground !== 'grass' || Math.floor(i / one) % 32 === 16 ? [i] : [])));
   const grown = g.scatter(part.grid, { ...g.DEFAULT_GROVE, solids: true, density: 200 }, part.grid.tiles.keys(), { standing: [], taken, guarded: taken });
@@ -38,7 +39,7 @@ const tools = async (size, lamps) => {
   addEventListener('pagehide', (e) => e.stopImmediatePropagation(), true);
   return l.things.length;
 };
-const measure = async (game, few) => {
+const measure = async (game, few, over) => {
   const wait = (ms) => new Promise((r) => setTimeout(r, ms)), view = document.getElementById('view'), at = { clientX: innerWidth / 2, clientY: innerHeight / 2 }, rest = document.getElementById('fit')?.dataset ?? {};
   const scale = () => +(/(\d+(\.\d+)?)×/.exec(rest.name ?? '')?.[1] ?? 0);
   let work = 0;
@@ -66,6 +67,7 @@ const measure = async (game, few) => {
     const walk = (n) => { const way = [['KeyD', 68], ['KeyS', 83], ['KeyA', 65], ['KeyW', 87]][Math.floor(n / 70) % 4]; if (on !== way[0]) { if (on) key('keyup', on, { KeyD: 68, KeyS: 83, KeyA: 65, KeyW: 87 }[on]); key('keydown', ...way), (on = way[0]); } };
     return { hidden: document.hidden, size: `${gl.drawingBufferWidth} × ${gl.drawingBufferHeight}`, still, walking: await run(5000, walk), card: await run(2500, walk, true) };
   }
+  if (over) { const b = document.getElementById('viewbtn'); b.click(), await wait(100), document.querySelector(`[data-over=${over}]`).click(), await wait(100), b.click(), await wait(1500); }
   const wheel = (dx, dy, how = {}) => view.dispatchEvent(new WheelEvent('wheel', { ...at, deltaX: dx, deltaY: dy, bubbles: true, cancelable: true, ...how }));
   const there = (n) => (Math.floor(n / 60) % 2 ? -1 : 1), pan = (n) => wheel(14 * there(n), 7 * there(n)), out = [];
   view.dispatchEvent(new PointerEvent('pointermove', { ...at, bubbles: true, pointerId: 1, pointerType: 'mouse' }));
@@ -78,6 +80,7 @@ const measure = async (game, few) => {
     if (few && last > 2.1) break;
     out.push({ zoom: last, still: await run(900), moving: await run(1800, pan), card: await run(900, pan, true) });
   }
+  if (!few) document.getElementById('fit').click(), await wait(100), out.push({ zoom: scale(), still: await run(1500), moving: await run(1800, pan), card: await run(900, pan, true) }); // all of it at once, from the moment it is asked for
   if (few) return (out[0].hidden = document.hidden), out;
   // Zooming all the way out and in again, a step every fifth of a second, as with two fingers.
   out.push({ zooming: await run(6000, (n) => { if (n % 12 === 0) wheel(0, Math.floor(n / 84) % 2 ? -16 : 16, { ctrlKey: true }); }) });
@@ -101,11 +104,11 @@ app.whenReady().then(async () => {
     console.log(`${workArea.width} × ${workArea.height}, ${scaleFactor} px a point, ${displayFrequency} frames a second at most`);
     for (const [size, lamps] of night ? night.map((n) => [only?.[0] ?? 64, n]) : (only ?? [32, 128, 512]).map((n) => [n])) {
       await win.loadURL(`${url}/editor.html`), await wait(800);
-      const things = await win.webContents.executeJavaScript(`(${tools})(${size}, ${lamps})`);
+      const things = await win.webContents.executeJavaScript(`(${tools})(${size}, ${lamps}, ${JSON.stringify(over)})`);
       await win.loadURL(`${url}/editor.html`), await wait(2500);
-      console.log(`\n${size} × ${size}, ${things} things${lamps === undefined ? '' : `, at night, ${lamps} lamps to 650 × 450 px, as Checks counts them`}. In ms: usual / slowest 5 in 100 / worst, and the work on the processor. Then what the graphics card takes`);
+      console.log(`\n${size} × ${size}, ${things} things${over ? `, View shows ${over}` : ''}${lamps === undefined ? '' : `, at night, ${lamps} lamps to 650 × 450 px, as Checks counts them`}. In ms: usual / slowest 5 in 100 / worst, and the work on the processor. Then what the graphics card takes`);
       const show = (r) => `${r.fps} a second, ${r.usual} / ${r.slow} / ${r.worst}, work ${r.work} / ${r.workSlow}`;
-      for (const r of await win.webContents.executeJavaScript(`(${measure})(false, ${lamps !== undefined})`)) (hidden ||= r.hidden), console.log(r.zooming ? `  zooming     ${show(r.zooming)}` : `  ${`${r.zoom}×`.padEnd(5)} still ${show(r.still)}\n        moving ${show(r.moving)}, graphics card ${r.card.card} / ${r.card.cardSlow}`);
+      for (const r of await win.webContents.executeJavaScript(`(${measure})(false, ${lamps !== undefined}, ${JSON.stringify(over)})`)) (hidden ||= r.hidden), console.log(r.zooming ? `  zooming     ${show(r.zooming)}` : `  ${`${r.zoom}×`.padEnd(5)} still ${show(r.still)}\n        moving ${show(r.moving)}, graphics card ${r.card.card} / ${r.card.cardSlow}`);
       if (lamps === undefined) continue;
       await win.loadURL(`${url}/?map=iso&level=draft`), await wait(5000);
       const g = await win.webContents.executeJavaScript(`(${measure})(true)`);

@@ -1,6 +1,6 @@
 // The Checks panel: what is wrong with the level, and five ways to look at how it works. The way through it, what
 // blocks feet, what is drawn in front of what, heights, and the dogs' ways to the squad. The rules are world/way.ts and
-// world/checks.ts; the first view is wayView.ts.
+// world/checks.ts; the first view is wayView.ts, and heights are heights.ts.
 
 import { IsoNavigation } from '../ai/isoNavigation';
 import type { Vec } from '../movement';
@@ -46,30 +46,16 @@ export function checkPanel(c: Checked, wrong: readonly Unfinished[]): string {
     ${turned ? `<p>Uses turned or joined art until there is art of its own: ${turned}.</p>` : ''}`;
 }
 
-const DARK = '#241520', RED = '#ff6a55', HEIGHTS = ['#2b4a8f', '#2f7fb0', '#36a894', '#7fc25a', '#d8c84a', '#eb9a3c', '#e0603f', '#c23a6b'];
+const DARK = '#241520', RED = '#ff6a55';
 
-/** Draws every view but the first over the level. */
-export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: CheckView, items: readonly Item[], origin: Vec, cam: Camera) {
+/** Draws what blocks, what is in front (`items`: what is on screen) and how the dogs run over the level. */
+export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Exclude<CheckView, 'way' | 'height'>, items: () => readonly Item[], origin: Vec, cam: Camera) {
   const { level: l } = c, { grid: g } = l, { scale: s, dpr } = cam, at = (x: number, y: number, z: number) => { const p = project(x, y, z); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
   const text = (words: string, x: number, y: number, size = 12, colour = '#fff') => { (ctx.font = `600 ${size * dpr}px 'Figtree Variable', system-ui`), (ctx.textAlign = 'center'), (ctx.lineWidth = 3 * dpr), (ctx.strokeStyle = DARK), ctx.strokeText(words, x, y), (ctx.fillStyle = colour), ctx.fillText(words, x, y); };
   const seen = ([x, y]: readonly [number, number]) => x > -60 && y > -60 && x < cam.w + 60 && y < cam.h + 60;
   const face = (to: Path2D, x: number, y: number, size = TILE, z = tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE))!.h * STEP) => { [[0, 0], [size, 0], [size, size], [0, size]].forEach(([dx, dy], i) => { const p = at(x + dx, y + dy, z); if (i) to.lineTo(...p); else to.moveTo(...p); }); to.closePath(); };
   // Only what is on screen: the rest of a big level costs nothing.
   const shown = (visit: (t: IsoTile, x: number, y: number) => void) => tilesIn(g, partOf(origin, s, cam.w, cam.h), (x, y) => visit(tileAt(g, x, y)!, x, y));
-  if (view === 'height') {
-    const tops = HEIGHTS.map(() => new Path2D()), edges = new Path2D();
-    shown((t, x, y) => {
-      const X = x * TILE, Y = y * TILE;
-      if (!seen(at(X, Y, t.h * STEP))) return;
-      face(tops[t.h], X, Y);
-      const east = tileAt(g, x + 1, y), south = tileAt(g, x, y + 1);
-      if (east && !east.ramp && !t.ramp && east.h !== t.h) { const z = Math.max(east.h, t.h) * STEP; edges.moveTo(...at(X + TILE, Y, z)), edges.lineTo(...at(X + TILE, Y + TILE, z)); }
-      if (south && !south.ramp && !t.ramp && south.h !== t.h) { const z = Math.max(south.h, t.h) * STEP; edges.moveTo(...at(X, Y + TILE, z)), edges.lineTo(...at(X + TILE, Y + TILE, z)); }
-    });
-    tops.forEach((p, h) => ((ctx.fillStyle = `${HEIGHTS[h]}80`), ctx.fill(p)));
-    (ctx.strokeStyle = '#fff'), (ctx.lineWidth = 2 * dpr), ctx.stroke(edges);
-    if (s >= 2) shown((t, x, y) => { const p = at((x + 0.5) * TILE, (y + 0.5) * TILE, (t.h + (t.ramp ? 0.5 : 0)) * STEP); if (seen(p)) text(t.ramp ? '↕' : String(t.h), p[0], p[1] + 4 * dpr, 11); });
-  }
   if (view === 'feet') {
     // Tried out every 4 px, with a dog's or a squad member's feet, as the game does.
     const { nav, lines, bits } = (c.feet ??= { nav: new IsoNavigation(walls(l), trunksIn(l)), lines: linesOf(l, l.things.filter(standsInTheWay)), bits: new Map() }), no = new Path2D(), n = 4;
@@ -85,7 +71,7 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Check
   }
   if (view === 'order') {
     let n = 0;
-    for (const i of items) {
+    for (const i of items()) {
       if (!i.thing || i.mark) continue;
       n++;
       const x = origin.x + i.x * s, y = origin.y + i.y * s;
