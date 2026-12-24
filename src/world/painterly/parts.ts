@@ -3,19 +3,20 @@
 
 import { shapesOf } from '../../library/extras';
 import { around, blocksIn } from '../../library/shapes';
-import { has, lowestOver, type Layer } from '../../library/mask';
+import { cutIn, has, lowestOver, type Layer } from '../../library/mask';
 import { TILE } from '../constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../iso';
 import type { Flora } from './pack';
 import { placed, type Planted } from './place';
 import { POSE_PAD } from './poses';
-import { boxOf, framed, onGround } from './turn';
+import { boxOf, framed, onGround, turned } from './turn';
+import { reach, roomOf, type Room } from './within';
 
 /** Flat ground lies under everything, small plants just over it, and what lies on the ground in between. */
 export const SMALL = -1e6, LYING = SMALL - 1e5;
 /** A standing column of the picture. `from`, `to`: px in its cell on the sheet of poses; `ox`: px from its left edge to the foot, as it is drawn. `down`: how much nearer the ground under it is, in px on the screen. */
 export interface Part { key: number; from: number; to: number; ox: number; down: number; /** Only these px of the picture, when some of them are always over or under the squad. */ layer?: Layer }
-export interface Put { x: number; y: number; z: number; root: { x: number; y: number }; parts: Part[] }
+export interface Put { x: number; y: number; z: number; root: { x: number; y: number }; parts: Part[]; /** The ground it takes up, when one can walk into it. */ room?: Room }
 
 const SLICE = 8, LONG = 0.8; // px a slice; tiles longer one way than the other
 
@@ -25,6 +26,7 @@ const SLICE = 8, LONG = 0.8; // px a slice; tiles longer one way than the other
  * what is solid in several places, such as a tent with an open side.
  */
 export function put(grid: IsoGrid, a: Flora, t: Planted): Put {
+  if (a.card?.floor) return entered(grid, a, t);
   const all = stood(grid, a, t), m = a.card?.mask;
   if (!m) return all;
   const { x, y } = all.root, frame = a.card!.frame, w = a.w + 2 * POSE_PAD, foot = a.anchor[0] + POSE_PAD, part = (key: number, layer: Layer, down = 0): Part => ({ key, from: 0, to: w, down, ox: t.flip ? w - foot : foot, layer }), parts = all.parts.map((p): Part => ({ ...p, layer: 'rest' }));
@@ -36,6 +38,24 @@ export function put(grid: IsoGrid, a: Flora, t: Planted): Put {
     parts.push(part(Math.max(sortKey(x + down + TILE / 2, y + down + TILE / 2, all.z), ...parts.map((p) => p.key + 0.01)), 'over', down));
   }
   return { ...all, parts };
+}
+/**
+ * What one can walk into: the layer behind whoever is inside stands along its far edge, and the one in front of them along its
+ * near edge, column by column. So what is beside it, before it or behind it sorts with it too.
+ */
+function entered(grid: IsoGrid, a: Flora, t: Planted): Put {
+  const p = placed(a, t), z = surfaceZ(grid, p.x, p.y), at = project(p.x, p.y, z), w = a.w + 2 * POSE_PAD, foot = a.anchor[0] + POSE_PAD, card = a.card!;
+  const root = { x: p.x, y: p.y }, room = roomOf(card.floor!, shapesOf(card), root, t.flip, t.turn), back: Part[] = [], front: Part[] = [], layers = cutIn(card);
+  for (let from = foot % SLICE - SLICE; from < w; from += SLICE) {
+    const l = Math.max(0, from), r = Math.min(w, from + SLICE);
+    if (r <= l) continue;
+    const [across] = turned([((l + r) / 2 - foot) * (t.flip ? -1 : 1), 0], t.turn), { far, near } = reach(room, p.x - p.y + across), deep = ([x, y]: readonly [number, number]) => sortKey(x, y, z);
+    const part = (key: number, [x, y]: readonly [number, number], layer?: Layer): Part => ({ key, from: l, to: r, ox: t.flip ? r - foot : foot - l, down: (x + y - p.x - p.y) / 2, layer });
+    const behind = deep(far);
+    if (layers.includes('under')) back.push(part(behind, far, 'under'));
+    if (!layers.length || layers.includes('over')) front.push(part(Math.max(deep(near), behind + 1), near, layers.length ? 'over' : undefined));
+  }
+  return { x: Math.round(at.x), y: Math.round(at.y), z, root, parts: [...back, ...front], room };
 }
 const HEAD = 30; // px on the screen from the feet to over the head of the tallest
 /** Under everyone, and over the ground it lies on. */

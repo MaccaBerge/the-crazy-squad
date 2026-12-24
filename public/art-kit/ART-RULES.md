@@ -96,7 +96,8 @@ Leave these out unless they are needed:
 | `"of": "old-oak"` | It is another drawing of the same thing. See "Several looks" below. |
 | `"grows": { "on": ["forest-grass"] }` | The Nature brush plants it. See below. |
 | `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
-| `"mask": [...]` | The squad walks through or under it: a gate, an arch, a porch. See below. |
+| `"floor": [...]` | The squad walks into it or through it: a cave, a hut, a gate, a porch. See below. |
+| `"mask": [...]` | What of the picture is behind whoever is on that floor. See below. |
 | `"fades": false` | It should not go see-through when the squad is behind it. Big things do by themselves. |
 
 ### Blocks
@@ -185,19 +186,25 @@ A shape can also be a `round` inside such a block, an area with 3 to 24 `points`
 
 Only use these when a block does not fit. Marcus can draw and change them in the editor.
 
-### Things to walk under
+### Things to walk into
 
-`mask` is a list of up to 8 shapes on the picture. What is drawn inside one is always `over` the squad, such as the beam of a gate, or always `under` it, such as the planks they walk on. The shapes are written as in `solid`, but without `wide`, and in **px from the top left corner of the picture**, from -32 to 288. Leave room between the posts in `solid` as well. This is a gate with a beam at the top and a doorstep:
+A cave, a hut, a gate or a porch has a `floor`: up to 4 shapes on the ground, written as in `solid` but without `wide`, in tiles from `foot`. It is all the ground inside, out to the outer edge of the doorway. Leave the doorway open in `solid` as well. The game then goes by where the feet are:
+
+- **In front of it**, someone is drawn over all of the picture.
+- **Behind it**, all of the picture is drawn over them.
+- **On the floor**, all of the picture is drawn over them, except what `mask` marks as `under`.
+
+`mask` is a list of up to 8 shapes on the picture. `under` is what is seen in through the opening: the floor and the far wall. `over` takes a piece back out of that, such as a post in the middle of the opening. The last shape counts where two lie on each other. They are written as in `solid`, but without `wide`, and in **px from the top left corner of the picture**, from -32 to 288. This is a cave of four by three tiles with its mouth towards the lower left:
 
 ```json
-"solid": [[-1, 0.6, 1, 1.4], [-1, -1.4, 1, -0.6]],
-"mask": [
-  { "as": "over", "shape": [20, 0, 100, 50] },
-  { "as": "under", "shape": { "points": [[56, 82], [68, 78], [106, 87], [62, 104]] } }
-]
+"solid": [[-2, -1.5, 2, -1.1], [-2, -1.1, -1.6, 1.5], [1.6, -1.1, 2, 1.5], [-1.6, 1.1, -0.6, 1.5], [0.6, 1.1, 1.6, 1.5]],
+"floor": [[-2, -1.5, 2, 1.5]],
+"mask": [{ "as": "under", "shape": { "points": [[50, 70], [90, 90], [90, 118], [50, 98]] } }]
 ```
 
-Draw the ground seen through the opening as empty, so that the level shows there.
+Make the opening at least 28 px high, so that someone fits under it, and the room inside at least one tile deep. Draw the inside of a cave or a hut in the opening. Where one sees right through, as in a gate, leave it empty, so that the level shows there.
+
+Without a `floor`, a `mask` counts wherever the squad stands. That is only right for things nobody can be behind.
 
 ### Things that move
 

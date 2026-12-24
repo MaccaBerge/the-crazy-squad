@@ -21,6 +21,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `pack.ts`: every sheet, plant and material there is, and the words for what is missing
 - `turn.ts`: turned things. Whatever places a part of a picture (blocking, lights, effects, layers, shadow) must go through it
 - `parts.ts`: where something stands and what it goes in front of, for editor and game. A masked picture stands in up to three parts: `under`, `rest` and `over`
+- `within.ts`: things with a floor. Someone is in front of one, inside or behind it by where their feet are, and `between` moves them in the drawing order so that they fit before, between or after its layers. `among` in the view and `passed` in the editor's picture call it for everyone and everything that stands near
 - `effects.ts`: smoke, sparks, fireflies and drops from library assets
 - `glow.ts`: the lamps that library assets carry, and the windows and flames that shine by themselves
 - `poses.ts`: one sheet with every plant in every bend, and the library's pictures
@@ -34,7 +35,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `puddles.ts`: where rain gathers. The shader shows it, and `drops.ts` asks it where feet splash
 - `leaves.ts`: leaves that come off the trees and blow away, in the editor and the game. How one falls is in `src/nature/leafFall.ts`
 - `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants
-- `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`. It decides what goes see-through: by `box` for most, by what is really hidden (`hides`) for masked ones
+- `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`. It decides what goes see-through: by `box` for most, by what is really hidden (`hides`) for masked ones and those with a floor
 - `src/editor/painterlyPicture.ts`: the look in the editor, on a canvas behind the tools
 - `src/fx/squad64.ts`: the 64 colours, over the game's picture
 - `convert.ts`: a Painterly copy of an older level

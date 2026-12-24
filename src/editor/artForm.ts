@@ -4,7 +4,7 @@
 import { GROUPS, LIMITS, toFlora, type Card, type Group } from '../library/card';
 import { PARTS, type PartOf } from '../library/carry';
 import { AMOUNT, BEND, shapesOf, DEEDS, EFFECTS, FAR, GLOW_RANGES, GROWTH, HITS, MOST, SHADOW, WORDS, type Solid, type Deed, type Effect, type EffectKind, type Glow } from '../library/extras';
-import type { Mask } from '../library/mask';
+import { shutIn, type Mask } from '../library/mask';
 import { boundsIn, frameOf, isDrawn, isRound, outlineOf, turnOf, WIDE, type Drawn } from '../library/shapes';
 import { canLose, FLAT, made, madeOn, nameOf, READY, type Ready } from './shapeTool';
 import { LAMP_COLOURS, type LampColour } from '../world/lighting';
@@ -24,8 +24,8 @@ export const DEED_NAMES: Record<Deed, string> = { break: 'Break it', open: 'Open
 export const EFFECT_NAMES: Record<EffectKind, string> = { smoke: 'Smoke', sparks: 'Sparks', flies: 'Fireflies', drips: 'Dripping water' };
 const LOOP_NAMES: Record<Loop, string> = { fire: 'Crackling fire', hum: 'Humming', creak: 'Creaking wood', drip: 'Dripping', river: 'Running water', falls: 'Waterfall', wind: 'Wind', birds: 'Birds', crickets: 'Crickets', rain: 'Rain' };
 /** What the picture is dragged for. */
-export type Part = 'basics' | 'stand' | 'ground' | 'mask' | 'lights' | 'effects' | 'action';
-export const sectionOf = (p: Part): Section => (p === 'lights' || p === 'effects' ? 'gives' : p);
+export type Part = 'basics' | 'stand' | 'ground' | 'floor' | 'mask' | 'lights' | 'effects' | 'action';
+export const sectionOf = (p: Part): Section => (p === 'lights' || p === 'effects' ? 'gives' : p === 'floor' ? 'mask' : p);
 export const FLAGS = { lies: 'Lies flat, walked on', sways: 'Moves in the wind', mirror: 'May be flipped', fades: 'See-through when the squad is behind it', cover: 'Stops shots and sight' } as const;
 export type Flag = keyof typeof FLAGS;
 
@@ -67,6 +67,7 @@ const round = (n: number) => Math.round(n * 10) / 10;
 
 export const shapesIn = (d: Partial<Card>): readonly Solid[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? shapesOf({ blocks: d.blocks }) : []);
 export const masksIn = (d: Partial<Card>): readonly Mask[] => (Array.isArray(d.mask) ? d.mask : []);
+export const floorsIn = (d: Partial<Card>): readonly Solid[] => (Array.isArray(d.floor) ? d.floor : []);
 export const lightsIn = (d: Partial<Card>): readonly Glow[] => (Array.isArray(d.lights) ? d.lights : []);
 
 export const effectsIn = (d: Partial<Card>): readonly Effect[] => (Array.isArray(d.effects) ? d.effects : []);
@@ -78,7 +79,7 @@ function icon(k: Ready, flat = false) {
 }
 
 /** The ready-made shapes, and those of one's own. */
-const shapes = (p: 'ground' | 'mask') => `<div class="artshapes" role="group" aria-label="Add a shape">${(p === 'mask' ? FLAT : (Object.keys(READY) as Ready[])).map((k) => `<button data-do="shape" data-v="${k}">${icon(k, p === 'mask')}<span>${READY[k][0]}</span></button>`).join('')}<button data-do="sketch" data-v="area">${PEN}<span>Draw an area</span></button>${p === 'ground' ? `<button data-do="sketch" data-v="wall">${PEN}<span>Draw a wall</span></button><button data-do="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Fit to drawing</span></button>` : ''}</div>`;
+const shapes = (p: 'ground' | 'floor' | 'mask') => `<div class="artshapes" role="group" aria-label="Add a shape">${(p === 'ground' ? (Object.keys(READY) as Ready[]) : FLAT).map((k) => `<button data-do="shape" data-v="${k}">${icon(k, p === 'mask')}<span>${READY[k][0]}</span></button>`).join('')}<button data-do="sketch" data-v="area">${PEN}<span>Draw an area</span></button>${p === 'ground' ? `<button data-do="sketch" data-v="wall">${PEN}<span>Draw a wall</span></button><button data-do="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Fit to drawing</span></button>` : ''}</div>`;
 const PEN = '<svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>';
 /** While something is drawn point by point. */
 const sketching = (k: Drawn) => `<p>${k.wide ? 'Click where the wall goes, point by point. Click the last point again to end it.' : 'Click round the edge, point by point. Click the first point to close it.'} A double-click makes a rounded point.</p>
@@ -116,14 +117,16 @@ const SECTIONS: Record<Section, { sum: (s: Shown) => string; body: (s: Shown) =>
     },
   },
   mask: {
-    sum: ({ d }) => { const all = masksIn(d), over = all.filter((m) => m.as === 'over').length; return `${all.length ? [over && `${over} in front`, all.length > over && `${all.length - over} behind`].filter(Boolean).join(', ') : ''}` || (d.fades === false ? 'Never see-through' : 'See-through'); },
+    sum: ({ d }) => { if (d.floor) return 'Walked into'; const all = masksIn(d), over = all.filter((m) => m.as === 'over').length; return `${all.length ? [over && `${over} in front`, all.length > over && `${all.length - over} behind`].filter(Boolean).join(', ') : ''}` || (d.fades === false ? 'Never see-through' : 'See-through'); },
     body: (s) => {
-      if (s.sketch && s.on === 'mask') return sketching(s.sketch);
+      if (s.sketch && (s.on === 'mask' || s.on === 'floor')) return sketching(s.sketch);
+      const floors = floorsIn(s.d), on = s.on === 'floor' ? s.picks.floor ?? 0 : -1, some = floors.length >= MOST.floor;
       const all = masksIn(s.d), at = s.on === 'mask' ? s.picks.mask ?? 0 : -1, full = all.length >= MOST.mask;
-      return `${flag(s, 'fades')}
-        ${numbered(all.map((m) => (m.as === 'over' ? 'In front' : 'Behind'))).map((n, i) => item('mask', i, n, i === at, () => `<div class="seg" role="group" aria-label="Where it is">${[['over', 'In front'], ['under', 'Behind']].map(([v, n]) => `<button data-do="as" data-v="${v}" aria-pressed="${v === all[i].as}">${n}</button>`).join('')}</div><p>What is drawn inside it is always ${all[i].as === 'over' ? 'in front of' : 'behind'} the squad.</p>${shapeBody(all[i].shape, true, s.point)}`, 'again', full)).join('')}
-        ${full ? '' : s.adding === 'mask' ? shapes('mask') : add('adding', 'mask', 'Add a shape')}
-        ${all.length ? '<p>Leave the way through open in Blocking too.</p>' : '<p>For a gate, a porch or a bridge: put a shape over what the squad walks under.</p>'}`;
+      return `${flag(s, 'fades')}${sw('enter', '', 'The squad can walk into it', !!floors.length)}
+        ${floors.length ? `${numbered(floors.map(() => 'Floor')).map((n, i) => item('floor', i, n, i === on, () => shapeBody(floors[i], false, s.point), 'again', some)).join('')}${some ? '' : s.adding === 'floor' ? shapes('floor') : add('adding', 'floor', 'Add more floor')}<p>The floor is the ground inside, out to the edge of the doorway. Drag Marcus through the picture to try it.</p>${shutIn(floors, shapesIn(s.d)) ? '<p class="bad">Nobody gets in yet: what blocks fills all of it. Open a way in under “Blocking”, for example with an “Open room” or a few walls.</p>' : ''}` : ''}
+        ${numbered(all.map((m) => (m.as === 'over' ? 'In front' : 'Behind'))).map((n, i) => item('mask', i, n, i === at, () => `<div class="seg" role="group" aria-label="Where it is">${[['over', 'In front'], ['under', 'Behind']].map(([v, n]) => `<button data-do="as" data-v="${v}" aria-pressed="${v === all[i].as}">${n}</button>`).join('')}</div><p>What is drawn inside it is ${floors.length ? '' : 'always '}${all[i].as === 'over' ? 'in front of' : 'behind'} ${floors.length ? 'whoever is on the floor' : 'the squad'}.</p>${shapeBody(all[i].shape, true, s.point)}`, 'again', full)).join('')}
+        ${full ? '' : s.adding === 'mask' ? shapes('mask') : add('adding', 'mask', floors.length ? 'Mark what is behind them' : 'Add a shape')}
+        <p>${floors.length ? 'Whoever is on the floor is behind the whole picture, except what you mark. Mark what is seen through the opening: the floor and the far wall. Leave the doorway open in Blocking too.' : all.length ? 'A shape counts wherever the squad stands. For a cave, a hut or a gate, turn on “The squad can walk into it”.' : 'For a cave, a hut, a porch or a gate, turn on “The squad can walk into it”.'}</p>`;
     },
   },
   gives: {
@@ -185,7 +188,7 @@ export function artHint(on: Part | undefined, n: number, picked: Solid | undefin
   const fine = `${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} finer steps`;
   if (sketch) return `Click point by point|Enter ends it|Esc gives up`;
   if (on === 'basics' || on === 'stand') return plain ? 'Drag the cross to where it stands on the ground' : 'Drag the picture until its foot is on the cross';
-  if (on === 'ground' || on === 'mask') return !n ? 'Add a shape on the right' : picked ? `Drag the ${isDrawn(picked) ? 'points' : 'corners'}, or all of it|⇧ drag copies|${fine}` : 'Click a shape to change it';
+  if (on === 'ground' || on === 'mask' || on === 'floor') return !n ? 'Add a shape on the right' : picked ? `Drag the ${isDrawn(picked) ? 'points' : 'corners'}, or all of it|⇧ drag copies|${fine}` : 'Click a shape to change it';
   if (on === 'lights' || on === 'effects') return n ? 'Drag the ring to where it comes from|⇧ drag copies' : 'Add something on the right';
   return '';
 }

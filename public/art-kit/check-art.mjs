@@ -260,6 +260,7 @@ var HITS = [1, 12];
 var MOST = {
 	solid: 8,
 	mask: 8,
+	floor: 4,
 	lights: 4,
 	effects: 6
 };
@@ -308,6 +309,8 @@ function yes(v, name, no) {
 }
 var fine = (n) => Math.round(n * 100) / 100 || 0;
 var readSolid = (data, no) => list(data, "solid", MOST.solid, no, readShape([-4, 4], true));
+/** The ground inside it, where the squad can be. */
+var readFloor = (data, no) => list(data, "floor", MOST.floor, no, readShape([-4, 4], false));
 /** One shape, with every place in it from `lo` to `hi`. */
 var readShape = ([lo, hi], walls) => {
 	const isFar = (n) => isNumber(n) && n >= lo && n <= hi;
@@ -543,6 +546,7 @@ var FIELDS = [
 	"foot",
 	"blocks",
 	"solid",
+	"floor",
 	"mask",
 	"lights",
 	"effects",
@@ -598,9 +602,10 @@ function readCard(data) {
 	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
 	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
 	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
-	const solid = readSolid(d.solid, no), mask = readMask(d.mask, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), action = readAction(d.action, id, no), grows = readGrowth(d.grows, no), of = d.of;
+	const solid = readSolid(d.solid, no), floor = readFloor(d.floor, no), mask = readMask(d.mask, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), action = readAction(d.action, id, no), grows = readGrowth(d.grows, no), of = d.of;
 	if (of !== void 0 && (typeof of !== "string" || !SLUG.test(of) || of.length > LIMITS.id || of === id)) no("\"of\" must be the id of another asset, the one this is another look of.");
 	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
+	if (lies && floor) no("\"lies\" is true, so the squad walks on it. Take out \"floor\".");
 	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
 	if (frames > 1 && d.sways === true) no("It can sway or play pictures, not both. Take out \"sways\" or \"frames\".");
 	if (d.on !== void 0 && d.on !== "land" && d.on !== "water") no("\"on\" must be \"land\" or \"water\".");
@@ -629,6 +634,7 @@ function readCard(data) {
 			foot,
 			blocks: solid ? extent(solid) : blocks,
 			...solid ? { solid } : {},
+			...floor ? { floor } : {},
 			...mask ? { mask } : {},
 			cover,
 			lies,
@@ -667,6 +673,7 @@ function cardText(c) {
 		foot: c.foot,
 		blocks: c.blocks,
 		...c.solid ? { solid: c.solid } : {},
+		...c.floor ? { floor: c.floor } : {},
 		...c.mask ? { mask: c.mask } : {},
 		...c.cover ? { cover: true } : {},
 		...c.lies ? { lies: true } : {},
