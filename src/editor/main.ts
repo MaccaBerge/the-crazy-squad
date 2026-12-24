@@ -15,7 +15,7 @@ import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
-import { Camera, glide, reach } from './camera';
+import { Camera, glide, swipe } from './camera';
 import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, type Moved } from './group';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
@@ -1181,7 +1181,7 @@ function run(art: Art) {
       if (Math.abs(wheel) > 15) zoom(wheel > 0 ? -1 : 1, { x: e.clientX, y: e.clientY }), (wheel = 0);
       return;
     }
-    const by = reach(cam.scale / cam.dpr);
+    const by = swipe(cam.scale / cam.dpr);
     cam.pan(-e.deltaX * by, -e.deltaY * by);
     cam.keepIn(doc.level.grid);
     if (mouse && !drag) hover = pick(mouse) ?? foot(mouse);
