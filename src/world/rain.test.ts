@@ -79,3 +79,16 @@ test('drops keep to the level when the camera moves, and end where they land',()
   expect(key(before).length).toBeGreaterThan(300);
   expect(before.some(d=>d.w===3)).toBe(true); // some are splashing
 });
+
+test('the rain is as thick at every zoom',()=>{
+  const thick=(width:number,height:number)=>{
+    const fall=streaks(),view={x:0,y:0,width:427,height:240};
+    for(let i=0;i<60;i++) fall(view,1,0,1/60);
+    (view.width=width),(view.height=height); // the zoom steps
+    let n=0;
+    for(let i=0;i<20;i++) n+=fall(view,1,0,1/60).reduce((sum,d)=>sum+(d.x>=0 && d.x<width && d.y>=0 && d.y<height ? d.w*d.h : 0),0);
+    return n/20/width/height;
+  };
+  const usual=thick(427,240);
+  for(const [w,h] of [[241,151],[721,451],[2881,1801]]) expect(Math.abs(thick(w,h)/usual-1),`${w} px`).toBeLessThan(.15);
+});
