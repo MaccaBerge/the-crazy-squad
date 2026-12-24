@@ -80,6 +80,7 @@ const measure = async (game, few, over) => {
     if (few && last > 2.1) break;
     out.push({ zoom: last, still: await run(900), moving: await run(1800, pan), card: await run(900, pan, true) });
   }
+  if (!few) document.getElementById('fit').click(), await wait(100), out.push({ zoom: scale(), still: await run(1500), moving: await run(1800, pan), card: await run(900, pan, true) }); // all of it at once, from the moment it is asked for
   if (few) return (out[0].hidden = document.hidden), out;
   // Zooming all the way out and in again, a step every fifth of a second, as with two fingers.
   out.push({ zooming: await run(6000, (n) => { if (n % 12 === 0) wheel(0, Math.floor(n / 84) % 2 ? -16 : 16, { ctrlKey: true }); }) });

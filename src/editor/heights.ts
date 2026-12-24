@@ -4,22 +4,23 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, STEP, tileAt, type IsoGrid } from '../world/iso';
+import { STEP, type IsoGrid } from '../world/iso';
 import { tilesIn, type Rect } from '../world/near';
 import type { Camera } from './camera';
 import { onLevel } from './far';
 
-export const SIDE = 512; // device px: a square
 const WIDE = 2 ** 20, FRAME = 6; // the ms a frame may spend on new squares
-const MOST = 64; // squares that are kept, a megabyte each
+const MOST = 64 * 512 ** 2; // px of kept squares, 64 MB
 const DARK = '#241520', COLOURS = ['#2b4a8f', '#2f7fb0', '#36a894', '#7fc25a', '#d8c84a', '#eb9a3c', '#e0603f', '#c23a6b'], FONT = "'Figtree Variable'";
 
 /** `pic`: none if there is no land in it. `known`: the version of the level it was last held against. */
 interface Square { pic?: HTMLCanvasElement; mark: number; known: number; used: number }
 
+/** How wide a square is, in device px. From far away they are smaller, so that none holds more land than can be drawn in a frame. */
+export const sideAt = (scale: number) => { let side = 512; while (side > 32 && side / scale > 1024) side /= 2; return side; };
 /** The part of the level that can show in a square, with room for the numbers and lines that reach into it from beside it. */
 export function partIn(i: number, j: number, scale: number, dpr: number): Rect {
-  const side = SIDE / scale, more = (12 * dpr) / scale;
+  const side = sideAt(scale) / scale, more = ((scale < 2 ? 2 : 12) * dpr) / scale; // numbers show from 2 on
   return { left: i * side - more, top: j * side - more, right: (i + 1) * side + more, bottom: (j + 1) * side + more };
 }
 /** A number that changes when the land in this part does. */
@@ -33,6 +34,7 @@ export function markOf(g: IsoGrid, part: Rect): number {
 export class Heights {
   private squares = new Map<number, Square>();
   private old?: { squares: Map<number, Square>; scale: number }; // of the zoom before, shown until there are new ones
+  private readonly desk = document.createElement('canvas'); // where a square is drawn, by the processor
   private digits = new Map<string, HTMLCanvasElement>();
   private grid?: IsoGrid;
   private version = -1;
@@ -49,7 +51,7 @@ export class Heights {
 
   /** Draws them over the level. `version`: of the level, `moving`: the view is moving. True while there is more to draw. */
   draw(ctx: CanvasRenderingContext2D, g: IsoGrid, version: number, origin: Vec, cam: Camera, moving: boolean): boolean {
-    const { scale: s, dpr, w, h } = cam, began = performance.now();
+    const { scale: s, dpr, w, h } = cam, began = performance.now(), side = sideAt(s);
     if (g !== this.grid || version !== this.version) (this.grid = g), (this.version = version), this.stamp++;
     if (dpr !== this.dpr) this.forget(), (this.dpr = dpr);
     if (s !== this.scale) {
@@ -57,7 +59,7 @@ export class Heights {
       (this.squares = new Map()), (this.scale = s);
     }
     this.count++;
-    const i0 = Math.floor(-origin.x / SIDE), j0 = Math.floor(-origin.y / SIDE), i1 = Math.floor((w - 1 - origin.x) / SIDE), j1 = Math.floor((h - 1 - origin.y) / SIDE), missing: [number, number][] = [];
+    const i0 = Math.floor(-origin.x / side), j0 = Math.floor(-origin.y / side), i1 = Math.floor((w - 1 - origin.x) / side), j1 = Math.floor((h - 1 - origin.y) / side), missing: [number, number][] = [];
     let n = 0, more = false;
     /** The square, made or made again if there is time for it. */
     const get = (i: number, j: number) => {
@@ -73,7 +75,7 @@ export class Heights {
     };
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const q = get(i, j);
-      if (!q) missing.push([i, j]); else if (q.pic) ctx.drawImage(q.pic, origin.x + i * SIDE, origin.y + j * SIDE);
+      if (!q) missing.push([i, j]); else if (q.pic) ctx.drawImage(q.pic, origin.x + i * side, origin.y + j * side);
     }
     if (missing.length && this.old) this.stretch(ctx, missing, origin);
     if (!missing.length) this.old = undefined;
@@ -85,39 +87,57 @@ export class Heights {
 
   /** The zoom before, made larger or smaller, where nothing sharp is drawn yet. */
   private stretch(ctx: CanvasRenderingContext2D, missing: readonly [number, number][], origin: Vec) {
-    const { squares, scale } = this.old!, side = (SIDE * this.scale) / scale;
+    const { squares, scale } = this.old!, side = sideAt(this.scale), wide = (sideAt(scale) * this.scale) / scale;
     ctx.save(), ctx.beginPath();
-    for (const [i, j] of missing) ctx.rect(origin.x + i * SIDE, origin.y + j * SIDE, SIDE, SIDE);
+    for (const [i, j] of missing) ctx.rect(origin.x + i * side, origin.y + j * side, side, side);
     ctx.clip();
-    for (const [key, { pic }] of squares) if (pic) { const j = Math.round(key / WIDE), i = key - j * WIDE; ctx.drawImage(pic, origin.x + i * side, origin.y + j * side, side, side); }
+    for (const [key, { pic }] of squares) if (pic) { const j = Math.round(key / WIDE), i = key - j * WIDE; ctx.drawImage(pic, origin.x + i * wide, origin.y + j * wide, wide, wide); }
     ctx.restore();
   }
 
   private paint(g: IsoGrid, i: number, j: number, part: Rect): HTMLCanvasElement {
-    const pic = document.createElement('canvas'), ctx = ((pic.width = pic.height = SIDE), pic.getContext('2d')!), { scale: s, dpr } = this;
-    const at = (x: number, y: number, h: number) => { const p = project(x * TILE, y * TILE, h * STEP); return [p.x * s - i * SIDE, p.y * s - j * SIDE] as const; };
+    // Thousands of small shapes hold up the graphics card for longer than anything here can see. The processor draws them, in time
+    // that is counted, and the graphics card only gets the picture.
+    const { desk, scale: s, dpr } = this, side = sideAt(s);
+    if (desk.width !== side) desk.width = desk.height = side;
+    const ctx = desk.getContext('2d', { willReadFrequently: true })!;
+    ctx.clearRect(0, 0, side, side);
+    // As `project` has it, for a corner of a tile. `a`: how far a tile goes to the side.
+    const a = TILE * s, X = (x: number, y: number) => (x - y) * a - i * side, Y = (x: number, y: number, h: number) => ((x + y) * a) / 2 - h * STEP * s - j * side;
     const tops = COLOURS.map(() => new Path2D()), edges = new Path2D();
-    // Tiles side by side at one height are one long face, which is much quicker from far away.
-    let from = 0, to = -1, row = -1, high = 0;
+    // Tiles side by side at one height are one long face, and so are the lines along them: much quicker from far away.
+    let from = 0, to = -1, row = -1, high = 0, below = 0, start = 0; // `below`: how high the line under this row lies, plus one, from `start`
+    const beside = new Map<number, [number, number, number]>(); // the lines down between two columns: how high, from and to which row
     const face = () => {
       if (to < from) return;
-      const p = tops[high];
-      p.moveTo(...at(from, row, high)), p.lineTo(...at(to + 1, row, high)), p.lineTo(...at(to + 1, row + 1, high)), p.lineTo(...at(from, row + 1, high)), p.closePath();
+      const p = tops[high], x = X(from, row), y = Y(from, row, high), n = (to + 1 - from) * a;
+      p.moveTo(x, y), p.lineTo(x + n, y + n / 2), p.lineTo(x + n - a, y + (n + a) / 2), p.lineTo(x - a, y + a / 2), p.closePath();
     };
+    const under = (x: number, z: number) => { if (below) edges.moveTo(X(start, row + 1), Y(start, row + 1, below - 1)), edges.lineTo(X(x, row + 1), Y(x, row + 1, below - 1)); (below = z), (start = x); };
+    const down = (x: number, [z, y0, y1]: [number, number, number]) => { edges.moveTo(X(x + 1, y0), Y(x + 1, y0, z)), edges.lineTo(X(x + 1, y1), Y(x + 1, y1, z)); };
     tilesIn(g, part, (x, y) => {
-      const t = tileAt(g, x, y)!, east = tileAt(g, x + 1, y), south = tileAt(g, x, y + 1);
-      if (y === row && x === to + 1 && t.h === high) to = x; else face(), (from = to = x), (row = y), (high = t.h);
-      if (t.ramp) return;
-      if (east && !east.ramp && east.h !== t.h) { const z = Math.max(east.h, t.h); edges.moveTo(...at(x + 1, y, z)), edges.lineTo(...at(x + 1, y + 1, z)); }
-      if (south && !south.ramp && south.h !== t.h) { const z = Math.max(south.h, t.h); edges.moveTo(...at(x, y + 1, z)), edges.lineTo(...at(x + 1, y + 1, z)); }
+      const k = y * g.w + x, t = g.tiles[k], east = x + 1 < g.w ? g.tiles[k + 1] : undefined, south = g.tiles[k + g.w];
+      if (y !== row || x !== to + 1) face(), under(to + 1, 0), (from = to = x), (row = y), (high = t.h);
+      else if (t.h === high) to = x;
+      else face(), (from = to = x), (high = t.h);
+      const z = !t.ramp && south && !south.ramp && south.h !== t.h ? Math.max(south.h, t.h) + 1 : 0;
+      if (z !== below) under(x, z);
+      if (t.ramp || !east || east.ramp || east.h === t.h) return;
+      const top = Math.max(east.h, t.h), had = beside.get(x);
+      if (had && had[0] === top && had[2] === y) return void had[2]++;
+      if (had) down(x, had);
+      beside.set(x, [top, y, y + 1]);
     });
-    face();
+    face(), under(to + 1, 0), beside.forEach((line, x) => down(x, line));
     tops.forEach((p, h) => ((ctx.fillStyle = `${COLOURS[h]}80`), ctx.fill(p)));
     (ctx.strokeStyle = '#fff'), (ctx.lineWidth = 2 * dpr), ctx.stroke(edges);
     if (s >= 2) tilesIn(g, part, (x, y) => {
-      const t = tileAt(g, x, y)!, [X, Y] = at(x + 0.5, y + 0.5, t.h + (t.ramp ? 0.5 : 0)), sign = this.digit(t.ramp ? '↕' : String(t.h));
-      ctx.drawImage(sign, Math.round(X - sign.width / 2), Math.round(Y - sign.height / 2));
+      const t = g.tiles[y * g.w + x], sign = this.digit(t.ramp ? '↕' : String(t.h));
+      ctx.drawImage(sign, Math.round(X(x, y) - sign.width / 2), Math.round(Y(x + 0.5, y + 0.5, t.h + (t.ramp ? 0.5 : 0)) - sign.height / 2));
     });
+    ctx.getImageData(0, 0, 1, 1); // so it is drawn now
+    const pic = document.createElement('canvas');
+    (pic.width = pic.height = side), pic.getContext('2d')!.drawImage(desk, 0, 0);
     return pic;
   }
 
@@ -135,7 +155,8 @@ export class Heights {
 
   /** Lets go of the squares that were not on screen for the longest time. */
   private tidy() {
-    let left = this.squares.size - MOST;
+    const size = sideAt(this.scale) ** 2;
+    let left = this.squares.size - Math.floor(MOST / size);
     if (left <= 0) return;
     for (const [key, q] of [...this.squares].sort((a, b) => a[1].used - b[1].used)) { if (left-- <= 0 || q.used === this.count) return; this.squares.delete(key); }
   }
