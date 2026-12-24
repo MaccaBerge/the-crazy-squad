@@ -13,15 +13,19 @@ import { casts } from '../world/painterly/parts';
 import { MATERIALS } from '../world/painterly/materials';
 import { COLOUR_NAMES } from './lightPanel';
 import { MATERIAL_NAMES } from './naturePanel';
-import { slider } from './widgets';
+import { fold, slider } from './widgets';
 
 export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const GROUP_NAMES: Record<Group, string> = { tree: 'Tree', bush: 'Bush', plant: 'Small plant', stone: 'Rock', wood: 'Dead wood', prop: 'Prop', building: 'Building' };
-export const PART_NAMES = { basics: 'Basics', ground: 'Blocking', mask: 'In front and behind', lights: 'Light and shadow', effects: 'Effects and sound', action: 'Actions' } as const;
+export const GROUP_LISTS: Record<Group, string> = { tree: 'Trees', bush: 'Bushes', plant: 'Small plants', stone: 'Rocks', wood: 'Dead wood', prop: 'Props', building: 'Buildings' };
+export const SECTION_NAMES = { basics: 'Basics', stand: 'How it stands', ground: 'Blocking', mask: 'In front and behind', gives: 'Light, effects and sound', action: 'Actions' } as const;
+export type Section = keyof typeof SECTION_NAMES;
 export const DEED_NAMES: Record<Deed, string> = { break: 'Break it', open: 'Open it', push: 'Push it', read: 'Read it', take: 'Pick it up' };
-const EFFECT_NAMES: Record<EffectKind, string> = { smoke: 'Smoke', sparks: 'Sparks', flies: 'Fireflies', drips: 'Dripping water' };
+export const EFFECT_NAMES: Record<EffectKind, string> = { smoke: 'Smoke', sparks: 'Sparks', flies: 'Fireflies', drips: 'Dripping water' };
 const LOOP_NAMES: Record<Loop, string> = { fire: 'Crackling fire', hum: 'Humming', creak: 'Creaking wood', drip: 'Dripping', river: 'Running water', falls: 'Waterfall', wind: 'Wind', birds: 'Birds', crickets: 'Crickets', rain: 'Rain' };
-export type Part = keyof typeof PART_NAMES;
+/** What the picture is dragged for. */
+export type Part = 'basics' | 'stand' | 'ground' | 'mask' | 'lights' | 'effects' | 'action';
+export const sectionOf = (p: Part): Section => (p === 'lights' || p === 'effects' ? 'gives' : p);
 export const FLAGS = { lies: 'Lies flat, walked on', sways: 'Moves in the wind', mirror: 'May be flipped', fades: 'See-through when the squad is behind it', cover: 'Stops shots and sight' } as const;
 export type Flag = keyof typeof FLAGS;
 
@@ -31,15 +35,16 @@ export interface Shown {
   /** With everything filled in, when it is right. */
   card?: Card;
   id?: string; // in the library: it never changes
-  open: ReadonlySet<Part>;
-  /** The open section that the picture shows, and is dragged for. */
+  open: ReadonlySet<Section>;
+  /** What the picture shows, and is dragged for. */
   on?: Part;
   /** Which shape, light or effect is set now, in each section. */
   picks: Partial<Record<Part, number>>;
   /** The point that is picked in a drawn shape, and what is being drawn now. */
   point?: number;
   sketch?: Drawn;
-  plain: boolean; // the picture alone, not in a level
+  /** The section where a shape is being chosen to add. */
+  adding?: Part;
   /** All the looks of it, the one the others belong to first, when there are several. */
   looks?: readonly { id: string; name: string }[];
   /** All that it could turn into. */
@@ -52,9 +57,12 @@ const number = (f: string, v: unknown, name: string, [lo, hi]: readonly [number,
 export const sw = (what: string, v: string, name: string, on: boolean | undefined) => `<button class="switch" data-do="${what}" data-v="${v}" role="switch" aria-checked="${on ?? 'mixed'}">${name}<b></b></button>`;
 export const groups = (now: unknown, first: string) => `<label class="field"><span>Kind</span><select id="art-group" data-f="group">${first ? `<option value="">${first}</option>` : ''}${GROUPS.map((g) => `<option value="${g}"${g === now ? ' selected' : ''}>${GROUP_NAMES[g]}</option>`).join('')}</select></label>`;
 const flag = ({ d, card }: Shown, k: Flag) => sw('flag', k, FLAGS[k], card ? !!card[k] : d[k] === true || ((k === 'mirror' || k === 'fades') && d[k] === undefined));
-/** Which one of several the settings below are for. */
-const choose = (names: string[], pick: number, what: string) => `${names.length > 1 ? `<div class="seg wrap" role="group" aria-label="${what}">${names.map((n, i) => `<button data-do="nth" data-v="${i}" aria-pressed="${i === pick}">${n}</button>`).join('')}</div>` : ''}`;
-const addOr = (n: number, most: number, what: string, picked: boolean) => `<div class="row">${n < most ? `<button class="wide" data-do="more">Add ${n ? 'another' : `a ${what}`}</button>` : ''}${picked ? '<button class="wide" data-do="less">Remove it</button>' : ''}</div>`;
+const ICON = { again: '<path d="M8 8h12v12H8zM4 16V4h12"/>', bin: '<path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/>' };
+const small = (what: string, name: string, icon: keyof typeof ICON, off = false) => `<button class="tiny" data-do="${what}" aria-label="${name}" title="${name}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${ICON[icon]}</svg></button>`;
+/** One shape, light or effect. The one that is picked is open, and shows what can be set. */
+const item = (p: Part, i: number, name: string, on: boolean, body: () => string, twin?: string, full = false) => `<div class="item${on ? ' on' : ''}" data-item="${p}"><div class="bar"><button class="itemname" data-do="nth" data-v="${p}:${i}" aria-expanded="${on}">${name}</button>${on ? `${twin ? small(twin, 'Duplicate', 'again', full) : ''}${small('less', 'Remove', 'bin')}` : ''}</div>${on ? `<div>${body()}</div>` : ''}</div>`;
+const numbered = (names: string[]) => names.map((n, i) => (names.filter((m) => m === n).length > 1 ? `${n} ${names.slice(0, i + 1).filter((m) => m === n).length}` : n));
+const add = (what: string, v: string, name: string) => `<button class="wide" data-do="${what}" data-v="${v}">+ ${name}</button>`;
 const round = (n: number) => Math.round(n * 10) / 10;
 
 export const shapesIn = (d: Partial<Card>): readonly Solid[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? shapesOf({ blocks: d.blocks }) : []);
@@ -69,77 +77,66 @@ function icon(k: Ready, flat = false) {
   return `<svg viewBox="${(l + r - size) / 2 - 2} ${(t + b - size * 0.62) / 2 - 2} ${size + 4} ${size * 0.62 + 4}" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="M${all.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L')}Z"/></svg>`;
 }
 
+/** The ready-made shapes, and those of one's own. */
+const shapes = (p: 'ground' | 'mask') => `<div class="artshapes" role="group" aria-label="Add a shape">${(p === 'mask' ? FLAT : (Object.keys(READY) as Ready[])).map((k) => `<button data-do="shape" data-v="${k}">${icon(k, p === 'mask')}<span>${READY[k][0]}</span></button>`).join('')}<button data-do="sketch" data-v="area">${PEN}<span>Draw an area</span></button>${p === 'ground' ? `<button data-do="sketch" data-v="wall">${PEN}<span>Draw a wall</span></button><button data-do="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg><span>Fit to drawing</span></button>` : ''}</div>`;
+const PEN = '<svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>';
 /** While something is drawn point by point. */
-const sketching = (k: Drawn) => `<p>${k.wide ? 'Click where the wall goes, point by point. Click the last point again, or press Return, to end it.' : 'Click round the edge, point by point. Click the first point, or press Return, to close it.'} Double-click makes a rounded point. Esc gives up.</p>
-        <div class="row"><button class="wide go" data-do="sketched"${k.points.length < (k.wide ? 2 : 3) ? ' disabled' : ''}>Done</button><button class="wide" data-do="unsketch">Give up</button></div>`;
+const sketching = (k: Drawn) => `<p>${k.wide ? 'Click where the wall goes, point by point. Click the last point again to end it.' : 'Click round the edge, point by point. Click the first point to close it.'} A double-click makes a rounded point.</p>
+        <div class="row"><button class="wide" data-do="sketched"${k.points.length < (k.wide ? 2 : 3) ? ' disabled' : ''}>Done</button><button class="wide" data-do="unsketch">Give up</button></div>`;
+/** What can be set about one shape, on the ground or on the picture. */
+function shapeBody(o: Solid, flat: boolean, at?: number) {
+  const b = isDrawn(o) ? undefined : frameOf(o), drawn = isDrawn(o) ? o : undefined, point = drawn && at !== undefined ? drawn.points[at] : undefined;
+  const size = b && !flat ? `<div class="field two"><span>Tiles</span><div>${number('wide', round(b[2] - b[0]), 'Tiles towards the lower right', [0.1, 2 * FAR])}<i>×</i>${number('long', round(b[3] - b[1]), 'Tiles towards the lower left', [0.1, 2 * FAR])}</div></div>` : '';
+  return `${b ? `<div class="seg" role="group" aria-label="Form">${[['block', 'Block'], ['round', 'Round']].map(([v, n]) => `<button data-do="form" data-v="${v}" aria-pressed="${(v === 'round') === isRound(o)}">${n}</button>`).join('')}<button data-do="form" data-v="points" aria-pressed="false">Points</button></div>${fold('art-exact', flat ? 'Turn it' : 'Exact size', `${size}${slider('spin', 'Turned', turnOf(o), [-180, 180], 'turn', 5)}`)}` : ''}
+        ${drawn?.wide ? slider('thick', 'Thickness', drawn.wide, WIDE, 'tiles', 0.1) : ''}
+        ${point ? `${sw('bent', '', 'Rounded point', !!point[2])}<button class="wide" data-do="unpoint"${canLose(drawn!) ? '' : ' disabled'}>Remove the point</button>` : drawn ? '<p>A click on the line adds a point.</p>' : ''}`;
+}
 
-const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pick: number }) => string }> = {
+const SECTIONS: Record<Section, { sum: (s: Shown) => string; body: (s: Shown) => string }> = {
   basics: {
     sum: ({ d }) => (d.group && GROUP_NAMES[d.group]) ?? '',
     body: (s) => `${field('name', 'Name', s.d.name, `maxlength="${LIMITS.name}"`)}
-      ${s.id ? `<div class="field"><span>Id</span><b>${esc(s.id)}</b></div>` : field('id', 'Id', s.d.id, `maxlength="${LIMITS.id}" spellcheck="false" title="Levels know it by this. It never changes once it is in the library."`)}
       ${groups(s.d.group, s.d.group && GROUPS.includes(s.d.group) ? '' : 'Choose one')}
       ${field('words', 'Words', Array.isArray(s.d.words) ? s.d.words.join(', ') : '', 'placeholder="To find it by"')}
-      ${(['lies', 'mirror', 'sways'] as const).map((k) => flag(s, k)).join('')}${s.card?.sways ? slider('bend', 'How much', s.card.bend ?? 100, BEND, 'share') : ''}${sw('water', '', 'Floats on water', s.d.on === 'water')}
-      ${(s.d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', s.d.speed ?? 8, 'Pictures a second', LIMITS.speed, '1')}</div>` : ''}
-      <p>${s.plain ? 'Drag the cross to the middle of where it stands on the ground.' : 'Drag the picture until its foot is on the cross.'}</p>${looks(s)}${nature(s)}`,
+      ${s.id ? `<div class="field"><span>Id</span><b>${esc(s.id)}</b></div>` : field('id', 'Id', s.d.id, `maxlength="${LIMITS.id}" spellcheck="false" title="Levels know it by this. It never changes once it is in the library."`)}${looks(s)}${nature(s)}`,
+  },
+  stand: {
+    sum: ({ d, card }) => (d.on === 'water' ? 'Floats' : d.lies ? 'Lies flat' : card?.sways || d.sways ? 'Moves in the wind' : 'Still'),
+    body: (s) => `${flag(s, 'lies')}${sw('water', '', 'Floats on water', s.d.on === 'water')}${flag(s, 'sways')}${s.card?.sways ? slider('bend', 'How much', s.card.bend ?? 100, BEND, 'share') : ''}${flag(s, 'mirror')}${s.card ? shadow(s.card) : ''}
+      ${(s.d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', s.d.speed ?? 8, 'Pictures a second', LIMITS.speed, '1')}</div>` : ''}`,
   },
   ground: {
-    sum: ({ d }) => { const n = shapesIn(d).length; return n > 1 ? `${n} shapes` : n ? `${(d.blocks ?? [0, 0]).map(round).join(' × ')}` : 'Walked through'; },
+    sum: ({ d }) => { const n = shapesIn(d).length; return n ? (n > 1 ? `${n} shapes` : '1 shape') : 'Walked through'; },
     body: (s) => {
-      if (s.sketch) return sketching(s.sketch);
-      const all = shapesIn(s.d), o = all[s.pick], b = o && !isDrawn(o) ? frameOf(o) : undefined, drawn = o && isDrawn(o) ? o : undefined, point = drawn && s.point !== undefined ? drawn.points[s.point] : undefined, names = all.map(nameOf);
-      return `<p>${!o && all.length ? 'Click a shape in the picture to change it.' : !o ? 'The squad walks through it. Take a ready-made shape, or draw one.' : drawn ? 'Drag the points. A click on the line adds one, and a double-click on a point rounds it.' : 'Drag the corners and the sides, or all of it from the middle.'} The round handle turns it.</p>${o ? `<p>Shift and drag makes a copy. ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} moves it in finer steps.</p>` : ''}
-        ${choose(names.map((n, i) => { const same = names.filter((m) => m === n).length; return same > 1 ? `${n} ${names.slice(0, i + 1).filter((m) => m === n).length}` : n; }), s.pick, 'shape')}
-        ${b ? `<div class="field two"><span>Tiles</span><div>${number('wide', round(b[2] - b[0]), 'Tiles towards the lower right', [0.1, 2 * FAR])}<i>×</i>${number('long', round(b[3] - b[1]), 'Tiles towards the lower left', [0.1, 2 * FAR])}</div></div>
-        <div class="seg" role="group" aria-label="Form">${[['block', 'Block'], ['round', 'Round']].map(([v, n]) => `<button data-do="form" data-v="${v}" aria-pressed="${(v === 'round') === isRound(o)}">${n}</button>`).join('')}<button data-do="form" data-v="points" aria-pressed="false">Points</button></div>` : ''}
-        ${b ? slider('spin', 'Turned', turnOf(o), [-180, 180], 'turn', 5) : ''}
-        ${drawn?.wide ? slider('thick', 'Thickness', drawn.wide, WIDE, 'tiles', 0.1) : ''}
-        ${point ? `${sw('bent', '', 'Rounded point', !!point[2])}<button class="wide" data-do="unpoint"${canLose(drawn!) ? '' : ' disabled'}>Remove the point</button>` : ''}
-        ${o ? `<div class="row"><button class="wide" data-do="again"${all.length < MOST.solid ? '' : ' disabled'}>Duplicate</button><button class="wide" data-do="less">Remove it</button></div>` : ''}
-        ${all.length < MOST.solid ? `<div class="artnext"></div><div class="artshapes" role="group" aria-label="Add a shape">${(Object.keys(READY) as Ready[]).map((k) => `<button data-do="shape" data-v="${k}" title="${READY[k][0]}">${icon(k)}<span>${READY[k][0]}</span></button>`).join('')}</div>
-        <div class="row"><button class="wide" data-do="sketch" data-v="area">Draw an area</button><button class="wide" data-do="sketch" data-v="wall">Draw a wall</button></div><button class="wide" data-do="fit">Fit it to the drawing</button>` : ''}
-        ${flag(s, 'cover')}${all.length > 1 || drawn?.wide ? '<p>Leave a gap of a tile or more where the squad should get in.</p>' : ''}`;
+      if (s.sketch && s.on === 'ground') return sketching(s.sketch);
+      const all = shapesIn(s.d), at = s.on === 'ground' ? s.picks.ground ?? 0 : -1, full = all.length >= MOST.solid;
+      return `${numbered(all.map(nameOf)).map((n, i) => item('ground', i, n, i === at, () => shapeBody(all[i], false, s.point), 'again', full)).join('')}
+        ${full ? '' : s.adding === 'ground' ? shapes('ground') : add('adding', 'ground', 'Add a shape')}
+        ${flag(s, 'cover')}${all.length > 1 || all.some((o) => isDrawn(o) && o.wide) ? '<p>Leave a gap of a tile or more where the squad should get in.</p>' : ''}`;
     },
   },
   mask: {
     sum: ({ d }) => { const all = masksIn(d), over = all.filter((m) => m.as === 'over').length; return `${all.length ? [over && `${over} in front`, all.length > over && `${all.length - over} behind`].filter(Boolean).join(', ') : ''}` || (d.fades === false ? 'Never see-through' : 'See-through'); },
     body: (s) => {
-      if (s.sketch) return sketching(s.sketch);
-      const all = masksIn(s.d), m = all[s.pick], o = m?.shape, b = o && !isDrawn(o) ? o : undefined, point = o && isDrawn(o) && s.point !== undefined ? o.points[s.point] : undefined, count = { over: 0, under: 0 };
-      return `${flag(s, 'fades')}<p>${m ? (m.as === 'over' ? 'What of the drawing is inside this shape is always in front of the squad.' : 'What of the drawing is inside this shape is always behind the squad.') : all.length ? 'Click a shape in the picture to change it.' : 'For a gate, a porch or a bridge over the way: put a shape over the part that the squad walks under. The rest goes by where they stand.'}</p>
-        ${choose(all.map(({ as }) => `${as === 'over' ? 'In front' : 'Behind'} ${++count[as]}`), s.pick, 'mask')}
-        ${m ? `<div class="seg" role="group" aria-label="Where it is">${[['over', 'In front'], ['under', 'Behind']].map(([v, n]) => `<button data-do="as" data-v="${v}" aria-pressed="${v === m.as}">${n}</button>`).join('')}</div>` : ''}
-        ${b ? `<div class="seg" role="group" aria-label="Form">${[['block', 'Block'], ['round', 'Round']].map(([v, n]) => `<button data-do="form" data-v="${v}" aria-pressed="${(v === 'round') === isRound(b)}">${n}</button>`).join('')}<button data-do="form" data-v="points" aria-pressed="false">Points</button></div>${slider('spin', 'Turned', turnOf(b), [-180, 180], 'turn', 5)}` : ''}
-        ${point && o && isDrawn(o) ? `${sw('bent', '', 'Rounded point', !!point[2])}<button class="wide" data-do="unpoint"${canLose(o) ? '' : ' disabled'}>Remove the point</button>` : ''}
-        ${m ? `<div class="row"><button class="wide" data-do="again"${all.length < MOST.mask ? '' : ' disabled'}>Duplicate</button><button class="wide" data-do="less">Remove it</button></div>` : ''}
-        ${all.length < MOST.mask ? `<div class="artnext"></div><div class="artshapes" role="group" aria-label="Add a shape">${FLAT.map((k) => `<button data-do="shape" data-v="${k}" title="${READY[k][0]}">${icon(k, true)}<span>${READY[k][0]}</span></button>`).join('')}</div>
-        <button class="wide" data-do="sketch" data-v="area">Draw an area</button>` : ''}
-        ${m ? '<p>“Try it in the game” shows it with someone who walks. What blocks is set in Blocking, so leave the way through open there.</p>' : ''}`;
+      if (s.sketch && s.on === 'mask') return sketching(s.sketch);
+      const all = masksIn(s.d), at = s.on === 'mask' ? s.picks.mask ?? 0 : -1, full = all.length >= MOST.mask;
+      return `${flag(s, 'fades')}
+        ${numbered(all.map((m) => (m.as === 'over' ? 'In front' : 'Behind'))).map((n, i) => item('mask', i, n, i === at, () => `<div class="seg" role="group" aria-label="Where it is">${[['over', 'In front'], ['under', 'Behind']].map(([v, n]) => `<button data-do="as" data-v="${v}" aria-pressed="${v === all[i].as}">${n}</button>`).join('')}</div><p>What is drawn inside it is always ${all[i].as === 'over' ? 'in front of' : 'behind'} the squad.</p>${shapeBody(all[i].shape, true, s.point)}`, 'again', full)).join('')}
+        ${full ? '' : s.adding === 'mask' ? shapes('mask') : add('adding', 'mask', 'Add a shape')}
+        ${all.length ? '<p>Leave the way through open in Blocking too.</p>' : '<p>For a gate, a porch or a bridge: put a shape over what the squad walks under.</p>'}`;
     },
   },
-  lights: {
-    sum: ({ d }) => { const n = lightsIn(d).length; return n ? (n > 1 ? `${n} lights` : 'On') : 'None'; },
+  gives: {
+    sum: ({ d }) => { const n = lightsIn(d).length; return [...(n ? [n > 1 ? `${n} lights` : 'Light'] : []), ...new Set(effectsIn(d).map((e) => EFFECT_NAMES[e.kind])), ...(d.sound ? ['Sound'] : [])].join(', ') || 'None'; },
     body: (s) => {
-      const all = lightsIn(s.d), l = all[s.pick];
-      return `${l ? '<p>Drag the ring to where it shines from.</p>' : all.length ? '<p>Click a ring in the picture to change that light.</p>' : '<p>A lamp, a fire or a glowing window can light the ground round it.</p>'}
-        ${choose(all.map((_, i) => `Light ${i + 1}`), s.pick, 'light')}
-        ${l ? `<div class="dots" role="group" aria-label="Colour">${(Object.keys(LAMP_COLOURS) as LampColour[]).map((c) => `<button data-do="colour" data-v="${c}" aria-pressed="${c === l.colour}" aria-label="${COLOUR_NAMES[c]}" title="${COLOUR_NAMES[c]}" style="--dot:#${LAMP_COLOURS[c].air.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
+      const lights = lightsIn(s.d), all = effectsIn(s.d), { sound } = s.d, on = (p: Part, i: number) => s.on === p && (s.picks[p] ?? 0) === i;
+      const light = (l: Glow) => `<div class="dots" role="group" aria-label="Colour">${(Object.keys(LAMP_COLOURS) as LampColour[]).map((c) => `<button data-do="colour" data-v="${c}" aria-pressed="${c === l.colour}" aria-label="${COLOUR_NAMES[c]}" title="${COLOUR_NAMES[c]}" style="--dot:#${LAMP_COLOURS[c].air.toString(16).padStart(6, '0')}"></button>`).join('')}</div>
         ${slider('reach', 'Reach', l.reach, GLOW_RANGES.reach, 'px', 4)}${slider('bright', 'Strength', l.bright, GLOW_RANGES.bright, 'share')}
-        ${sw('light', 'steady', 'Flickers', !l.steady)}${sw('light', 'always', 'Lit by day too', l.always)}` : ''}
-        ${addOr(all.length, MOST.lights, 'light', !!l)}${s.card ? shadow(s.card) : ''}`;
-    },
-  },
-  effects: {
-    sum: ({ d }) => [...new Set(effectsIn(d).map((e) => EFFECT_NAMES[e.kind])), ...(d.sound ? ['Sound'] : [])].join(', ') || 'None',
-    body: (s) => {
-      const all = effectsIn(s.d), e = all[s.pick], { sound } = s.d;
-      return `${e ? '<p>Drag the ring to where it comes from.</p>' : all.length ? '<p>Click a ring in the picture to change that effect.</p>' : ''}
-        ${all.length > 1 ? choose(all.map(({ kind }, i) => { const of = all.filter((o) => o.kind === kind); return `${EFFECT_NAMES[kind]}${of.length > 1 ? ` ${of.indexOf(all[i]) + 1}` : ''}`; }), s.pick, 'effect') : ''}
-        ${e ? `<div class="field"><span>Effect</span><b>${EFFECT_NAMES[e.kind]}</b></div>${slider('amount', 'Amount', e.amount, AMOUNT, 'share', 10)}${e.kind === 'flies' ? '<p>They come out when it is dark.</p>' : ''}<button class="wide" data-do="less">Remove it</button>` : ''}
-        ${all.length < MOST.effects ? `<div class="artadd" role="group" aria-label="Add an effect">${EFFECTS.map((k) => `<button class="wide" data-do="effect" data-v="${k}">+ ${EFFECT_NAMES[k]}</button>`).join('')}</div>` : ''}
-        <label class="field artnext"><span>Sound</span><select id="art-loop" data-f="loop"><option value="">None</option>${(Object.keys(LOOP_NAMES) as Loop[]).filter((l) => LOOPS.includes(l)).map((l) => `<option value="${l}"${l === sound?.loop ? ' selected' : ''}>${LOOP_NAMES[l]}</option>`).join('')}</select></label>
-        ${sound ? `${slider('far', 'Heard from', sound.reach, VOICE_RANGES.reach, 'tiles', 1)}${slider('loud', 'Loudness', sound.loud, VOICE_RANGES.loud, 'share')}<button class="wide" data-do="listen" aria-pressed="${s.hears === sound.loop}">${s.hears === sound.loop ? 'Stop' : 'Listen'}</button><p>It gets louder as the squad comes closer.</p>` : ''}`;
+        ${sw('light', 'steady', 'Flickers', !l.steady)}${sw('light', 'always', 'Lit by day too', l.always)}`;
+      return `${numbered(lights.map(() => 'Light')).map((n, i) => item('lights', i, n, on('lights', i), () => light(lights[i]), 'group-copy', lights.length >= MOST.lights)).join('')}
+        ${numbered(all.map((e) => EFFECT_NAMES[e.kind])).map((n, i) => item('effects', i, n, on('effects', i), () => `${slider('amount', 'Amount', all[i].amount, AMOUNT, 'share', 10)}${all[i].kind === 'flies' ? '<p>They come out when it is dark.</p>' : ''}`, 'group-copy', all.length >= MOST.effects)).join('')}
+        ${sound ? `<div class="item"><div class="bar"><b class="itemname">Sound</b>${small('mute', 'Remove', 'bin')}</div><div><select id="art-loop" data-f="loop" aria-label="Sound">${(Object.keys(LOOP_NAMES) as Loop[]).filter((l) => LOOPS.includes(l)).map((l) => `<option value="${l}"${l === sound.loop ? ' selected' : ''}>${LOOP_NAMES[l]}</option>`).join('')}</select>${slider('far', 'Heard from', sound.reach, VOICE_RANGES.reach, 'tiles', 1)}${slider('loud', 'Loudness', sound.loud, VOICE_RANGES.loud, 'share')}<button class="wide" data-do="listen" aria-pressed="${s.hears === sound.loop}">${s.hears === sound.loop ? 'Stop' : 'Listen'}</button></div></div>` : ''}
+        ${lights.length < MOST.lights || all.length < MOST.effects || !sound ? '<button class="wide" data-do="menu" data-v="gives" aria-haspopup="menu">+ Add…</button>' : ''}`;
     },
   },
   action: {
@@ -163,7 +160,7 @@ const SECTIONS: Record<Part, { sum: (s: Shown) => string; body: (s: Shown & { pi
 function looks({ d, looks: all }: Shown): string {
   if (!all || all.length < 2) return '';
   const [head] = all;
-  return `<div class="artnext"></div><div class="field"><span>Looks</span><b>${all.length}</b></div><p>${d.of ? `This is another look of “${esc(head.name)}”. The tools offer them as one, and each one placed gets a look of its own.` : 'The tools offer them as one, and each one placed gets a look of its own.'}</p>${d.of ? '<button class="wide" data-do="alone">Make it an asset of its own</button>' : ''}`;
+  return `<div class="field artnext"><span>Looks</span><b>${all.length}</b></div><p>${d.of ? `This is another look of “${esc(head.name)}”. The tools offer them as one, and each one placed gets a look of its own.` : 'The tools offer them as one, and each one placed gets a look of its own.'}</p>${d.of ? '<button class="wide" data-do="alone">Make it an asset of its own</button>' : ''}`;
 }
 /** Whether the Nature brush plants it, and how. */
 function nature({ card: c }: Shown): string {
@@ -179,17 +176,26 @@ function shadow(c: Card): string {
 }
 
 /** The sections, with what each says in short. */
-export const sections = (s: Shown) => (Object.keys(PART_NAMES) as Part[]).map((p) => {
+export const sections = (s: Shown) => (Object.keys(SECTION_NAMES) as Section[]).map((p) => {
   const on = s.open.has(p);
-  return `<section class="artpart${on && p === s.on ? ' on' : ''}" data-part="${p}"><button class="arthead" data-do="part" data-v="${p}" aria-expanded="${on}"><span>${PART_NAMES[p]}</span><i>${esc(SECTIONS[p].sum(s))}</i></button>${on ? `<div>${SECTIONS[p].body({ ...s, pick: s.picks[p] ?? 0 })}</div>` : ''}</section>`;
+  return `<section class="artpart${on && s.on && p === sectionOf(s.on) ? ' on' : ''}" data-part="${p}"><button class="arthead" data-do="part" data-v="${p}" aria-expanded="${on}"><span>${SECTION_NAMES[p]}</span><i>${esc(SECTIONS[p].sum(s))}</i></button>${on ? `<div>${SECTIONS[p].body(s)}</div>` : ''}</section>`;
 }).join('');
+/** What to do in the picture now, for the line above it. The parts are hint.ts'. */
+export function artHint(on: Part | undefined, n: number, picked: Solid | undefined, sketch: Drawn | undefined, plain: boolean): string {
+  const fine = `${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥' : 'Alt'} finer steps`;
+  if (sketch) return `Click point by point|Enter ends it|Esc gives up`;
+  if (on === 'basics' || on === 'stand') return plain ? 'Drag the cross to where it stands on the ground' : 'Drag the picture until its foot is on the cross';
+  if (on === 'ground' || on === 'mask') return !n ? 'Add a shape on the right' : picked ? `Drag the ${isDrawn(picked) ? 'points' : 'corners'}, or all of it|⇧ drag copies|${fine}` : 'Click a shape to change it';
+  if (on === 'lights' || on === 'effects') return n ? 'Drag the ring to where it comes from|⇧ drag copies' : 'Add something on the right';
+  return '';
+}
 
 /** Settings that were copied, and which parts of them to take. */
-export const pasting = (from: Card, has: readonly PartOf[], on: ReadonlySet<PartOf>) => `<div class="artpaste"><p>Settings of “${esc(from.name)}”</p>${has.map((p) => sw('take', p, PARTS[p].name, on.has(p))).join('')}<div class="row"><button class="wide go" data-do="paste"${on.size ? '' : ' disabled'}>Use them here</button><button class="wide" data-do="uncopy">Forget them</button></div></div>`;
+export const pasting = (from: Card, has: readonly PartOf[], on: ReadonlySet<PartOf>) => `<div class="artpaste"><p>Settings of “${esc(from.name)}”</p>${has.map((p) => sw('take', p, PARTS[p].name, on.has(p))).join('')}<div class="row"><button class="wide" data-do="paste"${on.size ? '' : ' disabled'}>Use them here</button><button class="wide" data-do="uncopy">Forget them</button></div></div>`;
 
 /** Many at once. `same`: what they have in common; undefined where they differ. */
 export function many(n: number, same: (k: Flag | 'water') => boolean | undefined, group: Group | undefined, words: string): string {
-  return `<h3>${n ? `${n} chosen` : 'Choose some on the left'}</h3>${n ? `${groups(group, group ? '' : 'Different kinds')}
+  return `<h2>${n ? `${n} chosen` : 'Tick some on the left'}</h2>${n ? `${groups(group, group ? '' : 'Different kinds')}
     ${field('words', 'Add words', words, 'placeholder="To find them by"')}
-    ${(Object.keys(FLAGS) as Flag[]).map((k) => sw('flag', k, FLAGS[k], same(k))).join('')}${sw('water', '', 'Floats on water', same('water'))}` : '<p>Then change all of them in one go.</p>'}`;
+    ${(Object.keys(FLAGS) as Flag[]).map((k) => sw('flag', k, FLAGS[k], same(k))).join('')}${sw('water', '', 'Floats on water', same('water'))}` : '<p>What you set here is then set on all of them.</p>'}`;
 }
