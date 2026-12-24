@@ -4,6 +4,7 @@ import { TILE } from '../constants';
 import { project, STEP } from '../iso';
 import { newLevel, readLevel, writeLevel } from '../levelFile';
 import { Leaves, shedOf, spotsIn, type Crown } from './leaves';
+import { nearest } from './moment';
 import { flora } from './pack';
 
 const level = (h = 0) => { const l = newLevel('leaves', 16); for (const t of l.grid.tiles) t.h = h; return l.grid; };
@@ -21,11 +22,15 @@ test('leaves come off trees that have them, and hardly off needles, stones and d
   expect([shedOf(lib('dead-tree', 'tree')), shedOf(lib('old-well', 'prop'))]).toEqual([0, 0]);
 });
 
-test('a leaf has a colour of the lit part of the crown, never of the trunk or of grey bark', () => {
+test('a leaf has a colour of the crown it fell from, never of the trunk or of bark up in the crown', () => {
   const a = { ...flora('twilight-old-oak'), w: 4, h: 10, anchor: [2, 9], bounds: [0, 0, 4, 10] }, px = new Uint8Array(4 * 10 * 4);
   const paint = (x: number, y: number, c: number[]) => px.set([...c, 255], (y * 4 + x) * 4);
-  for (let x = 0; x < 4; x++) paint(x, 1, [10, 30, 60]), paint(x, 2, [40, 140, 190]), paint(x, 3, [150, 150, 160]), paint(x, 8, [160, 70, 40]);
-  expect(new Set(spotsIn(a, px, 4, 0).map((s) => s.y))).toEqual(new Set([2 - 9]));
+  for (let x = 0; x < 4; x++) paint(x, 1, [10, 30, 60]), paint(x, 2, [40, 140, 190]), paint(x, 3, [40, 140, 190]), paint(x, 7, [160, 70, 40]), paint(x, 8, [160, 70, 40]);
+  paint(0, 3, [160, 70, 40]); // a branch
+  expect(new Set(spotsIn(a, px, 4, 0).map((s) => s.c))).toEqual(new Set([nearest(0x288cbe)]));
+  const l = new Leaves(seeded()), g = level(), red = nearest(0xa04628), gold = nearest(0xd5ae4e), own = (x: number, c: number) => ({ ...crown(x, 8), spots: [{ x: 0, y: -60, c }] });
+  run(l, g, [own(4, red), own(12, gold)], 0, 20);
+  for (const { dot } of l.drawn(g, view)) expect(dot.c).toBe(dot.x < 0 ? red : gold); // each its own tree's
 });
 
 test('they blow downwind, further in strong wind, and there are more of them', () => {

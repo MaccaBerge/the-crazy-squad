@@ -4,7 +4,7 @@
 import type { Vec } from '../../movement';
 import type { WindVec } from '../../nature/wind';
 import { TILE } from '../constants';
-import { project, STEP, tileAt, type IsoGrid } from '../iso';
+import { project, STEP, type IsoGrid } from '../iso';
 import { streaks } from '../rain';
 import { findFalls, type Fall } from '../tileLook';
 import { exposedWater, Rings, waterPools } from '../waterSurface';
@@ -36,7 +36,7 @@ export function curtainsOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g)): C
 /** The mist that hangs at the foot of a fall. It is there at any hour. */
 export const fallMist = (c: Curtain, i: number): AirSpot => ({ ...usualAir('air-mist'), kind: 'air-mist', x: Math.round((c.a.x + c.b.x) / 2), y: Math.round((c.a.y + c.b.y) / 2) + 6, z: c.z, radius: Math.round(12 + Math.abs(c.b.x - c.a.x) * 0.7), power: 100, seed: 40 + i * 13 });
 
-const FOAM = nearest(0xd2f6ff), PALE = nearest(0x9fdcf0), RAIN = nearest(0xc2e3f4), LEAF = nearest(0xd5ae4e), LAMPLIT = nearest(0xfcd1a2);
+const FOAM = nearest(0xd2f6ff), PALE = nearest(0x9fdcf0), RAIN = nearest(0xc2e3f4), LAMPLIT = nearest(0xfcd1a2);
 const STRIDE = 7, SAME = 16; // px between two splashes of the same feet, and how far feet get in one frame at most
 const wrap = (n: number) => n - Math.floor(n);
 
@@ -59,22 +59,20 @@ export class Drops {
   readonly curtains: Curtain[];
   private readonly rings = new Rings();
   private readonly pools: Uint32Array;
-  private readonly water: { x: number; y: number; pool: number; z: number; open: boolean }[] = [];
+  private readonly water: { x: number; y: number; pool: number; z: number }[] = [];
   private readonly fall = streaks();
   private readonly walkers: Vec[] = []; // where each pair of feet last splashed or was first seen
   private readonly spray: { x: number; y: number; vx: number; vy: number; end: number }[] = [];
-  private readonly falling: { x: number; y: number; pool: number; start: number; end: number; lift: number; kind: 'leaf' | 'ice' }[] = [];
+  private readonly falling: { x: number; y: number; pool: number; start: number; end: number; lift: number }[] = [];
   private t = 0;
-  /** Whether a leaf drops on the water now and then. */
-  leaves = true;
-  private next = { leaf: 0.4, fish: 1.2 };
+  private next = { fish: 1.2 };
 
   constructor(private readonly grid: IsoGrid) {
     this.curtains = curtainsOf(grid);
     this.pools = waterPools(grid);
     grid.tiles.forEach((t, i) => {
       const x = i % grid.w, y = Math.floor(i / grid.w), p = project((x + 0.5) * TILE, (y + 0.5) * TILE, t.h * STEP);
-      if (t.water) this.water.push({ ...p, pool: this.pools[i], z: t.h * STEP, open: !tileAt(grid, x + 1, y + 1) || tileAt(grid, x + 1, y + 1)!.h <= t.h });
+      if (t.water) this.water.push({ ...p, pool: this.pools[i], z: t.h * STEP });
     });
   }
 
@@ -84,10 +82,10 @@ export class Drops {
     if (h === undefined || z < h) return;
     const pool = this.pools[Math.floor(pos.y / TILE) * this.grid.w + Math.floor(pos.x / TILE)], p = project(pos.x, pos.y, h);
     if (z === h) this.rings.add(p.x, p.y, pool, 'ice', this.t);
-    else this.drop(p, pool, 'ice', z - h);
+    else this.drop(p, pool, z - h);
   };
-  private drop(p: Vec, pool: number, kind: 'leaf' | 'ice', lift: number) {
-    if (this.falling.length < 14) this.falling.push({ x: p.x, y: p.y, pool, kind, lift, start: this.t, end: this.t + (kind === 'leaf' ? 1.55 : Math.sqrt(lift / 150)) });
+  private drop(p: Vec, pool: number, lift: number) {
+    if (this.falling.length < 14) this.falling.push({ x: p.x, y: p.y, pool, lift, start: this.t, end: this.t + Math.sqrt(lift / 150) });
   }
 
   /** A leaf that blew off a tree and came down on the water. In projected px. */
@@ -111,13 +109,11 @@ export class Drops {
     const somewhere = () => { const w = near[Math.floor(Math.random() * near.length)]; return { ...w, x: w.x + Math.random() * 14 - 7, y: w.y + Math.random() * 6 - 3 }; };
     if (near.length) {
       if (t >= this.next.fish) { const w = somewhere(); this.rings.add(w.x, w.y, w.pool, 'fish', t), (this.next.fish = t + 5 + Math.random() * 5); }
-      if (t >= this.next.leaf) { const w = somewhere(); if (w.open && this.leaves) this.drop(w, w.pool, 'leaf', 27); this.next.leaf = t + 3 + Math.random() * 4; }
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const d = this.falling[i], k = (t - d.start) / (d.end - d.start);
-      if (k >= 1) { this.rings.add(d.x, d.y, d.pool, d.kind, t), this.falling.splice(i, 1); continue; }
-      const sway = d.kind === 'leaf' ? Math.sin(t * 12) * 5 * (1 - k) : 0;
-      out.push({ x: d.x + sway, y: d.y - d.lift * (1 - (d.kind === 'ice' ? k * k : k)), w: d.kind === 'leaf' ? 2 : 1, h: 1, c: d.kind === 'leaf' ? LEAF : RAIN, a: 0.9 });
+      if (k >= 1) { this.rings.add(d.x, d.y, d.pool, 'ice', t), this.falling.splice(i, 1); continue; }
+      out.push({ x: d.x, y: d.y - d.lift * (1 - k * k), w: 1, h: 1, c: RAIN, a: 0.9 });
     }
     for (const c of this.curtains) if (Math.max(c.a.x, c.b.x) > view.x - 30 && Math.min(c.a.x, c.b.x) < view.x + view.w + 30 && Math.max(c.a.y, c.b.y) > view.y - 10 && Math.min(c.a.y, c.b.y) < view.y + view.h + 60) out.push(...sprayOf(c, t, wind.x));
     for (let i = this.spray.length - 1; i >= 0; i--) {

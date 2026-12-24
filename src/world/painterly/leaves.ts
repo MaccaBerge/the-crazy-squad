@@ -1,6 +1,5 @@
 // Leaves that come off the trees and blow away in a Painterly Twilight level, for the game and the level editor. How a leaf
-// falls is as in the first levels (nature/leafFall.ts). Each has the colour of the spot it left, or of the fallen leaves in
-// Phase 5I, lands on the ground that is
+// falls is as in the first levels (nature/leafFall.ts). Each has the colour of the spot it left, lands on the ground that is
 // really under it, and goes behind and in front of things like anyone who walks there. No Phaser.
 
 import { FADE, LIE, moveLeaf, shedRate, swing, type Leaf } from '../../nature/leafFall';
@@ -20,7 +19,7 @@ const SHED: Record<string, number> = {
   'twilight-old-oak': 0.8, 'twilight-silver-birch': 0.4, 'twilight-young-birch': 0.15, 'twilight-round-shrub': 0.08, 'twilight-berry-bush': 0.08, 'twilight-blueberry': 0.05,
   'twilight-spruce': 0.05, 'twilight-windswept-pine': 0.05,
 };
-const NEEDLES = /\b(spruce|pine|fir|conifer|juniper|larch|evergreen|christmas)\b/i, BARE = /\b(dead|bare|burnt|snag|stump)\b/i;
+const NEEDLES = /\b(spruce|pine|fir|cedar|cypress|conifer|juniper|evergreen|christmas)\b/i, BARE = /\b(dead|bare|burnt|snag|stump)\b/i;
 export function shedOf(a: Flora): number {
   if (!a.wind) return 0;
   const c = a.card;
@@ -35,16 +34,25 @@ export function shedOf(a: Flora): number {
 /** Where a leaf can come off: px from the foot, and a Squad 64 colour. */
 export interface Spot { x: number; y: number; c: number }
 const CROWN = 0.36; // the lowest part of a plant, where the trunk shows, loses none
-/** The lit part of its crown, from its picture. `px`: rgba. Grey bark and dark hollows give no leaves. */
+/**
+ * The leaves of a plant, from its picture: what is drawn in the colours of its crown, without the darkest half. A leaf keeps
+ * the colour it has there, so it always matches the plant it fell from. A colour that is more at home by the trunk than up in
+ * the crown is bark, and gives none. `px`: rgba.
+ */
 export function spotsIn(a: Flora, px: ArrayLike<number>, w: number, left: number): Spot[] {
-  const [fx, fy] = a.anchor, low = fy - (fy - a.bounds[1]) * CROWN, found: { x: number; y: number; rgb: number; light: number }[] = [];
-  for (let y = 0; y < Math.min(a.h, low); y++) for (let x = 0; x < a.w; x++) {
-    const i = (y * w + x + left) * 4, r = px[i], g = px[i + 1], b = px[i + 2], most = Math.max(r, g, b);
-    if (px[i + 3] < 200 || !most || (most - Math.min(r, g, b)) / most < 0.35) continue;
-    found.push({ x: x - fx, y: y - fy, rgb: (r << 16) | (g << 8) | b, light: r * 0.3 + g * 0.59 + b * 0.11 });
+  const [fx, fy] = a.anchor, low = fy - (fy - a.bounds[1]) * CROWN, colours = new Map<number, number>(), up = new Map<number, number>(), down = new Map<number, number>(), found: (Spot & { light: number })[] = [];
+  let trunk = 0;
+  for (let y = 0; y < Math.min(a.h, fy + 1); y++) for (let x = 0; x < a.w; x++) {
+    const i = (y * w + x + left) * 4, r = px[i], g = px[i + 1], b = px[i + 2], rgb = (r << 16) | (g << 8) | b;
+    if (px[i + 3] < 200) continue;
+    let c = colours.get(rgb);
+    if (c === undefined) colours.set(rgb, (c = nearest(rgb)));
+    if (y >= low) trunk++, down.set(c, (down.get(c) ?? 0) + 1);
+    else up.set(c, (up.get(c) ?? 0) + 1), found.push({ x: x - fx, y: y - fy, c, light: r * 0.3 + g * 0.59 + b * 0.11 });
   }
-  const mid = found.map((f) => f.light).sort((p, q) => p - q)[Math.floor(found.length * 0.8)], colours = new Map<number, number>();
-  return found.filter((f) => f.light >= mid).map(({ x, y, rgb }) => { let c = colours.get(rgb); if (c === undefined) colours.set(rgb, (c = nearest(rgb))); return { x, y, c }; });
+  const bark = (c: number) => (down.get(c) ?? 0) * found.length > up.get(c)! * trunk, green = found.filter((f) => !bark(f.c)), leaves = green.length ? green : found;
+  const mid = leaves.map((f) => f.light).sort((p, q) => p - q)[leaves.length >> 1];
+  return leaves.filter((f) => f.light >= mid).map(({ x, y, c }) => ({ x, y, c }));
 }
 /** The same, read off the sheet of poses. */
 export function spotsOn(a: Flora, sheet: CanvasImageSource): Spot[] {
@@ -61,9 +69,6 @@ export interface Crown { x: number; y: number; z: number; flip?: boolean; turn?:
 interface Blown extends Leaf { on: number; c: number } // y is that of the ground `on` px high under it
 /** Some of a leaf, at the depth where it belongs. */
 export interface LeafDot { dot: Dot; key: number }
-
-/** Some have turned already: the colours of the maple leaves and the oak leaf of Phase 5I. Without them, few would show against the dark ground. */
-const TURNED = [0xd5ae4e, 0xe07a5f, 0xc45a4a].map(nearest), TURN = 0.4, LEAFY = 0.06; // how many of them, and what sheds less has needles
 
 const MOST = 200, NEAR = 90; // leaves at a time; px round the view where trees lose leaves too
 const WARM = 7; // s that have gone by already when a level opens, so there are leaves in the air at once
@@ -102,7 +107,7 @@ export class Leaves {
 
   private drop(c: Crown, t: number) {
     const s = c.spots[Math.floor(this.random() * c.spots.length)], [dx, dy] = turned([c.flip ? -s.x - 1 : s.x, s.y], c.turn);
-    const foot = c.y - 8 + this.random() * 18, l: Blown = { x: c.x + dx, y: Math.max(c.y + dy + 8, foot), z: 0, phase: this.random() * Math.PI * 2, age: 0, on: c.z, c: c.shed > LEAFY && this.random() < TURN ? TURNED[Math.floor(this.random() * TURNED.length)] : s.c };
+    const foot = c.y - 8 + this.random() * 18, l: Blown = { x: c.x + dx, y: Math.max(c.y + dy + 8, foot), z: 0, phase: this.random() * Math.PI * 2, age: 0, on: c.z, c: s.c };
     (l.z = l.y - c.y - dy), (l.x -= swayOf(l, t)); // it starts at the very spot it left
     this.live.push(l);
   }

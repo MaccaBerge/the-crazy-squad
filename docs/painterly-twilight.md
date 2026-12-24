@@ -65,7 +65,8 @@ Everything below was checked in the real editor and the real game in a headless 
 - **Who sheds:** an old oak most, then birches, then bushes. Needles hardly fall. Trees and bushes from the art library shed by their size, unless their name or words say pine, spruce, dead and the like, or they don't sway.
 - **They land on what is really there:** the ground below a cliff, or water, where they make a ring. They go behind and in front of things, and lie under whoever walks. After about five seconds they are gone.
 - **None, some or many** is set for the whole level, in Weather. Strong wind brings more and carries them further.
-- Claude's choices, not confirmed: "some" is the usual, and two in five have the gold and coral of the 5I fallen leaves, because blue-green ones hardly show against the ground. No new art: a leaf is a few pixels drawn by code.
+- **A leaf has the colour of the tree it fell from** (Marcus, 2026-12-24), taken from the very spot in the picture where it came off. That goes for the art library too. Bark is told apart by being the colour of the trunk.
+- "Some" is the usual: Claude's choice, not confirmed. No new art: a leaf is a few pixels drawn by code.
 - **Cost in the editor,** headless, Twilight Crossing: 1.6 ms a frame without leaves, 1.6 with 35 of them, 2.2 with 134. There are never more than 200.
 
 ## Choices Claude made
