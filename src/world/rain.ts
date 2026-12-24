@@ -1,4 +1,4 @@
-import type Phaser from 'phaser';
+import type { snowfall } from './snowfall';
 import { STEP, type IsoGrid } from './iso';
 import { TILE } from './constants';
 import type { Vec } from '../movement';
@@ -45,35 +45,50 @@ export function fillPuddles(pool:number,rain:number,daylight:number,dt:number) {
 /** One piece of a falling drop: a rectangle of the level, in whole px. */
 export interface Streak { x:number;y:number;w:number;h:number;a:number }
 
-const DEPTHS=[ // far, middle, near: px long, px/s, how clear
-  {long:3,speed:230,a:.32},
-  {long:7,speed:330,a:.5},
-  {long:12,speed:450,a:.72},
+const DEPTHS=[ // far, middle, near: px long, px/s, how clear, px it falls while it is seen
+  {long:3,speed:230,a:.32,falls:80},
+  {long:7,speed:330,a:.5,falls:120},
+  {long:12,speed:450,a:.72,falls:165},
 ];
-const DROPS=440,VIEW=427*240,MOST=1000;
+const DROPS=440,VIEW=427*240,MOST=1000,VARY=1.25,DEEP=DEPTHS[2].falls*VARY,SPLASH=.2; // SPLASH: seconds
+const into=(n:number,from:number,size:number)=>from+((n-from)%size+size)%size;
 
 /**
  * Rain at three depths. The harder it rains, the more, longer and faster the drops, so a drizzle hangs in the air and a
  * downpour lashes. The wind slants them, and strong wind drives them in sheets across the view.
+ * Every drop is on its way to a spot of the level. It ends there with a splash, so the rain stays with the ground when the
+ * camera moves. `view` is in px of the level; a drop the camera leaves behind falls on the side that comes into view.
  */
 export function streaks() {
-  const drops=Array.from({length:MOST},(_,i)=>({x:Math.random(),y:Math.random(),kind:i%6===0?2:i%6<3?1:0,vary:.75+.5*Math.random()})); // by chance: anything regular shows as a pattern
-  let t=0,lean=0;
-  return (view:{x:number;y:number;width:number;height:number},rain:number,wind:number,dt:number,dx:number,dy:number):Streak[]=>{
-    t+=dt;
+  type Drop={x:number;y:number;left:number;kind:number;vary:number}; // x, y: where it lands. left: px still to fall, below 0 while it splashes
+  const drops:Drop[]=[]; // by chance: anything regular shows as a pattern
+  let lean=0,time=0;
+  return (view:{x:number;y:number;width:number;height:number},rain:number,wind:number,dt:number):Streak[]=>{
     lean+=(wind-lean)*Math.min(1,dt*1.2); // drops don't turn as fast as leaves do
+    time+=dt;
     if(!rain) return [];
-    const out:Streak[]=[],w=view.width+40,h=view.height+40,hard=.55+.45*rain,slant=lean*1.15,blown=Math.min(1,Math.abs(lean)*1.6);
-    const count=Math.min(MOST,DROPS*Math.max(1,view.width*view.height/VIEW)*rain**.75*(1+.4*blown*rain));
+    const out:Streak[]=[],hard=.55+.45*rain,slant=lean*1.15,blown=Math.min(1,Math.abs(lean)*1.6),aside=Math.ceil(Math.abs(slant)*DEEP);
+    // Drops seen now may land below the view, or beside it when the wind slants them.
+    const left=view.x-20-(slant<0?aside:0),w=view.width+40+aside,top=view.y-4,h=view.height+8+DEEP;
+    const seen=Math.min(MOST,DROPS*Math.max(1,view.width*view.height/VIEW)*rain**.75*(1+.4*blown*rain)),count=Math.round(seen*w*h/((view.width+40)*(view.height+40)));
     for(let i=0;i<count;i++) {
-      const d=drops[i],{long,speed,a}=DEPTHS[d.kind],fast=speed*hard*d.vary;
-      d.x=(d.x+(slant*fast*dt-dx)/w+3)%1;
-      const y0=d.y+(fast*dt-dy)/h;
-      d.y=(y0+3)%1;
-      if(y0>=1 && dy>=0) d.x=Math.random();
-      const x=view.x-20+d.x*w,y=view.y-20+d.y*h;
-      const sheet=1+blown*.75*Math.sin((x+view.width*.1-y*slant)/61-t*3.1*Math.sign(lean||1))*Math.sin(x/143+y/97-t*.9);
-      const length=Math.max(2,Math.round(long*hard*d.vary)),steps=Math.max(2,Math.abs(Math.round(slant*length))+1);
+      const d=drops[i]??={x:left+Math.random()*w,y:top+Math.random()*h,left:Math.random()*DEEP,kind:i%6===0?2:i%6<3?1:0,vary:.75+.5*Math.random()};
+      const {long,speed,a,falls}=DEPTHS[d.kind],fast=speed*hard*d.vary,far=falls*d.vary;
+      d.left=Math.min(d.left,far)-fast*dt;
+      if(d.left<-SPLASH*fast) (d.x=left+Math.random()*w),(d.y=top+Math.random()*h),(d.left=far);
+      (d.x=into(d.x,left,w)),(d.y=into(d.y,top,h));
+      if(d.left<=0) {
+        // It hits, and two drops leap from the spot.
+        const age=-d.left/(SPLASH*fast),x=Math.round(d.x),y=Math.round(d.y),off=1+Math.floor(age*3),up=age>.25 && age<.8 ? 1 : 0,clear=a*1.1*(1-age);
+        if(x<view.x-4 || x>view.x+view.width+4 || y>view.y+view.height+4) continue;
+        if(age<.25) out.push({x:x-1,y,w:3,h:1,a:clear});
+        else for(const side of [-off,off]) out.push({x:x+side,y:y-up,w:1,h:1,a:clear});
+        continue;
+      }
+      const length=Math.max(2,Math.round(long*hard*d.vary)),x=d.x-slant*(d.left+length),y=d.y-d.left-length; // its tail
+      if(y+length<view.y || y>view.y+view.height || Math.max(x,x+slant*length)<view.x-2 || Math.min(x,x+slant*length)>view.x+view.width+2) continue;
+      const sheet=(1+blown*.75*Math.sin((x-y*slant)/61-time*3.1*Math.sign(lean||1))*Math.sin(x/143+y/97-time*.9))*Math.min(1,(far-d.left)/(far*.3)+.1);
+      const steps=Math.max(2,Math.abs(Math.round(slant*length))+1);
       // A drop is a column that steps aside as it leans. Its tail is fainter than its head.
       for(let k=0;k<steps;k++) {
         const from=Math.round(length*k/steps),to=Math.round(length*(k+1)/steps);
@@ -87,11 +102,11 @@ export function streaks() {
 const WET=0xc2e3f4;
 // The streaks share the existing particle graphics batch.
 // Only choose new impact sites when a splash slot expires.
-export function shower(sites:Vec[]) {
+export function shower(sites:Vec[]):ReturnType<typeof snowfall> {
   const fall=streaks();
   const splashes=Array.from({length:40},(_,i)=>({x:0,y:0,age:i/40,active:false}));
-  return (g:Phaser.GameObjects.Graphics,view:Phaser.Geom.Rectangle,rain:number,wind:number,dt:number,dx:number,dy:number)=>{
-    for(const s of fall(view,rain,wind,dt,dx,dy)) g.fillStyle(WET,s.a).fillRect(s.x,s.y,s.w,s.h);
+  return (g,view,rain,wind,dt)=>{
+    for(const s of fall(view,rain,wind,dt)) g.fillStyle(WET,s.a).fillRect(s.x,s.y,s.w,s.h);
     if(!rain || !sites.length) return;
     for(let i=0;i<splashes.length*rain;i++) {
       const s=splashes[i];

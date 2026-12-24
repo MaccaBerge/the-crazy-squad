@@ -70,13 +70,15 @@ float shadeAt(vec2 at, float z) {
   if (q.x < 0.0 || q.y < 0.0 || q.x > 1.0 || q.y > 1.0) return 0.0;
   return step(z + 1.5, texture2D(uShade, vec2(q.x, 1.0 - q.y)).r * 255.0);
 }
-/** How low the ground lies (puddles.ts), with a frayed edge. */
+/** How low the ground lies (puddles.ts), with a frayed edge. Ground too high for even a damp rim gets no fraying: most of it, and nobody sees it. */
 float lowAt(vec2 at, float z) {
   vec2 p = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5) / uLevel;
-  return texture2D(uBasin, p).r + (noise(at * vec2(0.21, 0.42)) - 0.5) * 0.07;
+  float low = texture2D(uBasin, p).r;
+  if (low < uRain.y - 0.126) return low;
+  return low + (noise(at * vec2(0.21, 0.42)) - 0.5) * 0.07;
 }
-/** Where raindrops land now. x: a ring that widens on water, y: the drop that leaps from the ground. */
-vec2 landing(vec2 at) {
+/** Where raindrops land now. x: a ring that widens on water, y: the drop that leaps from the ground. Dry ground shows no rings, so there it stops as soon as the drop is gone. */
+vec2 landing(vec2 at, bool water) {
   vec2 land = vec2(0.0);
   for (int j = 0; j < 2; j++) {
     float n = float(j);
@@ -84,6 +86,7 @@ vec2 landing(vec2 at) {
     p.x += floor(hash(vec2(floor(p.y / cell.y), n + 2.0)) * 40.0); // every row starts elsewhere, or the rings would stand in a grid
     vec2 id = floor(p / cell);
     float own = hash(id + n * 17.0), t = uTime * (1.3 + own * 0.5) + own * 9.0, turn = mod(floor(t), 89.0), k = floor(fract(t) * 7.0) / 7.0;
+    if (k > 0.4 && !water) continue;
     if (hash(id * 1.7 + vec2(turn, n * 5.0)) > uRain.x * 0.7) continue;
     vec2 spot = floor((id + 0.5) * cell + (vec2(hash(id + turn + 3.0), hash(id - turn + 8.0)) - 0.5) * (cell - vec2(9.0, 5.0))) + 0.5, d = p - spot, a = abs(d);
     land.x = max(land.x, step(abs(length(d * vec2(1.0, 2.0)) - 0.6 - k * 5.0), 0.75) * (1.0 - k));
@@ -104,8 +107,9 @@ void main() {
     bool level = kind < 1.5 && vHigh.y == vHigh.z;
     float under = -1.0, sway = 0.0;
     vec4 seen = vec4(0.0);
-    vec2 rain = uRain.x > 0.0 && (level || (kind > 1.5 && kind < 2.5)) ? landing(at) : vec2(0.0);
     if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
+    vec2 rain = vec2(0.0);
+    if (uRain.x > 0.0 && (level || (kind > 1.5 && kind < 2.5))) rain = landing(at, under > 0.0 || kind > 1.5);
     if (under > 0.0) {
       sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + 0.5);
       vec2 m = (at + vec2(sway, 0.0) - uView.xy) / uView.zw;
@@ -115,7 +119,8 @@ void main() {
     float rings = 0.0;
     if (under > 0.0) for (int i = 0; i < ${RINGS}; i++) {
       vec4 g = uRing[i];
-      if (g.w > 0.0 && abs(length((at - g.xy) * vec2(1.0, 2.0)) - g.z) < 1.0) rings = max(rings, g.w);
+      if (g.w <= 0.0) break;
+      if (abs(length((at - g.xy) * vec2(1.0, 2.0)) - g.z) < 1.0) rings = max(rings, g.w);
     }
     if (kind > 1.5 && kind < 2.5) {
       float row = floor(at.y), wave = sin(row * 0.9 + uTime * 2.3) + sin(row * 0.37 - uTime * 1.6);
@@ -124,7 +129,7 @@ void main() {
       if (r.a > 0.0 && abs(r.a * 255.0 - 1.0 - z) < 1.5 && mod(row + floor(uTime * 3.0), 5.0) > 0.5) o = mix(o, r.rgb * vec3(130.0, 165.0, 200.0), 0.5);
       for (int i = 0; i < ${RINGS}; i++) {
         vec4 g = uRing[i];
-        if (g.w <= 0.0) continue;
+        if (g.w <= 0.0) break;
         vec2 d = (at - g.xy) * vec2(1.0, 2.0);
         if (abs(length(d) - g.z) < 1.1 && mod(floor(atan(d.y, d.x) * 5.0), 4.0) > 0.5) o = mix(o, vec3(111.0, 232.0, 243.0), g.w);
       }
@@ -133,7 +138,7 @@ void main() {
     float shade = shadeAt(at, z), ray = 0.0, mist = 0.0, leaves = 0.0, moon = 0.0, deep = 0.0;
     for (int i = 0; i < ${ZONES}; i++) {
       vec4 a = uZone[i];
-      if (a.w <= 0.0) continue;
+      if (a.w <= 0.0) break; // stage.ts puts those there are first
       float is = uZoneIs[i].x, seed = uZoneIs[i].y;
       vec2 d = at - a.xy;
       if (abs(d.x) > a.z * 3.0 || abs(d.y) > a.z * 2.2) continue;
@@ -168,7 +173,7 @@ void main() {
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     for (int i = 0; i < ${LAMPS}; i++) {
       vec4 a = uLamp[i];
-      if (a.w <= 0.0) continue;
+      if (a.w <= 0.0) break;
       vec4 b = uLampIs[i];
       float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (at.y + z - a.y), 1.5 * (z - b.w))) / a.z;
       if (near > 0.0) lit += a.w * near * near * (3.0 - 2.0 * near) * b.rgb * (o * 0.95 + 14.0);

@@ -271,7 +271,7 @@ export class Stage {
     gl.uniform4f(p.to('uRain'), m.rain, waterLine(pool), pool, m.blow);
     gl.uniform3f(p.to('uSkyDeep'), deep[0], deep[1], deep[2]), gl.uniform3f(p.to('uSkyPale'), pale[0], pale[1], pale[2]);
     const middle = { x: view.x + view.w / 2, y: view.y + view.h / 2 }, near = <T extends { x: number; y: number }>(list: readonly T[], most: number) => (list.length <= most ? list : [...list].sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y)).slice(0, most));
-    const seen = (a: AirSpot) => a.on && AIR[a.kind].zone >= 0 && Math.abs(a.x - middle.x) < view.w / 2 + 3 * a.radius && Math.abs(a.y - middle.y) < view.h / 2 + 2.2 * a.radius;
+    const seen = (a: AirSpot) => a.on && a.power > 0 && AIR[a.kind].zone >= 0 && Math.abs(a.x - middle.x) < view.w / 2 + 3 * a.radius && Math.abs(a.y - middle.y) < view.h / 2 + 2.2 * a.radius;
     const zone = new Float32Array(ZONES * 4), is = new Float32Array(ZONES * 2);
     near(m.zones.filter(seen), ZONES).forEach((a, i) => (zone.set([a.x, a.y, a.radius, a.power / 100], i * 4), is.set([AIR[a.kind].zone, a.seed * 1.7], i * 2)));
     gl.uniform4fv(p.to('uZone[0]'), zone), gl.uniform2fv(p.to('uZoneIs[0]'), is);
@@ -279,7 +279,7 @@ export class Stage {
     near(m.lamps.filter((l) => l.power > 0.004), LAMPS).forEach((l, i) => (lamp.set([l.x, l.y + l.z, l.reach, l.power], i * 4), lampIs.set([(l.colour >> 16) / 255, ((l.colour >> 8) & 255) / 255, (l.colour & 255) / 255, l.z + l.height], i * 4)));
     gl.uniform4fv(p.to('uLamp[0]'), lamp), gl.uniform4fv(p.to('uLampIs[0]'), lampIs);
     const ring = new Float32Array(RINGS * 4);
-    near(m.rings, RINGS).forEach((r, i) => ring.set([r.x, r.y, r.r, r.strength], i * 4));
+    near(m.rings.filter((r) => r.strength > 0), RINGS).forEach((r, i) => ring.set([r.x, r.y, r.r, r.strength], i * 4));
     gl.uniform4fv(p.to('uRing[0]'), ring);
   }
 

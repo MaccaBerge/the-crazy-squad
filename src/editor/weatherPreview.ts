@@ -1,5 +1,6 @@
-// Rain and snow over the editor's canvas while the Weather tool is picked, drawn by the game's own rain.ts and snowfall.ts.
-// Weather that comes and goes is left to Play.
+// Rain and snow in the editor while the Weather settings are open, worked out by the game's own rain.ts and snowfall.ts.
+// They have a canvas of their own at one px for each px of the level, so they can fall on every frame while the level behind them
+// is drawn ten times a second, and the graphics card draws all of a frame's drops at once. Weather that comes and goes is left to Play.
 
 import type { Vec } from '../movement';
 import type { Level } from '../world/levelFile';
@@ -8,22 +9,102 @@ import { shower } from '../world/rain';
 import { hasSnow } from '../world/snow';
 import { snowfall } from '../world/snowfall';
 
-const rain = shower([]), snow = snowfall();
-type Pen = Parameters<typeof rain>[0];
-let last = 0, corner: Vec = { x: 0, y: 0 };
+type Pen = Parameters<ReturnType<typeof shower>>[0];
+type Box = Parameters<ReturnType<typeof shower>>[1];
 
-/** `origin` and `scale`: where the level is on the canvas, as for everything else. */
-export function drawWeather(ctx: CanvasRenderingContext2D, l: Level, origin: Vec, scale: number, seconds: number) {
-  const amount = steadyRain(l.weather.rain);
-  if (!amount) return;
-  const view = { x: -origin.x / scale, y: -origin.y / scale, width: ctx.canvas.width / scale, height: ctx.canvas.height / scale };
-  const { windBase, windGust, windDir } = windOf(l.weather), wind = (windBase + windGust / 2) * Math.cos(windDir * Math.PI / 180);
-  // The two calls that rain and snow make of Phaser's pen.
-  const pen = {
-    fillStyle(c: number, a: number) { ctx.fillStyle = `rgba(${c >> 16},${(c >> 8) & 255},${c & 255},${a})`; return pen; },
-    fillRect(x: number, y: number, w: number, h: number) { ctx.fillRect(origin.x + x * scale, origin.y + y * scale, w * scale, h * scale); return pen; },
-  };
-  const dt = Math.max(0, Math.min(0.2, seconds - last));
-  (hasSnow(l.grid) ? snow : rain)(pen as unknown as Pen, view as Parameters<typeof rain>[1], amount, wind, dt, view.x - corner.x, view.y - corner.y);
-  (last = seconds), (corner = view);
+const VERT = `
+attribute vec2 aPos;
+attribute vec4 aColour;
+uniform vec4 uView;
+varying vec4 vColour;
+void main() {
+  vColour = vec4(aColour.rgb * aColour.a, aColour.a);
+  vec2 p = (aPos - uView.xy) / uView.zw;
+  gl_Position = vec4(p.x * 2.0 - 1.0, 1.0 - p.y * 2.0, 0.0, 1.0);
+}`;
+const FRAG = `
+precision mediump float;
+varying vec4 vColour;
+void main() { gl_FragColor = vColour; }`;
+
+/** Collects small rectangles of one colour each, as two triangles: x, y and a colour for each corner. */
+export class Rects {
+  count = 0;
+  private data = new ArrayBuffer(0);
+  private at = new Float32Array(0);
+  private colours = new Uint32Array(0);
+  private colour = 0;
+
+  /** The two calls that rain and snow make of Phaser's pen. */
+  fillStyle(c: number, a: number) { this.colour = ((Math.round(a * 255) << 24) | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0; return this; } // bytes r, g, b, a
+  fillRect(x: number, y: number, w: number, h: number) {
+    if ((this.count + 1) * 18 > this.at.length) this.grow();
+    const { at, colours, colour } = this;
+    for (let i = this.count++ * 18, c = 0; c < 6; c++, i += 3) {
+      const corner = c < 3 ? c : 6 - c; // 0 1 2, 3 2 1
+      (at[i] = x + (corner & 1) * w), (at[i + 1] = y + (corner >> 1) * h), (colours[i + 2] = colour);
+    }
+    return this;
+  }
+  get floats() { return this.at.subarray(0, this.count * 18); }
+  private grow() {
+    const old = this.colours;
+    this.data = new ArrayBuffer(Math.max(1024 * 72, this.data.byteLength * 2));
+    (this.at = new Float32Array(this.data)), (this.colours = new Uint32Array(this.data));
+    this.colours.set(old); // copied as whole numbers: some colours are not a number when read as a float
+  }
+}
+
+export class WeatherScreen {
+  readonly canvas = document.createElement('canvas');
+  private readonly rain = shower([]);
+  private readonly snow = snowfall();
+  private readonly rects = new Rects();
+  private gl?: WebGLRenderingContext | null;
+  private view?: WebGLUniformLocation | null;
+  private last = 0;
+  private corner: Vec = { x: 0, y: 0 };
+
+  constructor() { this.canvas.hidden = true; }
+
+  /** Made the first time it rains. Without WebGL no drops fall here; Play still shows them. */
+  private start() {
+    const gl = (this.gl = this.canvas.getContext('webgl', { antialias: false, depth: false, stencil: false }));
+    if (!gl) return;
+    const program = gl.createProgram()!;
+    for (const [type, text] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) { const s = gl.createShader(type)!; gl.shaderSource(s, text), gl.compileShader(s), gl.attachShader(program, s); }
+    gl.linkProgram(program), gl.useProgram(program);
+    this.view = gl.getUniformLocation(program, 'uView');
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    const pos = gl.getAttribLocation(program, 'aPos'), colour = gl.getAttribLocation(program, 'aColour');
+    gl.enableVertexAttribArray(pos), gl.vertexAttribPointer(pos, 2, gl.FLOAT, false, 12, 0);
+    gl.enableVertexAttribArray(colour), gl.vertexAttribPointer(colour, 4, gl.UNSIGNED_BYTE, true, 12, 8);
+    gl.enable(gl.BLEND), gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    if (!this.canvas.dataset.kept) (this.canvas.dataset.kept = 'yes'), this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault()), this.canvas.addEventListener('webglcontextrestored', () => this.start());
+  }
+
+  /** `l`: the level whose weather shows, if any. `origin` and `scale`: where it is in a window of this size, as for everything else. */
+  draw(size: { width: number; height: number }, dpr: number, l: Level | undefined, origin: Vec, scale: number, seconds: number) {
+    const amount = (l && steadyRain(l.weather.rain)) || 0, { canvas, rects } = this, { style } = canvas;
+    if (canvas.hidden !== !amount) canvas.hidden = !amount;
+    if (!amount) return;
+    if (this.gl === undefined) this.start();
+    const { gl } = this;
+    if (!gl || gl.isContextLost()) return;
+    const x = Math.floor(-origin.x / scale), y = Math.floor(-origin.y / scale), width = Math.ceil(size.width / scale) + 1, height = Math.ceil(size.height / scale) + 1;
+    const { windBase, windGust, windDir } = windOf(l!.weather), wind = (windBase + windGust / 2) * Math.cos((windDir * Math.PI) / 180), dt = Math.max(0, Math.min(0.2, seconds - this.last));
+    rects.count = 0;
+    (hasSnow(l!.grid) ? this.snow : this.rain)(rects as unknown as Pen, { x, y, width, height } as Box, amount, wind, dt, x - this.corner.x, y - this.corner.y);
+    (this.last = seconds), (this.corner = { x, y });
+    if (canvas.width !== width || canvas.height !== height) (canvas.width = width), (canvas.height = height);
+    gl.viewport(0, 0, width, height);
+    gl.clearColor(0, 0, 0, 0), gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform4f(this.view!, x, y, width, height);
+    gl.bufferData(gl.ARRAY_BUFFER, rects.floats, gl.STREAM_DRAW);
+    gl.drawArrays(gl.TRIANGLES, 0, rects.count * 6);
+    const place = `translate(${(origin.x + x * scale) / dpr}px,${(origin.y + y * scale) / dpr}px)`, wide = `${(width * scale) / dpr}px`, tall = `${(height * scale) / dpr}px`;
+    if (style.transform !== place) style.transform = place;
+    if (style.width !== wide) style.width = wide;
+    if (style.height !== tall) style.height = tall;
+  }
 }

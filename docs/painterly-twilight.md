@@ -55,7 +55,8 @@ Everything below was checked in the real editor and the real game in a headless 
 - **The rain follows the weather.** A drizzle has few, short, slow drops and small puddles. Rain has long drops at three depths and full puddles. Wind slants the drops, and strong wind drives them in sheets. Drops near a lamp catch its light.
 - **Puddles start in the lowest spots and spread from there** (`puddles.ts`). In changing weather they fill during a shower and shrink for longer than the ground stays wet.
 - **Water mirrors** the sky of the hour with drifting clouds, plants, the squad and dogs, and lamps as a long smear. Wind breaks the picture up. Rivers mirror lamps too. In dry weather a few thin lines of light grow and fade on a puddle; in rain there are none, because they looked restless (Marcus, 2026-12-23).
-- **Drops land where they are seen to:** rings on water, a small leap on the ground. Feet in a puddle make rings and spray. Rings start each row elsewhere, so they never stand in a grid.
+- **Every falling drop has a spot of the level it falls to**, and ends there in a small splash (`streaks` in `rain.ts`, all looks). The rain passes by with the ground when the squad walks, and doesn't lie over the screen like a filter (Marcus, 2026-12-24).
+- **The ground answers:** rings on water, a small leap on the ground. Feet in a puddle make rings and spray. Rings start each row elsewhere, so they never stand in a grid.
 - Cliffs and bridges are not mirrored. Puddles are for the eye only: nobody slows down or slips.
 
 ## Leaves in the wind
@@ -128,6 +129,17 @@ Milliseconds of work on the processor for one frame, median and slowest 5 in 100
 The "before" is worse here than on a Mac, because this machine draws without a graphics card. On the biggest levels one frame in twenty takes about two frames' time while painting. Opening Checks on 64 × 64 takes about a tenth of a second, once.
 
 What makes it quick: the land lies on the graphics card and is sent again only when it changes, only what is in view is drawn, drops and fireflies are worked out from the time instead of kept in lists, and shadows are part of the same pass as the light.
+
+**Rain in the editor** (2026-12-24, Twilight Crossing, 1440 × 900 at two px a point, drawn without a graphics card, so compare the numbers and don't read them as a Mac's)
+
+| | Before | After |
+|---|---|---|
+| The level, whole view, dry / rain | 142 / 172 ms | 87 / 111 ms |
+| Work on the processor for one step with drops falling | 9.7 ms | 2.9 ms |
+| How often the drops move | 10 times a second | every frame |
+| How often the level is drawn while the pointer moves over it | every frame | 10 times a second |
+
+The drops have a canvas of their own (`src/editor/weatherPreview.ts`). The level behind them moves on ten times a second, as it does in dry weather. The ground's shader skips what can't be seen: rings on dry ground, the frayed rim far from a puddle, and places for lights and air that are empty. The picture is the same, px for px.
 
 ## Left to do
 

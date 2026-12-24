@@ -68,7 +68,6 @@ export class Drops {
   /** Whether a leaf drops on the water now and then. */
   leaves = true;
   private next = { leaf: 0.4, fish: 1.2 };
-  private last?: Vec;
 
   constructor(private readonly grid: IsoGrid) {
     this.curtains = curtainsOf(grid);
@@ -129,12 +128,11 @@ export class Drops {
     // Rain that falls past a lamp catches its light.
     const lit = lamps.filter((l) => l.power > 0.05 && l.x > view.x - l.reach && l.x < view.x + view.w + l.reach && l.y > view.y - l.reach && l.y < view.y + view.h + l.reach);
     const box = { x: view.x, y: view.y, width: view.w, height: view.h };
-    for (const s of this.fall(box, rain, wind.x, dt, view.x - (this.last?.x ?? view.x), view.y - (this.last?.y ?? view.y))) {
+    for (const s of this.fall(box, rain, wind.x, dt)) {
       let shine = 0;
       for (const l of lit) shine = Math.max(shine, l.power * (1 - Math.hypot(s.x - l.x, s.y - l.y + l.height) / (l.reach * 0.6)));
       out.push({ x: s.x, y: s.y, w: s.w, h: s.h, c: shine > 0.12 ? LAMPLIT : RAIN, a: Math.min(0.95, s.a * (1 + Math.max(0, shine))) });
     }
-    this.last = { x: view.x, y: view.y };
     return out;
   }
   /** The rings on the water now. */

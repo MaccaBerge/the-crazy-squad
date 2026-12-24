@@ -103,7 +103,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/keysDialog.ts` | its Shortcuts page: finding and changing them |
 | `src/editor/settingsPanel.ts` | Level settings and Room settings |
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Sky tab, a picked lamp's options, and the light on the canvas |
-| `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on the canvas |
+| `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on a canvas of their own, on every frame |
 | `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and its options in Select |
 | `src/world/painterly/turn.ts` | turned pictures: where each part of them and what they block ends up |
 | `src/editor/group.ts` | several things at once: which a square goes round, moving and copying them |
