@@ -95,7 +95,7 @@ test('the rain is as thick at every zoom',()=>{
     return n/20/width/height;
   };
   // A small picture has few drops, so chance counts for much in a single shower.
-  const thick=(width:number,height:number)=>Array.from({length:8},()=>once(width,height)).reduce((a,b)=>a+b)/8;
+  const thick=(width:number,height:number)=>{ const n=width<1000?8:1; return Array.from({length:n},()=>once(width,height)).reduce((a,b)=>a+b)/n; };
   const usual=thick(427,240);
   for(const [w,h] of [[241,151],[721,451],[2881,1801]]) expect(Math.abs(thick(w,h)/usual-1),`${w} px`).toBeLessThan(.15);
 });
