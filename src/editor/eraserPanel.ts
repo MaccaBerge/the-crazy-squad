@@ -10,6 +10,7 @@ export function eraserPanel(e: Eraser, l: Level): string {
   const ground = l.room ? 'Floor' : 'Ground';
   const about = { things: 'Everything that stands here goes. The ground stays.', some: 'Only what you choose here goes. ⌥ click something in the level to choose only that.', ground: l.room ? 'Takes up the floor, with what stands on it.' : 'Takes away the ground, with what stands on it. Nobody can walk there. Paint with Land to fill it again.' }[e.what];
   return `<h2>Erase</h2><section><h3>Size</h3>${slider('eraser-size', 'Size', placeOf(e.size), [0, SIZES.length - 1], 'brush', 1, true)}<p>${e.size ? '' : `One ${e.what === 'ground' ? 'tile' : 'thing'} at a time. `}Hold ⇧ and drag up or down in the level to change it.</p></section>
+    <section><h3>Shape</h3>${seg('eraser-shape', e.size ? e.shape : '', [['round', 'Round'], ['square', 'Square']], 'Shape')}</section>
     <section><h3>What goes</h3>${seg('eraser-what', e.what, [['things', 'All things'], ['some', 'Only some'], ['ground', ground]], 'What goes')}<p>${about}</p></section>${e.what === 'some' ? groups(e, l) : ''}`;
 }
 

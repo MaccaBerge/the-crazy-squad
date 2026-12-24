@@ -18,8 +18,9 @@ export interface Eraser {
   what: 'things' | 'some' | 'ground';
   only: Set<Placeable>; // the kinds that go, with `some`
   size: number; // tiles across; 0: only what the pointer is on
+  shape: 'round' | 'square';
 }
-export const startEraser = (): Eraser => ({ what: 'things', only: new Set(), size: 0 });
+export const startEraser = (): Eraser => ({ what: 'things', only: new Set(), size: 0, shape: 'round' });
 
 /** What a thing counts as: one that has several looks is one kind. */
 export const kindOf = (t: Pick<Thing, 'kind'>): Placeable => (isFlora(t.kind) ? headOf(t.kind) : t.kind) as Placeable;
@@ -30,17 +31,33 @@ export function builtOn(l: Level, x: number, y: number): 'stairs' | 'bridge' | u
   return t?.ramp ? 'stairs' : t?.ground === 'bridge' ? 'bridge' : undefined;
 }
 
+/** A brush at a spot, in world px: how far it reaches each way, and what is in it. A square covers whole tiles, as many as its size says. */
+export function reachOf(e: Pick<Eraser, 'size' | 'shape'>, s: Vec) {
+  const n = Math.max(1, e.size), r = (n / 2) * TILE;
+  if (e.shape === 'round') return { left: s.x - r, top: s.y - r, right: s.x + r, bottom: s.y + r, has: (p: Vec) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2 <= r * r };
+  const left = Math.round(s.x / TILE - n / 2) * TILE, top = Math.round(s.y / TILE - n / 2) * TILE, right = left + n * TILE, bottom = top + n * TILE;
+  return { left, top, right, bottom, has: (p: Vec) => p.x >= left && p.x < right && p.y >= top && p.y < bottom };
+}
+/** The way round its edge, in world px. */
+export function edgeOf(e: Eraser, s: Vec): Vec[] {
+  const { left, top, right, bottom } = reachOf(e, s), n = Math.max(24, e.size);
+  if (e.shape === 'round') return Array.from({ length: 4 * n }, (_, i) => { const a = (i / (2 * n)) * Math.PI, r = (right - left) / 2; return { x: s.x + r * Math.cos(a), y: s.y + r * Math.sin(a) }; });
+  const [l, t, w, h] = [left + 0.5, top + 0.5, right - left - 1, bottom - top - 1]; // just inside, so it lies on its own tiles where the land steps
+  return [[0, 0, 1, 0], [1, 0, 0, 1], [1, 1, -1, 0], [0, 1, 0, -1]].flatMap(([x, y, dx, dy]) => Array.from({ length: n }, (_, i) => ({ x: l + (x + (dx * i) / n) * w, y: t + (y + (dy * i) / n) * h })));
+}
+
 export interface Taken { things: Thing[]; built: Cell[]; ground: Cell[] }
-/** What goes with the round brush at these spots, in world px. `among`: the things that can be near them. */
+/** What goes with the brush at these spots, in world px. `among`: the things that can be near them. */
 export function takenBy(l: Level, e: Eraser, spots: readonly Vec[], among: readonly Thing[] = l.things): Taken {
-  const { grid: g } = l, r = (Math.max(1, e.size) / 2) * TILE, out: Taken = { things: [], built: [], ground: [] };
-  const near = (p: Vec) => spots.some((s) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2 <= r * r);
+  const { grid: g } = l, reaches = spots.map((s) => reachOf(e, s)), out: Taken = { things: [], built: [], ground: [] };
+  const near = (p: Vec) => reaches.some((r) => r.has(p));
   const cells = new Map<number, Cell>();
-  if (e.what === 'ground' || wants(e, 'stairs') || wants(e, 'bridge')) for (const s of spots) {
+  if (e.what === 'ground' || wants(e, 'stairs') || wants(e, 'bridge')) for (const [i, s] of spots.entries()) {
+    const r = reaches[i];
     const add = (x: number, y: number) => { if (tileAt(g, x, y)) cells.set(y * g.w + x, { x, y }); };
-    add(Math.floor(s.x / TILE), Math.floor(s.y / TILE)); // the tile under the pointer, however small the brush is
-    for (let y = Math.floor((s.y - r) / TILE); y <= (s.y + r) / TILE; y++) for (let x = Math.floor((s.x - r) / TILE); x <= (s.x + r) / TILE; x++)
-      if (((x + 0.5) * TILE - s.x) ** 2 + ((y + 0.5) * TILE - s.y) ** 2 <= r * r) add(x, y);
+    if (e.shape === 'round') add(Math.floor(s.x / TILE), Math.floor(s.y / TILE)); // the tile under the pointer, however small the brush is
+    for (let y = Math.floor(r.top / TILE); y <= r.bottom / TILE; y++) for (let x = Math.floor(r.left / TILE); x <= r.right / TILE; x++)
+      if (r.has({ x: (x + 0.5) * TILE, y: (y + 0.5) * TILE })) add(x, y);
   }
   if (e.what !== 'ground') {
     for (const c of cells.values()) { const b = builtOn(l, c.x, c.y); if (b && wants(e, b)) out.built.push(c); }

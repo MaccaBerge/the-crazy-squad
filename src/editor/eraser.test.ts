@@ -109,3 +109,24 @@ test('inside a building it takes up the floor, but not under the doormat', () =>
   rub(l, { what: 'ground', size: 3 }, [mat.x, mat.y]);
   expect([hasFloor(l.grid, mat.x, mat.y), hasFloor(l.grid, mat.x, mat.y - 1), has(l, 'mat')]).toEqual([true, false, 1]);
 });
+
+test('a square takes exactly its tiles, as many each way as its size', () => {
+  for (const size of [1, 2, 5]) {
+    const l = newPainterly('t');
+    l.things = l.things.filter((t) => t.kind === 'start');
+    rub(l, { what: 'ground', shape: 'square', size }, [11, 11]);
+    const gone = l.grid.tiles.flatMap((t, i) => (t.ground === 'hole' ? [[i % l.grid.w, Math.floor(i / l.grid.w)]] : [])), xs = gone.map(([x]) => x), ys = gone.map(([, y]) => y);
+    expect([gone.length, Math.max(...xs) - Math.min(...xs) + 1, Math.max(...ys) - Math.min(...ys) + 1]).toEqual([size * size, size, size]);
+    expect(gone.some(([x, y]) => x === 11 && y === 11)).toBe(true);
+  }
+});
+
+test('a square reaches into its corners, where the round one does not', () => {
+  for (const [shape, left] of [['round', 1], ['square', 0]] as const) {
+    const l = newPainterly('t');
+    l.things = l.things.filter((t) => t.kind === 'start');
+    expect(place(l, 'twilight-fern', 13, 13)).toBeTruthy();
+    rub(l, { shape, size: 5 }, [11, 11]);
+    expect(has(l, 'twilight-fern')).toBe(left);
+  }
+});
