@@ -5,12 +5,12 @@
 import type { Vec } from '../movement';
 import type { Level } from '../world/levelFile';
 import { steadyRain, windOf } from '../world/levelWeather';
-import { shower } from '../world/rain';
+import { rainDrops, type RainPen } from '../world/rain';
 import { hasSnow } from '../world/snow';
 import { snowfall } from '../world/snowfall';
 
-type Pen = Parameters<ReturnType<typeof shower>>[0];
-type Box = Parameters<ReturnType<typeof shower>>[1];
+type Pen = Parameters<ReturnType<typeof snowfall>>[0];
+type Box = Parameters<ReturnType<typeof snowfall>>[1];
 
 const VERT = `
 attribute vec2 aPos;
@@ -27,8 +27,11 @@ precision mediump float;
 varying vec4 vColour;
 void main() { gl_FragColor = vColour; }`;
 
-/** Collects small rectangles of one colour each, as two triangles: x, y and a colour for each corner. */
-export class Rects {
+const WET = 0xc2e3f4;
+const packed = (c: number, a: number) => ((Math.round(a * 255) << 24) | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0; // bytes r, g, b, a
+
+/** Collects small rectangles and falling drops, each as two triangles: x, y and a colour for each corner. */
+export class Rects implements RainPen {
   count = 0;
   private data = new ArrayBuffer(0);
   private at = new Float32Array(0);
@@ -36,15 +39,18 @@ export class Rects {
   private colour = 0;
 
   /** The two calls that rain and snow make of Phaser's pen. */
-  fillStyle(c: number, a: number) { this.colour = ((Math.round(a * 255) << 24) | ((c & 255) << 16) | (c & 0xff00) | (c >> 16)) >>> 0; return this; } // bytes r, g, b, a
-  fillRect(x: number, y: number, w: number, h: number) {
+  fillStyle(c: number, a: number) { this.colour = packed(c, a); return this; }
+  fillRect(x: number, y: number, w: number, h: number) { this.shape(x, y, w, h, 0, this.colour, this.colour); return this; }
+  dot(x: number, y: number, w: number, h: number, a: number) { const c = packed(WET, a); this.shape(x, y, w, h, 0, c, c); }
+  drop(x: number, y: number, length: number, aside: number, tail: number, head: number) { this.shape(x, y, 1, length, aside, packed(WET, tail), packed(WET, head)); }
+  /** `aside`: how far its foot stands beside its top. At one px for each px of the level the edge comes out in steps. */
+  private shape(x: number, y: number, w: number, h: number, aside: number, above: number, below: number) {
     if ((this.count + 1) * 18 > this.at.length) this.grow();
-    const { at, colours, colour } = this;
+    const { at, colours } = this;
     for (let i = this.count++ * 18, c = 0; c < 6; c++, i += 3) {
-      const corner = c < 3 ? c : 6 - c; // 0 1 2, 3 2 1
-      (at[i] = x + (corner & 1) * w), (at[i + 1] = y + (corner >> 1) * h), (colours[i + 2] = colour);
+      const corner = c < 3 ? c : 6 - c, low = corner >> 1; // corners 0 1 2, 3 2 1
+      (at[i] = x + (corner & 1) * w + low * aside), (at[i + 1] = y + low * h), (colours[i + 2] = low ? below : above);
     }
-    return this;
   }
   get floats() { return this.at.subarray(0, this.count * 18); }
   private grow() {
@@ -57,7 +63,7 @@ export class Rects {
 
 export class WeatherScreen {
   readonly canvas = document.createElement('canvas');
-  private readonly rain = shower([]);
+  private readonly rain = rainDrops();
   private readonly snow = snowfall();
   private readonly rects = new Rects();
   private gl?: WebGLRenderingContext | null;
@@ -94,7 +100,8 @@ export class WeatherScreen {
     const x = Math.floor(-origin.x / scale), y = Math.floor(-origin.y / scale), width = Math.ceil(size.width / scale) + 1, height = Math.ceil(size.height / scale) + 1;
     const { windBase, windGust, windDir } = windOf(l!.weather), wind = (windBase + windGust / 2) * Math.cos((windDir * Math.PI) / 180), dt = Math.max(0, Math.min(0.2, seconds - this.last));
     rects.count = 0;
-    (hasSnow(l!.grid) ? this.snow : this.rain)(rects as unknown as Pen, { x, y, width, height } as Box, amount, wind, dt, x - this.corner.x, y - this.corner.y);
+    if (hasSnow(l!.grid)) this.snow(rects as unknown as Pen, { x, y, width, height } as Box, amount, wind, dt, x - this.corner.x, y - this.corner.y);
+    else this.rain({ x, y, width, height }, amount, wind, dt, rects);
     (this.last = seconds), (this.corner = { x, y });
     if (canvas.width !== width || canvas.height !== height) (canvas.width = width), (canvas.height = height);
     gl.viewport(0, 0, width, height);
