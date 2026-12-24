@@ -1,8 +1,13 @@
-import {expect,test} from 'vitest';
+import {afterEach,beforeEach,expect,test,vi} from 'vitest';
 import {fillPuddles,fullPuddles,impactSites,rainfall,streaks,wetGround} from './rain';
 import {canopyHeights} from './canopy';
 import {isoTestLevel} from './isoTestLevel';
 import {TILE} from './constants';
+import {seeded} from '../nature/grass';
+
+// The same drops every time, or a rare shower would fail for nothing.
+beforeEach(()=>{ vi.spyOn(Math,'random').mockImplementation(seeded(7)); });
+afterEach(()=>{ vi.restoreAllMocks(); });
 
 test('the shower builds gradually and the wet path outlasts the last drop',()=>{
   let wet=0;
@@ -81,7 +86,7 @@ test('drops keep to the level when the camera moves, and end where they land',()
 });
 
 test('the rain is as thick at every zoom',()=>{
-  const thick=(width:number,height:number)=>{
+  const once=(width:number,height:number)=>{
     const fall=streaks(),view={x:0,y:0,width:427,height:240};
     for(let i=0;i<60;i++) fall(view,1,0,1/60);
     (view.width=width),(view.height=height); // the zoom steps
@@ -89,6 +94,8 @@ test('the rain is as thick at every zoom',()=>{
     for(let i=0;i<20;i++) n+=fall(view,1,0,1/60).reduce((sum,d)=>sum+(d.x>=0 && d.x<width && d.y>=0 && d.y<height ? d.w*d.h : 0),0);
     return n/20/width/height;
   };
+  // A small picture has few drops, so chance counts for much in a single shower.
+  const thick=(width:number,height:number)=>{ const n=width<1000?8:1; return Array.from({length:n},()=>once(width,height)).reduce((a,b)=>a+b)/n; };
   const usual=thick(427,240);
   for(const [w,h] of [[241,151],[721,451],[2881,1801]]) expect(Math.abs(thick(w,h)/usual-1),`${w} px`).toBeLessThan(.15);
 });
