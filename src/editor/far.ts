@@ -29,7 +29,7 @@ uniform vec3 uGain;
 varying vec2 vUv;
 void main() { gl_FragColor = vec4(texture2D(uPic, vUv).rgb * uGain, 1.0); }`;
 
-interface Square { mark: number; tex: WebGLTexture; side: number; k: number; used: number }
+interface Square { mark: number; light: number; tex: WebGLTexture; side: number; k: number; used: number }
 /** Paints this part of a level, one px for each px of the level, in the frame that is given. */
 export type Paint = (part: View, l: Level, places: Places, onto: WebGLFramebuffer) => void;
 
@@ -66,9 +66,13 @@ export class FarPicture {
     const lit = numberOf(light), shown = shownIn(view, w, h);
     let k = 1;
     while (k / 2 >= scale && k > 1 / 32) k /= 2;
+    // Another landscape altogether, not a change here and there: the old squares would only mislead.
+    const old = shown.flatMap(({ i, j, r }) => { const q = squares.get(j * WIDE + i); return q && q.light === lit && q.mark !== markOf(places, r, lit) ? [j * WIDE + i] : []; });
+    const replaced = old.length > 12 && old.length * 2 > shown.length;
+    if (replaced) for (const key of old) gl.deleteTexture(squares.get(key)!.tex), squares.delete(key);
     const todo: { i: number; j: number; mark: number; far: number }[] = [];
     for (const { i, j, r } of shown) {
-      const mark = Math.imul(places.mark(r) ^ lit, 16777619), had = squares.get(j * WIDE + i);
+      const mark = markOf(places, r, lit), had = squares.get(j * WIDE + i);
       if (had) had.used = this.count;
       if (!had || had.mark !== mark || had.k < k) todo.push({ i, j, mark, far: (had && had.mark !== mark ? 0 : had ? 2e9 : 1e9) + Math.hypot(r.left + SIDE / 2 - view.x - view.w / 2, r.top + SIDE / 2 - view.y - view.h / 2) });
     }
@@ -78,10 +82,10 @@ export class FarPicture {
     let n = 0;
     for (const { i, j, mark } of todo) {
       if (n >= (moving ? MOVING : RESTING) || (n && performance.now() - began > FRAME)) break;
-      n++, this.make(l, places, i, j, k, mark);
+      n++, this.make(l, places, i, j, k, mark, lit);
     }
     // Only where a square is missing do the plain colours show.
-    if (shown.some(({ i, j }) => !squares.has(j * WIDE + i)) && (!this.under || !this.known || (!moving && this.known !== key && began - this.made > 500))) this.plain(l, colours()), (this.known = key), (this.made = began);
+    if (shown.some(({ i, j }) => !squares.has(j * WIDE + i)) && (!this.under || !this.known || replaced || (!moving && this.known !== key && began - this.made > 500))) this.plain(l, colours()), (this.known = key), (this.made = began);
 
     const { canvas } = gl;
     if (canvas.width !== size.width || canvas.height !== size.height) (canvas.width = size.width), (canvas.height = size.height);
@@ -132,11 +136,11 @@ export class FarPicture {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min), gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
 
-  private make(l: Level, places: Places, i: number, j: number, k: number, mark: number) {
+  private make(l: Level, places: Places, i: number, j: number, k: number, mark: number, light: number) {
     const { gl, squares, whole } = this, key = j * WIDE + i, side = SIDE * k;
     let q = squares.get(key);
     if (q && q.side !== side) gl.deleteTexture(q.tex), (q = undefined);
-    q ??= { mark, tex: this.stage.texture(null, side, side), side, k, used: this.count };
+    q ??= { mark, light, tex: this.stage.texture(null, side, side), side, k, used: this.count };
     this.onto(k === 1 ? q.tex : whole);
     this.paint({ x: i * SIDE, y: j * SIDE, w: SIDE, h: SIDE }, l, places, this.frame);
     if (k < 1) {
@@ -145,7 +149,7 @@ export class FarPicture {
       this.lay(whole, { width: side, height: side }, 0, 0, side, 0, 0, side, 1), this.stage.release(this.program);
     }
     this.smaller(q.tex, gl.LINEAR_MIPMAP_LINEAR);
-    (q.mark = mark), squares.set(key, q);
+    (q.mark = mark), (q.light = light), squares.set(key, q);
   }
 
   private plain(l: Level, colours: Colours) {
@@ -167,6 +171,7 @@ export class FarPicture {
   }
 }
 
+const markOf = (places: Places, r: Rect, lit: number) => Math.imul(places.mark(r) ^ lit, 16777619);
 /** The squares in this view. */
 function shownIn(view: View, w: number, h: number) {
   const out: { i: number; j: number; r: Rect }[] = [];

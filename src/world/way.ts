@@ -164,7 +164,7 @@ function through(rooms: readonly RoomSpot[], x: number, y: number) {
 }
 
 /** A heap: the smallest cost comes out first. */
-class Queue {
+export class Queue {
   private readonly costs: number[] = [];
   private readonly tiles: number[] = [];
   /** The cost of the one that came out last. */

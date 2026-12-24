@@ -233,3 +233,5 @@ kbd{font:600 13px/20px 'Figtree Variable',system-ui,sans-serif;background:var(--
 .kinds{display:flex;align-items:center;justify-content:space-between}.kinds h3{margin:0}.kinds button{height:32px;padding:0 8px;margin:-4px -8px -4px 0;font-size:14px;color:var(--soft);border-radius:6px}.kinds button:hover{color:var(--ink);background:var(--raise)}.pic small{font-size:12px;line-height:12px;color:var(--soft);font-variant-numeric:tabular-nums}
 #eraser-size+output{width:56px}
 .artpart p.bad{color:#ffcf87}
+/* the ideas for the land. What to do with the one that is tried on stays in sight under them */
+.ideas+.row{margin-top:8px}section:has(.ideas)+.last{position:sticky;bottom:0;z-index:1;box-shadow:0 0 0 8px var(--panel)}.ideas .pic{padding:4px}.ideas .pic canvas{width:100%;height:auto;aspect-ratio:264/160;image-rendering:auto;border-radius:6px}.ideas canvas.making{background:var(--panel);animation:making 1.2s ease-in-out infinite alternate}@keyframes making{to{opacity:.45}}@media (prefers-reduced-motion:reduce){.ideas canvas.making{animation:none}}

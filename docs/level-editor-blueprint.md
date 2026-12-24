@@ -24,7 +24,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Tool | Holds |
 |---|---|
 | Select | change, move or remove what is there. Drag over the ground to copy an area, hold ⌘ and drag to choose several things |
-| Land | Ground, Height, and Snow in the older looks. Inside a building: the floor |
+| Land | Ground, Height, and Random, or Snow in the older looks. Inside a building: the floor |
 | Nature | Area (a mix of plants), Single (one plant), and Protect, or Wild in the older looks |
 | Build | stairs, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
 | Enemies | dogs and groups |
@@ -115,6 +115,9 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
 | `src/world/plants.ts` | a plant's size and colour, and how much grows by itself |
 | `src/editor/grow.ts` | what the Nature brush grows where: the ready mixes, clumps, room beside paths, ways kept open |
+| `src/editor/landscape.ts` | a landscape that makes itself: its ground, trails, open places and plants, round what stays |
+| `src/editor/terrain.ts`, `links.ts` | its hills, rivers and lakes, and the stairs and bridges that join every place |
+| `src/editor/landTool.ts`, `landPanel.ts` | the Random tab: its state, its options and the pictures of the ideas |
 | `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |
 | `src/editor/brushSize.ts` | the sizes a brush slider goes through |
 | `src/editor/plantPanel.ts` | Nature's options in the older looks, and a picked plant's |
@@ -362,6 +365,19 @@ Checks also finds bridges and stairs that lead nowhere, dogs that can't get out,
 ## The level map
 
 The whole level in the bottom left corner, with the start, the exit and the enemies, and a frame round what is on screen. When a low window has no room for it under the tools, it moves beside them. Click or drag on it to go there. M, or Level map under View, turns it off, and it stays the way it was left. Phones don't have room for it.
+
+## Random landscapes
+
+Land has a Random tab in the Twilight look, so a level starts with a place instead of an empty floor. A new level opens on it.
+
+- **Four ideas at a time, as pictures.** Pick one and the level shows how it would look. "Use this one" puts it in, "Four others" makes more. Until then nothing has changed, and one Undo takes it back.
+- **Six kinds of land**, each a set of values for the sliders: Hills, Water and Plants. More settings has open places, trails, and a new start and exit. That last one is on when the level has no exit yet.
+- **The whole level or an area.** An area meets the land round it: heights run together at its rim, and a river that reaches it from two sides runs on through.
+- **What was placed stays**, on dry and level ground: enemies, buildings, lamps, goals, locked plants. Protected ground doesn't change at all, so it works as a lock. Round gates, ice paths, hidden paths, cracked walls and boats the land stays too. Other plants make room.
+- **Every place can be reached.** Stairs and bridges join the places with the cheapest links there are, a few more make ways round, and what can't be joined is levelled. Trees that would close a way go. `landscape.test.ts` runs every kind of land through Checks.
+- **It is ordinary land afterwards.** The file has no trace of it: tiles, and planted areas that Nature can open. The same wishes and number always give the same land, but the number is not saved.
+- **In steps:** heights wanted, then water, valleys down to it, steps at least three tiles wide, links, start and exit, open places, trails, ground, plants. High land lies up the screen, where it hides nothing.
+- **Nothing waits for it.** It works a little in every frame. Over 100 × 100 tiles the pictures show the land alone, and plants come once one is tried. On 512 × 512 a picture takes several seconds.
 
 ## Plants
 
