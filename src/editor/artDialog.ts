@@ -1,12 +1,12 @@
 // The art library's window: new art that waits, each piece in a real scene with its description beside it, and what is in the
 // library already. It shows and asks; library.ts does the work.
 
-import { LIMITS, libId, readCard, toFlora, type Card, type Group } from '../library/card';
+import { GROUPS, LIMITS, libId, readCard, toFlora, type Card, type Group } from '../library/card';
 import { trialLevel } from './artTrial';
 import type { Level } from '../world/levelFile';
 import { carry, forEach, partsOf, type PartOf } from '../library/carry';
 import type { Side } from '../library/mask';
-import { FAR, HEARD, MOST, solidFields, tidyAction, usualGlow, usualGrowth, type Action, type EffectKind, type Glow } from '../library/extras';
+import { EFFECTS, FAR, HEARD, MOST, solidFields, tidyAction, usualGlow, usualGrowth, type Action, type EffectKind, type Glow } from '../library/extras';
 import { frameOf, isDrawn, isRound, POINTS, reframed, turnOf, type Box, type Solid } from '../library/shapes';
 import { snapShape, snapSpot } from './snap';
 import { caught, copyAll, inClip, itemsIn, layAll, liftAll, moveAll, removeAll, saying, type Clip, type Item, type Kind } from './choice';
@@ -20,16 +20,21 @@ import { report, type Pixels } from '../library/picture';
 import { pictureOf } from '../library/pictures';
 import type { Art } from './art';
 import type { Hub } from './github';
-import { shapesIn, effectsIn, esc, GROUP_NAMES, lightsIn, many, masksIn, pasting, sections, type Flag, type Part, type Shown } from './artForm';
+import { artHint, EFFECT_NAMES, shapesIn, effectsIn, esc, GROUP_LISTS, GROUP_NAMES, lightsIn, many, masksIn, pasting, sectionOf, sections, type Flag, type Part, type Section, type Shown } from './artForm';
+import { type MoreMenu, type Row } from './chrome';
+import { hintHtml } from './hint';
 import { ArtScene, type Backdrop, type Held, type SceneGround, type SceneHour } from './artScene';
 import { alike, ArtHistory, waits, type Place } from './artHistory';
 import { ready, type Library, type New } from './library';
 import type { Command } from './shortcuts';
-import { moved } from './widgets';
+import { folded, moved } from './widgets';
 
 const BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', FORTH = '<svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg>';
 const VIEW = 'crazy-squad/art-view', FORMS = ['sketch', 'unsketch', 'sketched', 'shape', 'again', 'fit', 'form', 'bent', 'unpoint', 'as'];
-const CROSS = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+const CROSS = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>', DOTS = '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>', PLAY = '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>';
+const LESS = '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>', MORE = '<svg viewBox="0 0 24 24"><path d="M6 12h12M12 6v12"/></svg>';
+/** Which of the library to show. */
+const WHICH = { all: 'All', ahead: 'Not in the game', changed: 'Not saved', away: 'Put away' } as const;
 
 export interface ArtHooks {
   /** The library changed: the level and the tools show it. */
@@ -47,6 +52,10 @@ export interface ArtHooks {
   may: () => boolean;
   /** The name of a button with its shortcut. */
   tip: (name: string, c: Command) => string;
+  /** The keys of a shortcut, for a menu. */
+  keys: (c: Command) => string;
+  /** The page of Settings with GitHub and the art folder. */
+  settings: () => void;
 }
 
 interface Edit { card: Card; pixels?: Pixels; changed: boolean }
@@ -57,7 +66,7 @@ export class ArtDialog {
   /** Those from the library that were opened. What is changed and not saved stays here while others are looked at. */
   private readonly edits = new Map<string, Edit>();
   /** The sections that are open. They stay open until they are closed. */
-  private readonly opened = new Set<Part>(['basics']);
+  private readonly opened = new Set<Section>(['basics']);
   /** The one of them that was used last: the picture shows it, and is dragged for it. */
   private open_?: Part = 'basics';
   private picks: Partial<Record<Part, number>> = {};
@@ -78,36 +87,45 @@ export class ArtDialog {
   private hears?: Loop;
   private said = '';
   private query = '';
+  private which: keyof typeof WHICH = 'all';
+  private adding?: Part; // the section where a shape is being chosen
+  private looking = false; // the box behind "View…" is open
+  private fresh = false; // something was opened or added on the right
+  private far = true; // the list goes to the one that is shown
   private scene?: ArtScene;
   private shown?: string; // what the scene shows now
   private readonly pics = new Map<string, HTMLCanvasElement>();
   private working = false;
 
-  constructor(private readonly root: HTMLDialogElement, private readonly art: Art, private readonly lib: Library, private readonly on: ArtHooks, private readonly hub?: Hub) {
+  constructor(private readonly root: HTMLDialogElement, private readonly art: Art, private readonly lib: Library, private readonly on: ArtHooks, private readonly menus: MoreMenu, private readonly hub?: Hub) {
     hub?.listen((said) => { if (said && this.root.open) this.said = said; this.refresh(); });
     this.steps = new ArtHistory(() => ({ inbox: new Map(lib.inbox.map((n) => [n.key, waits(n)])), edits: new Map([...this.edits].flatMap(([id, e]) => (e.changed ? [[id, e.card] as const] : []))), shelf: new Map(lib.shelf.map((c) => [c.id, c])), bulk: JSON.stringify(this.bulk) }));
-    root.innerHTML = `<header><div class="bar"><h2 id="arttitle">Art library</h2><button class="tiny" data-do="close" aria-label="Close" title="Close">${CROSS}</button></div>
-      <div class="bar"><div class="tabs" role="tablist"></div><p role="status"></p><button class="tiny" data-do="back" aria-label="Undo">${BACK}</button><button class="tiny" data-do="forth" aria-label="Redo">${FORTH}</button></div></header><div class="artlist"></div><div class="artmid"><div class="artscene" tabindex="0" aria-label="The picture. Drag in it, or use the arrow keys, to set what is open on the right."></div><div class="artview"></div></div><div class="artcard"></div><input type="file" multiple accept=".png,.json,.zip" hidden>`;
+    root.innerHTML = `<header><h2 id="arttitle">Art library</h2><div class="seg arttabs" role="tablist"></div><p role="status"></p><button class="tiny" data-do="back" aria-label="Undo">${BACK}</button><button class="tiny" data-do="forth" aria-label="Redo">${FORTH}</button><button class="tiny" data-do="close" aria-label="Close" title="Close">${CROSS}</button></header>
+      <div class="artcol"><div class="arttop"></div><div class="artlist"></div><div class="artfoot"></div></div>
+      <div class="artmid"><div class="artscene" tabindex="0" aria-label="The picture. Drag in it, or use the arrow keys, to set what is open on the right."></div><div class="arthint"></div><div class="artlook box pop" hidden></div><div class="artview artfoot"></div></div>
+      <div class="artcol"><div class="artcard"></div><div class="artdo artfoot"></div></div><input type="file" multiple accept=".png,.json,.zip" hidden>`;
     for (const what of ['pointerdown', 'focusin', 'click', 'input', 'change']) root.addEventListener(what, (e) => this.turnTo(e.target as Element), true);
     root.addEventListener('click', (e) => {
       if (e.target === root) return root.close(); // beside it
+      if (this.looking && !(e.target as Element).closest('.artlook, [data-do=look]')) (this.looking = false), this.views();
       const b = (e.target as Element).closest<HTMLElement>('[data-do]');
-      if (b) void this.click(b.dataset.do!, b.dataset.v ?? '');
+      if (b?.dataset.do === 'menu') this.menus.show(b, this.rows(b.dataset.v!)); else if (b) void this.click(b.dataset.do!, b.dataset.v ?? '');
     });
-    root.addEventListener('input', (e) => { const i = e.target as HTMLInputElement; if (i.id === 'artquery') (this.query = i.value), this.list(); if (i.type === 'range') moved(i), this.slide(i.dataset.act!, +i.value, false); });
+    root.addEventListener('input', (e) => { const i = e.target as HTMLInputElement; if (i.id === 'artquery') (this.query = i.value), this.tiles(); if (i.type === 'range') moved(i), this.slide(i.dataset.act!, +i.value, false); });
     root.addEventListener('change', (e) => {
       const i = e.target as HTMLInputElement;
-      if (i.type === 'file') { void this.bring([...(i.files ?? [])]); i.value = ''; } else if (i.type === 'range') this.slide(i.dataset.act!, +i.value, true); else if (i.dataset.f) void this.field(i.dataset.f, i.value);
+      if (i.type === 'file') { void this.bring([...(i.files ?? [])]); i.value = ''; } else if (i.type === 'range') this.slide(i.dataset.act!, +i.value, true); else if (i.id === 'artwhich') (this.which = i.value as keyof typeof WHICH), this.list(); else if (i.dataset.f) void this.field(i.dataset.f, i.value);
     });
-    root.addEventListener('cancel', (e) => { if (this.scene?.sketch || this.group.size) e.preventDefault(); });
-    root.addEventListener('close', () => { this.scene?.stop(), (this.shown = undefined), (this.chosen = undefined), this.hush(), this.on.closed(); });
+    root.addEventListener('toggle', (e) => { const d = e.target as HTMLDetailsElement; if (d.dataset?.fold) folded(d); }, true);
+    root.addEventListener('cancel', (e) => { if (this.looking) e.preventDefault(), (this.looking = false), this.views(); else if (this.scene?.sketch || this.group.size) e.preventDefault(); });
+    root.addEventListener('close', () => { this.scene?.stop(), (this.shown = undefined), (this.chosen = undefined), (this.looking = false), this.hush(), this.on.closed(); });
   }
   private part = <T extends HTMLElement = HTMLElement>(s: string) => this.root.querySelector<T>(s)!;
   get open() { return this.root.open; }
 
   show(id?: string) {
-    this.said = '';
-    if (id) (this.tab = 'library'), (this.at = id), (this.picks = {});
+    (this.said = ''), (this.far = true);
+    if (id) (this.query = ''), (this.which = 'all'), (this.tab = 'library'), (this.at = id), (this.picks = {});
     else this.tab = this.lib.inbox.length || !this.lib.shelf.length ? 'new' : 'library';
     this.back();
   }
@@ -136,8 +154,8 @@ export class ArtDialog {
 
   private async draw() {
     const { lib } = this, list = lib.inbox, good = list.filter(ready).length;
-    this.part('.tabs').innerHTML = ([['new', `New${list.length ? ` (${list.length})` : ''}`], ['library', `Library${lib.shelf.length ? ` (${lib.shelf.length})` : ''}`]] as const).map(([v, name]) => `<button role="tab" data-do="tab" data-v="${v}" aria-selected="${v === this.tab}">${name}</button>`).join('');
-    this.part('header p').textContent = this.said || (this.tab === 'library' ? (lib.ahead.length ? `${lib.ahead.length} of these ${lib.ahead.length === 1 ? 'is' : 'are'} not in the game yet.` : '') : list.length ? (good === list.length ? 'All of them follow the rules.' : `${good} of ${list.length} can be added now.`) : '');
+    this.part('.arttabs').innerHTML = ([['library', 'Library'], ['new', `New${list.length ? ` (${list.length})` : ''}`]] as const).map(([v, name]) => `<button role="tab" data-do="tab" data-v="${v}" aria-selected="${v === this.tab}" aria-pressed="${v === this.tab}">${name}</button>`).join('');
+    this.tell(this.said || (this.tab === 'new' && list.length ? (good === list.length ? 'All of them follow the rules.' : `${good} of ${list.length} can be added now.`) : ''));
     if (this.tab === 'library') {
       const card = lib.cardOf(this.at ?? '') ?? lib.shelf[0], was = card && this.edits.get(card.id);
       if (card && !was?.changed) this.edits.set(card.id, { card: { ...card }, pixels: was?.card.rev === card.rev ? was.pixels : undefined, changed: false });
@@ -145,47 +163,64 @@ export class ArtDialog {
       this.at = card?.id;
     }
     if (this.hears && this.now?.sound?.loop !== this.hears) this.hush();
-    for (const [p, all] of [['ground', shapesIn], ['mask', masksIn], ['lights', lightsIn], ['effects', effectsIn]] as const) this.picks[p] = Math.max(0, Math.min(this.picks[p] ?? 0, all(this.now ?? {}).length - 1));
+    for (const [p, all] of [['ground', shapesIn], ['mask', masksIn], ['lights', lightsIn], ['effects', effectsIn]] as const) { const n = all(this.now ?? {}).length; this.picks[p] = n ? Math.min(this.picks[p] ?? 0, n - 1) : 0; } // -1: none
     const button = (what: string, name: string, c: Command, can: boolean) => { const b = this.part<HTMLButtonElement>(`[data-do=${what}]`); (b.disabled = !can), (b.title = this.on.tip(name, c)); };
     button('back', 'Undo', 'undo', this.steps.canUndo), button('forth', 'Redo', 'redo', this.steps.canRedo);
     this.list(), this.form(), this.views();
     await this.stage();
   }
 
+  /** What it says at the top. */
+  private tell(text: string) { const p = this.part('header p'); (p.textContent = text), (p.title = text); }
   private list() {
-    const box = this.part('.artlist'), { scrollTop } = box, { lib } = this, focus = document.activeElement?.id === 'artquery', words = this.query.trim().toLowerCase();
+    const { lib, chosen } = this, isNew = this.tab === 'new', n = isNew ? lib.inbox.length : lib.shelf.length, top = this.part('.arttop'), several = n > 1 && this.on.may(), good = lib.inbox.filter(ready).length;
+    // The search field stays as it is while its words are typed.
+    if (top.dataset.for !== `${this.tab} ${n > 8}`) (top.dataset.for = `${this.tab} ${n > 8}`), (top.innerHTML = `${!isNew && n > 8 ? `<input id="artquery" type="search" placeholder="Find in the library" aria-label="Find in the library" autocomplete="off" spellcheck="false" value="${esc(this.query)}">` : ''}<div class="row"></div>`);
+    top.querySelector('.row')!.innerHTML = `${isNew || n <= 8 ? '' : `<select id="artwhich" aria-label="Which to show">${Object.entries(WHICH).map(([v, name]) => `<option value="${v}"${v === this.which ? ' selected' : ''}>${name}</option>`).join('')}</select>`}${!several ? '' : chosen ? '<button class="wide" data-do="every">Choose all</button><button class="wide" data-do="single">Done</button>' : '<button class="wide" data-do="several">Choose several</button>'}`;
+    top.hidden = !top.querySelector('input, select, button');
+    this.part('.artcol .artfoot').innerHTML = `${isNew ? '' : this.github()}<div class="row"><button class="wide" data-do="menu" data-v="add" aria-haspopup="menu">Add art…</button>${isNew && good > 1 && this.on.may() && !chosen ? `<button class="wide" data-do="all">Add all ${good}</button>` : ''}${isNew ? '' : `<button class="tiny" data-do="menu" data-v="out" aria-haspopup="menu" aria-label="More" title="More">${DOTS}</button>`}</div>`;
+    this.tiles();
+  }
+  /** The pictures, under a heading for each kind. */
+  private tiles() {
+    const box = this.part('.artlist'), { scrollTop } = box, { lib } = this, groups: [string, string[]][] = [];
     if (this.tab === 'new') {
-      box.innerHTML = `${this.several(lib.inbox.length)}${!this.chosen && lib.inbox.length > 1 && this.on.may() ? `<button class="wide go" data-do="all"${lib.inbox.some(ready) ? '' : ' disabled'}>Add all that are ready</button>` : ''}
-        <div class="artrows">${lib.inbox.map((n) => { const stops = n.remarks.filter((r) => r.stops).length, notes = n.remarks.length - stops; return this.row(n.key, String(n.draft.name || n.stem), stops ? 'no' : notes ? 'look' : 'ok', stops ? (stops === 1 ? '1 thing to fix' : `${stops} things to fix`) : notes ? 'Have a look' : 'Ready', n === this.picked); }).join('')}</div>
-        <div class="artmore">${lib.inbox.some((n) => n.remarks.length) ? '<button class="wide" data-do="tell">Copy what to fix</button>' : ''}<button class="wide" data-do="files">Open files</button>${this.sources()}</div>`;
+      const all = lib.inbox.map((n) => { const stops = n.remarks.filter((r) => r.stops).length; return { n, state: stops ? 'no' : n.remarks.length ? 'look' : 'ok', what: stops ? (stops === 1 ? '1 thing to fix' : `${stops} things to fix`) : n.remarks.length ? 'Have a look' : 'Ready' }; });
+      for (const [state, name] of [['ok', 'Ready'], ['look', 'Have a look'], ['no', 'To put right']]) groups.push([name, all.filter((a) => a.state === state).map(({ n, what }) => this.tile(n.key, String(n.draft.name || n.stem), state === 'ok' ? '' : state, what, n === this.picked))]);
     } else {
-      const shelf = this.grouped(lib.shelf).filter((c) => !words || `${c.name} ${c.id} ${c.group} ${GROUP_NAMES[c.group]} ${c.words.join(' ')}`.toLowerCase().includes(words));
-      box.innerHTML = `${this.several(lib.shelf.length)}${lib.shelf.length > 8 ? `<input id="artquery" type="search" placeholder="Find in the library" aria-label="Find in the library" value="${esc(this.query)}">` : ''}<div class="artrows">${shelf.map((c) => this.row(c.id, c.name, this.edits.get(c.id)?.changed ? 'look' : c.retired ? 'off' : isAhead(c) ? 'look' : 'ok', this.edits.get(c.id)?.changed ? 'Changed, not saved' : c.retired ? 'Put away' : isAhead(c) ? (this.hub?.isSent(c) ? 'Sent to GitHub' : 'Not in the game yet') : c.of && lib.cardOf(c.of) ? `A look of ${esc(lib.cardOf(c.of)!.name)}` : GROUP_NAMES[c.group], c.id === this.at, !!c.of && !!lib.cardOf(c.of))).join('') || '<p>Nothing here yet.</p>'}</div>
-        <div class="artmore stuck">${this.github()}${lib.ahead.length ? '<button class="wide" data-do="pack">Save the new ones as a ZIP</button>' : ''}</div>`;
-      if (focus) { const q = this.part<HTMLInputElement>('#artquery'); q.focus(), q.setSelectionRange(q.value.length, q.value.length); }
+      const words = this.query.trim().toLowerCase(), changed = (c: Card) => !!this.edits.get(c.id)?.changed;
+      const list = this.grouped(lib.shelf).filter((c) => (!words || `${c.name} ${c.id} ${c.group} ${GROUP_NAMES[c.group]} ${c.words.join(' ')}`.toLowerCase().includes(words)) && (this.which === 'all' || (this.which === 'away' ? !!c.retired : this.which === 'changed' ? changed(c) : isAhead(c))));
+      for (const g of GROUPS) groups.push([GROUP_LISTS[g], list.filter((c) => c.group === g).map((c) => this.tile(c.id, c.name, changed(c) ? 'no' : c.retired ? 'off' : isAhead(c) ? (this.hub?.isSent(c) ? 'sent' : 'look') : '', changed(c) ? 'Changed, not saved' : c.retired ? 'Put away' : isAhead(c) ? (this.hub?.isSent(c) ? 'Sent to GitHub' : 'Not in the game yet') : c.of && lib.cardOf(c.of) ? `A look of ${lib.cardOf(c.of)!.name}` : '', c.id === this.at))]);
     }
+    box.innerHTML = groups.map(([name, all]) => (all.length ? `<section><h3>${name}</h3><div class="grid">${all.join('')}</div></section>` : '')).join('') || `<p>${this.tab === 'new' ? 'Nothing here now. Drag a ZIP or a picture onto the editor, or press Add art.' : lib.shelf.length ? 'Nothing like that here.' : 'Nothing here yet.'}</p>`;
     box.scrollTop = scrollTop;
+    if (this.far) (this.far = false), box.querySelector('[aria-pressed=true]')?.scrollIntoView({ block: 'center' });
     for (const c of box.querySelectorAll<HTMLCanvasElement>('canvas[data-pic]')) void this.thumb(c, c.dataset.pic!);
   }
+  /** What waits for the game, and the way there. */
   private github() {
-    const { hub, lib } = this;
-    if (!hub?.ready) return '';
-    if (hub.code) return `<p>Type this code on GitHub, and approve:</p><b class="artcode">${esc(hub.code)}</b><button class="wide" data-do="code">Copy the code</button><button class="wide" data-do="uncode">Cancel</button>`;
-    if (!hub.who) return '<p>Connect once, and approved art can be sent into the game from here.</p><button class="wide" data-do="connect">Connect to GitHub</button>';
-    const fresh = lib.ahead.filter((c) => !hub.isSent(c)).length;
-    return `${fresh ? `<button class="wide go" data-do="send">Send ${fresh} to GitHub</button>` : lib.ahead.length ? '<button class="wide" data-do="send">Send again</button>' : ''}${hub.number ? '<button class="wide" data-do="pull">See it on GitHub</button>' : ''}<button class="wide" data-do="disconnect" title="Connected as ${esc(hub.who)}">Disconnect from GitHub</button>`;
+    const { hub, lib } = this, fresh = lib.ahead.filter((c) => !hub?.isSent(c)).length, n = lib.ahead.length;
+    if (hub?.ready && hub.code) return `<p>Type this code on GitHub, and approve:</p><b class="artcode">${esc(hub.code)}</b><div class="row"><button class="wide" data-do="code">Copy the code</button><button class="wide" data-do="uncode">Cancel</button></div>`;
+    if (!n) return '';
+    const does = !hub?.ready ? '<button class="wide small" data-do="pack" title="A ZIP file, for whoever puts art in the game">Save a ZIP</button>' : !hub.who ? '<button class="wide small" data-do="connect" title="Connect to GitHub once, and art can be sent into the game from here">Connect</button>' : fresh ? '<button class="wide small" data-do="send" title="Send them to GitHub, on the way into the game">Send them</button>' : '';
+    return `<div class="artwaits"><i class="${fresh ? 'look' : 'sent'}"></i><span>${fresh || !hub?.who ? `${fresh || n} not in the game yet` : `${n} sent to the game`}</span>${does}</div>`;
   }
-  private row = (key: string, name: string, state: string, what: string, on: boolean, under = false) => `<button${under ? ' class="under"' : ''} data-do="pick" data-v="${esc(key)}" aria-pressed="${this.chosen ? this.chosen.has(key) : on}">${this.chosen ? '<i class="tick"></i>' : ''}<canvas data-pic="${esc(key)}"></canvas><span>${esc(name)}<small class="${state}">${what}</small></span></button>`;
+  private tile = (key: string, name: string, state: string, what: string, on: boolean) => `<button class="pic${state === 'off' ? ' off' : ''}" data-do="pick" data-v="${esc(key)}" aria-pressed="${this.chosen ? this.chosen.has(key) : on}"${what ? ` title="${esc(what)}"` : ''}>${this.chosen ? '<i class="tick"></i>' : ''}${state && state !== 'off' ? `<i class="dot ${state}"></i>` : ''}<canvas data-pic="${esc(key)}"></canvas><span>${esc(name)}</span></button>`;
+  /** What is behind the "…" buttons. */
+  private rows(of: string): Row[] {
+    const { lib, hub } = this, may = this.on.may(), n = this.picked, e = this.edit, d = this.now ?? {}, go = (name: string, what: string, v = '', more: Partial<Row> = {}): Row => ({ name, run: () => void this.click(what, v), ...more }), use = (...rows: (Row | false | undefined)[]) => rows.filter((r): r is Row => !!r);
+    if (of === 'add') return use(go('Open files', 'files'), go('Copy the rules for ChatGPT', 'rules'), lib.inbox.some((k) => k.remarks.length) && go('Copy what to fix', 'tell'), lib.canChoose && go(lib.folder ? 'Change the art folder' : 'Choose the art folder', 'folder'));
+    if (of === 'out') return use(lib.ahead.length > 0 && go('Save the new ones as a ZIP', 'pack'), !!hub?.who && lib.ahead.length > 0 && !lib.ahead.some((c) => !hub.isSent(c)) && go('Send again', 'send'), !!hub?.number && go('See it on GitHub', 'pull'), !!hub?.ready && !hub.who && !hub.code && go('Connect to GitHub', 'connect'), { name: 'GitHub and the art folder', run: () => (this.root.close(), this.on.settings()) });
+    if (of === 'gives') return use(lightsIn(d).length < MOST.lights && { name: 'Light', run: () => ((this.open_ = 'lights'), void this.click('more', '')) }, ...(effectsIn(d).length < MOST.effects ? EFFECTS.map((k) => ({ name: EFFECT_NAMES[k], run: () => ((this.open_ = 'effects'), void this.click('effect', k)) })) : []), !d.sound && { name: 'Sound', run: () => void this.field('loop', lightsIn(d).length ? 'fire' : 'creak') });
+    const copies = this.card && !this.chosen ? go('Copy these settings', 'copy', '', { keys: this.on.keys('copy') }) : undefined;
+    if (of === 'one') return use(copies, !!n && go('Leave it out', 'drop', '', { danger: true, keys: this.on.keys('remove') }), !!e && may && go(e.card.retired ? 'Offer it again' : 'Put it away', 'retire', '', { danger: !e.card.retired, keys: this.on.keys('remove') }));
+    const all = this.each();
+    return use(all.length > 1 && (all.every(({ c }) => (c.of ?? c.id) === (all[0].c.of ?? all[0].c.id)) ? go('Split them into assets of their own', 'split') : go(`Make them looks of “${this.first(all).name}”`, 'join')), all.length > 0 && (this.tab === 'new' ? go('Leave them out', 'dropall', '', { danger: true }) : go(all.every(({ c }) => c.retired) ? 'Offer them again' : 'Put them away', 'awayall', '', { danger: true })));
+  }
   /** By name, with the looks of a thing right after it. */
   private grouped(all: Card[]) { const head = (c: Card) => (c.of && this.lib.cardOf(c.of)) || c; return [...all].sort((a, b) => head(a).name.localeCompare(head(b).name) || +!!a.of - +!!b.of || a.name.localeCompare(b.name)); }
-  /** The way into changing many at once, and out of it. */
-  private several = (n: number) => (n < 2 || !this.on.may() ? '' : this.chosen ? '<div class="row"><button class="wide" data-do="every">Choose all</button><button class="wide" data-do="single">Done</button></div>' : '<button class="wide" data-do="several">Change several at once</button>');
   /** What the list shows now, in its order. */
-  private get listed(): string[] { return [...this.part('.artrows').querySelectorAll<HTMLElement>('[data-v]')].map((b) => b.dataset.v!); }
-  private sources() {
-    const { lib } = this;
-    return `<button class="wide" data-do="rules">Copy the rules for ChatGPT</button>${lib.canChoose ? `<p>${lib.folder ? `The inbox in “${esc(lib.folder)}” is watched.` : 'Choose your art folder, and what lands in its inbox shows up here by itself.'}</p><button class="wide" data-do="folder">${lib.folder ? 'Change the folder' : 'Choose the art folder'}</button>` : ''}`;
-  }
+  private get listed(): string[] { return [...this.part('.artlist').querySelectorAll<HTMLElement>('[data-v]')].map((b) => b.dataset.v!); }
   private async thumb(to: HTMLCanvasElement, key: string) {
     const n = this.lib.inbox.find((k) => k.key === key), mark = n ? key : `${key}:${this.lib.cardOf(key)?.rev}`;
     let pic = this.pics.get(mark);
@@ -207,23 +242,33 @@ export class ArtDialog {
 
   /** The description, and what to do with it. */
   private form() {
-    const box = this.part('.artcard'), n = this.picked, e = this.edit, d = this.now, { scrollTop } = box, focus = box.contains(document.activeElement) ? document.activeElement!.id : '';
-    if (this.chosen) box.innerHTML = this.together(this.chosen);
-    else if (!d) return void (box.innerHTML = this.tab === 'new' ? `<h3>How new art gets here</h3><ul class="arthow"><li><b>Codex on this computer</b> saves it in the inbox of the art folder${this.lib.canChoose ? '' : ', which the Mac app watches'}.</li><li><b>ChatGPT in a browser</b> gives you a ZIP file. Drag it onto the editor.</li><li><b>Your own drawing:</b> drag the picture onto the editor and fill in the rest here.</li></ul>` : '');
+    const box = this.part('.artcard'), foot = this.part('.artdo'), n = this.picked, e = this.edit, d = this.now, { scrollTop } = box, focus = box.contains(document.activeElement) ? document.activeElement!.id : '';
+    foot.hidden = !d;
+    if (this.chosen) this.together(this.chosen, box, foot);
+    else if (!d) return void (box.innerHTML = this.tab === 'new' ? `<h2>How new art gets here</h2><ul class="arthow"><li><b>Codex on this computer</b> saves it in the inbox of the art folder${this.lib.canChoose ? '' : ', which the Mac app watches'}.</li><li><b>ChatGPT in a browser</b> gives you a ZIP file. Drag it onto the editor.</li><li><b>Your own drawing:</b> drag the picture onto the editor and fill in the rest here.</li></ul>` : '');
     else {
-      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.opened, on: this.open_, picks: this.picks, point: this.point, sketch: this.scene?.sketch, plain: this.scene?.plain ?? true, looks: this.looks(d), others: this.others(d), hears: this.hears };
-      box.innerHTML = `${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
+      const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.opened, on: this.open_, picks: this.picks, point: this.point, sketch: this.scene?.sketch, adding: this.adding, looks: this.looks(d), others: this.others(d), hears: this.hears };
+      const more = `<button class="tiny" data-do="menu" data-v="one" aria-haspopup="menu" aria-label="More for this one" title="More">${DOTS}</button>`, say = e?.card.retired ? 'It is put away. Levels that have it keep it.' : uses ? `${uses === 1 ? '1 is' : `${uses} are`} in your levels${e!.changed ? ', and change too' : ''}.` : '';
+      box.innerHTML = `<h2>${esc(d.name || n?.stem || '')}</h2>${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
-      ${this.group.size ? `<div class="artgroup"><b>${saying(this.group)} chosen</b><p>Drag one of them, or use the arrow keys, to move them all. Shift and drag makes copies.</p><div class="row"><button class="wide" data-do="group-copy">Duplicate</button><button class="wide" data-do="group-less">Remove</button><button class="wide" data-do="group-none">Let go</button></div><button class="wide" data-do="lift" title="${this.on.tip('Copy, to paste on another one', 'copy')}">Copy to another one</button></div>` : ''}
+      ${this.group.size ? `<div class="artgroup"><div class="bar"><b>${saying(this.group)} chosen</b><button class="tiny" data-do="group-none" aria-label="Let go" title="Let go">${CROSS}</button></div><div class="row"><button class="wide" data-do="group-copy">Duplicate</button><button class="wide" data-do="group-less">Remove</button><button class="wide" data-do="lift" title="${this.on.tip('Copy, to paste on another one', 'copy')}">Copy</button></div></div>` : ''}
       ${this.clip && (n || may) ? `<button class="wide" data-do="lay" title="${this.on.tip('Paste', 'paste')}">Paste ${saying(inClip(this.clip))}</button>` : ''}
-      <div class="artparts">${sections(shown)}</div>
-      ${(n || may) && this.copied && this.copied.card.id !== d.id ? pasting(this.copied.card, partsOf(this.copied.card), this.copied.on) : this.card ? '<button class="wide" data-do="copy">Copy these settings</button>' : ''}
-      <div class="artdo">${n ? `${may ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button>` : '<p>Someone who may approve new art has to add it to the library.</p>'}<button class="wide" data-do="drop">Leave it out</button>`
-        : `${e!.changed ? `${may ? '<button class="wide go" data-do="save">Save changes</button>' : ''}<button class="wide" data-do="undo">Drop the changes</button>` : this.on.place && !e!.card.retired ? '<button class="wide go" data-do="place">Place it</button>' : ''}${may ? `<button class="wide" data-do="retire">${e!.card.retired ? 'Offer it again' : 'Put it away'}</button>` : ''}${may ? '' : '<p>Only someone who may approve art can change it.</p>'}<p>${uses ? `There ${uses === 1 ? 'is 1' : `are ${uses}`} in your levels${e!.changed ? '. They change too' : ''}. ` : ''}${e!.card.retired ? 'It is not offered any more. Levels that have it keep it.' : !may ? '' : 'Putting it away only takes it out of the tools. Levels keep theirs.'}</p>`}</div>`;
-      if (!n && !may) for (const i of box.querySelectorAll<HTMLInputElement>('.artparts :is(input, select, textarea, .switch, .dots button, .wide)')) i.disabled = true;
+      ${(n || may) && this.copied && this.copied.card.id !== d.id ? pasting(this.copied.card, partsOf(this.copied.card), this.copied.on) : ''}
+      <div class="artparts">${sections(shown)}</div>`;
+      foot.innerHTML = `${n && !may ? '<p>Someone who may approve new art has to add it to the library.</p>' : e && !may ? '<p>Only someone who may approve art can change it.</p>' : say ? `<p>${say}</p>` : ''}<div class="row">${n ? `${may ? `<button class="wide go" data-do="add"${ready(n) ? '' : ' disabled'}>Add to library</button>` : ''}`
+        : e!.changed ? `${may ? '<button class="wide go" data-do="save">Save changes</button>' : ''}<button class="wide" data-do="undo" title="Drop the changes">Drop</button>` : e!.card.retired ? (may ? '<button class="wide" data-do="retire">Offer it again</button>' : '') : this.on.place ? '<button class="wide go" data-do="place">Place it in the level</button>' : ''}${more}</div>`;
+      if (!n && !may) for (const i of box.querySelectorAll<HTMLInputElement>('.artparts :is(input, select, textarea, .switch, .dots button, .wide, .artshapes button, .item .tiny, .item .seg button)')) i.disabled = true;
     }
     box.scrollTop = scrollTop;
     if (focus) document.getElementById(focus)?.focus({ preventScroll: true });
+    // What was just opened or added is in sight.
+    if (this.fresh) (this.fresh = false), (box.querySelector('.artpart.on .item.on, .artpart.on .artshapes') ?? box.querySelector('.artpart.on'))?.scrollIntoView({ block: 'nearest' });
+    this.hint();
+  }
+  /** What to do in the picture now. */
+  private hint() {
+    const scene = this.scene, on = this.open_, n = on === 'lights' || on === 'effects' ? this.spots.length : this.shapes.length, text = this.chosen || !this.now || !scene || !this.may ? '' : this.group.size ? 'Drag one of them to move them all|⇧ drag copies|Esc lets go' : artHint(on, n, this.shaping ? this.shape : undefined, scene.sketch, scene.plain);
+    (this.part('.arthint').hidden = !text), (this.part('.arthint').innerHTML = hintHtml(text));
   }
   /** The looks of what this is one of: those in the library, and those that wait. */
   private looks(d: Partial<Card>) {
@@ -255,34 +300,39 @@ export class ArtDialog {
     const has = this.chosen ?? new Set();
     return this.tab === 'new' ? this.lib.inbox.filter((n) => has.has(n.key)).map((n) => ({ n, c: n.card ?? (n.draft as Partial<Card>) })) : this.lib.shelf.filter((c) => has.has(c.id)).map((c) => ({ c: this.edits.get(c.id)?.card ?? c }));
   }
-  private together(has: ReadonlySet<string>) {
+  private together(has: ReadonlySet<string>, box: HTMLElement, foot: HTMLElement) {
     const all = this.each(), lib = this.tab === 'library', { bulk, copied } = this, one = <T,>(of: (c: Partial<Card>) => T): T | undefined => { const first = all[0] && of(all[0].c); return all.every(({ c }) => of(c) === first) ? first : undefined; };
     const same = (k: Flag | 'water') => (k === 'water' ? ('on' in bulk ? bulk.on === 'water' : one((c) => c.on === 'water')) : k in bulk ? !!bulk[k] : one((c) => (k === 'mirror' || k === 'fades' ? c[k] !== false : !!c[k])));
-    const waits = Object.keys(bulk).length > 0, set = all.length ? copied && pasting(copied.card, partsOf(copied.card), copied.on) : '', good = all.filter(({ n }) => n && ready(n)).length;
-    return `${many(has.size, same, (bulk.group as Group | undefined) ?? one((c) => c.group), ((bulk.words as string[] | undefined) ?? []).join(', '))}${set ?? '<p>To give them the light or the blocking of another one: press Done, open that one, and copy its settings.</p>'}
-      ${all.length > 1 && !waits ? (all.every(({ c }) => (c.of ?? c.id) === (all[0].c.of ?? all[0].c.id)) ? '<button class="wide" data-do="split">Split them into assets of their own</button>' : `<button class="wide" data-do="join">Make them looks of “${esc(this.first(all).name)}”</button><p>For several drawings of one thing. The tools then offer them as one, and pick a look each time.</p>`) : ''}
-      ${all.length ? `<div class="artdo">${waits ? `<button class="wide go" data-do="saveall">Change ${all.length}</button><button class="wide" data-do="undoall">Drop the changes</button>` : lib ? `<button class="wide" data-do="awayall">${one((c) => !!c.retired) === true ? 'Offer them again' : 'Put them away'}</button>` : `<button class="wide go" data-do="addall"${good ? '' : ' disabled'}>Add ${good} to the library</button><button class="wide" data-do="dropall">Leave them out</button>`}</div>` : ''}`;
+    const waits = Object.keys(bulk).length > 0, good = all.filter(({ n }) => n && ready(n)).length;
+    box.innerHTML = `${many(has.size, same, (bulk.group as Group | undefined) ?? one((c) => c.group), ((bulk.words as string[] | undefined) ?? []).join(', '))}${!all.length ? '' : copied ? pasting(copied.card, partsOf(copied.card), copied.on) : '<p>To give them the light or the blocking of another one: press Done, open that one, and copy its settings.</p>'}`;
+    foot.hidden = !all.length;
+    foot.innerHTML = `<div class="row">${waits ? `<button class="wide go" data-do="saveall">Change ${all.length}</button><button class="wide" data-do="undoall" title="Drop the changes">Drop</button>` : lib ? `<button class="wide go" disabled>Change ${all.length}</button>` : `<button class="wide go" data-do="addall"${good ? '' : ' disabled'}>Add ${good} to the library</button>`}<button class="tiny" data-do="menu" data-v="many" aria-haspopup="menu" aria-label="More for these" title="More">${DOTS}</button></div>`;
   }
   /** Of many: the one the others become looks of. */
   private first(all: { c: Partial<Card> }[]) { return (all.find(({ c }) => this.looks(c)?.[0]?.id === c.id && (this.looks(c)?.length ?? 0) > 1) ?? all.find(({ c }) => !c.of) ?? all[0]).c; }
   private views() {
     const s = this.scene!, seg = (what: string, now: string, all: [string, string][]) => `<div class="seg" role="group">${all.map(([v, name]) => `<button data-do="${what}" data-v="${v}" aria-pressed="${v === now}">${name}</button>`).join('')}</div>`;
-    this.part('.artview').innerHTML = `<div class="row">${seg('view', s.plain ? 'plain' : 'level', [['plain', 'Picture'], ['level', 'In a level']])}<div class="seg zoom" role="group" aria-label="Zoom"><button data-do="further" title="${this.on.tip('Zoom out', 'zoom-out')}" aria-label="Zoom out">−</button><button data-do="whole" title="${this.on.tip('See all of it', 'fit')}">Fit</button><button data-do="closer" title="${this.on.tip('Zoom in', 'zoom-in')}" aria-label="Zoom in">+</button></div></div>
-      ${s.plain ? `${seg('backdrop', s.backdrop, [['dark', 'Dark'], ['grey', 'Grey'], ['light', 'Light']])}<div class="seg"><button data-do="tiles" aria-pressed="${s.tiles}" title="${this.on.tip('The tiles on the ground', 'grid')}">Tiles</button></div>` : `${seg('ground', s.ground, [['forest-grass', 'Grass'], ['trail', 'Trail'], ['rocky-ground', 'Rock']])}${seg('hour', s.hour, [['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']])}`}${seg('side', s.flip ? 'yes' : 'no', [['no', 'As drawn'], ['yes', 'Flipped']])}${this.card && !this.chosen ? '<button class="wide go" data-do="try">Try it in the game</button>' : ''}`;
+    this.part('.artview').innerHTML = `<div class="row">${seg('view', s.plain ? 'plain' : 'level', [['plain', 'Picture'], ['level', 'In a level']])}<button class="wide" data-do="look" aria-expanded="${this.looking}">View…</button><span></span><button class="tiny" data-do="further" title="${this.on.tip('Zoom out', 'zoom-out')}" aria-label="Zoom out">${LESS}</button><button class="tiny" data-do="closer" title="${this.on.tip('Zoom in', 'zoom-in')}" aria-label="Zoom in">${MORE}</button>${this.card && !this.chosen ? `<button class="wide" data-do="try" title="${this.on.tip('Walk round it in the game', 'play')}">${PLAY}<span>Try it<span class="long"> in the game</span></span></button>` : ''}</div>`;
+    const box = this.part('.artlook'), sw = (what: string, v: string, name: string, on: boolean) => `<button class="switch" data-do="${what}" data-v="${v}" role="switch" aria-checked="${on}">${name}<b></b></button>`;
+    box.hidden = !this.looking;
+    box.innerHTML = `${s.plain ? `<h3>Background</h3>${seg('backdrop', s.backdrop, [['dark', 'Dark'], ['grey', 'Grey'], ['light', 'Light']])}${sw('tiles', '', 'Tiles on the ground', s.tiles)}` : `<h3>Ground</h3>${seg('ground', s.ground, [['forest-grass', 'Grass'], ['trail', 'Trail'], ['rocky-ground', 'Rock']])}<h3>Time of day</h3>${seg('hour', s.hour, [['day', 'Day'], ['evening', 'Evening'], ['night', 'Night']])}`}${sw('side', s.flip ? 'no' : 'yes', 'Flipped', s.flip)}<button class="wide" data-do="whole">See all of it</button>`;
   }
   /** The picture shows the section that is used now. */
-  private aim() { (this.scene!.part = !this.open_ || this.open_ === 'basics' || this.open_ === 'action' || this.chosen ? 'none' : this.open_), (this.scene!.pick = this.pick);
+  private aim() { (this.scene!.part = !this.open_ || this.onFoot || this.open_ === 'action' || this.chosen ? 'none' : this.open_ as 'ground'), (this.scene!.pick = this.pick);
     const s = this.shape, scene = this.scene!;
     if (!this.shaping || !s || !isDrawn(s) || (this.point ?? 0) >= s.points.length) this.point = undefined;
     if (scene.sketch && scene.part !== this.sketched) scene.sketch = undefined;
     (scene.point = this.point), (scene.over = undefined), (scene.group = this.group);
   }
+  /** What a section has the picture dragged for. */
+  private partIn(s: Section): Part { return s !== 'gives' ? s : effectsIn(this.now ?? {}).length && !lightsIn(this.now ?? {}).length ? 'effects' : 'lights'; }
   /** Something in an open section is used: from now on the picture is dragged for that one. */
   private turnTo(el: Element) {
-    const p = el.closest?.<HTMLElement>('.artpart > div')?.parentElement?.dataset.part as Part | undefined;
-    if (!p || p === this.open_ || this.held) return;
+    const at = el.closest?.<HTMLElement>('.artpart > div')?.parentElement?.dataset.part as Section | undefined, own = el.closest?.<HTMLElement>('[data-item]')?.dataset.item as Part | undefined, p = own ?? (at && at === sectionOf(this.open_ ?? 'basics') ? this.open_ : at && this.partIn(at));
+    if (!at || !p || p === this.open_ || this.held || el.closest('.itemname')) return;
     this.open_ = p;
-    for (const s of this.root.querySelectorAll<HTMLElement>('.artpart')) s.classList.toggle('on', s.dataset.part === p);
+    for (const s of this.root.querySelectorAll<HTMLElement>('.artpart')) s.classList.toggle('on', s.dataset.part === at);
+    this.hint();
     if (this.scene) this.aim();
   }
   /** The scene shows what is picked, as far as its description can be read. */
@@ -319,6 +369,8 @@ export class ArtDialog {
   private hush() { if (this.hears) (this.hears = undefined), this.on.listen(); }
   /** What is set by a point on the picture in the open section: the lights or the effects. */
   private get spots(): readonly { at: [number, number] }[] { const d = this.now ?? {}; return this.open_ === 'lights' ? lightsIn(d) : this.open_ === 'effects' ? effectsIn(d) : []; }
+  /** The cross where it stands is dragged. */
+  private get onFoot() { return this.open_ === 'basics' || this.open_ === 'stand'; }
   private get onSpots() { return this.open_ === 'lights' || this.open_ === 'effects'; }
   private put(i: number, to: readonly number[]) { return { [this.open_ as 'lights']: this.spots.map((l, k) => (k === i ? { ...l, at: onto(to, this.scene!.size!) } : l)) } as Partial<Card>; }
 
@@ -353,7 +405,7 @@ export class ArtDialog {
       const g = (scene.over = gripAt(this.shapes, this.pick, this.spotOf(p), p.near, this.plane));
       return g?.on === 'body' && p.even ? 'copy' : cursorOf(g, scene.flip, this.shape, this.plane) ?? view;
     }
-    return this.open_ === 'basics' && this.now && (!scene.plain || Math.hypot(p.x, p.y) < 1.5 * p.near) ? 'move' : view;
+    return this.onFoot && this.now && (!scene.plain || Math.hypot(p.x, p.y) < 1.5 * p.near) ? 'move' : view;
   }
   /** Whether a click there ends what is being drawn: on the first point of an area, or on the last one of a wall. */
   private ending(p: Held) {
@@ -398,7 +450,7 @@ export class ArtDialog {
       let far = false; // a click that shakes a little is still a click
       return (this.held = { move: (q) => { if ((far ||= Math.hypot(q.x - p.x, q.y - p.y) > p.near / 4)) to(q); } }), true;
     }
-    if (this.open_ !== 'basics') return false;
+    if (!this.onFoot) return false;
     // Plain, the picture stays and the cross is dragged. In a level the ground stays, and the picture is dragged over it.
     if (scene.plain) { if (Math.hypot(p.x, p.y) > 1.5 * p.near) return false; const [l, , r] = scene.shows; return (this.held = { move: (q) => { const s = snapSpot([foot[0] + q.on[0] - p.on[0], foot[1] + q.on[1] - p.on[1]], { x: [Math.round((l + r) / 2)], y: [] }, q.fine ? -1 : 0.6 * q.near); (scene.guides = { px: s.px }), this.live(stand(d, foot, onto(s.at, frame))); } }), true; }
     return (this.held = { move: (q) => this.live({ foot: onto([foot[0] - q.x + p.x, foot[1] - q.y + p.y], frame) }) }), true;
@@ -451,7 +503,7 @@ export class ArtDialog {
     this.group = new Set(all);
     if (done && this.group.size === 1) {
       const [k, i] = all[0].split(':'), part: Part = k === 'solid' ? 'ground' : k === 'mask' ? 'mask' : (k as Part);
-      this.opened.add(part), (this.open_ = part), (this.pick = +i), (this.point = undefined), (this.group = new Set());
+      this.opened.add(sectionOf(part)), (this.open_ = part), (this.pick = +i), (this.point = undefined), (this.group = new Set());
     }
     scene.group = this.group;
     if (done && (was.size || all.length)) this.aim(), this.form();
@@ -489,7 +541,7 @@ export class ArtDialog {
       if (s) void this.change(this.reshape(n !== undefined && isDrawn(s) ? dragged(s, { on: 'point', i: 0, n }, [0, 0], [dx * 0.05 * (fine ? 0.2 : 1), dy * 0.05 * (fine ? 0.2 : 1)], fine ? 'fine' : undefined) : shifted(s, [dx * 0.1 * k, dy * 0.1 * k], 0.1 * k)));
       return;
     }
-    if (this.open_ === 'basics') { const { plain } = this.scene!, by = plain ? 1 : -1, to = onto([foot[0] + dx * by, foot[1] + dy * by], frame); void this.change(plain ? stand(d, foot, to) : { foot: to }); }
+    if (this.onFoot) { const { plain } = this.scene!, by = plain ? 1 : -1, to = onto([foot[0] + dx * by, foot[1] + dy * by], frame); void this.change(plain ? stand(d, foot, to) : { foot: to }); }
   }
   private slide(what: string, v: number, done: boolean) {
     const d = this.now ?? {}, all = lightsIn(d), shadow = this.card?.shadow ?? { size: 100, turn: 0 };
@@ -533,7 +585,7 @@ export class ArtDialog {
   private async nth(what: string, v: string) {
     const d = this.now, frame = this.scene!.size;
     if (!d) return;
-    if (what === 'nth') return (this.point = undefined), void (this.pick = +v);
+    if (what === 'nth') { const [p, i] = v.split(':'), same = p === this.open_ && +i === this.pick; return (this.point = undefined), (this.open_ = p as Part), void (this.pick = same ? -1 : +i); }
     const ground = this.open_ === 'ground', shapes = shapesIn(d), lights = lightsIn(d), but = <T,>(all: readonly T[]) => all.filter((_, i) => i !== this.pick);
     if (what === 'more') {
       this.pick = lights.length;
@@ -578,9 +630,9 @@ export class ArtDialog {
     lib.replaced = new Map();
     try {
       this.said = '';
-      if (what === 'tab') (this.tab = v as 'new' | 'library'), (this.at = undefined), (this.picks = {}), this.letGo();
-      if (what === 'pick') { if (this.chosen && !this.chosen.delete(v)) this.chosen.add(v); (this.at = v), (this.picks = {}); }
-      if (what === 'part') { const p = v as Part, on = !this.opened.delete(p); if (on) this.opened.add(p), (this.open_ = p); else if (this.open_ === p) this.open_ = [...this.opened].pop(); if (on && v === 'lights' && scene.hour === 'day') (scene.hour = 'evening'), scene.build(); }
+      if (what === 'tab') (this.tab = v as 'new' | 'library'), (this.at = undefined), (this.picks = {}), (this.adding = undefined), (this.far = true), this.letGo();
+      if (what === 'pick') { if (this.chosen && !this.chosen.delete(v)) this.chosen.add(v); (this.at = v), (this.picks = {}), (this.adding = undefined); }
+      if (what === 'part') { const p = v as Section, on = !this.opened.delete(p), last = [...this.opened].pop(); this.adding = undefined; if (on) this.opened.add(p), (this.open_ = this.partIn(p)); else if (this.open_ && sectionOf(this.open_) === p) this.open_ = last && this.partIn(last); if (on && p === 'gives' && lightsIn(this.now ?? {}).length && scene.hour === 'day') (scene.hour = 'evening'), scene.build(); }
       if (what === 'back' || what === 'forth') await this.travel(what === 'back' ? 'undo' : 'redo');
       if (what === 'try') return void (await this.tryIt());
       if (what === 'nth' || what === 'more' || what === 'less' || what === 'effect') await this.nth(what, v);
@@ -591,7 +643,11 @@ export class ArtDialog {
       if (what === 'lift') { const on = new Set(this.group.size ? this.group : this.current); if (on.size) (this.clip = liftAll(this.now ?? {}, on, scene.stands)), (this.copied = undefined), (this.said = `Copied ${saying(on)}. Open another one and paste.`); }
       if (what === 'lay' && this.clip && scene.size) { const { change, on, left } = layAll(this.now ?? {}, this.clip, scene.stands, scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
       if (what === 'group-copy' && scene.size) { const { change, on, left } = copyAll(this.now ?? {}, this.group.size ? this.group : new Set(this.current), scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
-      if (FORMS.includes(what)) await this.form_(what, v);
+      this.fresh = ['part', 'nth', 'adding', 'shape', 'sketch', 'sketched', 'fit', 'again', 'more', 'effect'].includes(what);
+      if (what === 'adding') (this.open_ = v as Part), (this.adding = v as Part);
+      if (what === 'look') this.looking = !this.looking;
+      if (what === 'mute') this.hush(), await this.change({ sound: undefined });
+      if (FORMS.includes(what)) (this.adding = undefined), await this.form_(what, v);
       if (what === 'view') localStorage.setItem(VIEW, v), scene.turn(v === 'plain');
       if (what === 'backdrop') scene.backdrop = v as Backdrop;
       if (what === 'tiles') scene.tiles = !scene.tiles;
@@ -627,9 +683,8 @@ export class ArtDialog {
       if (hub && what === 'connect') await hub.connect();
       if (hub?.code && what === 'code') await copy(hub.code), (this.said = 'Copied.');
       if (hub && what === 'uncode') await hub.cancel();
-      if (hub && what === 'disconnect') await hub.disconnect(), (this.said = 'Disconnected on this computer.');
       if (hub && what === 'pull') await hub.show();
-      if (hub && what === 'send') { const fresh = lib.ahead.filter((c) => !hub.isSent(c)); (this.part('header p').textContent = 'Sending…'), (this.said = await hub.send(fresh.length ? fresh : lib.ahead, lib.files)); }
+      if (hub && what === 'send') { const fresh = lib.ahead.filter((c) => !hub.isSent(c)); this.tell('Sending…'), (this.said = await hub.send(fresh.length ? fresh : lib.ahead, lib.files)); }
       if (what === 'pack') save(await lib.pack(), 'new-art.zip'), (this.said = 'Saved as new-art.zip.');
       if (n && what === 'colours') await lib.recolour(n);
       if (n && what === 'same') (n.sure = true), lib.check(n);
@@ -685,7 +740,7 @@ export class ArtDialog {
   }
   /** The editor's shortcuts, for what is in this window. True: it took the keys. */
   key(e: KeyboardEvent, does?: Command): boolean {
-    const el = document.activeElement as HTMLInputElement, typing = el?.matches?.('input:not([type=range]), textarea') && this.root.contains(el), press = (what: string) => { const b = this.root.querySelector<HTMLButtonElement>(`.artdo [data-do=${what}]:not(:disabled), .artview [data-do=${what}], .artcard > [data-do=${what}], .artpaste [data-do=${what}]:not(:disabled)`); if (b) void this.click(what, ''); return !!b; };
+    const el = document.activeElement as HTMLInputElement, typing = el?.matches?.('input:not([type=range]), textarea') && this.root.contains(el), press = (what: string) => { const b = this.root.querySelector<HTMLButtonElement>(`:is(.artdo, .artview, .artpaste) [data-do=${what}]:not(:disabled)`); if (b) void this.click(what, ''); return !!b; };
     const with_ = e.metaKey || e.ctrlKey;
     const scene = this.scene, inside = el?.classList?.contains('artscene');
     if (scene?.sketch && !typing) { // what is being drawn hears them first
@@ -708,7 +763,7 @@ export class ArtDialog {
     }
     if (does === 'find') { void this.seek(); return true; }
     if (typing) return false; // copying and pasting words
-    if (does === 'copy') { if (getSelection()?.toString() || this.chosen) return false; return this.group.size || (inside && this.current.length) ? (void this.click('lift', ''), true) : press('copy'); }
+    if (does === 'copy') { if (getSelection()?.toString() || this.chosen) return false; return this.group.size || (inside && this.current.length) ? (void this.click('lift', ''), true) : !!this.card && (void this.click('copy', ''), true); }
     if (does === 'cut') return !getSelection()?.toString() && this.may && !this.chosen && (this.group.size > 0 || (!!inside && this.current.length > 0)) && (void this.click('cut', ''), true);
     if (does === 'paste') return this.clip && this.may && !this.chosen ? (void this.click('lay', ''), true) : press('paste');
     if (this.group.size && !typing) {
@@ -727,7 +782,10 @@ export class ArtDialog {
     if (does === 'zoom-in' || does === 'zoom-out') return scene?.zoom(does === 'zoom-in' ? 1 : -1), true;
     if (does === 'fit') return scene?.fit(), true;
     if (does === 'grid') return void this.click('tiles', ''), true;
-    if (does === 'remove') return this.chosen ? press(this.tab === 'new' ? 'dropall' : 'awayall') : this.tab === 'new' ? press('drop') : !this.edit?.card.retired && press('retire');
+    if (does === 'remove') { // what the menu beside the green button has
+      const what = this.chosen ? (this.each().length ? (this.tab === 'new' ? 'dropall' : 'awayall') : '') : this.picked ? 'drop' : this.edit && !this.edit.card.retired && this.on.may() ? 'retire' : '';
+      return !!what && (void this.click(what, ''), true);
+    }
     if (does === 'turn') return void this.click('side', this.scene?.flip ? 'no' : 'yes'), true;
     if (does === 'play') return press('try');
     return false;

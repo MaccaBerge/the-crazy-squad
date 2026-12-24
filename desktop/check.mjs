@@ -85,7 +85,7 @@ export async function check(win, home, site) {
     await until('the app is connected to GitHub', () => ask("!!document.querySelector('#artlib [data-do=send]')"));
     if (Buffer.from(readFileSync(join(home, 'github.key'), 'utf8'), 'base64').includes('ghu_check')) throw new Error('The key is not encrypted.');
     await click('#artlib [data-do=send]');
-    await until('approved art is sent', () => files.length === 2 && ask("!!document.querySelector('#artlib [data-do=pull]')"));
+    await until('approved art is sent', () => files.length === 2 && ask("document.querySelector('#artlib .artwaits').textContent.includes('sent')"));
   };
   /** Codex saves a drawing in the inbox, and it is approved. */
   const art = async () => {
@@ -100,7 +100,7 @@ export async function check(win, home, site) {
     await until('approved art is in the library folder', () => readdirSync(join(at, 'library/check-box')).length === 2 && !readdirSync(join(at, 'inbox')).length);
     await until('the window says so', () => ask("document.querySelector('#artlib header p').textContent.includes('is in the library')"));
     await click('#artlib [data-do=tab][data-v=library]');
-    await until('the library shows it', () => ask("!!document.querySelector('#artlib [data-do=pack]')"));
+    await until('the library shows it', () => ask("!!document.querySelector('#artlib .artwaits')"));
     if (await ask("!!document.querySelector('#artlib [data-do=connect]')")) await sending();
     await click('#artlib [data-do=close]');
   };

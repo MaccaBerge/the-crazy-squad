@@ -11,12 +11,12 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | Step | Where |
 |---|---|
 | Codex saves in the inbox | `inbox/` in the art folder on the Mac. The Mac app watches it |
-| ChatGPT in a browser gives a ZIP, or someone has a drawing of their own | dragged onto the editor, or "Open files" |
+| ChatGPT in a browser gives a ZIP, or someone has a drawing of their own | dragged onto the editor, or "Add art…", "Open files" |
 | Checked | the moment it comes in. The words are written so they can be pasted back: "Copy what to fix" |
 | Seen in a real scene, and adjusted | Art library at the top. The number on it says how much is new |
 | Approved | "Add to library". Usable in levels at once: on that computer, and for everyone in the [shared project](shared-project.md) |
-| Connected | GitHub and the art folder are set in the window, or in Settings, This Mac |
-| Sent | "Send to GitHub" in the Mac app puts it in a pull request, in `public/assets/library/<id>/` |
+| Connected | "Connect" in the window, or Settings, This Mac, where the art folder is set too |
+| Sent | "Send them" in the Mac app puts it in a pull request, in `public/assets/library/<id>/` |
 | In the game for everyone | once that is merged, the usual update takes it to every app |
 | Without the Mac app | `npm run library` brings it from the art folder into the same place |
 
@@ -56,8 +56,16 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **The highest version number wins.** It goes up at each approval. Two different versions with the same number are refused, not guessed at.
 - **Checked three times by the same code:** by whoever draws it (`node check-art.mjs`), by the editor, and by `npm run library`. A test checks what is in the repo.
 
+## The window
+
+- **Three columns.** The library or the new art on the left, the picture in the middle, what can be set on the right. In a narrow window the settings go under the picture. Nothing is drawn smaller.
+- **One green button**, at the bottom right: Place it in the level, Save changes or Add to library, whichever comes next. What is rare is behind the "…" beside it.
+- **The left column** shows pictures under their kinds, or new art by whether it is ready. A yellow dot is not in the game yet, a red one is changed and not saved or has something to put right, a green ring is sent. The list next to "Choose several" shows only those not in the game, not saved, or put away.
+- **"View…"** under the picture holds the background, the tiles, the ground, the time of day and flipping it. The line above the picture says what can be dragged now, and with which keys.
+
 ## What can be set
 
+- **Each shape, light and effect is a card** in its section. A click opens it, with Duplicate and Remove on it, and picks it in the picture.
 - **Sections open and close one by one.** Opening one never closes another. The picture shows the one that was used last (its name is yellow), and is dragged for that one.
 - **Several things at once:** hold ⌘ (Ctrl on Windows) and drag a square in the picture. All shapes, lights and effects that are all inside it are chosen, whatever section is open. They are moved, duplicated and removed together. Shift adds to them, ⌘ and a click takes one more or lets it go, ⌘A takes all, Esc lets go. `src/editor/choice.ts` has the rules.
 - **The box round a shape has a round handle that turns it**, on the ground, in steps of 5°. ⌥ goes by 1°, Shift by 45°, and a double-click on the handle sets it straight. A block and a round stay what they are (`turn` in the file) and are still sized by their own corners. A drawn one gets its points moved.
@@ -73,16 +81,16 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 
 | Section | What it holds |
 |---|---|
-| Basics | name, kind, words, how it behaves, how much it bends in the wind. The cross where it stands is dragged, and drawn shapes and lights stay where they are on the picture (in a level, the picture is dragged). Whether the Nature brush plants it, on what ground, how often and how far apart |
+| Basics | name, kind, words. Whether the Nature brush plants it, on what ground, how often and how far apart |
+| How it stands | lying flat, floating, moving in the wind and how much, whether it may be flipped, the length and the direction of its shadow. In this section and in Basics the cross where it stands is dragged, and drawn shapes and lights stay where they are on the picture (in a level, the picture is dragged) |
 | Blocking | up to 8 shapes nobody walks through: blocks, rounds, areas and walls, where any point can be rounded. Ready-made ones, drawn point by point, or fitted to the drawing. Corners, sides and points are dragged |
 | In front and behind | up to 8 shapes on the picture itself. What is drawn inside them is always in front of the squad (the beam of a gate) or always behind it (the planks one walks on). Made, moved and turned as blocking is, but flat on the picture and in px. Also whether it goes see-through, on from the start |
-| Light and shadow | up to 4 lights: where, colour, reach, strength, flicker, by day too. The length and the direction of its shadow |
-| Effects and sound | up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
+| Light, effects and sound | up to 4 lights: where, colour, reach, strength, flicker, by day too. Up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
 | Actions | what the squad can do with it: break, open, push, read or pick up. How many blows it takes, what it gives, and which asset it turns into |
 
 - **A way through** takes two things: Blocking with room between the posts, and a shape in "In front and behind" over what is above the squad's heads. What no shape is about goes by where the squad stands, as always. Where two shapes lie on each other, the last one counts.
 - **See-through:** a big thing the squad is behind goes see-through. One with shapes in "In front and behind" does so only when it really hides someone, so a gate stays whole while they can be seen in it. What is always behind the squad never does. Switched off, nothing of it does. The built-in plants have no such switch.
-- **"Change several at once"** changes those that are ticked. It never touches what they don't have in common until it is set.
+- **"Choose several"** changes those that are ticked. It never touches what they don't have in common until it is set.
 - **Several looks:** "Make them looks of ..." joins those that are ticked. Each stays an asset of its own, with a foot and a shape of its own, and names the first one in `of`. The tools offer the first only, and each one placed gets one of the looks. "Another look" on a placed one takes the next.
 - **"Try it in the game"** walks round it in a small clearing, as it is set now, saved or not. What it turns into comes along. "Back to the library" goes on where you were.
 - **Actions in a level:** a checkpoint remembers what was broken, opened, moved and picked up. Each one gives what it holds once. Two assets that open into each other are a door, and it never shuts on anyone. What is pushed goes one tile over flat, dry, free ground. A sign can say something of its own in each place it stands: click it in the level. Checks counts what the squad can break, open or push as a way through.
