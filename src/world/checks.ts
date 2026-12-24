@@ -14,7 +14,7 @@ import { placed, touched } from './painterly/place';
 import { bridgeRunsNorth, findFalls } from './tileLook';
 import { banksAt, drawnBank, runsEast } from './painterly/river';
 import { finish, type Slices } from '../slices';
-import { feetOf, standsInTheWay, type Finding, type Spot, type Way, type Why } from './way';
+import { feetOf, isRound, standsInTheWay, type Finding, type Spot, type Way, type Why } from './way';
 
 const dry = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return t && !t.water && t.ground !== 'bridge' && !isHole(t) && !t.gate ? t : undefined; };
 
@@ -43,7 +43,7 @@ export function brokenStairs(g: IsoGrid): Spot[] {
   });
 }
 /** Everything solid that stands in a level, as the game knows it. */
-export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).flatMap((t) => feetOf(t).map((p) => ({ ...p, z: surfaceZ(l.grid, p.x, p.y), ...(isFlora(t.kind) ? { height: flora(t.kind).height } : t.kind === 'cabin' ? { height: 48 } : {}) })));
+export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).flatMap((t) => feetOf(t).map((p) => ({ ...p, z: surfaceZ(l.grid, p.x, p.y), ...(isFlora(t.kind) ? { height: flora(t.kind).height, ...(isRound(t) ? { round: true } : {}) } : t.kind === 'cabin' ? { height: 48 } : {}) })));
 
 /** `path` is empty when it never gets to the squad, or when it is so far away that it doesn't try. */
 export interface DogRoute { dog: Thing; path: Vec[]; far?: boolean }

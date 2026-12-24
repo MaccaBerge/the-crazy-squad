@@ -61,9 +61,9 @@ it('without anything to turn into, what opens stays and what is picked up is gon
 it('goes a tile the way it is leaned on, when the ground there is free', () => {
   shelve(made('t-rock', { action: { does: 'push' } })), shelve(made('t-soft', { blocks: [0, 0], action: { does: 'push' } }));
   const { a } = run([['t-rock', 5, 5], ['t-rock', 7, 5], ['t-soft', 9, 9]], (l) => { l.grid.tiles[6 * 16 + 5] = { h: 0, ground: 'water', water: true }; l.grid.tiles[4 * 16 + 5].h = 1; }), [r] = a.all;
-  const on = a.leaning(feet(74, 91), { x: 1, y: 0 })!;
+  const on = a.leaning(feet(78.5, 91), { x: 1, y: 0 })!;
   expect(on.a).toBe(r), expect(on.dir).toEqual({ x: 1, y: 0 });
-  expect(a.leaning(feet(74, 91), { x: -1, y: 0 })).toBeUndefined();
+  expect(a.leaning(feet(78.5, 91), { x: -1, y: 0 })).toBeUndefined();
   expect(a.leaning(feet(50, 91), { x: 1, y: 0 })).toBeUndefined();
   expect([a.free(r, { x: 1, y: 0 }), a.free(r, { x: 0, y: 1 }), a.free(r, { x: 0, y: -1 })]).toEqual([true, false, false]); // free, water, a cliff
   expect(a.free(r, { x: 1, y: 0 }, [feet(104, 90)])).toBe(false);

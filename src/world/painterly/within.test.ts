@@ -1,12 +1,14 @@
 // Who is drawn before, in and behind a thing one can walk into.
-import { expect, test } from 'vitest';
+import { describe, expect, it, test } from 'vitest';
 import { readCard, toFlora, type Card } from '../../library/card';
 import { floorFor, layersIn, maskOf, shutIn } from '../../library/mask';
 import { shapesOf } from '../../library/extras';
 import { newPainterly } from '../levelFile';
-import { sortKey } from '../iso';
+import { glideFeet, sortKey, type Trunk } from '../iso';
 import { put } from './parts';
 import { FLORA, shelve } from './pack';
+import { trunksOf } from './place';
+import { onGround } from './turn';
 import { floraItems, inOrder } from '../../editor/painterlyPicture';
 import type { Item } from '../../editor/picture';
 import { between, whereIs, type Leaf } from './within';
@@ -78,4 +80,26 @@ test('the editor puts the squad in the same place as the game', () => {
   expect(order(-1.9, 1.85)).toEqual([['over', 'under'], []]);
   expect(order(1.9, -1.85)).toEqual([[], ['over', 'under']]);
   FLORA.delete(kind);
+});
+
+describe('a doorway is as wide whichever way the building faces', () => {
+  // Three walls and a front with an opening of 20 px between the middles of what blocks: feet of 12 px need 22, and of 6 px 16.
+  const hut = card({ id: 'test-hut', solid: [[-1.5, -1.5, 1.5, -0.9], [-1.5, -1.5, -0.9, 1.5], [0.9, -1.5, 1.5, 1.5], [-1.5, 0.9, -0.32, 1.5], [0.32, 0.9, 1.5, 1.5]], floor: [[-1.5, -1.5, 1.5, 1.5]] });
+  const a = toFlora(hut), body = { w: 12, h: 6 };
+  /** How many of the ways straight at the door lead in. */
+  const gets = (flip: boolean, turn: number) => {
+    shelve(hut);
+    const trunks = trunksOf(grid, a.id, { x: AT, y: AT, flip, turn }), at = (x: number, y: number) => { const [u, v] = onGround(flip ? [y, x] : [x, y], turn); return { x: mid + u, y: mid + v }; };
+    let n = 0;
+    for (let side = -12; side <= 12; side += 0.5) {
+      const to = at(side, 0), from = at(side, 40), d = { x: (to.x - from.x) / 40, y: (to.y - from.y) / 40 };
+      let p = from;
+      for (let i = 0; i < 60; i++) p = glideFeet(grid, p, d.x, d.y, body, trunks);
+      if (Math.hypot(p.x - mid, p.y - mid) < 13) n++;
+    }
+    return n;
+  };
+  it('as drawn', () => expect(gets(false, 0)).toBeGreaterThan(6));
+  it('flipped, just as easily', () => expect(Math.abs(gets(true, 0) - gets(false, 0))).toBeLessThan(3));
+  it('turned', () => { for (const turn of [90, 180, 270]) expect(gets(false, turn)).toBeGreaterThan(6); });
 });
