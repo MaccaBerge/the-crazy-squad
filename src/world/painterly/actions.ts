@@ -8,7 +8,7 @@ import { outlineOf } from '../../library/shapes';
 import type { Vec } from '../../movement';
 import { LINE } from '../story';
 import { TILE } from '../constants';
-import { surfaceZ, tileAt, type IsoGrid, type Trunk } from '../iso';
+import { isHole, surfaceZ, tileAt, type IsoGrid, type Trunk } from '../iso';
 import type { Sprout } from './groves';
 import { andLater, FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 import { placed, touched } from './place';
@@ -120,7 +120,7 @@ export class Actions {
   free(a: Acting, dir: Vec, everyone: readonly Feet[] = []): boolean {
     const own = this.solids(a), from = tileAt(this.grid, a.t.x, a.t.y), next = own.map((b) => ({ x: b.x + dir.x * TILE, y: b.y + dir.y * TILE })), to = placed(flora(a.kind), { ...a.t, x: a.t.x + dir.x, y: a.t.y + dir.y });
     if (!from) return false;
-    if (![...touched(next), { x: a.t.x + dir.x, y: a.t.y + dir.y }].every(({ x, y }) => { const t = tileAt(this.grid, x, y); return t && !t.water && !t.gate && !t.ramp && !t.off && t.h === from.h; })) return false;
+    if (![...touched(next), { x: a.t.x + dir.x, y: a.t.y + dir.y }].every(({ x, y }) => { const t = tileAt(this.grid, x, y); return t && !t.water && !t.gate && !t.ramp && !t.off && !isHole(t) && t.h === from.h; })) return false;
     const z = surfaceZ(this.grid, to.x, to.y), mine = (t: Vec) => own.some((b) => Math.abs(b.x - t.x) < 0.01 && Math.abs(b.y - t.y) < 0.01);
     if (this.trunks.some((t) => Math.abs(t.z - z) <= 4 && Math.abs(t.x - to.x) < 6 * TILE && Math.abs(t.y - to.y) < 6 * TILE && !mine(t) && next.some((b) => Math.hypot(b.x - t.x, b.y - t.y) < 2 * TRUNK - 1))) return false;
     return !next.some((b) => everyone.some((f) => gapTo(f, b) < 0));

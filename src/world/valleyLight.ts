@@ -1,7 +1,7 @@
 import { impactSites } from './rain';
 import { canopyHeights, opening } from './canopy';
 import type * as Phaser from 'phaser';
-import { sortKey, STEP, tileAt, type IsoGrid } from './iso';
+import { isHole, sortKey, STEP, tileAt, type IsoGrid } from './iso';
 import { TILE } from './constants';
 
 
@@ -112,7 +112,7 @@ export function valleyLight(scene:Phaser.Scene, grid:IsoGrid, origin:{x:number;y
   const spots=placed.length || moon ? placed.map(b=>[b.tx,b.ty]) : [[8,13],[17,20],[22,14],[5,6],[24,26],[14,25],[13,18]];
   for(const [i,j] of spots) {
     const tile=tileAt(grid,Math.floor(i+.5),Math.floor(j+.5)); // placed ones can stand off the grid
-    if(!tile || tile.water || tile.ramp || tile.ground==='bridge') continue;
+    if(!tile || isHole(tile) || tile.water || tile.ramp || tile.ground==='bridge') continue;
     const x=origin.x+TILE*(i-j),y=origin.y+8*(i+j+1)-tile.h*STEP;
     const order=sortKey((i+.5)*TILE,(j+.5)*TILE,(tile.h-1)*STEP+.2);
     const pool=scene.add.image(x,y,poolKey).setScale(.5).setBlendMode('ADD')

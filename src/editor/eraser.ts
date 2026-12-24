@@ -1,0 +1,86 @@
+// What the eraser takes: everything, only the kinds that were chosen, or the ground itself. Pure functions on the level, so
+// every rule is tested without a screen (eraser.test.ts).
+
+import type { Vec } from '../movement';
+import { TILE } from '../world/constants';
+import { isHole, tileAt } from '../world/iso';
+import { footprint, isPlant, isWide, type Level, type Thing } from '../world/levelFile';
+import { isSound } from '../world/levelSound';
+import { spotOf } from '../world/offGrid';
+import { isAir } from '../world/painterly/air';
+import { headOf, isFlora } from '../world/painterly/pack';
+import { hasFloor } from '../world/rooms';
+import { isTree } from '../world/valleyNature';
+import { canErase, clearBuilt, clearGround, paintFloor, type Cell, type Placeable } from './edit';
+import { CATALOGUE, type Category } from './tools';
+
+export interface Eraser {
+  what: 'things' | 'some' | 'ground';
+  only: Set<Placeable>; // the kinds that go, with `some`
+  size: number; // tiles across; 0: only what the pointer is on
+}
+export const startEraser = (): Eraser => ({ what: 'things', only: new Set(), size: 0 });
+
+/** What a thing counts as: one that has several looks is one kind. */
+export const kindOf = (t: Pick<Thing, 'kind'>): Placeable => (isFlora(t.kind) ? headOf(t.kind) : t.kind) as Placeable;
+export const wants = (e: Eraser, kind: Placeable) => e.what === 'things' || (e.what === 'some' && e.only.has(kind));
+/** Stairs or a bridge on a tile. */
+export function builtOn(l: Level, x: number, y: number): 'stairs' | 'bridge' | undefined {
+  const t = tileAt(l.grid, x, y);
+  return t?.ramp ? 'stairs' : t?.ground === 'bridge' ? 'bridge' : undefined;
+}
+
+export interface Taken { things: Thing[]; built: Cell[]; ground: Cell[] }
+/** What goes with the round brush at these spots, in world px. `among`: the things that can be near them. */
+export function takenBy(l: Level, e: Eraser, spots: readonly Vec[], among: readonly Thing[] = l.things): Taken {
+  const { grid: g } = l, r = (Math.max(1, e.size) / 2) * TILE, out: Taken = { things: [], built: [], ground: [] };
+  const near = (p: Vec) => spots.some((s) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2 <= r * r);
+  const cells = new Map<number, Cell>();
+  if (e.what === 'ground' || wants(e, 'stairs') || wants(e, 'bridge')) for (const s of spots) {
+    const add = (x: number, y: number) => { if (tileAt(g, x, y)) cells.set(y * g.w + x, { x, y }); };
+    add(Math.floor(s.x / TILE), Math.floor(s.y / TILE)); // the tile under the pointer, however small the brush is
+    for (let y = Math.floor((s.y - r) / TILE); y <= (s.y + r) / TILE; y++) for (let x = Math.floor((s.x - r) / TILE); x <= (s.x + r) / TILE; x++)
+      if (((x + 0.5) * TILE - s.x) ** 2 + ((y + 0.5) * TILE - s.y) ** 2 <= r * r) add(x, y);
+  }
+  if (e.what !== 'ground') {
+    for (const c of cells.values()) { const b = builtOn(l, c.x, c.y); if (b && wants(e, b)) out.built.push(c); }
+    // A building goes when the brush is on any part of it, the rest by where it stands.
+    for (const t of among) if (canErase(t) && wants(e, kindOf(t)) && (near(spotOf(t)) || ((t.kind === 'cabin' || isWide(t.kind)) && footprint(t).some(([x, y]) => near({ x: (x + 0.5) * TILE, y: (y + 0.5) * TILE }))))) out.things.push(t);
+    return out;
+  }
+  for (const t of among) if (!canErase(t)) cells.delete(t.y * g.w + t.x); // the squad's start and the doormat keep the ground they are on
+  for (const t of among) if (canErase(t) && !isAir(t.kind) && !isSound(t.kind) && footprint(t).some(([x, y]) => cells.has(y * g.w + x))) out.things.push(t); // light and sounds stand on nothing
+  out.ground = [...cells.values()].filter((c) => (l.room ? hasFloor(g, c.x, c.y) : !isHole(tileAt(g, c.x, c.y))));
+  return out;
+}
+/** Takes it out of the level. False when there was nothing. */
+export function takeOut(l: Level, { things, built, ground }: Taken): boolean {
+  if (things.length) { const gone = new Set(things); l.things = l.things.filter((t) => !gone.has(t)); }
+  for (const c of built) clearBuilt(l, c.x, c.y);
+  if (ground.length) { if (l.room) paintFloor(l, ground, false); else clearGround(l, ground); }
+  return things.length + built.length + ground.length > 0;
+}
+
+/** The older looks have all their plants in one category. */
+const DEAD: readonly string[] = ['granite', 'boulder', 'stones', 'stump', 'log', 'snag'];
+const sortOf = (k: Placeable): Category => { const { category } = CATALOGUE[k]; return category !== 'Plants' ? category : DEAD.includes(k) ? 'Rocks' : isPlant(k) && isTree(k) ? 'Trees' : 'Bushes'; };
+const GROUPS: [string, Category[]][] = [
+  ['Trees', ['Trees']], ['Bushes', ['Bushes']], ['Rocks and wood', ['Rocks']], ['Small plants', ['Small']], ['Built', ['Build']], ['Props', ['Props']], ['Buildings', ['Buildings']],
+  ['Furniture', ['Furniture']], ['Enemies', ['Enemies']], ['Goals and secrets', ['Squad', 'Secrets']], ['Story', ['Story']], ['Light and air', ['Air']], ['Sounds', ['Sound']],
+];
+export interface KindGroup { name: string; kinds: { kind: Placeable; count: number }[] }
+/** What there is in the level to choose from, by kind, the most of them first. A chosen kind stays in the list when the last one is gone. */
+export function kindsIn(l: Level, only: ReadonlySet<Placeable> = new Set()): KindGroup[] {
+  const count = new Map<Placeable, number>([...only].map((k) => [k, 0])), add = (k: Placeable) => count.set(k, (count.get(k) ?? 0) + 1);
+  for (const t of l.things) if (canErase(t)) add(kindOf(t));
+  for (const t of l.grid.tiles) if (t.ramp) add('stairs'); else if (t.ground === 'bridge') add('bridge');
+  return GROUPS.flatMap(([name, homes]) => {
+    const kinds = [...count].filter(([k]) => homes.includes(sortOf(k))).map(([kind, n]) => ({ kind, count: n })).sort((a, b) => b.count - a.count || CATALOGUE[a.kind].name.localeCompare(CATALOGUE[b.kind].name));
+    return kinds.length ? [{ name, kinds }] : [];
+  });
+}
+/** Chooses a kind, or lets it go. A whole group is let go only when all of it was chosen. */
+export function choose(e: Eraser, kinds: readonly Placeable[]) {
+  const all = kinds.every((k) => e.only.has(k));
+  for (const k of kinds) if (all) e.only.delete(k); else e.only.add(k);
+}

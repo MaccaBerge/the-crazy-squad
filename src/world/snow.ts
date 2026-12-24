@@ -1,13 +1,13 @@
 // Snow as level data: how deep it lies on each tile, painted in the level editor. snowSurface.ts turns it into pixels. No Phaser.
 
-import type { IsoGrid, IsoTile } from './iso';
+import { isHole, type IsoGrid, type IsoTile } from './iso';
 
 /** How deep snow lies on a tile. None: undefined. */
 export type SnowDepth = 1 | 2 | 3;
 export const SNOW_DEPTHS: readonly SnowDepth[] = [1, 2, 3];
 
 /** Snow lies on anything dry: grass, paths, stairs and bridges. */
-export const holdsSnow = (t: IsoTile | undefined): t is IsoTile => !!t && !t.water;
+export const holdsSnow = (t: IsoTile | undefined): t is IsoTile => !!t && !t.water && !isHole(t);
 
 export const hasSnow = (g: IsoGrid) => g.tiles.some((t) => t.snow);
 

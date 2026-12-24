@@ -11,6 +11,7 @@ import type { Camera } from './camera';
 /** What a stop is called on the level, and what the builder can do about it. */
 const WORDS: Record<Why, [string, string]> = {
   water: ['Water', 'Water is in the way. A bridge leads across.'],
+  hole: ['No ground', 'There is no ground here. Paint some with Land.'],
   ice: ['Open water', "This ice path never freezes. The squad can't get to what freezes it, or nothing does."],
   cliff: ['Too steep', 'The land is too steep here. Stairs lead up, or make both sides the same height.'],
   stairs: ['Stairs', "The stairs don't meet the land here."],

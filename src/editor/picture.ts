@@ -3,7 +3,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
+import { isHole, project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
 import { cabinSlices } from '../world/cabin';
 import { cornerOf, spotOf } from '../world/offGrid';
 import { DEFAULT_PLANT, readPlant, type PlantLook } from '../world/plants';
@@ -63,6 +63,7 @@ const tilePiece = (cut: Cut, p: Vec, depth: number, flip = false): Item => ({ cu
 function terrain(l: Level, art: Art, use: Use): Item[] {
   const g = l.grid, items: Item[] = [], falls = findFalls(g), snow = groundSnow(g, l.look, art, use), own = l.look === 'twilight' ? twilightGround(g, art, use) : undefined;
   for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+    if (isHole(tileAt(g, x, y))) continue;
     const t = tileAt(g, x, y)!, z = t.h * STEP, flat = !t.h, cx = mid(x), cy = mid(y);
     const cap = flat ? GROUND : sortKey(cx, cy, z - STEP), at = (h: number) => project(x * TILE, y * TILE, h);
     if (t.ramp) items.push(tilePiece(snowy(art.ledge(t.ramp === 'W' ? 5 : 4, l.look), 'ledge', t.snow), at(z + STEP), sortKey(cx, cy, z)));

@@ -5,7 +5,7 @@
 import { FADE, LIE, moveLeaf, shedRate, swing, type Leaf } from '../../nature/leafFall';
 import type { WindVec } from '../../nature/wind';
 import { TILE } from '../constants';
-import { sortKey, STEP, surfaceZ, tileAt, unproject, type IsoGrid } from '../iso';
+import { isHole, sortKey, STEP, surfaceZ, tileAt, unproject, type IsoGrid } from '../iso';
 import type { Vec } from '../../movement';
 import { nearest } from './moment';
 import type { Flora } from './pack';
@@ -122,7 +122,7 @@ export class Leaves {
     }
     if (l.z > 0) return;
     const w = unproject(l.x, l.y, l.on), tx = Math.floor(w.x / TILE), ty = Math.floor(w.y / TILE), tile = tileAt(grid, tx, ty);
-    if (!tile) gone();
+    if (!tile || isHole(tile)) gone();
     else if (tile.water) splash?.({ x: l.x, y: l.y }, ty * grid.w + tx), gone();
     else l.x += swayOf({ ...l, z: 1 }, this.t); // it stays where it was seen to land
   }

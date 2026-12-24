@@ -1,6 +1,7 @@
 // A level at one px a tile: the colour its ground or its trees have there. It is quick however big the level is, so it stands
 // in for the finished picture from far away, and is the map in the corner of a big level.
 
+import { isHole } from '../world/iso';
 import type { Level } from '../world/levelFile';
 import { flora, groundCut, isFlora, MATERIALS, PASS, type Flora } from '../world/painterly/pack';
 import { poseCut } from '../world/painterly/poses';
@@ -20,6 +21,7 @@ export function smallPixels(l: Level, c: Colours): Uint8ClampedArray<ArrayBuffer
     // High land is a little lighter, and the side of a cliff that faces the viewer darker.
     let lit = high[up];
     if (up) { const south = y + 1 < h ? tiles[i + w].h : up, east = x + 1 < w ? tiles[i + 1].h : up; lit -= 0.16 * Math.min(2, Math.max(0, up - south) + Math.max(0, up - east)); }
+    if (isHole(t)) { (px[at] = 5), (px[at + 1] = 2), (px[at + 2] = 25), (px[at + 3] = 255); continue; } // the dark round the level
     if (t.water || t.ground === 'bridge') { const m = t.water ? c.water : c.bridge; (px[at] = m[0] * lit), (px[at + 1] = m[1] * lit), (px[at + 2] = m[2] * lit); }
     else {
       const n = quarter[soil ? soil[k] : 0], e = quarter[soil ? soil[k + 1] : 0], s = quarter[soil ? soil[k + row + 1] : 0], u = quarter[soil ? soil[k + row] : 0];

@@ -2,7 +2,7 @@
 // gigantic level costs a frame no more than a small one. stage.ts draws them. No Phaser.
 
 import { TILE } from '../constants';
-import { STEP, type IsoGrid } from '../iso';
+import { isHole, STEP, type IsoGrid } from '../iso';
 import { bridgeRunsNorth, findFalls } from '../tileLook';
 import { basinsOf, inPuddle, type Basins } from './puddles';
 import { landOf, type Slab } from './slabs';
@@ -77,7 +77,7 @@ export class LiveLand extends Land {
     let n = 5381;
     if (sx >= 0 && sy >= 0) for (let y = sy * SQUARE; y < Math.min(g.h, (sy + 1) * SQUARE); y++) for (let x = sx * SQUARE; x < Math.min(g.w, (sx + 1) * SQUARE); x++) {
       const t = g.tiles[y * g.w + x], c = y * (g.w + 1) + x, s = g.soil;
-      n = Math.imul(n ^ (t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? (bridgeRunsNorth(g, x, y) ? 64 : 128) : 0) + (s ? 256 * (s[c] + 6 * (s[c + 1] + 6 * (s[c + g.w + 1] + 6 * s[c + g.w + 2]))) : 0)), 16777619);
+      n = Math.imul(n ^ (t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? (bridgeRunsNorth(g, x, y) ? 64 : 128) : isHole(t) ? 192 : 0) + (s ? 256 * (s[c] + 6 * (s[c + 1] + 6 * (s[c + g.w + 1] + 6 * s[c + g.w + 2]))) : 0)), 16777619);
       n ^= n >>> 15;
     }
     this.own.set(key, n);

@@ -4,7 +4,7 @@
 import { IsoNavigation } from '../ai/isoNavigation';
 import type { Vec } from '../movement';
 import { TILE } from './constants';
-import { surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
+import { isHole, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
 import { isDog, walls, type Level, type Thing } from './levelFile';
 import { isLight } from './lighting';
 import { isAir } from './painterly/air';
@@ -16,7 +16,7 @@ import { banksAt, drawnBank, runsEast } from './painterly/river';
 import { finish, type Slices } from '../slices';
 import { feetOf, standsInTheWay, type Finding, type Spot, type Way, type Why } from './way';
 
-const dry = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return t && !t.water && t.ground !== 'bridge' && !t.gate ? t : undefined; };
+const dry = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return t && !t.water && t.ground !== 'bridge' && !isHole(t) && !t.gate ? t : undefined; };
 
 /** Bridges that don't have land on their own height at both ends. */
 export function brokenBridges(g: IsoGrid): Spot[] {
@@ -38,7 +38,7 @@ export function brokenStairs(g: IsoGrid): Spot[] {
   return g.tiles.flatMap((t, i) => {
     if (!t.ramp) return [];
     const x = i % g.w, y = Math.floor(i / g.w), [dx, dy] = t.ramp === 'N' ? [0, -1] : [-1, 0], up = tileAt(g, x + dx, y + dy), down = tileAt(g, x - dx, y - dy);
-    const head = up && !up.water && (up.ramp ? up.ramp === t.ramp && up.h === t.h + 1 : up.h === t.h + 1), foot = down && !down.water && (down.ramp ? down.ramp === t.ramp && down.h === t.h - 1 : down.h === t.h);
+    const head = up && !up.water && !isHole(up) && (up.ramp ? up.ramp === t.ramp && up.h === t.h + 1 : up.h === t.h + 1), foot = down && !down.water && !isHole(down) && (down.ramp ? down.ramp === t.ramp && down.h === t.h - 1 : down.h === t.h);
     return head && foot ? [] : [{ x, y }];
   });
 }
@@ -99,7 +99,7 @@ export function* closerSteps(l: Level, way: Way, routes: DogRoute[]): Slices<Fin
   tell(many(cut.length, "There is a place the squad can't reach.", "There are # places the squad can't reach."), 'cut', cut);
   yield;
   if (!painterly) return out;
-  const plants = things.filter((t) => isFlora(t.kind)), lost = plants.filter((t) => { const u = tileAt(g, t.x, t.y)!; return floats(t.kind) ? !u.water : u.water || u.ramp || u.ground === 'bridge'; });
+  const plants = things.filter((t) => isFlora(t.kind)), lost = plants.filter((t) => { const u = tileAt(g, t.x, t.y)!; return floats(t.kind) ? !u.water : u.water || u.ramp || u.ground === 'bridge' || isHole(u); });
   const astray = new Set(lost), strange = plants.filter((t) => isUnknown(t.kind)), names = [...new Set(strange.map((t) => `“${t.kind.slice(4)}”`))].join(', ');
   tell(many(strange.length, `Something from the art library is missing in this version: ${names}.`, `# things from the art library are missing in this version: ${names}.`), 'art', strange.map(spot));
   tell(many(lost.length, 'Something stands in water or on stairs, or a boat on land.', '# things stand in water or on stairs, or are boats on land.'), 'plant', lost.map(spot));

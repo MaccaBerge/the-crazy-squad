@@ -1,7 +1,7 @@
 // Where the squad can walk in a level, and what stands in its way: the editor's check and its view of the way. It walks
 // tile by tile by the game's own rules, through doors, and through gates the squad can open. No Phaser.
 
-import { edgeHeight, passable, reachable, tileAt, type IsoGrid, type Rise } from './iso';
+import { edgeHeight, isHole, passable, reachable, tileAt, type IsoGrid, type Rise } from './iso';
 import { footprint, isPlant, placeId, walls, type Level, type Thing } from './levelFile';
 import { isLight } from './lighting';
 import { isSolid, roomAt, wholeWorld, type RoomSpot } from './rooms';
@@ -17,7 +17,7 @@ import { isTree } from './valleyNature';
 import { finish, type Slices } from '../slices';
 
 /** What can be in the way. */
-export type Why = 'water' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door' | 'bridge' | 'stuck' | 'cut' | 'plant' | 'crowd' | 'art'; // the last six: checks.ts
+export type Why = 'water' | 'hole' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door' | 'bridge' | 'stuck' | 'cut' | 'plant' | 'crowd' | 'art'; // the last six: checks.ts
 /** A tile of the level, or of the inside of this building. */
 export interface Spot { x: number; y: number; home?: Thing }
 /** Tiles next to each other that stop the squad for the same reason. */
@@ -96,7 +96,7 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, 
 
 const whyOf = (t: Thing): Why => (isLight(t.kind) ? 'lamp' : t.kind === 'chest' ? 'chest' : t.kind === 'cabin' ? 'cabin' : 'tree');
 /** How hard it would be for the builder to clear. The way goes where the least is wrong, and is as short as it can be after that. */
-const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, furniture: 8, stairs: 9, floor: 10, water: 10, cliff: 10, cabin: 40, bridge: 0, stuck: 0, cut: 0, plant: 0, crowd: 0, art: 0 };
+const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, furniture: 8, stairs: 9, floor: 10, water: 10, hole: 10, cliff: 10, cabin: 40, bridge: 0, stuck: 0, cut: 0, plant: 0, crowd: 0, art: 0 };
 const FAR = 100_000; // longer than any way there is
 
 /** Tiles, by their number. */
@@ -187,7 +187,7 @@ export function* surveySteps(from: Level): Slices<Way> {
   const reach = (x: number, y: number, home?: Thing): Reach => {
     const r = home && homes.find((h) => h.home === home), i = x + (r?.dx ?? 0), j = y + (r?.dy ?? 0), t = tileAt(grid, i, j);
     if (!t || (home && !r)) return 'closed';
-    return seen.has(j * w + i) ? 'here' : t.water || t.gate || solid.on.has(j * w + i) ? 'closed' : 'ends';
+    return seen.has(j * w + i) ? 'here' : t.water || t.gate || isHole(t) || solid.on.has(j * w + i) ? 'closed' : 'ends';
   };
   const way: Way = { findings: [], route: [], stops: [], reach, solid: from.things.filter(standsInTheWay) };
   if (!start) return (way.findings = [{ text: 'The squad has no start point.', stops: [] }]), way;
@@ -201,10 +201,11 @@ export function* surveySteps(from: Level): Slices<Way> {
     if (b.off) return ['floor', 1];
     if (b.gate) return [on?.kind === 'cabin' ? 'cabin' : on && isSolid(on.kind) ? 'furniture' : 'gate', 1];
     if (b.water) return [on ? 'ice' : 'water', 1];
+    if (isHole(b)) return ['hole', 1];
     const s = meets(solid, w, x, y, dx, dy);
     if (s) return [whyOf(s), 1];
     const side: Rise = dx > 0 ? 'E' : dx < 0 ? 'W' : dy > 0 ? 'S' : 'N', back: Rise = dx > 0 ? 'W' : dx < 0 ? 'E' : dy > 0 ? 'N' : 'S';
-    const from = a.water || a.gate ? a.h : edgeHeight(a, side), to = edgeHeight(b, back); // out of what is already in the way
+    const from = a.water || a.gate || isHole(a) ? a.h : edgeHeight(a, side), to = edgeHeight(b, back); // out of what is already in the way
     if (from === to && from !== undefined) return ['water', 0]; // nothing more
     return a.ramp || b.ramp ? ['stairs', 1] : ['cliff', Math.abs(a.h - b.h)];
   };

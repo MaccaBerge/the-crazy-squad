@@ -2,7 +2,7 @@
 // level can hold is copied, saved and read like a level. No screen, so every rule has a test (area.test.ts).
 
 import { readTurn } from '../world/painterly/turn';
-import { tileAt, type IsoGrid } from '../world/iso';
+import { isHole, tileAt, type IsoGrid } from '../world/iso';
 import { footprint, isPlant, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { relink } from '../world/story';
@@ -87,7 +87,7 @@ export function cantStamp(l: Level, s: Stamp, a: Area, ground: boolean): string 
     if (t.kind !== 'start' && n && n < footprint(t).length) return `The ${t.kind} is in the way`;
     if (t.kind !== 'start' || !n) continue;
     const x = t.x - a.x, y = t.y - a.y, tile = tileAt(s.grid, x, y)!;
-    if (tile.water || tile.ramp || tile.ground === 'bridge' || s.things.some((o) => footprint(o).some(([i, j]) => i === x && j === y))) return 'The squad starts here';
+    if (tile.water || isHole(tile) || tile.ramp || tile.ground === 'bridge' || s.things.some((o) => footprint(o).some(([i, j]) => i === x && j === y))) return 'The squad starts here';
   }
 }
 /** What there is only one of isn't moved by a copy. */
