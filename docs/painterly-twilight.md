@@ -176,16 +176,19 @@ What makes it quick: the land lies on the graphics card in squares of 32 × 32 t
 
 Before, the smallest zoom held 47 frames a second just after opening, with one frame of 116 ms, and an earlier run stood still for 0.7 to 0.9 seconds there. After, every zoom on both levels held 60 and no frame took over 18 ms. At 0.3× the old picture was laid on by the browser, which the script can't time, so the two graphics card figures there can't be compared. Close up both versions held 60, so what felt slow there was the way swipes and arrow keys moved, not the drawing.
 
-**Heights in View** (2026-12-25, a hilly 128 × 128 level, 1440 × 870 at two px a point, drawn without a graphics card). Milliseconds of work on the processor while the view moves, median. Every colour, line and number used to be drawn again for every picture. Now they are drawn once, in squares that are kept.
+**Heights in View, on a Mac** (2026-12-25, the same MacBook, on battery, `npm run speed -- --sizes=512 --over=height`, hills everywhere, 115,521 things; one run before, two after that agree). Frames a second. Every colour, line and number used to be drawn again for every picture. Now they are drawn once, in squares that are kept.
 
-| Zoom | Before | After | Heights off |
-|---|---|---|---|
-| 0.2× | 198 | 0.6 | 4.6 |
-| 0.5× | 130 | 0.6 | 3.4 |
-| 1× | 31 | 0.5 | 0.4 |
-| 2× | 4.0 | 0.5 | 0.4 |
+| | Before | After |
+|---|---|---|
+| Moving at 0.3× | 1 | 60 |
+| Moving at 0.5× | 14 | 60 |
+| Moving at 1× | 59 | 60 |
+| Moving at 2× and closer | 60 | 60 |
+| Zooming out and in | 16 | 60 |
+| The whole level, the first second and a half after Fit | not measured | 42 |
+| Moving there | not measured | 59 to 60 |
 
-`npm run speed -- --over=height` in `desktop/` measures the same on a Mac.
+The processor draws the squares, not the graphics card: with thousands of small shapes sent to the card, the editor once stood still for most of a second, in one run of three.
 
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
