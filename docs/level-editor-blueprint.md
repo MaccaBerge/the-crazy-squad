@@ -326,7 +326,7 @@ Checks also finds bridges and stairs that lead nowhere, dogs that can't get out,
 
 ## The level map
 
-The whole level in the corner, with the start, the exit and the enemies, and a frame round what is on screen. Click or drag on it to go there. M, or Level map under View, turns it off, and it stays the way it was left. Phones don't have room for it.
+The whole level in the bottom left corner, with the start, the exit and the enemies, and a frame round what is on screen. When a low window has no room for it under the tools, it moves beside them. Click or drag on it to go there. M, or Level map under View, turns it off, and it stays the way it was left. Phones don't have room for it.
 
 ## Plants
 

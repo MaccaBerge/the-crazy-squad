@@ -106,7 +106,7 @@ dl{display:grid;grid-template-columns:auto 1fr;gap:7px 14px;margin:4px 0 0;font-
 body.playing :is(#map,#tl,#tr,#rail,#side,#zoom,#hint,.pop,#chip){display:none}
 #map{left:108px;bottom:12px;padding:8px;display:grid;gap:4px}
 #map canvas{cursor:pointer;border-radius:6px;touch-action:none;display:block}
-#map p{display:flex;gap:12px;font-size:13px;padding:0 2px}#map span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dot);margin-right:4px}.icons #map{left:76px}
+#map p{display:flex;gap:12px;font-size:13px;padding:0 2px}#map span::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dot);margin-right:4px}.icons #map{left:76px}.corner #map{left:12px}
 /* A narrow window: narrower panels, and the hint under the top bar. */
 .slim{--side:272px}.slim #hint{top:76px;bottom:auto;left:76px;transform:none;min-height:44px}.slim body:has(#held:not([hidden])) #hint{display:none}.slim #side .grid:not(.four,.two){grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:720px){
