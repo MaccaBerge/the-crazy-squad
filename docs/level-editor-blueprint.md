@@ -347,7 +347,7 @@ A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: thos
 W, or the Checks button, lists what is wrong. The button always shows how many problems there are. While the list is open, the level shows where the squad can walk, and it follows along while the builder paints. "Show it on the level…" leads to the other views, which are in View.
 
 - **Green is where the squad gets, amber is where it never does.** What has no colour is closed: water, cliffs, buildings and shut gates.
-- **A dark circle is the room a trunk, a lamp or a chest takes.** Leaves take none. The squad squeezes past two that touch at a corner, but not between two side by side.
+- **A dark circle is the room a trunk, a lamp or a chest takes, and a dark shape is what blocks of something from the art library.** Leaves take none. The squad squeezes past two that touch at a corner, but not between two side by side.
 - **A dashed line is the easiest way from the start to the exit.** If something is in the way, the line goes straight through it, and the place is red with a sign. Point at it to read what would help.
 - **It shows the fewest places that have to be cleared**, so one gap in a row of trees and not every tree.
 - **A gate that stays shut also shows what keeps the squad from its switch.**

@@ -7,7 +7,7 @@ import { IsoView } from '../world/isoView';
 import { PainterlyView } from '../world/painterlyView';
 import type { RoomSpot } from '../world/rooms';
 import { type Acting, Actions, type Feet, LEAN, REACH as THING_REACH, type Remembered, SLIDE } from '../world/painterly/actions';
-import { flora } from '../world/painterly/pack';
+import { blocks, flora } from '../world/painterly/pack';
 import type { Gift } from '../library/extras';
 import { atCabinDoor, cabinDoor, doorTile } from '../world/cabin';
 import { chosenLevel } from '../world/chosenLevel';
@@ -1923,7 +1923,7 @@ export class LevelScene extends Phaser.Scene {
     this.showThing(a);
     sfx(this, sound);
     if (out.gift !== 'treat') return this.give(out.gift, foot);
-    const at = a.gone || !flora(a.kind).collision.length ? foot : actions.beside(a, this.playerFeet);
+    const at = a.gone || !blocks(flora(a.kind)) ? foot : actions.beside(a, this.playerFeet);
     actions.drops(a, at), this.layTreat(a, at);
   }
   /** Health for everyone, or the golden power. */

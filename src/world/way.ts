@@ -6,6 +6,7 @@ import { footprint, isPlant, placeId, walls, type Level, type Thing } from './le
 import { isLight } from './lighting';
 import { isSolid, roomAt, wholeWorld, type RoomSpot } from './rooms';
 import { gateRow, isDoor, openReached, startStory, storyRun } from './story';
+import { eachTile, FEET, gap, onWay, type Body } from './blocks';
 import { TILE } from './constants';
 import type { Vec } from '../movement';
 import { flora, isFlora, isSolidFlora } from './painterly/pack';
@@ -43,37 +44,47 @@ export interface Way {
 export const standsInTheWay = (t: Thing) => t.kind === 'chest' || isLight(t.kind) || (isPlant(t.kind) && isTree(t.kind)) || isSolidFlora(t.kind) || (t.kind === 'cabin' && cabinRing(cornerOf(t)).length > 0);
 /** Where the trunk is, in world px. */
 export const footOf = (t: Thing) => { if (isFlora(t.kind)) { const { x, y } = placed(flora(t.kind), t); return { x, y }; } return spotOf(t); };
-/** The middles of everything about it that nobody walks through: a log has several, and a cabin off the grid a ring of them. */
-export const feetOf = (t: Thing): Vec[] => (t.kind === 'cabin' ? cabinRing(cornerOf(t)) : isFlora(t.kind) ? placed(flora(t.kind), t).blockers : [footOf(t)]);
-/** Whether feet are round to it: all that comes from the art library (`roundGap` in iso.ts). */
-export const isRound = (t: Thing) => isFlora(t.kind) && !!flora(t.kind).card;
+/** Everything about it that nobody walks through: a log has several circles, and a cabin off the grid a ring of them. */
+export const feetOf = (t: Thing): readonly Body[] => (t.kind === 'cabin' ? cabinRing(cornerOf(t)) : isFlora(t.kind) ? placed(flora(t.kind), t).blockers : [footOf(t)]);
 /** What is in the way of a squad that walks from the middle of one tile to the middle of the next. */
 interface Solid {
   on: Map<number, Thing>; // tiles where nobody can stand in the middle. A log, a big oak or a tree between two tiles closes more than one
   cut: Map<number, Thing>; // tiles with something in the way to the tile south of them
-  east: Map<number, Thing>; // and to the tile east of them, where feet are round: wide ones meet it from the middle of a tile already
-  feet: Map<number, { t: Thing; p: Vec }[]>; // the trunks on each tile
+  east: Map<number, Thing>; // and to the tile east of them, for what is from the art library: wide things meet it from the middle of a tile already
+  feet: Map<number, { t: Thing; p: Body }[]>; // the trunks on each tile, and the shapes that feet there can meet
   near: Uint8Array; // 1 where a step can meet any of them, so everywhere else it is known at once that nothing is in the way
 }
 const nothingSolid = (w: number, h: number): Solid => ({ on: new Map(), cut: new Map(), east: new Map(), feet: new Map(), near: new Uint8Array(w * h) });
 /** Closer to a trunk than the squad can get, with feet of 12 × 6 px. `long`: how far down from here they walk. */
 const hits = (p: Vec, x: number, y: number, long = 0) => Math.hypot(Math.max(0, Math.abs(p.x - x) - 6), Math.max(0, y - 3 - p.y, p.y - y - 3 - long)) < 5;
-/** The same for what feet are round to. */
-const hitsRound = (p: Vec, x: number, y: number, wide = 0, long = 0) => Math.hypot(Math.max(0, x - p.x, p.x - x - wide), Math.max(0, y - p.y, p.y - y - long)) < 8;
+/** The same for a shape from the art library, on the way from one point to another. */
+const inWay = (p: Body, x: number, y: number, wide = 0, long = 0) => onWay(p, { x, y }, { x: x + wide, y: y + long }, FEET);
 function solidTiles(things: Thing[], w: number, h: number): Solid {
   const out = nothingSolid(w, h);
-  for (const t of things) { const round = isRound(t); for (const p of feetOf(t)) {
+  for (const t of things) for (const p of feetOf(t)) {
+    if (p.shape) {
+      const [l, u, r, d] = p.shape.box, tile = (n: number, by: number) => Math.floor((n + by) / TILE), far = TILE * 1.5 + FEET;
+      eachTile(p, FEET, (x, y) => { if (x < 0 || y < 0 || x >= w || y >= h) return; const k = y * w + x, here = out.feet.get(k); if (here) here.push({ t, p }); else out.feet.set(k, [{ t, p }]); });
+      for (let b = Math.max(0, tile(p.y + u, -far)); b <= Math.min(h - 1, tile(p.y + d, far)); b++) for (let a = Math.max(0, tile(p.x + l, -far)); a <= Math.min(w - 1, tile(p.x + r, far)); a++) {
+        const n = b * w + a, x = (a + 0.5) * TILE, y = (b + 0.5) * TILE, off = gap(p, x, y);
+        if (off > 1.5 * TILE + FEET) continue; // no step from here meets it
+        out.near[n] = 1;
+        if (off < FEET && !out.on.has(n)) out.on.set(n, t);
+        if (!out.cut.has(n) && off < FEET + TILE && inWay(p, x, y, 0, TILE)) out.cut.set(n, t);
+        if (!out.east.has(n) && off < FEET + TILE && inWay(p, x, y, TILE)) out.east.set(n, t);
+      }
+      continue;
+    }
     const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE), k = y * w + x;
     if (x >= 0 && y >= 0 && x < w && y < h) { const here = out.feet.get(k); if (here) here.push({ t, p }); else out.feet.set(k, [{ t, p }]); }
     for (const [dx, dy] of AROUND) {
       const a = x + dx, b = y + dy, n = b * w + a, mx = (a + 0.5) * TILE, my = (b + 0.5) * TILE;
       if (a < 0 || b < 0 || a >= w || b >= h) continue;
-      if (round ? hitsRound(p, mx, my) : hits(p, mx, my)) { if (!out.on.has(n)) out.on.set(n, t); }
-      if ((round ? hitsRound(p, mx, my, 0, TILE) : hits(p, mx, my, TILE)) && !out.cut.has(n)) out.cut.set(n, t);
-      if (round && hitsRound(p, mx, my, TILE) && !out.east.has(n)) out.east.set(n, t);
+      if (hits(p, mx, my)) { if (!out.on.has(n)) out.on.set(n, t); }
+      if (hits(p, mx, my, TILE) && !out.cut.has(n)) out.cut.set(n, t);
     }
     for (let b = Math.max(0, y - 2); b <= Math.min(h - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(w - 1, x + 2); a++) out.near[b * w + a] = 1;
-  } }
+  }
   return out;
 }
 const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
@@ -81,9 +92,8 @@ const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
  * Is there room for the squad to squeeze between two trunks that stand corner to corner? As much as when both stand in the
  * middle of their tiles: feet of 12 × 6 px, and 5 px kept from each trunk (fitsFeet).
  */
-export function squeeze(a: Thing, b: Thing): boolean { return between(footOf(a), footOf(b), isRound(a) && isRound(b)); }
-function between(p: Vec, q: Vec, round = false): boolean {
-  if (round) return Math.hypot(p.x - q.x, p.y - q.y) > 16.7;
+export function squeeze(a: Thing, b: Thing): boolean { return between(footOf(a), footOf(b)); }
+function between(p: Vec, q: Vec): boolean {
   return Math.hypot(Math.max(0, Math.abs(p.x - q.x) - 12), Math.max(0, Math.abs(p.y - q.y) - 6)) > 10.7;
 }
 /** What stands in the way of a step to the next tile, straight or past a corner. */
@@ -96,8 +106,21 @@ function meets({ on, cut, east, feet, near: close }: Solid, w: number, x: number
   if (!dy) return out ? undefined : east.get(y * w + (dx > 0 ? x : x - 1));
   // Trees leave room to squeeze past at a corner. Those on one side of the step have to be far enough from those on the other.
   const cx = (x + (dx + 1) / 2) * TILE, cy = (y + (dy + 1) / 2) * TILE, near = [...(out ? [] : [[0, 0]]), [dx, 0], [0, dy], [dx, dy]].flatMap(([a, b]) => feet.get((y + b) * w + x + a) ?? []);
+  if (near.some((n) => n.p.shape)) return pastShapes(near, { x: (x + 0.5) * TILE, y: (y + 0.5) * TILE }, dx, dy, out);
   const side = ({ p }: { p: Vec }) => (p.x - cx) * dy - (p.y - cy) * dx, left = near.filter((n) => side(n) <= 0), right = near.filter((n) => side(n) >= 0);
-  return left.find((a) => right.some((b) => !between(a.p, b.p, isRound(a.t) && isRound(b.t))))?.t;
+  return left.find((a) => right.some((b) => !between(a.p, b.p)))?.t;
+}
+/** The same where a shape is near: some way past the corner has to be free, straight or a little to either side. */
+function pastShapes(near: readonly { t: Thing; p: Body }[], from: Vec, dx: number, dy: number, out: boolean): Thing | undefined {
+  const to = { x: from.x + dx * TILE, y: from.y + dy * TILE }, all = [...new Map(near.map((n) => [n.p, n])).values()].filter(({ p }) => !out || !(p.shape ? inWay(p, from.x, from.y) : hits(p, from.x, from.y)));
+  const stops = (p: Body, a: Vec, b: Vec) => (p.shape ? onWay(p, a, b, FEET + 0.3) : [0, 0.25, 0.5, 0.75, 1].some((k) => hits(p, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k)));
+  let first: Thing | undefined;
+  for (const k of [0, 2, -2, 4, -4, 6, -6]) {
+    const past = { x: from.x + dx * TILE / 2 - dy * k, y: from.y + dy * TILE / 2 + dx * k }, stop = all.find(({ p }) => stops(p, from, past) || stops(p, past, to));
+    if (!stop) return;
+    first ??= stop.t;
+  }
+  return first;
 }
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 

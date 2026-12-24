@@ -2,6 +2,7 @@
 // px (TILE per tile, as before) and z its height, and only drawing goes through the projection. Pure maths, no Phaser.
 
 import type { Vec } from '../movement';
+import { eachTile, feetGap, type Body } from './blocks';
 import { TILE } from './constants';
 import type { SnowDepth } from './snow';
 import type { Piece } from './tileLook';
@@ -140,21 +141,13 @@ export function stairPace(g: IsoGrid, p: Vec, want: Vec, got: Vec): number {
 }
 
 type Feet = { w: number; h: number };
-export type Trunk = Vec & { z: number; height?: number; round?: boolean }; // height: how high it blocks sight and shots; unset: a tree's 32. round: feet are a circle to it (`roundGap`)
-
-/**
- * How far feet at `p` are from a circle that something from the art library blocks, in px. Below 0 there is no room. Feet are
- * wider than they are deep, so an opening of 20 px let the squad through when it lay along y, and not when the same thing was
- * flipped and it lay along x. To these feet are round, so an opening is as wide whichever way it faces: 16 px between the middles.
- */
-export const roundGap = (p: Vec, t: Vec) => Math.hypot(t.x - p.x + SOLE, t.y - p.y + SOLE) - 8;
-/** Their middle is this far up on both axes, the same for both ways round. */
-const SOLE = 1.5;
+export type Trunk = Body & { z: number; height?: number }; // height: how high it blocks sight and shots; unset: a tree's 32
 
 const byTile = new WeakMap<readonly Trunk[], { count: number; tiles: Map<number, Trunk[]> }>();
 const NONE: readonly Trunk[] = [];
 const tileKey = (tx: number, ty: number) => tx * 65536 + ty;
-const tilesRound = (t: Trunk, visit: (key: number) => void) => { const x = Math.floor(t.x / TILE), y = Math.floor(t.y / TILE); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) visit(tileKey(x + i, y + j)); };
+/** Every tile where someone's feet can meet it. */
+const tilesRound = (t: Trunk, visit: (key: number) => void) => { if (t.shape) return eachTile(t, 5, (x, y) => visit(tileKey(x, y))); const x = Math.floor(t.x / TILE), y = Math.floor(t.y / TILE); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) visit(tileKey(x + i, y + j)); };
 /** These were just taken out of the list, and those put in it. The rest of a big level is not looked at. */
 export function moveTrunks(trunks: readonly Trunk[], out: readonly Trunk[], into: readonly Trunk[]) {
   const index = byTile.get(trunks);
@@ -186,7 +179,7 @@ export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[
     for (let x = Math.floor(left / TILE); x <= Math.floor((right - 0.001) / TILE); x++)
       if (!reachable(g, cx, cy, x, y)) return false;
   const z = surfaceZ(g, p.x, p.y);
-  return !trunksNear(trunks, p).some(t => Math.abs(t.z - z) <= 1 && (t.round ? roundGap(p, t) < 0 :
+  return !trunksNear(trunks, p).some(t => Math.abs(t.z - z) <= 1 && (t.shape ? feetGap(t, p, body.w, 0) < 0 :
     Math.hypot(Math.max(left - t.x, 0, t.x - right), Math.max(top - t.y, 0, t.y - p.y)) < 5));
 }
 

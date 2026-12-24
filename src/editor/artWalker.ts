@@ -4,7 +4,7 @@
 import type { Card } from '../library/card';
 import { shapesOf } from '../library/extras';
 import { layersIn, maskOf } from '../library/mask';
-import { circlesIn } from '../library/shapes';
+import { FEET, gap, shapeOf } from '../world/blocks';
 import { reach, roomOf, whereIs, type Where } from '../world/painterly/within';
 import type { Art } from './art';
 
@@ -31,7 +31,7 @@ export class Walker {
   /** He never stands in what blocks. */
   drag(p: { x: number; y: number }) {
     const c = this.card, x = p.x + this.off.x, y = p.y + this.off.y, [a, b] = [y + x / 2, y - x / 2];
-    if (c && !shapesOf(c).flatMap(circlesIn).some(([u, v]) => Math.hypot(u - a, v - b) < 6)) (this.x = x), (this.y = y);
+    if (c && !shapesOf(c).some((s) => gap({ x: 0, y: 0, shape: shapeOf(s) }, a, b) < FEET)) (this.x = x), (this.y = y);
   }
 
   /** Draws the picture and, with a card, him in it. `at`: where a place from the foot is on the canvas. */

@@ -2,6 +2,7 @@
 // the level editor both take their pictures from here, so neither can draw something the other doesn't know. No Phaser.
 
 import { isLib, libId, readCard, toFlora, type Card, type LibId } from '../../library/card';
+import type { Solid } from '../../library/shapes';
 import squad from './squad-64.json';
 import vegetation from './vegetation.json';
 
@@ -55,6 +56,8 @@ export interface Flora {
   bounds: number[]; // left, top, right, bottom of what shows
   layer: string; // 'ground': always under whoever walks there (layers.ts)
   collision: number[][]; // the middles of 5 px circles nobody walks through, in world px from the foot
+  shapes?: readonly Solid[]; // or its solid ground as it was drawn, in tiles, for what is in the asset library
+  wide?: boolean; // takes up ground of its own, more than a trunk does
   height: number; // how high it blocks sight and shots
   fade: boolean; // turns see-through when the squad's active member is behind it
   canopy: boolean; // has a crown: casts a long shadow
@@ -95,7 +98,8 @@ export function andLater(ids: Iterable<FloraId>): Set<FloraId> {
 /** Stands on water. */
 export const floats = (k: unknown): boolean => isLib(k) && FLORA.get(k)?.card?.on === 'water';
 /** Nobody walks through it. */
-export const isSolidFlora = (k: unknown): k is FloraId => isFlora(k) && flora(k).collision.length > 0;
+export const blocks = (a: Flora): boolean => a.collision.length > 0 || !!a.shapes?.length;
+export const isSolidFlora = (k: unknown): k is FloraId => isFlora(k) && blocks(flora(k));
 /** So small that something else may stand on its tile. */
 export const isDetail = (k: unknown): k is FloraId => isFlora(k) && flora(k).category === 'detail';
 

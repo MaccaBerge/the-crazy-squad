@@ -4,7 +4,8 @@
 // A thing with a floor is another matter: there the shapes only count for whoever is inside, and all else of it is in front of
 // them (world/painterly/within.ts). No screen.
 
-import { boundsIn, circlesIn, inside, isBox, outlineOf, type Drawn, type Solid } from './shapes';
+import { gap, shapeOf, FEET } from '../world/blocks';
+import { boundsIn, inside, isBox, outlineOf, type Drawn, type Solid } from './shapes';
 
 export const SIDES = ['over', 'under'] as const;
 export type Side = (typeof SIDES)[number];
@@ -43,8 +44,8 @@ export const cutIn = (c: { mask?: readonly Mask[]; floor?: readonly Solid[]; fra
 
 /** Whether what blocks leaves no room to stand on the floor. */
 export function shutIn(floor: readonly Solid[], solid: readonly Solid[]): boolean {
-  const walls = solid.flatMap(circlesIn);
-  return !floor.some((f) => { const line = outlineOf(f), [l, t, r, b] = boundsIn(line); for (let y = t + 0.1; y < b; y += 0.2) for (let x = l + 0.1; x < r; x += 0.2) if (inside(line, [x, y]) && walls.every(([u, v]) => Math.hypot(u - x * 16, v - y * 16) > 8)) return true; return false; });
+  const walls = solid.map((s) => ({ x: 0, y: 0, shape: shapeOf(s) }));
+  return !floor.some((f) => { const line = outlineOf(f), [l, t, r, b] = boundsIn(line); for (let y = t + 0.1; y < b; y += 0.2) for (let x = l + 0.1; x < r; x += 0.2) if (inside(line, [x, y]) && walls.every((w) => gap(w, x * 16, y * 16) > FEET)) return true; return false; });
 }
 
 /** A floor to start from: all the ground between what blocks, out to its outer edges, so that a doorway belongs to it. */
