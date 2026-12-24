@@ -51,8 +51,10 @@ body.indoors :is(#map,#mapbtn){display:none}
 .pic[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 .pic canvas{height:52px;image-rendering:pixelated;max-width:100%;object-fit:contain}
 .four .pic{padding:8px 4px}.four .pic canvas{height:24px}
-.seg{display:flex;background:var(--back);border-radius:8px;padding:4px}
+.seg{display:flex;gap:4px;background:var(--back);border-radius:8px;padding:4px}
 .seg button{flex:1;height:32px;border-radius:6px;font-size:14px;color:var(--soft)}
+/* Only what is chosen has a face, so that the one under the pointer never looks chosen too. */
+.seg button:hover{background:none;color:var(--ink)}
 .seg button[aria-pressed=true]{background:var(--raise);color:var(--ink);font-weight:500}
 .seg:has(button:nth-child(5)) button{flex:auto;font-size:13px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:-8px;flex:none}
