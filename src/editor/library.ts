@@ -4,8 +4,8 @@
 import { FLORA } from '../world/painterly/pack';
 import { cardText, isLib, libId, readCard, type Card } from '../library/card';
 import { decode, encode, parcelsOf, type Parcel } from '../library/intake';
-import { isAhead, keep, keptAll, unwait, use, useMine, wait, waitingAll, type Waiting } from '../library/mine';
-import { boundsOf, guess, inspect, markOf, matchColours, type Other, type Pixels, type Remark } from '../library/picture';
+import { isAhead, keep, keptAll, unwait, use, useMine, wait, waitingAll, type Seen, type Waiting } from '../library/mine';
+import { boundsOf, gist, guess, inspect, markOf, matchColours, type Other, type Pixels, type Remark, unseen } from '../library/picture';
 import { pictureOf } from '../library/pictures';
 import { zip } from '../library/zip';
 import type { ArtFolder } from './desktop';
@@ -25,9 +25,11 @@ export interface New {
   card?: Card; // only when the description is right
   remarks: Remark[];
   sure?: boolean; // whoever builds has seen that it takes the place of an older one
+  seen?: string[]; // remarks that were dismissed (gist)
+  hidden?: number; // how many of them there are now
 }
 /** One of the inbox as it was, to put it back. */
-export type Back = Pick<New, 'stem' | 'folder' | 'sure' | 'png' | 'pixels' | 'mark'> & { text: string };
+export type Back = Pick<New, 'stem' | 'folder' | 'sure' | 'seen' | 'png' | 'pixels' | 'mark'> & { text: string };
 export const ready = (n: New) => !!n.card && !n.remarks.some((r) => r.stops);
 
 const bytesOf = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error('Its picture could not be found.'); return new Uint8Array(await r.arrayBuffer()); };
@@ -89,11 +91,11 @@ export class Library {
     for (const p of there) {
       const key = `folder:${p.name}`, note = saved.find((w) => w.key === key), was = old.get(key);
       if (was && was.came === (p.text ?? '') && same(was.raw, p.png)) next.push(was);
-      else next.push(this.open({ key, stem: p.stem, png: p.png, folder: p.name, came: p.text ?? '' }, note && note.was === (p.text ?? '') ? note.text : p.text));
+      else { const known = note && note.was === (p.text ?? '') ? note : { text: p.text, seen: undefined }; next.push(this.open({ key, stem: p.stem, png: p.png, folder: p.name, came: p.text ?? '' }, known.text, known.seen)); }
     }
     for (const w of saved) {
       if (w.key.startsWith('folder:')) { if (this.folder && !there.some((p) => `folder:${p.name}` === w.key)) gone.push(w.key); continue; }
-      next.push(old.get(w.key) ?? this.open({ key: w.key, stem: w.stem, png: w.png, came: w.text ?? '' }, w.text));
+      next.push(old.get(w.key) ?? this.open({ key: w.key, stem: w.stem, png: w.png, came: w.text ?? '' }, w.text, w.seen));
     }
     if (gone.length) await unwait(...gone);
     // A picture the library has under the same id is a copy that was left over, such as in the folder after its ZIP was dragged in.
@@ -103,9 +105,10 @@ export class Library {
     for (const n of this.inbox) this.check(n);
     this.changed();
   }
-  private async open(n: Pick<New, 'key' | 'stem' | 'png' | 'folder' | 'came'>, text?: string): Promise<New> {
+  private async open(n: Pick<New, 'key' | 'stem' | 'png' | 'folder' | 'came'>, text?: string, seen?: Seen): Promise<New> {
     const pixels = n.png && (await decode(n.png)), made: New = { ...n, raw: n.png, pixels, mark: pixels && markOf(pixels), draft: {}, remarks: [] };
     if (text !== undefined) try { const d = JSON.parse(text); if (d && typeof d === 'object' && !Array.isArray(d)) made.draft = d; else made.broken = text; } catch { made.broken = text; }
+    if (seen && seen.mark === made.mark) made.seen = seen.notes; // another picture is looked at from the start
     if (pixels && (text === undefined || made.broken !== undefined)) made.draft = guessed(n.stem, pixels);
     return made;
   }
@@ -135,6 +138,14 @@ export class Library {
     if (typeof then === 'string' && !this.cardOf(then) && !this.inbox.some((o) => o.draft.id === then)) n.remarks.push({ text: `It says that it turns into “${then.slice(0, 48)}”, which is not here. Until that comes, it turns into nothing.`, stops: false });
     const there = this.cardOf(id);
     if (there && !n.sure) n.remarks.push({ text: `“${there.name}” in the library has this id. Say below if this is a new drawing of it.`, stops: true, fix: 'same' });
+    const left = unseen(n.remarks, n.seen);
+    (n.hidden = n.remarks.length - left.length), (n.remarks = left);
+  }
+  /** What there is to look at was seen, and is fine: all of it, or one remark. `back` shows it again. */
+  async dismiss(list: readonly New[], { one, back = false }: { one?: string; back?: boolean } = {}) {
+    for (const n of list) n.seen = back ? undefined : [...new Set([...(n.seen ?? []), ...n.remarks.filter((r) => !r.stops && (one === undefined || r.text === one)).map(gist)])];
+    for (const n of list) this.check(n);
+    if (list.length) await wait(...list.map((n) => this.note(n)));
   }
 
   /** Changes something in the description. */
@@ -152,8 +163,8 @@ export class Library {
   }
   private async save(n: New) { await wait(this.note(n)); }
   private note(n: New): Waiting {
-    const text = JSON.stringify(n.draft, null, 2);
-    return n.folder !== undefined ? { key: n.key, stem: n.stem, text, was: n.came, at: 0 } : { key: n.key, stem: n.stem, text, png: n.png, at: +n.key.split(':')[1] || 0 };
+    const text = JSON.stringify(n.draft, null, 2), seen = n.seen?.length ? { mark: n.mark, notes: n.seen } : undefined;
+    return n.folder !== undefined ? { key: n.key, stem: n.stem, text, seen, was: n.came, at: 0 } : { key: n.key, stem: n.stem, text, seen, png: n.png, at: +n.key.split(':')[1] || 0 };
   }
   /** Gives every pixel the nearest of the 64 colours. */
   async recolour(n: New) {
@@ -197,7 +208,7 @@ export class Library {
   /** Puts what was taken out in the inbox again. What lay in the folder stays in "done" there. Returns the keys that are new. */
   async giveBack(list: readonly (readonly [string, Back])[]): Promise<Map<string, string>> {
     const at = Date.now(), keys = new Map(list.map(([key, w], i) => [key, w.folder === undefined ? key : `in:${at + i}:${w.stem}`]));
-    await wait(...list.map(([key, w]) => ({ key: keys.get(key)!, stem: w.stem, text: w.text, png: w.png, at: +keys.get(key)!.split(':')[1] || at })));
+    await wait(...list.map(([key, w]) => ({ key: keys.get(key)!, stem: w.stem, text: w.text, seen: w.seen && { mark: w.mark, notes: w.seen }, png: w.png, at: +keys.get(key)!.split(':')[1] || at })));
     await this.look();
     for (const [key, w] of list) { const n = this.inbox.find((o) => o.key === keys.get(key)); if (n) n.sure = w.sure; }
     for (const n of this.inbox) this.check(n);
@@ -205,7 +216,7 @@ export class Library {
   }
   /** Gives those that still wait the description and the picture they had. */
   async setBack(list: readonly (readonly [string, Back])[]) {
-    const done = list.flatMap(([key, w]) => { const n = this.inbox.find((o) => o.key === key); return n ? [Object.assign(n, { draft: JSON.parse(w.text), sure: w.sure, png: w.png, pixels: w.pixels, mark: w.mark }) as New] : []; });
+    const done = list.flatMap(([key, w]) => { const n = this.inbox.find((o) => o.key === key); return n ? [Object.assign(n, { draft: JSON.parse(w.text), sure: w.sure, seen: w.seen, png: w.png, pixels: w.pixels, mark: w.mark }) as New] : []; });
     for (const n of this.inbox) this.check(n);
     if (done.length) await wait(...done.map((n) => this.note(n)));
   }

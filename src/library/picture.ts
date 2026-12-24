@@ -186,6 +186,11 @@ export function guess(stem: string, p: Pixels): Omit<Card, 'group'> {
   return { format: 1, id, name: id.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()).slice(0, 40), frame: [p.w, p.h], frames: 1, speed: 8, foot: [x, Math.max(0, b - 4)], blocks: [0, 0], cover: false, lies: false, on: 'land', sways: false, mirror: true, fades: true, words: [], rev: 0, retired: false };
 }
 
+/** What a remark is about, whatever its numbers: moving the foot a pixel makes no new one of it. */
+export const gist = (r: Remark) => r.text.replace(/\d+/g, '#');
+/** The remarks that are left when those that were seen and are fine are taken out. What stops it always stays. */
+export const unseen = (all: readonly Remark[], seen: readonly string[] = []) => all.filter((r) => r.stops || !seen.includes(gist(r)));
+
 /** What to send back to whoever drew it. */
 export function report(all: readonly { stem: string; remarks: readonly Remark[] }[]): string {
   const bad = all.filter((a) => a.remarks.length);
