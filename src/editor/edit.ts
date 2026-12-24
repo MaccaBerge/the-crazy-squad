@@ -322,13 +322,12 @@ export function copyNear(l: Level, thing: Thing): Thing | undefined {
 /** Where to drop the squad for "Play here": the walkable tile nearest to a cell. */
 export function nearestStand(l: Level, to: Cell): Cell {
   let best: Cell | undefined, near = Infinity;
-  const trunks = solidOn(l.things, l.grid.w, l.grid.h);
+  const taken = solidOn(l.things, l.grid.w, l.grid.h); // gone through once: a big level has a hundred thousand things
+  for (const t of l.things) if (t.kind !== 'start' && !isAir(t.kind) && !isFlora(t.kind) && layerOf(t.kind) === 'stands') for (const [x, y] of footprint(t)) taken.add(y * l.grid.w + x);
   for (let y = 0; y < l.grid.h; y++) for (let x = 0; x < l.grid.w; x++) {
     const d = (x - to.x) ** 2 + (y - to.y) ** 2;
     if (d >= near || (l.room && !hasFloor(l.grid, x, y)) || wet(l.grid, x, y) || tileAt(l.grid, x, y)!.ramp) continue;
-    if (trunks.has(y * l.grid.w + x)) continue;
-    const on = l.things.find((t) => t.kind !== 'start' && !isAir(t.kind) && !isFlora(t.kind) && layerOf(t.kind) === 'stands' && footprint(t).some(([a, b]) => a === x && b === y));
-    if (!on) (near = d), (best = { x, y });
+    if (!taken.has(y * l.grid.w + x)) (near = d), (best = { x, y });
   }
   return best ?? to;
 }

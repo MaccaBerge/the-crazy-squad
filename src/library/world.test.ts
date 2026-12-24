@@ -9,6 +9,7 @@ import { surveyWay } from '../world/way';
 import { blocked, place } from '../editor/edit';
 import { offered } from '../editor/tools';
 import { libId, readCard, type Card } from './card';
+import { usedIn } from './pictures';
 import { lampsOn } from '../world/painterly/glow';
 import { poolsOf } from '../world/painterly/moment';
 import { DEFAULT_LIGHT, type LevelLight } from '../world/lighting';
@@ -81,4 +82,15 @@ it('a light hangs where it is on the picture, on the other side when it is flipp
   expect(power(true)).toBeGreaterThan(0.7);
   expect(power(false)).toBeLessThan(0.1);
   expect(power(true, 'off')).toBe(0);
+});
+
+it('the art of a level is found however big the level is', () => {
+  const house = card('packed-house'), tent = card('packed-tent');
+  for (const size of [32, 256]) {
+    const l = newPainterly('t', size);
+    l.things.push({ kind: house, x: 5, y: 5 }, { kind: tent, x: 9, y: 9, turn: 45 });
+    const file = writeLevel(l);
+    expect(!!file.plants, `${size}`).toBe(size === 256);
+    expect(usedIn([JSON.parse(JSON.stringify(file))]).sort()).toEqual([house, tent]);
+  }
 });
