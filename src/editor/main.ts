@@ -15,7 +15,7 @@ import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
-import { Camera } from './camera';
+import { Camera, glide, swipe } from './camera';
 import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, type Moved } from './group';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
@@ -47,6 +47,7 @@ import { Outline, thingUnder } from './under';
 import { PainterlyScreen, Scene, viewOf, withOne } from './painterlyPicture';
 import { FarPicture } from './far';
 import { coloursOf, type Colours } from './small';
+import type { View } from '../world/painterly/stage';
 import { rectAt, tilesIn } from '../world/near';
 import { goOn, type Slices } from '../slices';
 import { isAir } from '../world/painterly/air';
@@ -225,7 +226,7 @@ function run(art: Art) {
   function sendSoon() { if (shared.signedIn && !sendTimer) sendTimer = setTimeout(() => { sendTimer = 0; void shared.now(); }, 4000); }
   /** The open level came from the project anew: undo starts over. */
   function reopen() { const at = doc.home; afresh(), (picked = undefined); if (at) { const h = doc.whole.things.find((t) => t.kind === 'cabin' && t.x === at.x && t.y === at.y && t.inside); if (h) doc.enter(h); } title(), history(), refresh(), lookOver(); }
-  function afresh() { far.forget(); const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next); }
+  function afresh() { far?.forget(); const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next); }
   /** Whether the open level can be changed now, and what the bar over it says. */
   function holdOff() {
     const { closed, news } = shared, was = doc.frozen, stage = stageNow(), asks = !news && !!stage?.bar && stage.steps[0] === 'ready'; // someone wrote what to change
@@ -354,7 +355,7 @@ function run(art: Art) {
   const scene = () => { if (scened?.name !== nameNow() || scened.scene.level !== doc.level) scened = { name: nameNow(), scene: sceneOf(doc.level) }; return scened.scene; };
   /** The pictures of one thing. */
   const partsOf = (t: Thing) => () => (painterly() ? (doc.level.things.includes(t) ? thingItems(doc.level, art, t) : []) : list());
-  function repaint() { arts++, (colours = undefined), far.forget(); }
+  function repaint() { arts++, (colours = undefined), far?.forget(); }
 
   /** The level as it would be with the copy put down under the pointer, worked out again when any of that changes. */
   let ghost: { key: string; level?: Level; items: () => Item[]; scene?: Scene } | undefined;
@@ -417,18 +418,18 @@ function run(art: Art) {
   /** What is wrong, ready to be shown. It is worked out by `wayNow`. */
   const checksPanel = () => (checked ? checkPanel(checked, doc.home ? [] : wrong) : `${heading('Checks')}<p class="fine">Looking the level over…</p>`);
   /** The number on the Checks button follows a moment after the last change, so it never holds up a stroke. */
-  function lookOver() { clearTimeout(glance); glance = setTimeout(() => (drag || playing ? lookOver() : wayNow()), 700); }
+  function lookOver() { clearTimeout(glance); glance = setTimeout(() => { if (drag || playing || moving()) return lookOver(); wayNow(), warm(); }, 700); }
+  const warm = () => { if (painterly() && !doc.home) far?.warm(doc.whole, scene().places, nameNow(), () => (colours ??= coloursOf(art))); };
 
   // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
   let screen: PainterlyScreen | undefined, plain = false;
   try { screen = new PainterlyScreen(art); screen.canvas.id = 'screen'; view.before(screen.canvas); } catch (e) { console.warn(e); }
   // From far away there is more of a big level in view than can be drawn anew all the time. It is put together from finished squares then.
-  const LIVE = 6e6; // px of the level that are drawn as they move
-  const far = new FarPicture((part, l, places) => {
-    screen!.paint(part, l, farScene!.near(rectAt(part)), farName, { lit: !plain, hour: farHour, seconds: 0, marks: false, squash: () => 1, still: () => true, calm: true }, places);
-    return screen!.canvas;
+  const LIVE = 2.6e6; // px of the level that are drawn as they move
+  const far = screen && new FarPicture(screen.stage, (part, l, places, onto) => {
+    screen!.compose(part, l, farScene!.near(rectAt(part)), farName, { lit: !plain, hour: farHour, seconds: 0, marks: false, squash: () => 1, still: () => true, calm: true }, places);
+    screen!.stage.finish(part, plain, onto);
   });
-  far.canvas.id = 'far', far.canvas.hidden = true, view.before(far.canvas);
   let farScene: Scene | undefined, farName = '', farHour: number | undefined, isFar = false, farAt = 0;
   const weather = new WeatherScreen();
   weather.canvas.id = 'weather', view.after(weather.canvas);
@@ -443,31 +444,48 @@ function run(art: Art) {
   /** Light is being worked on, so it shows, whatever View says. */
   const lit = () => dusk || o.side === 'level' || o.mode === 'effects' || (o.mode === 'build' && isLight(o.thing)) || (!!picked && isPlaced(picked.kind));
   let behindNow: unknown[] = []; // what the Painterly picture behind the tools was last drawn from
+  let moved = 0, stood = { x: 0, y: 0, scale: 0 }; // when the view moved last, and where it was
+  /** Whether the view is moving, or did until just now. Nothing lights up under the pointer then. */
+  const moving = () => performance.now() - moved < 140;
+  /** What to paint of a level around what shows, so that moving the view a little needs no painting: a sixth of the window on each side. */
+  function round(v: View, scale: number): View {
+    if (scale < 1) return v;
+    const x = Math.max(48, Math.min(160, Math.round(v.w / 6))), y = Math.max(48, Math.min(160, Math.round(v.h / 6)));
+    return { x: v.x - x, y: v.y - y, w: v.w + 2 * x, h: v.h + 2 * y };
+  }
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
+    if (stood.x !== cam.x || stood.y !== cam.y || stood.scale !== cam.scale) (stood = { x: cam.x, y: cam.y, scale: cam.scale }), (moved = performance.now());
+    if (moving()) redraw(); // so it is drawn once more when it stands still
     const on = painterly() ? target() : undefined, behind = painterly() && !!screen && !screen.lost;
     const held = isFar && !!drag && !next && farScene?.level === l && now - farAt < 90 && cam.scale < 1; // a gigantic level takes in a stroke a few times a second
     const sc = behind ? next?.scene ?? (held ? farScene! : scene()) : undefined, part = viewOf(view, l.grid, origin, cam.scale), name = held ? farName : `${nameNow()}${next ? ghost!.key : ''}`;
     if (held) redraw(); else farAt = now;
-    isFar = behind && part.w * part.h > LIVE;
-    if (screen) (screen.canvas.hidden = !behind || isFar), (far.canvas.hidden = !isFar);
+    isFar = behind && !!far && part.w * part.h > LIVE;
+    if (screen) screen.canvas.hidden = !behind;
     if (behind) ctx.clearRect(0, 0, view.width, view.height);
     else (ctx.fillStyle = '#191a1b'), ctx.fillRect(0, 0, view.width, view.height);
-    let shown = !sc ? next?.items() ?? list() : isFar ? (signs() ? sc.signs(rectAt(part)) : []) : sc.items(part);
-    if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off)) {
-      const next: Thing = { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) };
-      stand(next, hover.off);
+    const shadow = placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off) ? { ...hover, kind: o.thing } : undefined; // where the thing in the hand would stand
+    // Between two steps of the clock the level behind the tools is the same picture, and a view that moves only moves it. While a large
+    // one moves, its leaves and water wait: painting it would hold up the movement.
+    const wide = isFar ? part : round(part, cam.scale), rest = moving() && wide.w * wide.h > 3e5;
+    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, plain, signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y].join(), calm.matches && on, rest || last];
+    const still = behind && !isFar && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i] || (i === same.length - 1 && rest)) && screen!.holds(part);
+    if (!still) behindNow = behind && !isFar ? same : [];
+    let shown = still ? [] : !sc ? next?.items() ?? list() : isFar ? (signs() ? sc.signs(rectAt(part)) : []) : sc.items(wide);
+    if (shadow && !still) {
+      const next: Thing = { kind: shadow.kind, x: shadow.x, y: shadow.y, ...(facing(l, shadow.kind, shadow.x, shadow.y, only(l)?.flip) ? { flip: true } : {}), ...(shadow.kind === 'hidden' ? { secret: { as: blendIn(l, shadow.x, shadow.y) } } : {}) };
+      stand(next, shadow.off);
       shown = withOne(shown, thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) })));
     }
-    // Between two steps of the clock a pointer that moves changes the tools' marks, and not the level behind them.
-    const same = [l, shown, name, origin.x, origin.y, cam.scale, view.width, view.height, cam.dpr, plain, signs(), picked, on, last], still = behind && !calm.matches && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i]);
-    behindNow = behind ? same : [];
     if (isFar) {
       const day = hourNow(now);
       (farScene = sc), (farName = name), (farHour = day === undefined ? undefined : Math.round(day * 2) / 2);
-      if (far.draw(view, l, sc!.places, name, JSON.stringify([l.light, l.weather, plain, farHour]), origin, cam.scale, () => (colours ??= coloursOf(art)), plain ? [1, 1, 1] : airAt(farHour === undefined ? l.light : { ...l.light, time: farHour }, phaseOf(farHour ?? l.light.time), steadyCloud(l.weather.rain)).gain)) redraw();
+      if (far!.draw(view, l, sc!.places, name, JSON.stringify([l.light, l.weather, plain, farHour]), origin, cam.scale, () => (colours ??= coloursOf(art)), plain ? [1, 1, 1] : airAt(farHour === undefined ? l.light : { ...l.light, time: farHour }, phaseOf(farHour ?? l.light.time), steadyCloud(l.weather.rain)).gain, moving())) redraw();
+      screen!.covers(view, cam.dpr);
       drawItems(ctx, shown, origin, cam.scale, 0, squash(now));
-    } else if (behind && !still) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) }, sc!.places);
+    } else if (still) screen!.place(cam.dpr, origin, cam.scale);
+    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) }, sc!.places, wide);
     else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     overlay(origin, l);
@@ -785,7 +803,7 @@ function run(art: Art) {
   let touching = false; // a finger is no fine point
   /** The thing a click here would pick, take away or answer with. */
   function target(): Thing | undefined {
-    if (!mouse || o.side === 'level' || drag || carry || space || nature() || o.copying.stamp && o.mode === 'select') return;
+    if (!mouse || moving() || o.side === 'level' || drag || carry || space || nature() || o.copying.stamp && o.mode === 'select') return;
     const t = gripped(mouse) ? undefined : aimed();
     if (!t) return;
     if (o.aim) return hover && o.aim.what !== 'walk' && o.aim.what !== 'from' && !cant(hover) ? t : undefined;
@@ -1163,7 +1181,8 @@ function run(art: Art) {
       if (Math.abs(wheel) > 15) zoom(wheel > 0 ? -1 : 1, { x: e.clientX, y: e.clientY }), (wheel = 0);
       return;
     }
-    cam.pan(-e.deltaX, -e.deltaY);
+    const by = swipe(cam.scale / cam.dpr);
+    cam.pan(-e.deltaX * by, -e.deltaY * by);
     cam.keepIn(doc.level.grid);
     if (mouse && !drag) hover = pick(mouse) ?? foot(mouse);
     redraw();
@@ -1766,7 +1785,7 @@ function run(art: Art) {
       e.preventDefault(), doc.edit((l) => { const why = moveGroup(l, all, { x: x + y, y: y - x }); if (why) $('hint').textContent = `They can't go further. ${why}.`; }), refresh();
     }
     else if (move && picked && isLoose(picked.kind)) { const k = e.shiftKey ? 5 : 1; e.preventDefault(), act('nudge', `${-move[0] * k},${-move[1] * k}`); }
-    else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
+    else if (move) e.preventDefault(), arrows.has(e.key) || (arrows.set(e.key, move), (glides ||= performance.now()));
     else if (e.key !== 'Escape') return;
     else if (!drag && popped()) closePops();
     else if (!drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
@@ -1775,8 +1794,16 @@ function run(art: Art) {
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
     else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), takeUp(false)), refresh();
   });
-  addEventListener('keyup', (e) => { if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
-  addEventListener('blur', () => { (space = choosing = false), (view.style.cursor = ''), redraw(); });
+  /** The arrow keys that are held, and the way each goes. The view glides along in every frame, instead of jumping as often as a key repeats. */
+  const arrows = new Map<string, number[]>();
+  let glides = 0, glided = 0; // when it began, and the last step of it
+  function onward(now: number) {
+    if (!arrows.size) return void (glided = glides = 0);
+    const ms = glided ? Math.min(50, now - glided) : 16, far = glide(now - glides, innerWidth) * ms, [x, y] = [...arrows.values()].reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
+    (glided = now), cam.pan(x * far, y * far), cam.keepIn(doc.level.grid), redraw();
+  }
+  addEventListener('keyup', (e) => { arrows.delete(e.key); if (e.key === 'Meta') arrows.clear(); if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
+  addEventListener('blur', () => { arrows.clear(), (space = choosing = false), (view.style.cursor = ''), redraw(); });
   // A clicked button hands the keyboard back to the level, so Space and the shortcuts keep working. The library's
   // pictures keep it, for the arrow keys.
   document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement && !b.closest('.artlist')) b.blur(); });
@@ -1785,6 +1812,7 @@ function run(art: Art) {
   function frame(now: number) {
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
+    onward(now);
     if (!playing && !artBox.open && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
     if (!playing && !artBox.open) weather.draw(view, cam.dpr, o.side === 'level' && o.settings === 'weather' && !doc.level.room ? doc.level : undefined, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);

@@ -10,6 +10,7 @@
   "scripts": {
     "start": "npm --prefix .. run build && node pack.mjs && electron .",
     "check": "node try.mjs",
+    "speed": "electron speed.mjs",
     "dist": "npm --prefix .. run build && node pack.mjs && electron-builder --mac --publish never"
   },
   "devDependencies": {

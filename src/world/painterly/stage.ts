@@ -49,7 +49,7 @@ export function squadTable(): Uint8Array {
 }
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
-type Program = { program: WebGLProgram; at: Record<string, number>; to: (name: string) => WebGLUniformLocation | null };
+export type Program = { program: WebGLProgram; at: Record<string, number>; to: (name: string) => WebGLUniformLocation | null };
 
 export class Stage {
   private readonly scene: Program;
@@ -103,7 +103,7 @@ export class Stage {
     this.max = 'MAX' in gl ? gl.MAX : gl.getExtension('EXT_blend_minmax')?.MAX_EXT;
   }
 
-  private compile(vert: string, frag: string): Program {
+  compile(vert: string, frag: string): Program {
     const { gl } = this, program = gl.createProgram()!, names = ['aPos', 'aTex', 'aHigh', 'aMove', 'aAlpha'];
     for (const [type, text] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]] as const) {
       const s = gl.createShader(type)!;
@@ -319,10 +319,13 @@ export class Stage {
       const { tex } = list[i];
       let n = 0;
       for (; i < list.length && list[i].tex === tex && n < SPRITES; i++, n++) {
-        const q = list[i], k = q.scale ?? 1;
-        for (let c = 0; c < 4; c++) {
-          const [a, b] = turned([((c & 1) * q.w - q.ox) * k, ((c >> 1) * q.h - q.oy) * k * (q.sy ?? 1)], q.turn), high = put(q, a, -b, on), along = q.flip ? 1 - (c & 1) : c & 1;
-          this.verts.set([on[0], on[1], q.u0 + (q.u1 - q.u0) * along, q.v0 + (q.v1 - q.v0) * (c >> 1), high, 0], (n * 4 + c) * 6);
+        const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), { verts } = this;
+        for (let c = 0, at = n * 24; c < 4; c++, at += 6) {
+          const right = c & 1, low = c >> 1;
+          let a = (right * q.w - q.ox) * k, b = (low * q.h - q.oy) * high;
+          if (q.turn) [a, b] = turned([a, b], q.turn);
+          const stood = put(q, a, -b, on);
+          (verts[at] = on[0]), (verts[at + 1] = on[1]), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = low ? q.v1 : q.v0), (verts[at + 4] = stood), (verts[at + 5] = 0);
         }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.loose);
@@ -334,12 +337,12 @@ export class Stage {
     this.release(p);
   }
 
-  private point(at: number, size: number, stride: number, offset: number) {
+  point(at: number, size: number, stride: number, offset: number) {
     if (at < 0) return;
     this.gl.enableVertexAttribArray(at);
     this.gl.vertexAttribPointer(at, size, this.gl.FLOAT, false, stride, offset);
   }
-  private release(p: Program) { for (const at of Object.values(p.at)) if (at >= 0) this.gl.disableVertexAttribArray(at); }
+  release(p: Program) { for (const at of Object.values(p.at)) if (at >= 0) this.gl.disableVertexAttribArray(at); }
 
   /** Readies the shader of the land for a frame. After `prepare`, and with the frame's own target bound. */
   begin(view: View, m: Moment) {
@@ -422,11 +425,14 @@ export class Stage {
       const { tex } = list[i];
       let n = 0;
       for (; i < to && list[i].tex === tex && n < SPRITES; i++, n++) {
-        const q = list[i], k = q.scale ?? 1, left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * k * (q.sy ?? 1));
-        for (let c = 0; c < 4; c++) {
-          const along = q.flip ? 1 - (c & 1) : c & 1, [a, b] = turned([left - q.x + (c & 1) * q.w * k, top - q.y + (c >> 1) * q.h * k * (q.sy ?? 1)], q.turn);
-          verts.set([q.x + a, q.y + b, q.u0 + (q.u1 - q.u0) * along, q.v0 + (q.v1 - q.v0) * (c >> 1), 4, 0, 0, 0, 0, 0, 0, 0], (n * 4 + c) * FLOATS);
-          fades[n * 4 + c] = q.alpha ?? 1;
+        const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1;
+        // Thousands of these are written for every picture, so it is done without a list for each corner.
+        for (let c = 0, at = n * 4 * FLOATS; c < 4; c++, at += FLOATS) {
+          const right = c & 1, low = c >> 1;
+          let x = left + right * q.w * k, y = top + low * q.h * high;
+          if (q.turn) { const [a, b] = turned([x - q.x, y - q.y], q.turn); (x = q.x + a), (y = q.y + b); }
+          (verts[at] = x), (verts[at + 1] = y), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = low ? q.v1 : q.v0), (verts[at + 4] = 4), verts.fill(0, at + 5, at + FLOATS);
+          fades[n * 4 + c] = alpha;
         }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.loose), gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, n * 4 * FLOATS), gl.DYNAMIC_DRAW);
@@ -476,10 +482,10 @@ export class Stage {
     gl.viewport(0, t.h - view.h, view.w, view.h);
     gl.clearColor(back[0], back[1], back[2], 1), gl.clear(gl.COLOR_BUFFER_BIT);
   }
-  /** `plain`: without the Squad 64 step. */
-  finish(view: View, plain: boolean) {
+  /** `plain`: without the Squad 64 step. `onto`: a frame of one's own, instead of the canvas. */
+  finish(view: View, plain: boolean, onto: WebGLFramebuffer | null = null) {
     const { gl, last: p } = this, t = this.targets.get('scene')!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, onto);
     gl.viewport(0, 0, view.w, view.h);
     this.blend(false);
     gl.useProgram(p.program);

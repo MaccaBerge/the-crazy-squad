@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { TILE } from '../world/constants';
 import { project, STEP } from '../world/iso';
 import { newLevel } from '../world/levelFile';
-import { Camera } from './camera';
+import { Camera, glide, swipe } from './camera';
 
 const camera = () => Object.assign(new Camera(), { w: 1600, h: 1000, dpr: 2, scale: 4, y: 120 });
 /** Where the middle of a tile at some height is in the window. */
@@ -43,4 +43,13 @@ test('zooming goes on from between two steps', () => {
   expect(c.scale).toBeLessThan(0.5);
   c.zoom(1, at);
   expect(c.scale).toBe(0.5);
+});
+
+test('close up a swipe goes further, and a held arrow key starts slowly and never faster than two windows a second', () => {
+  expect([0.5, 1, 2].map(swipe)).toEqual([1, 1, 1]);
+  expect(swipe(6)).toBeCloseTo(1.73, 2);
+  expect(glide(0, 1440)).toBe(0.6);
+  for (let t = 0; t < 3000; t += 100) expect(glide(t + 100, 1440)).toBeGreaterThanOrEqual(glide(t, 1440));
+  expect(glide(5000, 1440)).toBeCloseTo(2.88);
+  expect(glide(5000, 200)).toBe(0.6);
 });

@@ -9,6 +9,11 @@ import type { Cell } from './edit';
 /** Device px per world px. The art has two px per world px, so from 2 up these stay whole. Half is for seeing a big level at once. */
 export const ZOOMS = [0.5, 1, 2, 4, 6, 8, 12];
 
+/** How far the view goes for each px that two fingers or the wheel go. Close up a swipe would only cover a few tiles, so it goes further there. `zoom`: 1 is the size of the art. */
+export const swipe = (zoom: number) => Math.max(1, Math.sqrt(zoom / 2));
+/** Px a ms that the view glides while an arrow key is held: slow at first, to get somewhere exactly, and after a second and a half two windows a second. */
+export const glide = (held: number, width: number) => 0.6 + (Math.max(0.6, width / 500) - 0.6) * Math.min(1, held / 1500) ** 1.5;
+
 export class Camera {
   x = 0; // the world-screen point in the middle of the window
   y = 0;
