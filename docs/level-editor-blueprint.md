@@ -67,7 +67,7 @@ Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measure
 - **The hint says what is in the hand** and which keys help. When there is no room, its last parts go first.
 - **A list of more than 20 has search, kinds and "Used lately".** Build has Lamps, Props, Buildings and Ways. Nature has Trees, Bushes, Rocks and Small. `src/editor/palette.ts` sorts them, by the words of each asset.
 - **Everything that is picked has the same row of buttons** under its name: Flip, Turn, Duplicate, Remove, those that fit it.
-- **A tool's panel folds to its title.** In a narrow window it folds by itself while something is in the hand, so the level shows.
+- **A tool's panel folds to its title.** In a narrow window it folds by itself while something is in the hand, so the level shows. Folded in Select, it stays folded until it is opened again: what is picked still shows its own panel.
 
 Under 1000 wide or 660 high the tools show only their icons. Under 1000 wide the panels are narrower and the hint sits under the top bar. The app's window can't be smaller than 800 by 600. Under 720 is the layout for a phone.
 

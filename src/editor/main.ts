@@ -1155,6 +1155,7 @@ function run(art: Art) {
     if (what === 'goto') return typed(), goTo(+v);
     if (o.side === 'checks') return what === 'done' ? showWay(false) : what === 'show-on' ? pop('views', 'viewbtn', true) : undefined;
     if (what === 'tab') return setTab(v);
+    if (what === 'mini') return (o.mini = o.mini ? undefined : 'by hand'), refresh();
     const lamp = picked && isPlaced(picked.kind) ? picked : undefined, voice = picked && isSound(picked.kind) ? picked : undefined;
     if (picked && isPlant(picked.kind)) lookAct(doc, picked, what, v);
     if (picked && what === 'art-card') return openArt(picked.kind.slice(4));
@@ -1185,7 +1186,6 @@ function run(art: Art) {
     if (what === 'pull') o.pull = v === 'true';
     if (what === 'thing') { if (carried) return; const again = o.armed && o.thing === v; (o.thing = v as Options['thing']), (picked = undefined), takeUp(!again); }
     if (what === 'chip') (o.chip = v as Chip), (o.query = ''), ($('side').scrollTop = 0);
-    if (what === 'mini') { if (o.mini) delete o.mini; else o.mini = 'by hand'; }
     if (what === 'floor') o.floor = v === 'true';
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
@@ -1327,8 +1327,10 @@ function run(art: Art) {
     if (id !== 'select') typed(), (picked = undefined);
     setMode(id === 'land' ? (indoors() ? 'ground' : lastMode.land) : id === 'nature' ? lastMode.nature : id);
   }
+  let tucked = false; // Select's panel was folded away, and stays that way
   function setMode(mode: Mode, keepsCopy = false) {
-    if (mode !== o.mode) (planting = undefined), letGo(o.nature), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), delete o.mini;
+    if (o.mode === 'select') tucked = o.mini === 'by hand';
+    if (mode !== o.mode) (planting = undefined), letGo(o.nature), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
     quiet(), (o.watching = false), (o.side = undefined);
     if (!keepsCopy) o.copying = { ground: o.copying.ground };
     o.mode = mode;

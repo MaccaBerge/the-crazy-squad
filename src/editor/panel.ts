@@ -98,7 +98,7 @@ export class Panel {
   }
   /** A tool's own panel folds to its title, which says what is in the hand then. */
   private titled(o: Options, l: Level, picked?: Thing) {
-    const h = !picked && !o.live && !o.side && this.root.querySelector('h2'), mini = !!h && !!o.mini;
+    const h = !picked && !o.live && !o.side && this.root.querySelector('h2'), mini = !!h && !h.closest('.bar') && !!o.mini;
     this.root.classList.toggle('mini', mini);
     if (!h || h.closest('.bar')) return;
     const bar = document.createElement('div'), name = mini ? 'Show the options' : 'Fold away';
