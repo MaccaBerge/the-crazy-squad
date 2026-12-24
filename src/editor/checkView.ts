@@ -15,7 +15,7 @@ import { findingsList } from './wayView';
 import { esc } from './storyPanel';
 import { heading } from './widgets';
 
-export const VIEWS = { way: 'Where the squad can walk', feet: 'What blocks feet', order: 'What is in front', height: 'Heights', dogs: 'How the dogs run' } as const;
+export const VIEWS = { way: 'Where the squad can walk', feet: 'What blocks', order: 'What is in front', height: 'Heights', dogs: 'How the dogs run' } as const;
 export type CheckView = keyof typeof VIEWS;
 const ABOUT: Record<CheckView, string> = {
   way: '', feet: 'Red is where nobody can put their feet. Rings are trunks and stones.', order: 'Everything is drawn in the order of its number, from the dot at its foot. The highest is in front.',
@@ -31,12 +31,13 @@ export function check(l: Level): Checked {
 
 /** Something placed that still needs a word from the builder. */
 export interface Unfinished { text: string; id?: number }
-export function checkPanel(c: Checked, view: CheckView, wrong: readonly Unfinished[]): string {
+/** The switches in View: one of them at a time is drawn over the level. Inside a building only the first can be. */
+export const viewSwitches = (view: CheckView | undefined, inside: boolean) => Object.entries(VIEWS).map(([v, name]) => `<button class="switch" data-over="${v}" role="switch" aria-checked="${v === view}"${inside && v !== 'way' ? ' disabled' : ''}>${name}<b></b></button>${v !== view ? '' : view === 'way' ? '<p class="legend"><span style="--dot:#7fd05a">The squad gets here</span><span style="--dot:#ffb13d">Never gets here</span><span style="--dot:#ff6a55">Look here</span></p>' : `<p>${ABOUT[view!]}</p>`}`).join('');
+export function checkPanel(c: Checked, wrong: readonly Unfinished[]): string {
   const art = c.level.look === 'painterly' ? madeDo(c.level.grid) : undefined, turned = art && ([[art.banks, 'river tiles'], [art.falls, 'falls'], [art.bridges, 'bridge tiles'], [art.stairs, 'stairs']] as const).filter(([n]) => n).map(([n, name]) => `${n} ${name}`).join(', ');
   const lines = findingsList(c.way) + wrong.map(({ text, id }) => (id === undefined ? `<li>${esc(text)}</li>` : `<li><button data-act="goto" data-v="${id}"><span>${esc(text)}</span><b>Show</b></button></li>`)).join('');
   return `${heading('Checks')}${lines ? `<ul class="notes">${lines}</ul>` : '<p class="fine">Nothing is wrong. The squad can walk from the start to the exit.</p>'}
-    <section><h3>Show on the level</h3>${Object.entries(VIEWS).map(([v, name]) => `<button class="wide lv" data-check data-v="${v}" aria-pressed="${v === view}">${name}</button>`).join('')}
-    ${view === 'way' ? '<p class="legend"><span style="--dot:#7fd05a">The squad gets here</span><span style="--dot:#ffb13d">Never gets here</span><span style="--dot:#ff6a55">Look here</span></p>' : `<p>${ABOUT[view]}</p>`}</section>
+    <button class="wide" data-act="show-on">Show it on the level…</button>
     ${turned ? `<p>Uses turned or joined art until there is art of its own: ${turned}.</p>` : ''}`;
 }
 

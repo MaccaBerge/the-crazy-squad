@@ -1,5 +1,6 @@
 // Finds anything in the editor by everyday words: things to place, tools and settings. No screen, so it has tests.
 
+import type { CheckView } from './checkView';
 import { isLib, type LibId } from '../library/card';
 import { flora, MATERIALS } from '../world/painterly/pack';
 import type { Look } from '../world/levelFile';
@@ -8,7 +9,7 @@ import { CATALOGUE, homeOf, nameFor, nameIn, offered, placeables, toolOf, type C
 
 export type SettingsTab = 'sky' | 'weather' | 'sound' | 'look';
 /** Where the search leads. */
-export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; editor?: 'keys' | 'people' | 'mac'; art?: true; share?: true }
+export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; editor?: 'keys' | 'people' | 'mac'; art?: true; share?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
 
 /** The general words for each kind, on top of its name. */
@@ -72,12 +73,17 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['This Mac', 'github sign in out connect account art folder inbox update version shared project computer editor settings', { editor: 'mac' }],
   ['Share this level', 'approve ready send game older versions history publish review', { share: true }],
   ['Art library', 'assets new art inbox pictures submit import add chatgpt codex sprites', { art: true }],
-  ['Problems and the way', 'checks blocked wrong errors route walk heights', { checks: true }],
+  ['Problems', 'checks blocked wrong errors missing', { checks: true }],
+  ['Where the squad can walk', 'way route path blocked reach view', { over: 'way' }],
+  ['What blocks', 'feet collision blocking hitbox walls view', { over: 'feet' }],
+  ['What is in front', 'order depth behind sorting view', { over: 'order' }],
+  ['Heights', 'height levels cliffs steps view', { over: 'height' }],
+  ['How the dogs run', 'enemies routes chase view', { over: 'dogs' }],
 ];
 const OUTSIDE = (to: Place) => !!to.settings || to.mode === 'height' || to.mode === 'snow' || to.mode === 'plants';
 
 export function entries(look: Look, indoors: boolean): Entry[] {
-  const place = (to: Place) => (to.art ? 'Art library' : to.share ? 'Share' : to.editor ? 'Settings' : to.checks ? 'Checks' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
+  const place = (to: Place) => (to.art ? 'Art library' : to.share ? 'Share' : to.editor ? 'Settings' : to.checks ? 'Checks' : to.over ? 'View' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
   const make = (name: string, words: string, to: Place, kind = ''): Entry => ({ name, kind, words: `${words} ${place(to)}`, where: place(to), to });
   return [
     ...placeables().filter((k) => offered(k, indoors, look)).map((k) => make(nameFor(k, look), isLib(k) ? `art library ${flora(k).card!.words.join(' ')} ${flora(k).card!.group}` : WORDS[k], { mode: homeOf(k), thing: k }, KINDS[CATALOGUE[k].category])),
