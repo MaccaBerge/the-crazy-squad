@@ -4,6 +4,7 @@
 
 import { tileAt, type IsoGrid } from '../iso';
 import { blocks, FLORA, flora, floats, headOf, looksOf, MATERIALS, type FloraId } from './pack';
+import { finish, type Slices } from '../../slices';
 import { originX, placed, touched, type Planted } from './place';
 import { materialOf } from './soil';
 
@@ -111,7 +112,8 @@ function hides(tiles: ReadonlySet<number>, w: number, h: number, left: number, r
 }
 
 /** What grows on a grid with these settings: the same for the same number. One thing a tile, trees first. */
-export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, around: Around): Sprout[] {
+export const scatter = (g: IsoGrid, look: GroveLook, cells: Iterable<number>, around: Around): Sprout[] => finish(scatterSteps(g, look, cells, around));
+export function* scatterSteps(g: IsoGrid, look: GroveLook, cells: Iterable<number>, around: Around): Slices<Sprout[]> {
   const { w, h } = g, { seed, solids, shrubs, details, keepClear } = look, density = look.density / 100, cluster = look.cluster / 100, weight = PRESETS[look.preset];
   const occupied = new Set([...around.taken, ...around.guarded]), selected = new Set(cells), items: Sprout[] = [], roots = new Map<number, Root[]>(), kin = new Map<FloraId, Map<number, Planted[]>>(), more = added();
   /** Everything that stands near a point on the screen: nothing needs more room than a cell. */
@@ -132,7 +134,9 @@ export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, ar
   };
   around.standing.forEach(reserve);
   const candidates: { k: number; priority: number; t: Sprout }[] = [];
+  let done = 0;
   for (const c of [...selected].sort((a, b) => a - b)) {
+    if (++done % 3000 === 0) yield;
     const x = c % w, y = Math.floor(c / w), { m, edge, clear } = materialOf(g, x, y);
     if (clear && keepClear) continue;
     const roll = (k: number) => random(x, y, seed * 31 + k), X = 16 * (x - y), Y = 8 * (x + y + 1);
@@ -146,6 +150,7 @@ export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, ar
     candidates.push({ k, priority: roll(6), t: { kind: looks[Math.floor(roll(8) * looks.length)], x, y, dx: off(4), dy: off(5), flip: roll(7) < 0.5 && flora(kind).card?.mirror !== false } });
   }
   for (const { t } of candidates.sort((a, b) => b.k - a.k || b.priority - a.priority)) {
+    if (++done % 1000 === 0) yield;
     const a = FLORA.get(t.kind)!, p = placed(a, t), X = p.x - p.y, Y = (p.x + p.y) / 2, r = size(t.kind), high = tileAt(g, t.x, t.y)!.h;
     if (beside(X, Y, (q) => Math.hypot(q.X - X, q.Y - Y) < (q.r + r) * (q.r === 4 || r === 4 ? 0.65 : 1))) continue;
     const of = headOf(t.kind), apart = flora(of).card?.grows?.apart ?? 0;

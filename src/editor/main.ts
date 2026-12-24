@@ -33,6 +33,8 @@ import { airAct } from './airPanel';
 import { guardsOf, letGo, natured, startNature } from './nature';
 import { framed, readTurn, turned } from '../world/painterly/turn';
 import { TURNING } from './shapeTool';
+import { drawIdea } from './landPanel';
+import { bareSteps, enough, IDEAS, ideaSteps, landAct, landCells, landFor, landHint, letLandGo, startLand, wishes } from './landTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
 import { flora, headOf, isFlora, isMaterial, isSolidFlora, looksOf } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
@@ -106,7 +108,7 @@ function run(art: Art) {
   const saved = store.load(), levels = saved.levels, { tags } = saved;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], edited, refused);
-  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, eraser: startEraser(), fill: false, pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, eraser: startEraser(), fill: false, pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -119,10 +121,10 @@ function run(art: Art) {
     if (dusk !== isMaterial(o.ground) && o.ground !== 'water') o.ground = dusk ? 'trail' : 'path';
     if (o.ground === 'tall' && dusk) o.ground = 'trail';
     if (!offered(o.thing, indoors(), look)) (o.thing = dusk ? 'twilight-spruce' : 'spruce'), (o.armed = false);
-    letGo(o.nature), (o.watching = false);
+    letGo(o.nature), letLandGo(o.land), (o.watching = false);
     lastMode.land = 'ground';
     rail();
-    if (dusk && o.mode === 'snow') setMode('ground');
+    if (o.mode === (dusk ? 'snow' : 'random')) setMode('ground');
   }
   const pages = { keys: document.createElement('div'), people: document.createElement('div'), mac: document.createElement('div') }, more = new MoreMenu();
   const keys = new KeysDialog(pages.keys, $<HTMLDialogElement>('press'), localStorage, nameKeys), hub = window.desktop?.github && new Hub(window.desktop.github);
@@ -149,7 +151,7 @@ function run(art: Art) {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing) typed(), closePops(), void artBox.bring(files); });
 
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), showPanel(), sayHint(false), redraw());
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), showPanel(), sayHint(false), redraw());
   /** Several things are only chosen in Select, and while they are there. */
   function keepGroup() { if (!o.group.size) return; const all = new Set(doc.level.things); if (picked || o.mode !== 'select' || o.copying.stamp || o.copying.area || [...o.group].some((t) => !all.has(t))) o.group = new Set(); }
   /** Undo makes every thing anew. Those that were chosen stay it, as long as nothing came or went. */
@@ -159,7 +161,7 @@ function run(art: Art) {
     const { things } = doc.level;
     o.group = new Set(things.length === was.length && on.every((i) => i >= 0 && things[i].kind === was[i].kind) ? on.map((i) => things[i]) : []);
   }
-  const showPanel = () => panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : '');
+  const showPanel = () => { panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : ''); if (random()) hangIdeas(); };
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
   const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
 
@@ -329,7 +331,14 @@ function run(art: Art) {
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo;
   }
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };
-  function travel(step: 'undo' | 'redo') { if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; keepView(() => sameGroup(() => doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); }
+  function travel(step: 'undo' | 'redo') {
+    if (random() && step === 'undo' && (o.land.chosen !== undefined || o.land.cells.size)) {
+      const { land } = o;
+      if (land.chosen !== undefined) land.chosen = undefined; else land.cells = new Set(land.past.pop() ?? []);
+      return refresh();
+    }
+    if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; keepView(() => sameGroup(() => doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh();
+  }
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
@@ -366,6 +375,7 @@ function run(art: Art) {
   const ghostly = (key: string, level: Level | undefined, use?: 'preview') => { let all: Item[] | undefined; return { key, level, scene: level && painterly() ? sceneOf(level) : undefined, items: () => (all ??= level ? picture(level, art, use) : []) }; };
   const spot = (): Area | undefined => { const s = o.copying.stamp; return o.mode === 'select' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
   function ghostNow() {
+    if (random()) { if (o.land.chosen === undefined) ghost = undefined; return ghost?.level && { level: ghost.level, items: ghost.items, scene: ghost.scene }; }
     if (nature()) {
       const n = o.nature;
       if (!n.cells.size) return void (ghost = undefined);
@@ -383,6 +393,67 @@ function run(art: Art) {
     return ghost.level && { level: ghost.level, items: ghost.items, scene: ghost.scene };
   }
   let ghostOf: Stamp | undefined;
+
+  // ---------- ideas for the land ----------
+  /** The four that are being made or are there. `made`: the levels they would give. In a gigantic level only the one that is tried on is kept. */
+  let ideas: { key: string; pics: (HTMLCanvasElement | undefined)[]; made: (Level | undefined)[]; at: number; work?: Slices<{ level: Level; woods?: number[] }>; since: number } | undefined, making = 0;
+  /** What to make next: the one that is tried on, then the pictures. */
+  const nextIdea = () => { const i = ideas!, { chosen } = o.land; return chosen !== undefined && !i.made[chosen] ? chosen : i.pics.findIndex((p) => !p); };
+  /** New wishes, new ideas: they start over whenever something they are made from has changed. */
+  function freshIdeas() {
+    if (!random()) return void ((ideas = undefined), o.land.ready.clear());
+    if (drag) return;
+    const { land } = o, key = wishes(land, nameNow());
+    if (ideas?.key !== key) {
+      land.full = !enough(land, doc.level), land.ready.clear();
+      if (land.full) land.chosen = undefined;
+      ideas = { key, pics: Array(IDEAS).fill(undefined), made: Array(IDEAS).fill(undefined), at: -1, since: performance.now() };
+    }
+    if (!land.full && !making) making = requestAnimationFrame(makeIdeas);
+    tryOn();
+  }
+  /** In a gigantic level a picture shows the land alone, and what grows there follows once it is tried on. */
+  function* ideaWork(l: Level, idea: number): Slices<{ level: Level; woods?: number[] }> {
+    if (l.grid.w * l.grid.h <= AT_ONCE || o.land.chosen === idea) return { level: yield* ideaSteps(l, o.land, idea) };
+    const { level, groves } = yield* bareSteps(l, o.land, idea);
+    return { level, woods: groves[0]?.cells };
+  }
+  /** Goes on with them a little in every frame, so nothing stops meanwhile. */
+  function makeIdeas() {
+    making = 0;
+    if (!ideas || !random() || playing) return;
+    const again = () => { making = requestAnimationFrame(makeIdeas); };
+    if (drag || performance.now() - ideas.since < 120) return again(); // a slider is on its way
+    const now = ideas, next = nextIdea(), l = doc.level;
+    if (next < 0) return;
+    if (now.at !== next) (now.at = next), (now.work = ideaWork(l, next));
+    const done = goOn(now.work!, 11);
+    if (!done) return again();
+    now.at = -1, now.work = undefined;
+    if (!now.pics[next]) drawIdea((now.pics[next] = document.createElement('canvas')), done.value.level, (colours ??= coloursOf(art)), landCells(o.land), done.value.woods);
+    if (l.grid.w * l.grid.h <= AT_ONCE || (o.land.chosen === next && !done.value.woods)) now.made[next] = done.value.level;
+    hangIdeas(next);
+    if (o.land.chosen === next) tryOn(), showPanel(), redraw();
+    if (nextIdea() >= 0) again();
+  }
+  /** Shows the level as it would be. Until that is worked out, what showed before stays. */
+  function tryOn() {
+    const { land } = o, level = land.chosen === undefined ? undefined : ideas?.made[land.chosen];
+    land.ready = new Set(level ? [land.chosen!] : []);
+    const key = `${ideas?.key.length}.${land.look.seed + land.page * IDEAS + (land.chosen ?? 0)}.${nameNow()}`;
+    if (level && ghost?.level !== level) ghost = ghostly(`${key}.${++tries}`, level);
+  }
+  let tries = 0;
+  /** Puts the pictures on their buttons. */
+  function hangIdeas(only?: number) {
+    $('side').querySelectorAll<HTMLCanvasElement>('canvas[data-art^="land-idea:"]').forEach((c, i) => {
+      const pic = ideas?.pics[i];
+      if (only !== undefined && i !== only) return;
+      c.classList.toggle('making', !pic);
+      (c.width = 264), (c.height = 160);
+      if (pic) c.getContext('2d')!.drawImage(pic, 0, 0);
+    });
+  }
 
   /** Where the squad can walk, worked out again when the level changes. On a level so big that it takes a while, once a stroke is done. */
   let checked: Checked | undefined, looking: { version: number; work: Slices<Checked>; took: number } | undefined, wrong: Unfinished[] = [], over: CheckView | undefined, byChecks = false, wayOf = -1, wayTook = 0, glance = 0;
@@ -451,6 +522,8 @@ function run(art: Art) {
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
   /** Planting an area of a Painterly Twilight level. */
   const nature = () => o.mode === 'plants' && painterly();
+  /** A landscape that makes itself. */
+  const random = () => o.mode === 'random' && painterly() && !o.side;
   let last = -1; // the step of the clock that was drawn last
   let watched = 0; // when the day began that is being watched
   const hourNow = (now: number) => (o.watching ? (doc.whole.light.time + (now - watched) / 1000) % 24 : undefined);
@@ -584,12 +657,13 @@ function run(art: Art) {
     if (drag?.kind === 'band' && drag.far) square(origin, drag.from, drag.to);
     if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
     // The two that matter most stay findable, also behind a tree.
-    for (const t of painterly() ? scene().places.signs : things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
+    for (const t of painterly() ? (random() && ghost?.scene ? ghost.scene : scene()).places.signs : things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
     if (o.mode === 'story' || setter(picked) === 'story') story(origin);
     if (o.mode === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (o.mode === 'goals' || setter(picked) === 'goals') secrets(origin);
     if (o.mode === 'effects' || isSound(picked?.kind)) sounds(origin);
     if (nature()) natural(origin);
+    if (random() && o.land.cells.size && shown === doc.level) border(origin, [...o.land.cells].map((c) => ({ x: c % g.w, y: Math.floor(c / g.w) })), '#ffffffd0', '#ffffff14', 1.5);
     if (copying()) {
       const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
       if (a) fence(origin, shown.grid, a, no ? '#ff8d78' : '#fff', no ? '#d2452f50' : o.copying.stamp ? '#ffffff14' : '#ffffff24');
@@ -600,6 +674,7 @@ function run(art: Art) {
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
     else if (nature()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
+    else if (random()) { if (o.land.where === 'area' && shown === doc.level) border(origin, reach(hover), '#fff', '#ffffff24', 2); }
     else if (planter()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (placing()) {
       // What stands free of the grid shows itself where it will stand, so no tile lights up. Only where it can't go one does.
@@ -827,7 +902,7 @@ function run(art: Art) {
   const filling = () => o.fill && !indoors();
   /** The Plants tool, when it works on the level. */
   const planter = () => o.mode === 'plants' && o.plants.show === 'plant';
-  const reach = (h: Hover): Cell[] => nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.mode === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.mode === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.mode === 'ground' || o.mode === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
+  const reach = (h: Hover): Cell[] => random() ? brush(doc.level.grid, h, o.land.wide) : nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.mode === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.mode === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.mode === 'ground' || o.mode === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
   /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
   const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level), hover.off);
@@ -842,7 +917,7 @@ function run(art: Art) {
   let touching = false; // a finger is no fine point
   /** The thing a click here would pick, take away or answer with. */
   function target(): Thing | undefined {
-    if (!mouse || moving() || o.side === 'level' || drag || carry || space || nature() || o.copying.stamp && o.mode === 'select') return;
+    if (!mouse || moving() || o.side === 'level' || drag || carry || space || nature() || random() || o.copying.stamp && o.mode === 'select') return;
     const t = gripped(mouse) ? undefined : aimed();
     if (!t) return;
     if (o.aim) return hover && o.aim.what !== 'walk' && o.aim.what !== 'from' && !cant(hover) ? t : undefined;
@@ -1008,7 +1083,7 @@ function run(art: Art) {
     if (o.mode === 'ground' && !indoors()) { const { grid: g } = doc.level; fillHoles(doc.level, o.fill ? (isHole(tileAt(g, h.x, h.y)) ? sameGround(g, h) : []) : brush(g, h, o.size)); }
     lay(h);
   }
-  const lay = (h: Hover) => nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? paintSoil(doc.level, reach(h), o.ground, dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []) : paintRiver(doc.level, reach(h), o.soak)) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
+  const lay = (h: Hover) => random() ? reach(h).forEach((c) => { const k = c.y * doc.level.grid.w + c.x; if (o.land.how === 'less') o.land.cells.delete(k); else o.land.cells.add(k); }) : nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? paintSoil(doc.level, reach(h), o.ground, dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []) : paintRiver(doc.level, reach(h), o.soak)) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
   // ---------- several things at once ----------
   let choosing = false; // ⌘ or Ctrl is held in Select: the pointer chooses
   const slip = { x: 0, y: 0 }; // how far the pointer has run ahead of what it drags, with ⌥ held
@@ -1086,6 +1161,9 @@ function run(art: Art) {
       if (picked) doc.begin();
       return refresh();
     }
+    // A picture that is tried on is only looked at. So is a level that changes as a whole.
+    if (random() && (o.land.where === 'level' || o.land.chosen !== undefined)) return void (drag = { kind: 'pan', last: at });
+    if (random()) return o.land.past.push([...o.land.cells]), lay(h), void (drag = { kind: 'paint', last: at, height }), redraw();
     if (o.mode === 'plants' && !planter() && !nature()) return void (drag = { kind: 'pan', last: at });
     if (picked) (picked = undefined), refresh();
     doc.begin();
@@ -1169,7 +1247,7 @@ function run(art: Art) {
     if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
     drag = undefined;
     doc.commit();
-    if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || o.mode === 'erase' || placed) refresh();
+    if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || o.mode === 'random' || o.mode === 'erase' || placed) refresh();
     redraw();
   }
   function cancel() { typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
@@ -1343,6 +1421,13 @@ function run(art: Art) {
     if (picked && what === 'art-card') return openArt(picked.kind.slice(4));
     if (picked && isFlora(picked.kind) && floraAct(doc, picked, what, v)) return void (clearTimeout(typing), (typing = setTimeout(typed, 700)));
     if (picked && what === 'nudge') nudge(picked, v);
+    if (random() && what.startsWith('land-')) {
+      const first = what === 'land-idea' && o.land.chosen === undefined && o.land.where === 'level', { chosen } = o.land;
+      landAct(doc, o.land, what, v, chosen === undefined ? undefined : ideas?.made[chosen]);
+      if (held) return;
+      if (first) fit();
+      return refresh();
+    }
     if (what === 'soak') o.soak = !o.soak;
     if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
     if (nature()) natureAct(doc, o.nature, what, v), ghostNow();
@@ -1436,7 +1521,7 @@ function run(art: Art) {
     sayHint(), refresh(), chip();
   }
   function setTab(v: string) {
-    if (v === 'single' || v === 'ground' || v === 'height' || v === 'snow') return setMode(v);
+    if (v === 'single' || v === 'ground' || v === 'height' || v === 'random' || v === 'snow') return setMode(v);
     (o.plants.show = v === 'wild' ? 'wild' : 'plant'), (planting = undefined);
     natureAct(doc, o.nature, 'nat-show', v === 'keep' ? 'keep' : 'plant');
     setMode('plants');
@@ -1485,7 +1570,7 @@ function run(art: Art) {
   /** `again`: also when it says the same, over a message that is shown there. */
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
-    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') });
+    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : random() ? landHint(o.land, keys.first('plant')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') });
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
   }
@@ -1531,7 +1616,7 @@ function run(art: Art) {
   let tucked = false; // Select's panel was folded away, and stays that way
   function setMode(mode: Mode, keepsCopy = false) {
     if (o.mode === 'select') tucked = o.mini === 'by hand';
-    if (mode !== o.mode) (planting = undefined), letGo(o.nature), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
+    if (mode !== o.mode) (planting = undefined), letGo(o.nature), letLandGo(o.land), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
     quiet(), (o.watching = false), (o.side = undefined);
     if (!keepsCopy) o.copying = { ground: o.copying.ground };
     o.mode = mode;
@@ -1714,7 +1799,7 @@ function run(art: Art) {
     if (m === 'shareall') levels.forEach((_, i) => shared.share(i)), void shared.now();
     if (m === 'bring') try { await shared.do('POST', `levels/${v}/away`, { away: false }); } catch (err) { said = (err as Error).message; }
     if (m === 'sizes') sizing = !sizing;
-    if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!), true);
+    if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!), true), setMode('random'); // an empty level starts with ideas for its land
     if (m === 'game') try { add(await gameLevel(v!), true); } catch (err) { said = (err as Error).message; }
     menu();
   });
@@ -1852,6 +1937,7 @@ function run(art: Art) {
   const step = (now: number, by: number) => [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(now) + by))];
   function resizeBrush(by: number) {
     if (o.mode === 'erase') o.eraser.size = sizeBeside(o.eraser.size, by);
+    else if (random()) o.land.wide = step(o.land.wide, by);
     else if (o.mode === 'plants') { const n = nature() ? o.nature : o.plants; n.wide = step(n.wide, by); }
     else (o.fill = false), (o.size = Math.max(1, Math.min(5, o.size + by * 2)));
     refresh();
@@ -1868,7 +1954,7 @@ function run(art: Art) {
     'tool-goals': tool('goals'), 'tool-story': tool('story'), 'tool-effects': tool('effects'), 'tool-erase': tool('erase'),
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
-    plant: () => (nature() && o.nature.cells.size ? act('nat-plant', '') : false),
+    plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : false),
     duplicate: () => { if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: () => { if (o.group.size) groupAct('group-less'); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveNow, find: seekOut,
@@ -1902,6 +1988,8 @@ function run(art: Art) {
     else if (!drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
     else if (copying() && !drag) hold(undefined);
     else if (o.group.size && !drag) gather([]);
+    else if (random() && !drag && o.land.chosen !== undefined) (o.land.chosen = undefined), refresh();
+    else if (random() && !drag && o.land.cells.size) letLandGo(o.land), refresh();
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
     else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), takeUp(false)), refresh();
   });

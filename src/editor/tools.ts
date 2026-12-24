@@ -10,7 +10,7 @@ import type { Placeable } from './edit';
 
 export type ToolId = 'select' | 'land' | 'nature' | 'build' | 'enemies' | 'goals' | 'story' | 'effects' | 'erase';
 /** What a tool is doing. Land and Nature do several things, one behind each tab. */
-export type Mode = Exclude<ToolId, 'land' | 'nature'> | 'ground' | 'height' | 'snow' | 'plants' | 'single';
+export type Mode = Exclude<ToolId, 'land' | 'nature'> | 'ground' | 'height' | 'random' | 'snow' | 'plants' | 'single';
 
 /** In the order a level is built. A line in the row stands before each `group`. The number keys follow this order. */
 export const TOOLS: { id: ToolId; name: string; icon: string; group?: true }[] = [
@@ -25,7 +25,7 @@ export const TOOLS: { id: ToolId; name: string; icon: string; group?: true }[] =
   { id: 'erase', name: 'Erase', icon: '<path d="m9 19-5-5L14 4l6 6-9 9zM8.5 9.5l6 6M9 19h11"/>', group: true },
 ];
 
-const TOOL_OF: Partial<Record<Mode, ToolId>> = { ground: 'land', height: 'land', snow: 'land', plants: 'nature', single: 'nature' };
+const TOOL_OF: Partial<Record<Mode, ToolId>> = { ground: 'land', height: 'land', random: 'land', snow: 'land', plants: 'nature', single: 'nature' };
 export const toolOf = (m: Mode): ToolId => TOOL_OF[m] ?? (m as ToolId);
 
 /** Inside a building Land lays the floor, and nothing grows. */
@@ -36,6 +36,7 @@ const HINTS: Record<Mode, string> = {
   select: 'Click something to change it|⇧ drag copies|⌘ drag chooses several',
   ground: 'Drag to paint|⌥ click uses what is under the pointer',
   height: 'Hold and drag up or down|⇧ click lowers one step',
+  random: 'Pick one of the pictures on the right to try it',
   snow: 'Drag to paint snow|⌥ click uses the depth under the pointer',
   plants: 'Drag to plant. The plants follow the settings after',
   single: 'Pick something on the right, or click one that is there',

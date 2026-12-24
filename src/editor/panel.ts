@@ -6,6 +6,8 @@ import { isAir } from '../world/painterly/air';
 import { isLib } from '../library/card';
 import { headOf, isFlora, isMaterial, MATERIALS, MISSING } from '../world/painterly/pack';
 import { airPanel } from './airPanel';
+import type { LandOptions } from './landTool';
+import { landPanel } from './landPanel';
 import type { NatureOptions } from './nature';
 import { drawGround, floraPanel, keepPanel, MATERIAL_NAMES, naturePanel } from './naturePanel';
 import type { SnowDepth } from '../world/snow';
@@ -63,6 +65,7 @@ export interface Options {
   floor: boolean; // inside a building: lay floor, or take it up
   plants: PlantOptions;
   nature: NatureOptions; // planting an area in a Painterly Twilight level
+  land: LandOptions; // a landscape that makes itself
   soak: boolean; // painterly: water makes the ground beside it wet
   watching?: boolean; // painterly: a day passes in the view, as a preview
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
@@ -119,7 +122,7 @@ export class Panel {
   private tool(o: Options, l: Level): string {
     switch (o.mode) {
       case 'select': return this.select(o, l);
-      case 'ground': case 'height': case 'snow': return l.room ? this.floor(o) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...(l.look === 'painterly' ? [] : [['snow', 'Snow']] as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l.look) : snowPanel(o, l, this.brush(o))}`;
+      case 'ground': case 'height': case 'random': case 'snow': return l.room ? this.floor(o) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...((l.look === 'painterly' ? [['random', 'Random']] : [['snow', 'Snow']]) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l.look) : o.mode === 'random' ? landPanel(o.land) : snowPanel(o, l, this.brush(o))}`;
       case 'plants': case 'single': return this.nature(o, l);
       case 'build': return this.build(o, l);
       case 'enemies': return enemyPalette(l, o.armed ? o.thing : undefined);
@@ -214,6 +217,7 @@ export class Panel {
     const [act, v, colour] = c.dataset.art!.replace(':lib:', ':lib|').split(':').map((s) => s.replace('lib|', 'lib:')), a = this.art, ctx = () => c.getContext('2d')!;
     const put = (cut: Cut, x = 0, y = 0) => ctx().drawImage(cut.img, cut.x, cut.y, cut.w, cut.h, x, y, cut.w, cut.h);
     const size = (w: number, h: number, shown: number) => { c.width = w; c.height = h; c.style.height = `${shown}px`; };
+    if (act === 'land-idea') return; // main.ts draws them, one after the other
     if (act === 'stamp') {
       const s = v === 'hand' ? o.copying.stamp! : o.stamps[+v];
       miniature(c, asLevel(s), a, v === 'hand' ? 400 : 200, v === 'hand' ? 240 : 128);

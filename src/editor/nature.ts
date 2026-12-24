@@ -1,10 +1,11 @@
 // The nature brush of the Painterly Twilight, on a level: an area to plant, what would grow there before it does, and the
 // areas planted earlier, which can be grown again. What grows where is world/painterly/groves.ts. No screen.
 
+import { finish, type Slices } from '../slices';
 import { isHole, tileAt, type IsoTile } from '../world/iso';
 import { isDog, footprint, walls, type Level, type Thing } from '../world/levelFile';
 import { isAir } from '../world/painterly/air';
-import { DEFAULT_GROVE, scatter, type Around, type Grove, type GroveLook, type Sprout } from '../world/painterly/groves';
+import { DEFAULT_GROVE, scatterSteps, type Around, type Grove, type GroveLook, type Sprout } from '../world/painterly/groves';
 import { isFlora, isSolidFlora, type FloraId } from '../world/painterly/pack';
 import { groundReached, solidOn, Walked } from '../world/way';
 
@@ -60,7 +61,7 @@ export function aroundOf(l: Level, id?: number, box?: Box): Around {
 /** Something that opens a way when the squad gets to it. */
 const opensWays = (t: Thing) => !!t.opens?.length || !!t.scene?.steps.some((s) => s.do === 'open');
 /** Takes away the new trees and boulders that would close a way the squad has now. `keep`: where to keep what is worked out about the level. */
-function keepWays(l: Level, id: number | undefined, sprouts: Sprout[], box: Box, keep?: { n: NatureOptions; key: string }): Sprout[] {
+function* keepWays(l: Level, id: number | undefined, sprouts: Sprout[], box: Box, keep?: { n: NatureOptions; key: string }): Slices<Sprout[]> {
   const start = l.things.find((t) => t.kind === 'start');
   if (!start || !sprouts.some((s) => isSolidFlora(s.kind))) return sprouts;
   const { w, h } = l.grid, kept = () => l.things.filter((t) => !isGrown(t, id));
@@ -75,23 +76,31 @@ function keepWays(l: Level, id: number | undefined, sprouts: Sprout[], box: Box,
     walked.about(box.x0, box.y0, box.x1, box.y1), (closed = (solids) => walked.closed(solids));
   }
   let now = sprouts;
-  for (let i = 0; i < 24; i++) {
+  for (let i = 0; i < 40; i++) {
+    yield;
     const solids = now.filter((s) => isSolidFlora(s.kind)), lost = closed(solids);
     if (!lost) return now;
     // The one that touches both sides of the gap goes; without one, any that touches what was cut off.
     const touch = (s: Sprout, is: (k: number) => boolean) => solidTilesNear(s, w, h).some(is);
     const wall = solids.find((s) => touch(s, lost.cut) && touch(s, lost.open)) ?? solids.find((s) => touch(s, lost.cut));
     if (!wall) return now;
-    now = now.filter((s) => s !== wall);
+    // After a while several go at once, far from each other: a large area can have many such gaps.
+    const go = new Set([wall]);
+    if (i > 7) for (const s of solids) if (touch(s, lost.cut) && [...go].every((g) => Math.max(Math.abs(g.x - s.x), Math.abs(g.y - s.y)) > 12)) go.add(s);
+    now = now.filter((s) => !go.has(s));
   }
   return now.filter((s) => !isSolidFlora(s.kind));
 }
 const solidTilesNear = (s: Sprout, w: number, h: number) => [...solidOn([s], w, h)].flatMap((k) => [-1, 0, 1].flatMap((dy) => [-1, 0, 1].map((dx) => k + dy * w + dx)));
 
 /** What would grow in the area with these settings. */
-export function growth(l: Level, look: GroveLook, cells: Iterable<number>, id?: number, keep?: { n: NatureOptions; key: string }): Sprout[] {
+export const growth = (l: Level, look: GroveLook, cells: Iterable<number>, id?: number, keep?: { n: NatureOptions; key: string }): Sprout[] => finish(growthSteps(l, look, cells, id, keep));
+function* growthSteps(l: Level, look: GroveLook, cells: Iterable<number>, id?: number, keep?: { n: NatureOptions; key: string }): Slices<Sprout[]> {
   const { w, h } = l.grid, on = [...cells], box = boxOf(on, w, h);
-  return on.length ? keepWays(l, id, scatter(l.grid, look, on, aroundOf(l, id, wider(box, REACH, w, h))), box, keep) : [];
+  if (!on.length) return [];
+  const around = aroundOf(l, id, wider(box, REACH, w, h));
+  yield;
+  return yield* keepWays(l, id, yield* scatterSteps(l.grid, look, on, around), box, keep);
 }
 
 const thingOf = ({ kind, x, y, dx, dy, flip }: Sprout, id?: number): Thing => ({ kind, x, y, ...(flip ? { flip } : {}), ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(id === undefined ? {} : { made: id }) });
@@ -103,8 +112,9 @@ export function natured(l: Level, n: NatureOptions, key?: string): Level {
 }
 
 /** Plants an area, or grows one again. Returns its number. */
-export function plantGrove(l: Level, look: GroveLook, cells: Iterable<number>, was?: number): number {
-  const id = was ?? l.things.reduce((n, t) => Math.max(n, t.made ?? 0), (l.groves ?? []).reduce((n, g) => Math.max(n, g.id), 0)) + 1, on = [...cells].sort((a, b) => a - b), sprouts = growth(l, look, on, was);
+export const plantGrove = (l: Level, look: GroveLook, cells: Iterable<number>, was?: number): number => finish(plantSteps(l, look, cells, was));
+export function* plantSteps(l: Level, look: GroveLook, cells: Iterable<number>, was?: number): Slices<number> {
+  const id = was ?? l.things.reduce((n, t) => Math.max(n, t.made ?? 0), (l.groves ?? []).reduce((n, g) => Math.max(n, g.id), 0)) + 1, on = [...cells].sort((a, b) => a - b), sprouts = yield* growthSteps(l, look, on, was);
   l.things = [...l.things.filter((t) => !isGrown(t, was)), ...sprouts.map((s) => thingOf(s, id))];
   const grove: Grove = { ...look, id, version: 1, cells: on }, all = l.groves ?? [];
   l.groves = all.some((g) => g.id === id) ? all.map((g) => (g.id === id ? grove : g)) : [...all, grove];
