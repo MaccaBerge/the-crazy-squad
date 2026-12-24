@@ -1,6 +1,6 @@
 // The shapes that say which ground nobody walks through: blocks, rounds, areas drawn point by point, and walls along a line.
 // Points can be rounded, and the line then bends through them. All in tiles from the foot: x towards the lower right, y towards
-// the lower left. The game knows circles only (`circlesIn`), so any shape works there. No screen.
+// the lower left. The game blocks by their outline (`outlineOf`, world/blocks.ts). No screen.
 
 export type Point = [x: number, y: number, round?: 1];
 /** From x, from y, to x, to y. */
@@ -86,10 +86,10 @@ export const boundsIn = (all: readonly P[]): Box => (all.length ? [Math.min(...a
 /** How far they go from the foot, each way. */
 export const around = (all: readonly Solid[]): Box => boundsIn(all.flatMap(outlineOf));
 
-// ---------- as the game knows it ----------
+// ---------- filled with small pieces, for the drawing order ----------
 
 const TILE = 16, R = 5; // px: what the game's trunks measure
-const CLOSE = 3; // px between circles along an edge, so that whoever glides along it finds no notches
+const CLOSE = 3; // px between circles along an edge, so that its edge comes out even
 /** The middles of the circles that fill a block round the foot, in px. */
 export function circles([w, h]: readonly number[], apart = 9): number[][] {
   if (!w || !h) return [];
@@ -133,7 +133,7 @@ function filled(edge: readonly P[]): number[][] {
   return out.map((p) => [...p]);
 }
 const known = new WeakMap<Solid, number[][]>(); // the shapes are never changed, only replaced
-/** The circles nobody walks through, in px from the foot. */
+/** Circles that fill it, in px from the foot. Only what is drawn before and after goes by them (`blocksIn`), not what blocks. */
 export function circlesIn(s: Solid): number[][] {
   let all = known.get(s);
   if (!all) {

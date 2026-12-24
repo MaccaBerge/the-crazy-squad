@@ -4,7 +4,7 @@
 import type { Flora, FloraCategory } from '../world/painterly/pack';
 import { extent, readAction, readBend, readCast, readEffects, readFloor, readGrowth, readHum, readLights, readMask, readSolid, shapesOf, writeAction, writeCast, writeEffects, writeGrowth, writeHum, writeLights, type Action, type Cast, type Effect, type Glow, type Growth, type Hum } from './extras';
 import type { Mask } from './mask';
-import { circlesIn, type Solid } from './shapes';
+import { around, type Solid } from './shapes';
 
 export const GROUPS = ['tree', 'bush', 'plant', 'stone', 'wood', 'prop', 'building'] as const;
 export type Group = (typeof GROUPS)[number];
@@ -113,15 +113,17 @@ export function cardText(c: Card): string {
 }
 
 const CATEGORY: Record<Group, FloraCategory> = { tree: 'tree', bush: 'understory', plant: 'detail', stone: 'stone', wood: 'deadwood', prop: 'prop', building: 'building' };
+const TRUNK_WIDE = 0.625; // tiles: what is no wider only has its own tile
 const LOW = 14; // px: shorter than this, and whoever walks there is drawn over it
 
 /** As the game and the editor know it. */
 export function toFlora(c: Card): Flora {
   const bounds = c.shows ?? [0, 0, ...c.frame];
+  const shapes = shapesOf(c), [l, t, r, b] = around(shapes);
   const tall = Math.max(0, c.foot[1] - bounds[1]), low = c.lies || (!c.blocks[0] && !c.floor && tall <= LOW);
   return {
     id: libId(c.id), category: CATEGORY[c.group], sheet: 'library', w: c.frame[0], h: c.frame[1], sx: 0, sy: 0, anchor: c.foot, bounds,
-    layer: low ? 'ground' : 'standing', collision: shapesOf(c).flatMap(circlesIn) as [number, number][], height: c.cover ? Math.max(16, Math.min(64, tall)) : c.blocks[0] ? Math.min(10, tall) : 0,
+    layer: low ? 'ground' : 'standing', collision: [], shapes, wide: shapes.length > 1 || Math.max(r - l, b - t) > TRUNK_WIDE, height: c.cover ? Math.max(16, Math.min(64, tall)) : c.blocks[0] ? Math.min(10, tall) : 0,
     fade: !low && tall > 24 && c.fades, canopy: c.group === 'tree', wind: c.sways, card: c,
   };
 }

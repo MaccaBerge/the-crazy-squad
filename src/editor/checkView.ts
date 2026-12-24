@@ -5,12 +5,13 @@
 import { IsoNavigation } from '../ai/isoNavigation';
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, STEP, surfaceZ, tileAt, type IsoTile, type Trunk } from '../world/iso';
+import { project, STEP, surfaceZ, tileAt, type IsoTile } from '../world/iso';
 import { tilesIn } from '../world/near';
 import { finish, type Slices } from '../slices';
 import { closerSteps, dogRouteSteps, madeDo, trunksIn, type DogRoute } from '../world/checks';
 import { walls, type Level } from '../world/levelFile';
-import { surveySteps, type Way } from '../world/way';
+import { standsInTheWay, surveySteps, type Way } from '../world/way';
+import { linesIn, linesOf, partOf, type Lines } from './blockLines';
 import type { Camera } from './camera';
 import type { Item } from './picture';
 import { findingsList } from './wayView';
@@ -20,11 +21,11 @@ import { heading } from './widgets';
 export const VIEWS = { way: 'Where the squad can walk', feet: 'What blocks', order: 'What is in front', height: 'Heights', dogs: 'How the dogs run' } as const;
 export type CheckView = keyof typeof VIEWS;
 const ABOUT: Record<CheckView, string> = {
-  way: '', feet: 'Red is where nobody can put their feet. Rings are trunks and stones.', order: 'Everything is drawn in the order of its number, from the dot at its foot. The highest is in front.',
+  way: '', feet: 'Red is where nobody can put their feet. The yellow line is the edge of what is in the way.', order: 'Everything is drawn in the order of its number, from the dot at its foot. The highest is in front.',
   height: 'How many steps up the land is. Lines show edges that need stairs.', dogs: 'How each dog would run to the start, past everything in its way.',
 };
 
-export interface Checked { way: Way; routes: DogRoute[]; level: Level; feet?: { nav: IsoNavigation; trunks: Trunk[]; bits: Map<number, number> } }
+export interface Checked { way: Way; routes: DogRoute[]; level: Level; feet?: { nav: IsoNavigation; lines: Lines; bits: Map<number, number> } }
 /** Everything that is wrong with a level: what stops the squad first. */
 export function* checkSteps(l: Level): Slices<Checked> {
   const way = yield* surveySteps(l), routes = yield* dogRouteSteps(l), more = yield* closerSteps(l, way, routes);
@@ -54,7 +55,7 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Check
   const seen = ([x, y]: readonly [number, number]) => x > -60 && y > -60 && x < cam.w + 60 && y < cam.h + 60;
   const face = (to: Path2D, x: number, y: number, size = TILE, z = tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE))!.h * STEP) => { [[0, 0], [size, 0], [size, size], [0, size]].forEach(([dx, dy], i) => { const p = at(x + dx, y + dy, z); if (i) to.lineTo(...p); else to.moveTo(...p); }); to.closePath(); };
   // Only what is on screen: the rest of a big level costs nothing.
-  const shown = (visit: (t: IsoTile, x: number, y: number) => void) => tilesIn(g, { left: -origin.x / s, top: -origin.y / s, right: (cam.w - origin.x) / s, bottom: (cam.h - origin.y) / s }, (x, y) => visit(tileAt(g, x, y)!, x, y));
+  const shown = (visit: (t: IsoTile, x: number, y: number) => void) => tilesIn(g, partOf(origin, s, cam.w, cam.h), (x, y) => visit(tileAt(g, x, y)!, x, y));
   if (view === 'height') {
     const tops = HEIGHTS.map(() => new Path2D()), edges = new Path2D();
     shown((t, x, y) => {
@@ -71,7 +72,7 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Check
   }
   if (view === 'feet') {
     // Tried out every 4 px, with a dog's or a squad member's feet, as the game does.
-    const { nav, trunks, bits } = (c.feet ??= (() => { const trunks = trunksIn(l); return { nav: new IsoNavigation(walls(l), trunks), trunks, bits: new Map() }; })()), no = new Path2D(), n = 4;
+    const { nav, lines, bits } = (c.feet ??= { nav: new IsoNavigation(walls(l), trunksIn(l)), lines: linesOf(l, l.things.filter(standsInTheWay)), bits: new Map() }), no = new Path2D(), n = 4;
     // What a tile is like is worked out when it comes on screen, a bit for each of its 16 spots.
     if (s >= 0.4) shown((_, x, y) => {
       const k = y * g.w + x;
@@ -80,7 +81,7 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Check
       if (bit === 65535) face(no, x * TILE, y * TILE); else if (bit) for (let i = 0; i < n * n; i++) if (bit & (1 << i)) face(no, x * TILE + (i % n) * TILE / n, y * TILE + Math.floor(i / n) * TILE / n, TILE / n);
     });
     (ctx.fillStyle = `${RED}78`), ctx.fill(no);
-    for (const t of trunks) { const [x, y] = at(t.x, t.y, t.z); if (!seen([x, y])) continue; const r = 5 * Math.SQRT2 * s; ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7), (ctx.strokeStyle = '#ffd75e'), (ctx.lineWidth = 1.5 * dpr), ctx.stroke(); }
+    (ctx.strokeStyle = '#ffd75e'), (ctx.lineWidth = 2 * dpr), (ctx.lineJoin = 'round'), ctx.stroke(linesIn(lines, partOf(origin, s, cam.w, cam.h), at)), (ctx.lineJoin = 'miter');
   }
   if (view === 'order') {
     let n = 0;

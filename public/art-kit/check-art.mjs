@@ -73,37 +73,6 @@ var CLEAR = {
 	sunDir: 0
 };
 ({ ...CLEAR }), { ...CLEAR }, { ...CLEAR }, { ...CLEAR }, { ...CLEAR }, { ...CLEAR };
-/** The colours a lamp can burn in. `on`: what its full light multiplies the art by. `air`: the glow round the flame. */
-var LAMP_COLOURS = {
-	amber: {
-		on: 16767395,
-		air: 16751164
-	},
-	white: {
-		on: 16054015,
-		air: 14674175
-	},
-	red: {
-		on: 16748416,
-		air: 16730680
-	},
-	pink: {
-		on: 16754392,
-		air: 16735412
-	},
-	violet: {
-		on: 13215487,
-		air: 10116351
-	},
-	blue: {
-		on: 9749247,
-		air: 4885759
-	},
-	green: {
-		on: 11137184,
-		air: 5822560
-	}
-};
 // src/library/shapes.ts
 var WIDE = [.1, 2];
 var isBox = (s) => Array.isArray(s);
@@ -200,6 +169,37 @@ var boundsIn = (all) => all.length ? [
 ];
 /** How far they go from the foot, each way. */
 var around = (all) => boundsIn(all.flatMap(outlineOf));
+/** The colours a lamp can burn in. `on`: what its full light multiplies the art by. `air`: the glow round the flame. */
+var LAMP_COLOURS = {
+	amber: {
+		on: 16767395,
+		air: 16751164
+	},
+	white: {
+		on: 16054015,
+		air: 14674175
+	},
+	red: {
+		on: 16748416,
+		air: 16730680
+	},
+	pink: {
+		on: 16754392,
+		air: 16735412
+	},
+	violet: {
+		on: 13215487,
+		air: 10116351
+	},
+	blue: {
+		on: 9749247,
+		air: 4885759
+	},
+	green: {
+		on: 11137184,
+		air: 5822560
+	}
+};
 // src/library/mask.ts
 var SIDES = ["over", "under"];
 /** How far a shape may reach round the picture, in px. */

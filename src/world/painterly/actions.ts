@@ -8,16 +8,17 @@ import { outlineOf } from '../../library/shapes';
 import type { Vec } from '../../movement';
 import { LINE } from '../story';
 import { TILE } from '../constants';
-import { isHole, roundGap, surfaceZ, tileAt, type IsoGrid, type Trunk } from '../iso';
+import { apart, feetGap, gap, nearest, soleOf, type Body } from '../blocks';
+import { isHole, surfaceZ, tileAt, trunksNear, type IsoGrid, type Trunk } from '../iso';
 import type { Sprout } from './groves';
-import { andLater, FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
+import { andLater, blocks, FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 import { placed, touched } from './place';
 
 export const BLOW = 10; // damage that counts as one ordinary blow
 export const REACH = { use: 18, take: 10 } as const; // px from the feet to its edge
 export const LEAN = 0.22; // s of walking against something before it moves
 export const SLIDE = 0.28; // s it takes to slide a tile
-const TRUNK = 5; // px: the circles that fill what is solid
+const FREE = 1; // px from its edge to the last free ground
 const CLOSE = 2.5; // px between the feet and what they lean on
 
 /** One thing in the level that something can be done with. */
@@ -38,14 +39,13 @@ export interface Outcome { was: FloraId; now?: FloraId; gift?: Gift }
 
 /** The feet of someone, `w` wide and `h` deep, with the middle of their front edge at (x, y). */
 export interface Feet extends Vec { w: number; h: number }
-const gapTo = (f: Feet, p: Vec) => roundGap(f, p); // only what comes from the library can do anything
 
 /** What can be done with this. Something nobody bumps into can't be pushed. */
-export const actionOf = (a: Flora): Action | undefined => { const act = a.card?.action; return act?.does === 'push' && !a.collision.length ? undefined : act; };
+export const actionOf = (a: Flora): Action | undefined => { const act = a.card?.action; return act?.does === 'push' && !blocks(a) ? undefined : act; };
 /** The squad can get it out of the way: it breaks, opens or is picked up and leaves the way free, or it can be pushed. */
 export function givesWay(k: FloraId): boolean {
   const act = actionOf(flora(k)), then = act?.then && FLORA.get(libId(act.then));
-  return !!act && (act.does === 'push' || (act.does === 'open' ? !!then && !then.collision.length : act.does !== 'read' && !(then && then.collision.length)));
+  return !!act && (act.does === 'push' || (act.does === 'open' ? !!then && !blocks(then) : act.does !== 'read' && !(then && blocks(then))));
 }
 
 export class Actions {
@@ -67,11 +67,11 @@ export class Actions {
   with(does: Deed) { return this.all.filter((a) => this.can(a)?.does === does); }
 
   foot = (a: Acting): Vec => { const { x, y } = placed(flora(a.kind), a.t); return { x, y }; };
-  private solids(a: Acting): Vec[] { return placed(flora(a.kind), a.t).blockers; }
-  /** The part of it that is nearest: a solid spot, or its foot. */
-  nearest(a: Acting, p: Vec): Vec { const all = this.solids(a), d = (q: Vec) => Math.hypot(q.x - p.x, q.y - p.y); return all.length ? all.reduce((b, q) => (d(q) < d(b) ? q : b)) : this.foot(a); }
+  private solids(a: Acting): readonly Body[] { return placed(flora(a.kind), a.t).blockers; }
+  /** The part of it that is nearest: a point on the edge of what is solid, or its foot. */
+  nearest(a: Acting, p: Vec): Vec { const all = this.solids(a), d = (b: Body) => gap(b, p.x, p.y); return all.length ? nearest(all.reduce((b, q) => (d(q) < d(b) ? q : b)), p) : this.foot(a); }
   /** Px from there to its edge. */
-  gap(a: Acting, p: Vec) { const n = this.nearest(a, p); return Math.max(0, Math.hypot(n.x - p.x, n.y - p.y) - (this.solids(a).length ? TRUNK + 1 : 0)); }
+  gap(a: Acting, p: Vec) { const n = this.nearest(a, p); return Math.max(0, Math.hypot(n.x - p.x, n.y - p.y) - (blocks(flora(a.kind)) ? FREE : 0)); }
   /** The last free ground on the way there. */
   beside(a: Acting, p: Vec): Vec {
     const n = this.nearest(a, p), d = Math.hypot(n.x - p.x, n.y - p.y), k = d ? Math.min(1, this.gap(a, p) / d) : 0;
@@ -100,7 +100,7 @@ export class Actions {
   /** Whether what it turns into would stand on someone's feet: a door doesn't shut on anyone. */
   jams(a: Acting, everyone: readonly Feet[]): boolean {
     const then = this.can(a)?.then, next = then && FLORA.get(libId(then));
-    return !!next && placed(next, a.t).blockers.some((b) => everyone.some((f) => gapTo(f, b) < 0));
+    return !!next && placed(next, a.t).blockers.some((b) => everyone.some((f) => feetGap(b, f) < 0));
   }
 
   /** What someone who walks that way leans on, and the way it would go: along the tiles, away from them. */
@@ -110,20 +110,21 @@ export class Actions {
     for (const a of this.with('push')) {
       if (!this.level(a, f)) continue;
       for (const b of this.solids(a)) {
-        if (gapTo(f, b) > CLOSE) continue;
-        const dx = b.x - f.x, dy = b.y - (f.y - f.h / 2), dir = Math.abs(dx) > Math.abs(dy) ? { x: Math.sign(dx), y: 0 } : { x: 0, y: Math.sign(dy) };
-        if ((move.x * dir.x + move.y * dir.y) / size > 0.6) return { a, dir };
+        if (feetGap(b, f) > CLOSE) continue;
+        const mid = soleOf(f), to = nearest(b, mid), dx = to.x - mid.x, dy = to.y - mid.y, wide = 0.7 * Math.max(Math.abs(dx), Math.abs(dy)); // at a corner it can go either way
+        for (const dir of [{ x: Math.sign(dx), y: 0 }, { x: 0, y: Math.sign(dy) }]) if (Math.abs(dir.x ? dx : dy) >= wide && (move.x * dir.x + move.y * dir.y) / size > 0.6) return { a, dir };
       }
     }
   }
   /** Whether it can go a tile that way: flat, dry, free ground, with nobody on it. */
   free(a: Acting, dir: Vec, everyone: readonly Feet[] = []): boolean {
-    const own = this.solids(a), from = tileAt(this.grid, a.t.x, a.t.y), next = own.map((b) => ({ x: b.x + dir.x * TILE, y: b.y + dir.y * TILE })), to = placed(flora(a.kind), { ...a.t, x: a.t.x + dir.x, y: a.t.y + dir.y });
+    const own = this.solids(a), from = tileAt(this.grid, a.t.x, a.t.y), next = own.map((b) => ({ ...b, x: b.x + dir.x * TILE, y: b.y + dir.y * TILE })), over = touched(next), to = placed(flora(a.kind), { ...a.t, x: a.t.x + dir.x, y: a.t.y + dir.y });
     if (!from) return false;
-    if (![...touched(next), { x: a.t.x + dir.x, y: a.t.y + dir.y }].every(({ x, y }) => { const t = tileAt(this.grid, x, y); return t && !t.water && !t.gate && !t.ramp && !t.off && !isHole(t) && t.h === from.h; })) return false;
+    if (![...over, { x: a.t.x + dir.x, y: a.t.y + dir.y }].every(({ x, y }) => { const t = tileAt(this.grid, x, y); return t && !t.water && !t.gate && !t.ramp && !t.off && !isHole(t) && t.h === from.h; })) return false;
     const z = surfaceZ(this.grid, to.x, to.y), mine = (t: Vec) => own.some((b) => Math.abs(b.x - t.x) < 0.01 && Math.abs(b.y - t.y) < 0.01);
-    if (this.trunks.some((t) => Math.abs(t.z - z) <= 4 && Math.abs(t.x - to.x) < 6 * TILE && Math.abs(t.y - to.y) < 6 * TILE && !mine(t) && next.some((b) => Math.hypot(b.x - t.x, b.y - t.y) < 2 * TRUNK - 1))) return false;
-    return !next.some((b) => everyone.some((f) => gapTo(f, b) < 0));
+    const near = new Set(over.flatMap(({ x, y }) => trunksNear(this.trunks, { x: x * TILE, y: y * TILE })));
+    if ([...near].some((t) => Math.abs(t.z - z) <= 4 && !mine(t) && next.some((b) => apart(b, t, 0) < -1))) return false;
+    return !next.some((b) => everyone.some((f) => feetGap(b, f) < 0));
   }
   push(a: Acting, dir: Vec) { (a.t.x += dir.x), (a.t.y += dir.y), this.touched_.add(a); }
   /** A treat came out of it and lies there. */

@@ -256,7 +256,7 @@ function cabinTiles(t: Thing, first: (n: number) => number, end: (n: number) => 
   return out;
 }
 /** Something of the library that takes up ground of its own. A trunk or a tuft only has its tile. */
-export const isWide = (k: string) => isLib(k) && flora(k).collision.length > 1;
+export const isWide = (k: string) => isLib(k) && !!flora(k).wide;
 /** The tiles a thing covers, also those it only stands on in part. */
 export const footprint = (t: Thing): [number, number][] =>
   t.kind === 'cabin' ? cabinTiles(t, Math.floor, Math.ceil)
