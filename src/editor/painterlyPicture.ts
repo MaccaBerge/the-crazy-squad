@@ -144,7 +144,7 @@ const bent = (i: Item, pose: number): Cut => { const c = poseCut(i.plant!.id, po
 /** The editor's own Painterly canvas. */
 export class PainterlyScreen {
   readonly canvas = document.createElement('canvas');
-  private readonly stage: Stage;
+  readonly stage: Stage;
   private readonly textures = new WeakMap<Picture, WebGLTexture>();
   private land?: { key: string; of: Level; places: Places }; // the level that is on the graphics card
   private readonly gl: WebGLRenderingContext;
@@ -156,7 +156,7 @@ export class PainterlyScreen {
   lost = false;
 
   constructor(private readonly art: Art) {
-    const gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: true });
+    const gl = this.canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('This browser has no WebGL.');
     this.gl = gl;
     this.stage = new Stage(gl, art.painterly);
@@ -192,10 +192,19 @@ export class PainterlyScreen {
     return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, turn: i.turn, alpha: i.alpha, cast: i.plant?.card?.shadow };
   }
 
-  /** Draws the level where a canvas of this size shows it. `key` names the version of the level, `places` says where all is in it. */
-  draw(size: { width: number; height: number }, dpr: number, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing, places?: Places) {
-    const view = viewOf(size, l.grid, origin, scale), { style } = this.canvas;
-    this.paint(view, l, items, key, s, places);
+  /** Draws the level where a canvas of this size shows it. `key` names the version of the level, `places` says where all is in it, `view` is what to paint: more than shows, if `place` shall be able to move it. */
+  draw(size: { width: number; height: number }, dpr: number, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing, places?: Places, view = viewOf(size, l.grid, origin, scale)) {
+    if (this.canvas.width !== view.w || this.canvas.height !== view.h) (this.canvas.width = view.w), (this.canvas.height = view.h);
+    this.compose(view, l, items, key, s, places), this.stage.finish(view, !s.lit);
+    (this.view = view), this.place(dpr, origin, scale);
+  }
+
+  private view: View = { x: 0, y: 0, w: 0, h: 0 }; // what is on the canvas
+  /** Whether all of this is on the canvas. */
+  holds(v: View) { const { x, y, w, h } = this.view; return v.x >= x && v.y >= y && v.x + v.w <= x + w && v.y + v.h <= y + h; }
+  /** Moves what was drawn to where it belongs now. The browser does it without a px being painted. */
+  place(dpr: number, origin: Vec, scale: number) {
+    const { view, canvas: { style } } = this;
     const k = scale / dpr, place = `translate(${(origin.x + view.x * scale) / dpr}px,${(origin.y + view.y * scale) / dpr}px)`, smooth = scale < 1 ? 'auto' : '';
     if (style.imageRendering !== smooth) style.imageRendering = smooth;
     if (style.transform !== place) style.transform = place;
@@ -203,10 +212,12 @@ export class PainterlyScreen {
     if (style.height !== `${view.h * k}px`) style.height = `${view.h * k}px`;
   }
 
-  /** Paints this part of the level on the whole canvas, one px for each px of the level. */
-  paint(view: View, l: Level, items: readonly Item[], key: string, s: Showing, given?: Places) {
-    const { stage, gl } = this;
-    if (this.canvas.width !== view.w || this.canvas.height !== view.h) (this.canvas.width = view.w), (this.canvas.height = view.h);
+  /** The canvas was drawn on by someone else (far.ts), and covers the window. */
+  covers(size: { width: number; height: number }, dpr: number) { this.view = { x: 0, y: 0, w: size.width, h: size.height }, this.place(dpr, { x: 0, y: 0 }, 1), (this.view = { x: 0, y: 0, w: 0, h: 0 }); }
+
+  /** Paints this part of the level, one px for each px of the level. `stage.finish` puts it somewhere. */
+  compose(view: View, l: Level, items: readonly Item[], key: string, s: Showing, given?: Places) {
+    const { stage } = this;
     if (this.land?.key !== key || this.land.of !== l || (given && this.land.places !== given)) (this.land = { key, of: l, places: given ?? new Places(l) }), stage.setLand(new LiveLand(l.grid));
     const { places } = this.land;
     const rain = (s.lit && steadyRain(l.weather.rain)) || 0, pool = s.lit ? puddlesIn(l.weather, fullPuddles(rain)) : 0;
@@ -239,8 +250,6 @@ export class PainterlyScreen {
     until(Infinity);
     stage.drawSorted(view, all, keys);
     stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, air.flies)), ...moment.lamps.flatMap((p, i) => haloOf(lamps[i], p))].map((d) => stage.dot(d)));
-    gl.viewport(0, 0, view.w, view.h);
-    stage.finish({ ...view }, !s.lit);
   }
 }
 

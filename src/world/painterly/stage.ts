@@ -49,7 +49,7 @@ export function squadTable(): Uint8Array {
 }
 
 type Picture = HTMLImageElement | HTMLCanvasElement;
-type Program = { program: WebGLProgram; at: Record<string, number>; to: (name: string) => WebGLUniformLocation | null };
+export type Program = { program: WebGLProgram; at: Record<string, number>; to: (name: string) => WebGLUniformLocation | null };
 
 export class Stage {
   private readonly scene: Program;
@@ -103,7 +103,7 @@ export class Stage {
     this.max = 'MAX' in gl ? gl.MAX : gl.getExtension('EXT_blend_minmax')?.MAX_EXT;
   }
 
-  private compile(vert: string, frag: string): Program {
+  compile(vert: string, frag: string): Program {
     const { gl } = this, program = gl.createProgram()!, names = ['aPos', 'aTex', 'aHigh', 'aMove', 'aAlpha'];
     for (const [type, text] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]] as const) {
       const s = gl.createShader(type)!;
@@ -334,12 +334,12 @@ export class Stage {
     this.release(p);
   }
 
-  private point(at: number, size: number, stride: number, offset: number) {
+  point(at: number, size: number, stride: number, offset: number) {
     if (at < 0) return;
     this.gl.enableVertexAttribArray(at);
     this.gl.vertexAttribPointer(at, size, this.gl.FLOAT, false, stride, offset);
   }
-  private release(p: Program) { for (const at of Object.values(p.at)) if (at >= 0) this.gl.disableVertexAttribArray(at); }
+  release(p: Program) { for (const at of Object.values(p.at)) if (at >= 0) this.gl.disableVertexAttribArray(at); }
 
   /** Readies the shader of the land for a frame. After `prepare`, and with the frame's own target bound. */
   begin(view: View, m: Moment) {
@@ -476,10 +476,10 @@ export class Stage {
     gl.viewport(0, t.h - view.h, view.w, view.h);
     gl.clearColor(back[0], back[1], back[2], 1), gl.clear(gl.COLOR_BUFFER_BIT);
   }
-  /** `plain`: without the Squad 64 step. */
-  finish(view: View, plain: boolean) {
+  /** `plain`: without the Squad 64 step. `onto`: a frame of one's own, instead of the canvas. */
+  finish(view: View, plain: boolean, onto: WebGLFramebuffer | null = null) {
     const { gl, last: p } = this, t = this.targets.get('scene')!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, onto);
     gl.viewport(0, 0, view.w, view.h);
     this.blend(false);
     gl.useProgram(p.program);
