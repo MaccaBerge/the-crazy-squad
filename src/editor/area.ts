@@ -105,7 +105,7 @@ function level(heights: number[]): number {
 export function stamp(l: Level, s: Stamp, a: Area, ground: boolean): Thing[] | undefined {
   if (cantStamp(l, s, a, ground)) return;
   // New ids are higher than any there was, so nothing that pointed at what is replaced points at the copy.
-  const top = Math.max(0, ...l.things.map((t) => t.id ?? 0)), ids = new Map(s.things.flatMap((t) => (t.id === undefined ? [] : [t.id])).map((id, i) => [id, top + 1 + i]));
+  const top = l.things.reduce((n, t) => Math.max(n, t.id ?? 0), 0), ids = new Map(s.things.flatMap((t) => (t.id === undefined ? [] : [t.id])).map((id, i) => [id, top + 1 + i]));
   if (ground) {
     l.things = l.things.filter((t) => t.kind === 'start' || !tilesOf(t, a));
     lay(l.grid, s.grid, a);
@@ -129,7 +129,7 @@ export function stamp(l: Level, s: Stamp, a: Area, ground: boolean): Thing[] | u
 function lay(g: IsoGrid, s: IsoGrid, a: Area) {
   const from: number[] = [], to: number[] = [];
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) from.push(tileAt(s, x, y)!.h), to.push(tileAt(g, a.x + x, a.y + y)!.h);
-  const up = Math.max(-Math.min(...from), Math.min(MAX_HEIGHT - Math.max(...from), level(to) - level(from)));
+  const up = Math.max(-from.reduce((a, b) => Math.min(a, b)), Math.min(MAX_HEIGHT - from.reduce((a, b) => Math.max(a, b)), level(to) - level(from)));
   if (g.soil && s.soil) for (let y = 0; y <= a.h; y++) for (let x = 0; x <= a.w; x++) g.soil[(a.y + y) * (g.w + 1) + a.x + x] = s.soil[y * (s.w + 1) + x];
   const had = g.tiles.map((t) => !!t.path);
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) { const t = tileAt(s, x, y)!; g.tiles[(a.y + y) * g.w + a.x + x] = { ...t, h: t.h + up }; }

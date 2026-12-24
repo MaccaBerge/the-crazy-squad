@@ -64,8 +64,8 @@ export function moveGroup(l: Level, all: readonly Moved[], by: Vec, along = fals
 export function stampOf(l: Level, all: Iterable<Thing>): Stamp | undefined {
   const things = [...all].filter(canCopy), tiles = things.flatMap(footprint), xs = tiles.map(([x]) => x), ys = tiles.map(([, y]) => y);
   if (!things.length) return;
-  const x = Math.min(...xs), y = Math.min(...ys);
-  return take({ ...l, things }, { x, y, w: Math.max(...xs) - x + 1, h: Math.max(...ys) - y + 1 });
+  const least = (n: number[]) => n.reduce((a, b) => Math.min(a, b)), most = (n: number[]) => n.reduce((a, b) => Math.max(a, b)), x = least(xs), y = least(ys);
+  return take({ ...l, things }, { x, y, w: most(xs) - x + 1, h: most(ys) - y + 1 });
 }
 
 /** Copies on the nearest free spot beside them. They are in the level then. */
@@ -74,7 +74,7 @@ export function copyBeside(l: Level, all: Iterable<Thing>): Thing[] {
   if (made.length) for (let r = 1; r < 8; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
     if (Math.max(Math.abs(x), Math.abs(y)) !== r || moveGroup(l, made, { x: x * TILE, y: y * TILE }, true)) continue;
     const things = made.map(({ t }) => t);
-    l.things.push(...things);
+    l.things = l.things.concat(things);
     return things;
   }
   return [];

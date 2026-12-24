@@ -14,13 +14,14 @@ entity: src/world/levelFile.ts
 
 ## Why this shape
 
-Terrain is rows of characters, so a change reads as a map in a diff. Looks picked by hand are kept apart from the terrain, so they never change where the squad can walk.
+Terrain is rows of characters, so a change reads as a map in a diff. Looks picked by hand are kept apart from the terrain, so they never change where the squad can walk. Only a level above 128 × 128 is packed (`src/world/compact.ts`), or its file would be too long for the browser and the shared project.
 
 ## Shape
 
 - `readLevel`, `writeLevel`: file to `Level` and back. `readLevel` throws a message a level builder can read
 - `toIsoLevel`: a `Level` as the game plays it
 - `surveyWay` and `problems` ([way.ts](../../../src/world/way.ts)): where the squad can walk, and what would stop it from finishing
+- `checkSteps` (`src/editor/checkView.ts`) and `surveySteps`: the same in small pieces (`src/slices.ts`), for big levels in the editor
 - `light` (`src/world/lighting.ts`): the hour, whether time passes, the mist and the mood; `lamp` on a light is its own settings
 - `weather` (`src/world/levelWeather.ts`): the rain and the wind. Each later feature reads and writes its own key in its own file; `levelFile.ts` only calls it
 - `snow` (`src/world/snow.ts`): how deep snow lies per tile, kept on the tiles as `IsoTile.snow`

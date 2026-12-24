@@ -11,7 +11,7 @@ export interface Frame { x: number; y: number; scale: number }
 
 /** Fits a whole level, trees and cliffs too, into `w` by `h` px. */
 export function frameOf({ grid: g }: Level, w: number, h: number): Frame {
-  const top = Math.max(...g.tiles.map((t) => t.h)) * STEP + 44, wide = (g.w + g.h) * TILE, high = wide / 2 + top + 8;
+  const top = g.tiles.reduce((n, t) => Math.max(n, t.h), 0) * STEP + 44, wide = (g.w + g.h) * TILE, high = wide / 2 + top + 8;
   const scale = Math.min(w / wide, h / high);
   return { x: w / 2 - (g.w - g.h) * TILE / 2 * scale, y: (h - high * scale) / 2 + top * scale, scale };
 }

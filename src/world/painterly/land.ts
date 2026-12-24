@@ -1,0 +1,86 @@
+// The land of a Painterly Twilight level in squares of 32 × 32 tiles, each worked out when it comes near the view. So a
+// gigantic level costs a frame no more than a small one. stage.ts draws them. No Phaser.
+
+import { TILE } from '../constants';
+import { STEP, type IsoGrid } from '../iso';
+import { bridgeRunsNorth, findFalls } from '../tileLook';
+import { basinsOf, inPuddle, type Basins } from './puddles';
+import { landOf, type Slab } from './slabs';
+import type { Vec } from '../../movement';
+
+/** Tiles along a side of a square. */
+export const SQUARE = 32;
+export interface Box { x0: number; y0: number; x1: number; y1: number } // tiles, without the last
+interface Rect { left: number; top: number; right: number; bottom: number }
+
+/** Where a square can be on screen, with land up to eight levels high on it. */
+export function rectOf(sx: number, sy: number): Rect {
+  const x0 = sx * SQUARE, y0 = sy * SQUARE, x1 = x0 + SQUARE, y1 = y0 + SQUARE;
+  return { left: (x0 - y1) * TILE, right: (x1 - y0) * TILE, top: ((x0 + y0) * TILE) / 2 - 9 * STEP, bottom: ((x1 + y1) * TILE) / 2 + STEP };
+}
+
+/** The squares that touch this part of the screen, from the back. `more`: also those that begin less than so many px outside it. */
+export function squaresIn(g: { w: number; h: number }, v: { x: number; y: number; w: number; h: number }, more = 0): { sx: number; sy: number }[] {
+  const out: { sx: number; sy: number }[] = [], across = Math.ceil(g.w / SQUARE), down = Math.ceil(g.h / SQUARE), px = SQUARE * TILE;
+  // x + y and x - y of the corners of the view say which rows of squares can be there at all.
+  const lowest = (2 * (v.y - more)) / px - 1, highest = (2 * (v.y + v.h + more + 9 * STEP)) / px, left = (v.x - more) / px, right = (v.x + v.w + more) / px;
+  for (let sy = Math.max(0, Math.floor((lowest - right) / 2) - 1); sy <= Math.min(down - 1, Math.ceil((highest - left) / 2) + 1); sy++)
+    for (let sx = Math.max(0, Math.floor(left + sy) - 1); sx <= Math.min(across - 1, Math.ceil(right + sy) + 1); sx++) {
+      const r = rectOf(sx, sy);
+      if (r.left < v.x + v.w + more && r.right > v.x - more && r.top < v.y + v.h + more && r.bottom > v.y - more) out.push({ sx, sy });
+    }
+  return out;
+}
+
+export class Land {
+  private readonly marks = new Map<number, number>();
+  private readonly lows = new Map<number, { mark: number; basins: Basins }>();
+  /** `blocks`: how high a cracked wall or a false cliff on a tile reaches, in levels. */
+  constructor(readonly grid: IsoGrid, private readonly blocks: ReadonlyMap<number, number> = new Map()) {}
+
+  /** Another number when anything the square is drawn from is another. */
+  mark(sx: number, sy: number): number { return this.marks.get(sy * 65536 + sx) ?? 0; }
+  /** Something changed on this tile. */
+  changed(tx: number, ty: number) {
+    for (let y = Math.floor(ty / SQUARE) - 1; y <= Math.floor(ty / SQUARE) + 1; y++) for (let x = Math.floor(tx / SQUARE) - 1; x <= Math.floor(tx / SQUARE) + 1; x++) this.marks.set(y * 65536 + x, this.mark(x, y) + 1);
+  }
+
+  private box(sx: number, sy: number): Box { return { x0: sx * SQUARE, y0: sy * SQUARE, x1: Math.min(this.grid.w, (sx + 1) * SQUARE), y1: Math.min(this.grid.h, (sy + 1) * SQUARE) }; }
+  slabs(sx: number, sy: number): Slab[] { const box = this.box(sx, sy); return landOf(this.grid, findFalls(this.grid, box), this.blocks, box); }
+  /** How low the ground lies there, for puddles. */
+  low(sx: number, sy: number): Basins {
+    const key = sy * 65536 + sx, mark = this.mark(sx, sy), had = this.lows.get(key);
+    if (had?.mark === mark) return had.basins;
+    if (this.lows.size > 256) this.lows.clear();
+    const basins = basinsOf(this.grid, this.blocks, this.box(sx, sy));
+    this.lows.set(key, { mark, basins });
+    return basins;
+  }
+  /** Whether a spot of the level is in a puddle. */
+  wet(pos: Vec, pool: number): boolean {
+    const sx = Math.floor(pos.x / TILE / SQUARE), sy = Math.floor(pos.y / TILE / SQUARE);
+    return pool > 0 && sx >= 0 && sy >= 0 && pos.x < this.grid.w * TILE && pos.y < this.grid.h * TILE && inPuddle(this.low(sx, sy), pos, pool);
+  }
+}
+
+/** The land of a level that is being changed: which squares are other than before shows in the level itself. */
+export class LiveLand extends Land {
+  private readonly own = new Map<number, number>();
+  mark(sx: number, sy: number): number {
+    let n = 0; // a tile's picture also goes by the tiles round it
+    for (let y = sy - 1; y <= sy + 1; y++) for (let x = sx - 1; x <= sx + 1; x++) n = Math.imul(n ^ this.at(x, y), 16777619);
+    return n;
+  }
+  private at(sx: number, sy: number): number {
+    const { grid: g } = this, key = sy * 65536 + sx, had = this.own.get(key);
+    if (had !== undefined) return had;
+    let n = 5381;
+    if (sx >= 0 && sy >= 0) for (let y = sy * SQUARE; y < Math.min(g.h, (sy + 1) * SQUARE); y++) for (let x = sx * SQUARE; x < Math.min(g.w, (sx + 1) * SQUARE); x++) {
+      const t = g.tiles[y * g.w + x], c = y * (g.w + 1) + x, s = g.soil;
+      n = Math.imul(n ^ (t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? (bridgeRunsNorth(g, x, y) ? 64 : 128) : 0) + (s ? 256 * (s[c] + 6 * (s[c + 1] + 6 * (s[c + g.w + 1] + 6 * s[c + g.w + 2]))) : 0)), 16777619);
+      n ^= n >>> 15;
+    }
+    this.own.set(key, n);
+    return n;
+  }
+}

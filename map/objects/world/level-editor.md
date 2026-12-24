@@ -16,6 +16,8 @@ entity: src/editor/main.ts
 
 The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera.ts`) and drawing (`picture.ts`) know nothing of each other's insides, and `main.ts` wires them to the window. Each newer tool has its own panel file (`lightPanel.ts`, `snowPanel.ts`, `storyPanel.ts`, `weatherPanel.ts`, `soundPanel.ts`, `areaPanel.ts`, `plantPanel.ts`, `naturePanel.ts`, `airPanel.ts`), and `settingsPanel.ts` puts what is for the whole level in one. `Options.mode` is what the pointer does; `toolOf` in `tools.ts` says which of the nine tools it belongs to. `checkView.ts` is the Checks panel, and the views that View draws over the level. `chrome.ts` makes the bars fit small windows and has the "…" menus, and `settingsDialog.ts` is the Settings window. The [art library](art-library.md) has a window of its own. Several things chosen in Select are `Options.group`, and `group.ts` moves and copies them. A copied area (`area.ts`) is a small level, so it copies whatever a level holds. The Mac app (`desktop/`) only adds another `LevelStore`, `src/editor/desktop.ts`.
 
+Nothing that runs in a frame or a stroke may go through the whole level, which can be 512 × 512 tiles. `places.ts` finds the things in a view and tells which parts changed, `steps.ts` keeps what a step of undo changed, `far.ts` puts a big level seen from far away together from finished squares, and `small.ts` makes the overview map.
+
 `LevelDoc.level` is what the tools work on: the level, or the inside of a cabin ([rooms](rooms.md)). `LevelDoc.whole` is always the whole level, for saving, playing and the menu.
 
 ## Connected to
@@ -36,6 +38,7 @@ The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera
 - **Hits:** the buttons `desktop/check.mjs` clicks, by their `data-` names.
 - **Hits:** chosen shortcuts live under `localStorage` key `crazy-squad/editor-keys`, by the names in `LIST` (`shortcuts.ts`), also in the Mac app. Renaming a shortcut there forgets the keys chosen for it.
 - **Hits:** a new thing to place needs a home in `homeOf` (`tools.ts`), search words in `WORDS` (`find.ts`), its kind in `chipsOf` (`palette.ts`), and a line in `hasOffset` (`src/world/offGrid.ts`) if it can stand off the grid.
+- **Hits:** speed on big levels, if something new loops over all of `things` or `tiles` in `render` or a stroke. Use `scene().places` or `tilesIn` (`src/world/near.ts`). Measured in [painterly-twilight.md](../../../docs/painterly-twilight.md).
 - **Does not hit:** the game. It never loads anything from `src/editor/`.
 
 ## Surfaces

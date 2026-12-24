@@ -56,8 +56,17 @@ export class BrowserStore implements LevelStore {
     return { levels: [newPainterly('My first level'), sampleLevel()], open: 0, stamps: [], tags: [undefined, undefined] };
   }
 
+  private readonly texts = new WeakMap<Level, string>();
+  /** Only the open level changes, so the others keep the text they had. */
+  private textOf(l: Level, open: boolean): string {
+    const text = (open ? undefined : this.texts.get(l)) ?? JSON.stringify(writeLevel(l));
+    if (open) this.texts.delete(l); else this.texts.set(l, text);
+    return text;
+  }
+
   save(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = []) {
-    this.storage.setItem(KEY, JSON.stringify({ levels: levels.map(writeLevel), open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}), ...(tags.some(Boolean) ? { shared: levels.map((_, i) => tags[i] ?? null) } : {}) }));
+    const all = levels.map((l, i) => this.textOf(l, i === open)).join();
+    this.storage.setItem(KEY, `{"levels":[${all}],${JSON.stringify({ open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}), ...(tags.some(Boolean) ? { shared: levels.map((_, i) => tags[i] ?? null) } : {}) }).slice(1)}`);
   }
 
   get deliverLabel(): string { return this.inGame ? 'Save into the game' : 'Download level file'; }

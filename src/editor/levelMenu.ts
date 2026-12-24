@@ -28,7 +28,7 @@ export function levelMenu(s: MenuShows): string {
     ${s.unread.length ? `<p>${s.unread.map(esc).join(', ')}: made with a newer editor. Update to open ${s.unread.length === 1 ? 'it' : 'them'}.</p>` : ''}
     ${folds ? `<div class="folds">${folds}</div>` : ''}
     <p id="said" role="status">${esc(s.said)}</p>
-    ${s.sizing ? `<section><h3>How big?</h3><div class="seg wrap" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge'], [96, 'Giant'], [128, 'Enormous']].map(([n, name]) => `<button data-m="new" data-v="${n}" title="${n} × ${n} tiles">${name}</button>`).join('')}</div><p>It can be made bigger later.</p></section>` : ''}
+    ${s.sizing ? `<section><h3>How big?</h3><div class="seg wrap" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge'], [96, 'Giant'], [128, 'Enormous'], [256, 'Gigantic'], [512, 'Colossal']].map(([n, name]) => `<button data-m="new" data-v="${n}" title="${n} × ${n} tiles">${name}</button>`).join('')}</div><p>It can be made bigger later.</p></section>` : ''}
     <div class="row"><button class="wide" data-m="sizes" aria-pressed="${s.sizing}">New level</button><button class="wide" data-m="openmore" aria-haspopup="true" aria-expanded="false">Open…</button></div>`;
 }
 

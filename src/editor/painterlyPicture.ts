@@ -4,24 +4,26 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../world/iso';
+import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
 import { isDog, MAX_HEIGHT, type Level, type Thing } from '../world/levelFile';
 import { leavesIn, puddlesIn, steadyCloud, steadyRain, windOf } from '../world/levelWeather';
 import { spotOf } from '../world/offGrid';
-import { isLight, type Lamp } from '../world/lighting';
-import { isAir, readAir } from '../world/painterly/air';
+import type { Lamp, LightKind } from '../world/lighting';
+import { isAir, readAir, type AirKind } from '../world/painterly/air';
 import { effectDots, effectsOn } from '../world/painterly/effects';
 import { haloOf, lampsOn } from '../world/painterly/glow';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
-import { FLORA, flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
+import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
 import { casts, put } from '../world/painterly/parts';
 import { loopStep, poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
 import { airAt, phaseOf } from '../world/painterly/sky';
 import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
 import { groundAt } from '../world/painterly/soil';
-import { basinsOf } from '../world/painterly/puddles';
+import { LiveLand, squaresIn } from '../world/painterly/land';
+import { rectAt, type Rect } from '../world/near';
+import { Places } from './places';
 import { fullPuddles } from '../world/rain';
 import { Stage, type Moment, type Quad, type View } from '../world/painterly/stage';
 import { disguise, riseOf } from '../world/secrets';
@@ -74,20 +76,66 @@ export function painterlyThing(l: Level, art: Art, t: Thing): Item[] | undefined
   if (isAir(t.kind)) { const cut = art.thing[t.kind]; return [{ cut, ...p, ox: cut.w / 2, oy: cut.h / 2, scale: 1, depth: 9e9, thing: t, z, mark: true }]; }
 }
 
-/** A number that changes when anything the land is drawn from does. */
-function landMark({ w, h, tiles, soil }: IsoGrid): number {
-  let n = w * 131 + h;
-  const add = (v: number) => { n = Math.imul(n ^ v, 16777619); };
-  for (const t of tiles) add(t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? 64 : 0));
-  for (const s of soil ?? []) add(s + 256);
-  return n;
+/** All the land of a level, for a picture of the whole of it. */
+export const landItems = (l: Level, art: Art): Item[] => landOf(l.grid).map((s) => slabItem(s, art));
+
+const AROUND = 256; // px: how far outside the view its pictures are ready
+/** The pictures of a level near where one looks. One is made for every version of the level, and it works out no more than it is asked for. */
+export class Scene {
+  readonly places: Places;
+  private readonly land: LiveLand;
+  private readonly squares = new Map<number, Slab[]>();
+  private box?: Rect;
+  private kept: Item[] = [];
+
+  /** `itemsOf`: everything drawn for one thing. */
+  constructor(readonly level: Level, private readonly art: Art, private readonly itemsOf: (t: Thing) => Item[], was?: Places) { (this.places = new Places(level, was)), (this.land = new LiveLand(level.grid)); }
+
+  /** The things that can be drawn in this view, back to front, without the land. The same list as long as the view keeps near. */
+  items(v: View): Item[] {
+    const b = this.box;
+    if (!b || v.x < b.left || v.y < b.top || v.x + v.w > b.right || v.y + v.h > b.bottom) (this.box = rectAt(v, AROUND)), (this.kept = this.near(this.box));
+    return this.kept;
+  }
+  near(r: Rect): Item[] { return inOrder(this.places.near(r).flatMap(this.itemsOf)); }
+
+  /** What is drawn at one spot, land too, back to front. */
+  at(p: Vec): Item[] {
+    const land = squaresIn(this.level.grid, { ...p, w: 1, h: 1 }).flatMap(({ sx, sy }) => {
+      const key = sy * 65536 + sx;
+      let had = this.squares.get(key);
+      if (!had) this.squares.set(key, (had = this.land.slabs(sx, sy)));
+      return had.filter((s) => p.x > s.x - 4 && p.x < s.x + s.w + 4 && p.y > s.y - 4 && p.y < s.y + s.h + 4).map((s) => slabItem(s, this.art));
+    });
+    return inOrder([...land, ...this.places.near({ left: p.x, right: p.x, top: p.y, bottom: p.y }).flatMap(this.itemsOf)]);
+  }
+  /** The signs of light in the air in this view. */
+  signs(r: Rect): Item[] { return this.places.airs.flatMap(this.itemsOf).filter((i) => i.x > r.left - 40 && i.x < r.right + 40 && i.y > r.top - 40 && i.y < r.bottom + 40); }
 }
-let kept: { mark: number; art: Art; slabs: Slab[]; items: Item[] } | undefined; // the land worked out last: most changes leave it as it is
-const landNow = (g: IsoGrid, art: Art) => { const mark = landMark(g); if (kept?.mark !== mark || kept.art !== art) { const slabs = landOf(g); kept = { mark, art, slabs, items: slabs.map((s) => slabItem(s, art)) }; } return kept; };
-export const landItems = (l: Level, art: Art): Item[] => landNow(l.grid, art).items;
+
+/** One more thing in a list that is in order. Only what stands near it is looked at. */
+export function withOne(items: readonly Item[], more: readonly Item[]): Item[] {
+  if (!more.length) return [...items];
+  const [m] = more, close = (i: Item) => Math.abs(i.x - m.x) < 300 && Math.abs(i.y - m.y) < 300, near = inOrder([...items.filter((i) => !i.land && close(i)), ...more]), rest = items.filter((i) => i.land || !close(i)), out: Item[] = [];
+  let n = 0;
+  for (const i of rest) { while (n < near.length && near[n].depth < i.depth) out.push(near[n++]); out.push(i); }
+  while (n < near.length) out.push(near[n++]);
+  return out;
+}
+
+/** The part of a level that a canvas of this size shows, in px of the level. Far out no px are spent on the emptiness round the level. */
+export function viewOf(size: { width: number; height: number }, { w, h }: { w: number; h: number }, origin: Vec, scale: number): View {
+  const view: View = { x: Math.floor(-origin.x / scale), y: Math.floor(-origin.y / scale), w: Math.ceil(size.width / scale) + 1, h: Math.ceil(size.height / scale) + 1 };
+  if (scale < 1) {
+    const wide = (w + h) * TILE + 2 * ROUND, high = (w + h) * TILE / 2 + (MAX_HEIGHT + 1) * STEP + 2 * ROUND;
+    if (wide < view.w) (view.x = -h * TILE - ROUND), (view.w = wide);
+    if (high < view.h) (view.y = -(MAX_HEIGHT + 1) * STEP - ROUND), (view.h = high);
+  }
+  return view;
+}
 
 /** What the picture is drawn with at one moment. */
-export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean }
+export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean; /** One picture that stays: no leaves in the air. */ calm?: boolean }
 
 const moves = (a: Flora) => a.wind || (a.card?.frames ?? 1) > 1;
 /** The same part of the plant in another pose. */
@@ -98,14 +146,12 @@ export class PainterlyScreen {
   readonly canvas = document.createElement('canvas');
   private readonly stage: Stage;
   private readonly textures = new WeakMap<Picture, WebGLTexture>();
-  private land?: string;
-  private sent?: number; // the land the graphics card has
-  private basins?: number; // and the land its puddles are for: worked out only when they show
+  private land?: { key: string; of: Level; places: Places }; // the level that is on the graphics card
   private readonly gl: WebGLRenderingContext;
   private readonly leaves = new Leaves();
   private spots = new Map<Flora, Spot[]>(); // where leaves come off each kind of plant
   private sheet?: Picture; // the poses those were read from
-  private crowned?: { key: string; things: Level['things']; all: Crown[] }; // worked out again only when the level changed
+  private crowned?: { of: readonly Item[]; all: Crown[] }; // worked out again only when the pictures are others
   private last = 0;
   lost = false;
 
@@ -123,22 +169,22 @@ export class PainterlyScreen {
     return t;
   }
 
-  /** What of the level loses leaves. */
-  private crowns(l: Level, key: string): Crown[] {
+  /** What among these loses leaves. */
+  private crowns(items: readonly Item[]): Crown[] {
     const { poses } = this.art.painterly;
     if (this.sheet !== poses) (this.sheet = poses), this.spots.clear(), (this.crowned = undefined);
-    if (this.crowned?.key === key && this.crowned.things === l.things) return this.crowned.all;
-    const all = l.things.flatMap((o): Crown[] => {
-      if (!isFlora(o.kind)) return [];
-      const a = flora(o.kind), shed = shedOf(a);
-      if (!shed) return [];
-      let spots = this.spots.get(a);
-      if (!spots) this.spots.set(a, (spots = spotsOn(a, poses)));
-      const { x, y, z } = put(l.grid, a, o);
-      return [{ x, y, z, flip: o.flip, turn: o.turn, shed, spots }];
-    });
-    this.crowned = { key, things: l.things, all };
-    return all;
+    if (this.crowned?.of !== items) {
+      const all = new Map<Thing, Crown>();
+      for (const { plant: a, thing, x, y, z, flip, turn, alpha } of items) {
+        const shed = a && thing && alpha === undefined && !all.has(thing) ? shedOf(a) : 0;
+        if (!shed) continue;
+        let spots = this.spots.get(a!);
+        if (!spots) this.spots.set(a!, (spots = spotsOn(a!, poses)));
+        all.set(thing!, { x, y, z: z!, flip, turn, shed, spots });
+      }
+      this.crowned = { of: items, all: [...all.values()] };
+    }
+    return this.crowned.all;
   }
 
   private quad(i: Item, cut: Cut, sy: number): Quad {
@@ -146,35 +192,47 @@ export class PainterlyScreen {
     return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, turn: i.turn, alpha: i.alpha, cast: i.plant?.card?.shadow };
   }
 
-  /** Draws the level where a canvas of this size shows it. `key` names the land, so it is only sent to the graphics card when it changed. */
-  draw(size: { width: number; height: number }, dpr: number, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing) {
-    const { stage, gl } = this, view: View = { x: Math.floor(-origin.x / scale), y: Math.floor(-origin.y / scale), w: Math.ceil(size.width / scale) + 1, h: Math.ceil(size.height / scale) + 1 };
-    // Far out, the window shows more than there is. No px are spent on the emptiness round the level.
-    if (scale < 1) {
-      const { w, h } = l.grid, wide = (w + h) * TILE + 2 * ROUND, high = (w + h) * TILE / 2 + (MAX_HEIGHT + 1) * STEP + 2 * ROUND;
-      if (wide < view.w) (view.x = -h * TILE - ROUND), (view.w = wide);
-      if (high < view.h) (view.y = -(MAX_HEIGHT + 1) * STEP - ROUND), (view.h = high);
-    }
-    const { x: left, y: top } = view;
+  /** Draws the level where a canvas of this size shows it. `key` names the version of the level, `places` says where all is in it. */
+  draw(size: { width: number; height: number }, dpr: number, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing, places?: Places) {
+    const view = viewOf(size, l.grid, origin, scale), { style } = this.canvas;
+    this.paint(view, l, items, key, s, places);
+    const k = scale / dpr, place = `translate(${(origin.x + view.x * scale) / dpr}px,${(origin.y + view.y * scale) / dpr}px)`, smooth = scale < 1 ? 'auto' : '';
+    if (style.imageRendering !== smooth) style.imageRendering = smooth;
+    if (style.transform !== place) style.transform = place;
+    if (style.width !== `${view.w * k}px`) style.width = `${view.w * k}px`;
+    if (style.height !== `${view.h * k}px`) style.height = `${view.h * k}px`;
+  }
+
+  /** Paints this part of the level on the whole canvas, one px for each px of the level. */
+  paint(view: View, l: Level, items: readonly Item[], key: string, s: Showing, given?: Places) {
+    const { stage, gl } = this;
     if (this.canvas.width !== view.w || this.canvas.height !== view.h) (this.canvas.width = view.w), (this.canvas.height = view.h);
-    if (this.land !== key) { const { mark, slabs } = landNow(l.grid, this.art); if (this.sent !== mark) stage.setLand(slabs), (this.sent = mark); this.land = key; }
+    if (this.land?.key !== key || this.land.of !== l || (given && this.land.places !== given)) (this.land = { key, of: l, places: given ?? new Places(l) }), stage.setLand(new LiveLand(l.grid));
+    const { places } = this.land;
     const rain = (s.lit && steadyRain(l.weather.rain)) || 0, pool = s.lit ? puddlesIn(l.weather, fullPuddles(rain)) : 0;
-    if (pool && this.basins !== this.sent) stage.setBasins(basinsOf(l.grid), l.grid), (this.basins = this.sent);
+    stage.look(view, pool);
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + (i.turn ? 260 : 140) > view.x && i.x - (i.turn ? 260 : 140) < view.x + view.w && i.y + (i.turn ? 260 : 130) > view.y && i.y - 260 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
-    const lamps = l.things.flatMap((o): Lamp[] => { if (isFlora(o.kind)) return FLORA.get(o.kind)?.card?.lights ? lampsOn(flora(o.kind), put(l.grid, flora(o.kind), o), o.flip, o.turn) : []; if (!isLight(o.kind)) return []; const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y); return [{ ...project(x, y, z), z, kind: o.kind, look: o.lamp }]; });
-    const effects = l.things.flatMap((o) => (isFlora(o.kind) && FLORA.get(o.kind)?.card?.effects ? effectsOn(flora(o.kind), put(l.grid, flora(o.kind), o), o.flip, o.turn) : [])), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
-    const zones = l.things.flatMap((o) => (isAir(o.kind) ? [airSpot(l.grid, { kind: o.kind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind, o.air))] : []));
+    // A lamp keeps its number, which its flicker goes by, whatever else is in view.
+    const lamps: Lamp[] = [], own: number[] = [], lamp = (at: Lamp, n: number) => { if (at.x > view.x - 400 && at.x < view.x + view.w + 400 && at.y > view.y - 400 && at.y < view.y + view.h + 400) lamps.push(at), own.push(n); };
+    let count = 0;
+    for (const o of places.lamps) {
+      if (isFlora(o.kind)) { const a = flora(o.kind); for (const at of lampsOn(a, put(l.grid, a, o), o.flip, o.turn)) lamp(at, count++); continue; }
+      const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y);
+      lamp({ ...project(x, y, z), z, kind: o.kind as LightKind, look: o.lamp }, count++);
+    }
+    const effects = places.effects.flatMap((o) => { const a = flora(o.kind as FloraId), at = put(l.grid, a, o); return at.x > view.x - 300 && at.x < view.x + view.w + 300 && at.y > view.y - 300 && at.y < view.y + view.h + 400 ? effectsOn(a, at, o.flip, o.turn) : []; }), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
+    const zones = places.airs.map((o) => airSpot(l.grid, { kind: o.kind as AirKind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind as AirKind, o.air))).filter((z) => Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius);
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
-    const moment: Moment = { time: t, air, wet: rain ? 1 : 0, rain, pool, blow: windOf(l.weather).windBase, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t) : [], rings: [] };
+    const moment: Moment = { time: t, air, wet: rain ? 1 : 0, rain, pool, blow: windOf(l.weather).windBase, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], rings: [] };
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
     // Leaves blow between the plants, each at its own depth.
-    const many = leavesIn(l.weather), all: Quad[] = [], keys: number[] = [];
-    this.leaves.step(t - this.last, l.grid, view, many ? this.crowns(l, key) : [], wind, many), (this.last = t);
-    const blown = this.leaves.drawn(l.grid, view);
+    const many = s.calm ? 0 : leavesIn(l.weather), all: Quad[] = [], keys: number[] = [];
+    if (!s.calm) this.leaves.step(t - this.last, l.grid, view, many ? this.crowns(items) : [], wind, many), (this.last = t);
+    const blown = s.calm ? [] : this.leaves.drawn(l.grid, view);
     let b = 0;
     const until = (key: number) => { for (; b < blown.length && blown[b].key < key; b++) all.push(stage.dot(blown[b].dot)), keys.push(blown[b].key); };
     seen.forEach((i, n) => { until(i.depth), all.push(quads[n]), keys.push(i.depth); });
@@ -183,12 +241,6 @@ export class PainterlyScreen {
     stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, air.flies)), ...moment.lamps.flatMap((p, i) => haloOf(lamps[i], p))].map((d) => stage.dot(d)));
     gl.viewport(0, 0, view.w, view.h);
     stage.finish({ ...view }, !s.lit);
-    const k = scale / dpr, place = `translate(${(origin.x + left * scale) / dpr}px,${(origin.y + top * scale) / dpr}px)`, { style } = this.canvas;
-    const smooth = scale < 1 ? 'auto' : '';
-    if (style.imageRendering !== smooth) style.imageRendering = smooth;
-    if (style.transform !== place) style.transform = place;
-    if (style.width !== `${view.w * k}px`) style.width = `${view.w * k}px`;
-    if (style.height !== `${view.h * k}px`) style.height = `${view.h * k}px`;
   }
 }
 

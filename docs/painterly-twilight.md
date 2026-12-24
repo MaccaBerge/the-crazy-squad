@@ -128,9 +128,24 @@ Milliseconds of work on the processor for one frame, median and slowest 5 in 100
 | 48 × 48 | 137 / 153 | 2.2 / 2.7 | 4.8 / 31 | 5.8 / 28 |
 | 64 × 64 | 147 / 188 | 2.4 / 3.7 | 6.4 / 40 | 8.1 / 37 |
 
-The "before" is worse here than on a Mac, because this machine draws without a graphics card. On the biggest levels one frame in twenty takes about two frames' time while painting. Opening Checks on 64 × 64 takes about a tenth of a second, once.
+**Gigantic levels** (2026-12-24, after work was made to follow what is in view; game figures are standing / slowest 5 in 100 and walking the same way)
 
-What makes it quick: the land lies on the graphics card and is sent again only when it changes, only what is in view is drawn, drops and fireflies are worked out from the time instead of kept in lists, and shadows are part of the same pass as the light.
+| Level | Game, dry | Game, heavy rain, storm wind, many leaves |
+|---|---|---|
+| 64 × 64 | 3.2 / 4.4, 2.9 / 4.1 | 4.5 / 5.9, 4.0 / 5.2 |
+| 128 × 128 | 3.0 / 3.6, 3.0 / 4.1 | 4.3 / 5.6, 4.5 / 6.3 |
+| 512 × 512, 109,718 things | 3.4 / 4.2, 3.5 / 4.5 | 5.2 / 7.0, 5.1 / 7.5 |
+
+| Editor | Moving the view | Painting | Nature brush |
+|---|---|---|---|
+| 64 × 64 | 3.9 / 7.9 | 0.4 / 6.3 | 0.5 / 6.0 |
+| 512 × 512, 109,718 things | 5.2 / 20 | 3.3 / 20 | 3.3 / 28 |
+
+A 512 × 512 level opens in about a second and a half and takes about a tenth of a second to save, a moment after the last stroke. Seen whole, its squares take some seconds to fill in, with 40 to 55 ms a frame here meanwhile. Most of that is copying the picture back without a graphics card.
+
+The "before" in the table above is worse here than on a Mac, because this machine draws without a graphics card. On the biggest levels one frame in twenty takes about two frames' time while painting. Opening Checks on 64 × 64 takes about a tenth of a second, once.
+
+What makes it quick: the land lies on the graphics card in squares of 32 × 32 tiles and a square is sent again only when it changes, only what is in view is drawn, drops and fireflies are worked out from the time instead of kept in lists, and shadows are part of the same pass as the light.
 
 **Rain in the editor** (2026-12-24, Twilight Crossing, 1440 × 900 at two px a point, drawn without a graphics card, so compare the numbers and don't read them as a Mac's)
 

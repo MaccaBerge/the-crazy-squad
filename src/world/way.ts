@@ -14,6 +14,7 @@ import { givesWay } from './painterly/actions';
 import { cabinRing, doorTile } from './cabin';
 import { cornerOf, spotOf } from './offGrid';
 import { isTree } from './valleyNature';
+import { finish, type Slices } from '../slices';
 
 /** What can be in the way. */
 export type Why = 'water' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door' | 'bridge' | 'stuck' | 'cut' | 'plant' | 'crowd' | 'art'; // the last six: checks.ts
@@ -49,12 +50,13 @@ interface Solid {
   on: Map<number, Thing>; // tiles where nobody can stand in the middle. A log, a big oak or a tree between two tiles closes more than one
   cut: Map<number, Thing>; // tiles with something in the way to the tile south of them
   feet: Map<number, { t: Thing; p: Vec }[]>; // the trunks on each tile
+  near: Uint8Array; // 1 where a step can meet any of them, so everywhere else it is known at once that nothing is in the way
 }
-const NOTHING_SOLID: Solid = { on: new Map(), cut: new Map(), feet: new Map() };
+const nothingSolid = (w: number, h: number): Solid => ({ on: new Map(), cut: new Map(), feet: new Map(), near: new Uint8Array(w * h) });
 /** Closer to a trunk than the squad can get, with feet of 12 × 6 px. `long`: how far down from here they walk. */
 const hits = (p: Vec, x: number, y: number, long = 0) => Math.hypot(Math.max(0, Math.abs(p.x - x) - 6), Math.max(0, y - 3 - p.y, p.y - y - 3 - long)) < 5;
 function solidTiles(things: Thing[], w: number, h: number): Solid {
-  const out: Solid = { on: new Map(), cut: new Map(), feet: new Map() };
+  const out = nothingSolid(w, h);
   for (const t of things) for (const p of feetOf(t)) {
     const x = Math.floor(p.x / TILE), y = Math.floor(p.y / TILE), k = y * w + x;
     if (x >= 0 && y >= 0 && x < w && y < h) { const here = out.feet.get(k); if (here) here.push({ t, p }); else out.feet.set(k, [{ t, p }]); }
@@ -64,6 +66,7 @@ function solidTiles(things: Thing[], w: number, h: number): Solid {
       if (hits(p, mx, my) && !out.on.has(n)) out.on.set(n, t);
       if (hits(p, mx, my, TILE) && !out.cut.has(n)) out.cut.set(n, t);
     }
+    for (let b = Math.max(0, y - 2); b <= Math.min(h - 1, y + 2); b++) for (let a = Math.max(0, x - 2); a <= Math.min(w - 1, x + 2); a++) out.near[b * w + a] = 1;
   }
   return out;
 }
@@ -77,7 +80,8 @@ function between(p: Vec, q: Vec): boolean {
   return Math.hypot(Math.max(0, Math.abs(p.x - q.x) - 12), Math.max(0, Math.abs(p.y - q.y) - 6)) > 10.7;
 }
 /** What stands in the way of a step to the next tile, straight or past a corner. */
-function meets({ on, cut, feet }: Solid, w: number, x: number, y: number, dx: number, dy: number): Thing | undefined {
+function meets({ on, cut, feet, near: close }: Solid, w: number, x: number, y: number, dx: number, dy: number): Thing | undefined {
+  if (!close[y * w + x]) return;
   const to = on.get((y + dy) * w + x + dx);
   if (to || (!dx && !dy)) return to;
   const out = on.has(y * w + x); // it starts in the middle of something in the way, which is counted already
@@ -95,21 +99,33 @@ const whyOf = (t: Thing): Why => (isLight(t.kind) ? 'lamp' : t.kind === 'chest' 
 const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, furniture: 8, stairs: 9, floor: 10, water: 10, cliff: 10, cabin: 40, bridge: 0, stuck: 0, cut: 0, plant: 0, crowd: 0, art: 0 };
 const FAR = 100_000; // longer than any way there is
 
+/** Tiles, by their number. */
+export class Tiles {
+  private readonly is: Uint8Array;
+  readonly all: number[] = [];
+  constructor(size: number) { this.is = new Uint8Array(size); }
+  add(k: number) { if (!this.is[k]) (this.is[k] = 1), this.all.push(k); }
+  has(k: number) { return this.is[k] === 1; }
+}
+const PART = 4000; // tiles between two moments when the work can wait
+
 /** Everywhere the squad gets to. Opens the gates it can on `grid`. `solid`: tiles that something stands on. */
-function walk(things: Thing[], rooms: readonly RoomSpot[], grid: IsoGrid, start: Thing, solid: Solid): Set<number> {
-  const used = new Set<Thing>();
-  const pass = () => {
-    const seen = new Set([start.y * grid.w + start.x]);
-    for (const k of seen) {
-      const x = k % grid.w, y = Math.floor(k / grid.w);
-      for (const [dx, dy] of STEPS) { const to = (y + dy) * grid.w + x + dx; if (tileAt(grid, x + dx, y + dy) && !seen.has(to) && reachable(grid, x, y, x + dx, y + dy) && !meets(solid, grid.w, x, y, dx, dy)) seen.add(to); }
-      const on = through(rooms, x, y);
-      if (on) seen.add(on.y * grid.w + on.x);
+function* walk(things: Thing[], rooms: readonly RoomSpot[], grid: IsoGrid, start: Thing, solid: Solid): Slices<Tiles> {
+  const used = new Set<Thing>(), { w, h } = grid;
+  const pass = function* (): Slices<Tiles> {
+    const seen = new Tiles(w * h), { all } = seen;
+    seen.add(start.y * w + start.x);
+    for (let n = 0; n < all.length; n++) {
+      if (n % PART === PART - 1) yield;
+      const k = all[n], x = k % w, y = Math.floor(k / w);
+      for (const [dx, dy] of STEPS) { const a = x + dx, b = y + dy, to = b * w + a; if (a >= 0 && b >= 0 && a < w && b < h && !seen.has(to) && reachable(grid, x, y, a, b) && !meets(solid, w, x, y, dx, dy)) seen.add(to); }
+      const on = rooms.length ? through(rooms, x, y) : undefined;
+      if (on) seen.add(on.y * w + on.x);
     }
     return seen;
   };
-  let seen = pass();
-  while (openReached(things, grid, (x, y) => seen.has(y * grid.w + x), used)) seen = pass();
+  let seen = yield* pass();
+  while (openReached(things, grid, (x, y) => seen.has(y * w + x), used)) seen = yield* pass();
   return seen;
 }
 /** The other side of a door, from the tile before it or from the doormat. */
@@ -119,26 +135,35 @@ function through(rooms: readonly RoomSpot[], x: number, y: number) {
 
 /** A heap: the smallest cost comes out first. */
 class Queue {
-  private a: [number, number][] = [];
+  private readonly costs: number[] = [];
+  private readonly tiles: number[] = [];
+  /** The cost of the one that came out last. */
+  cost = 0;
+  private swap(i: number, j: number) { const { costs: a, tiles: b } = this, c = a[i], t = b[i]; (a[i] = a[j]), (a[j] = c), (b[i] = b[j]), (b[j] = t); }
   push(cost: number, k: number) {
-    const { a } = this;
-    let i = a.push([cost, k]) - 1;
-    for (let up; i && a[(up = (i - 1) >> 1)][0] > a[i][0]; i = up) [a[i], a[up]] = [a[up], a[i]];
+    const { costs: a } = this;
+    let i = a.push(cost) - 1;
+    this.tiles.push(k);
+    for (let up; i && a[(up = (i - 1) >> 1)] > a[i]; i = up) this.swap(i, up);
   }
-  pop() {
-    const { a } = this, top = a[0], last = a.pop();
-    if (!last || !a.length) return top;
-    a[0] = last;
+  pop(): number | undefined {
+    const { costs: a, tiles: b } = this, top = b[0], last = a.length - 1;
+    if (last < 0) return;
+    this.cost = a[0];
+    this.swap(0, last), a.pop(), b.pop();
     for (let i = 0; ;) {
       let least = i;
-      for (const n of [2 * i + 1, 2 * i + 2]) if (n < a.length && a[n][0] < a[least][0]) least = n;
+      const l = 2 * i + 1, r = l + 1;
+      if (l < last && a[l] < a[least]) least = l;
+      if (r < last && a[r] < a[least]) least = r;
       if (least === i) return top;
-      [a[i], a[least]] = [a[least], a[i]], (i = least);
+      this.swap(i, least), (i = least);
     }
   }
 }
 
-export function surveyWay(from: Level): Way {
+export const surveyWay = (from: Level): Way => finish(surveySteps(from));
+export function* surveySteps(from: Level): Slices<Way> {
   const { level: l, rooms } = wholeWorld(from, placeId), { w } = l.grid;
   const start = l.things.find((t) => t.kind === 'start'), exits = l.things.filter((t) => t.kind === 'exit');
   const key = (t: { x: number; y: number }) => t.y * w + t.x;
@@ -157,7 +182,8 @@ export function surveyWay(from: Level): Way {
     return r && { x: x - r.dx, y: y - r.dy, home: r.home };
   };
 
-  const grid = shut(), seen = start ? walk(l.things, rooms, grid, start, solid) : new Set<number>();
+  yield;
+  const grid = shut(), size = w * l.grid.h, seen = start ? yield* walk(l.things, rooms, grid, start, solid) : new Tiles(0);
   const reach = (x: number, y: number, home?: Thing): Reach => {
     const r = home && homes.find((h) => h.home === home), i = x + (r?.dx ?? 0), j = y + (r?.dy ?? 0), t = tileAt(grid, i, j);
     if (!t || (home && !r)) return 'closed';
@@ -183,37 +209,40 @@ export function surveyWay(from: Level): Way {
     return a.ramp || b.ramp ? ['stairs', 1] : ['cliff', Math.abs(a.h - b.h)];
   };
   const cleared = new Map<number, Stop>(); // shown already, so what else lies behind it needs no second gap in the same row of trees
-  let cost = new Map<number, number>(), before = new Map<number, { k: number; why?: Why }>();
-  const explore = () => {
-    const queue = new Queue(), done = new Set<number>();
-    (cost = new Map([[key(start), 0]])), (before = new Map());
-    queue.push(0, key(start));
-    for (let next = queue.pop(); next; next = queue.pop()) {
-      const [c, k] = next, x = k % w, y = Math.floor(k / w);
-      if (done.has(k)) continue;
-      done.add(k);
-      const go = (to: number, step: number, why?: Why) => { if (c + step < (cost.get(to) ?? Infinity)) cost.set(to, c + step), before.set(to, { k, why }), queue.push(c + step, to); };
+  const cost = new Float64Array(size), before = new Int32Array(size), reasons = new Array<Why | undefined>(size);
+  const explore = function* (): Slices<void> {
+    const queue = new Queue(), done = new Uint8Array(size), first = key(start), { h } = l.grid;
+    cost.fill(Infinity), before.fill(-1), reasons.fill(undefined);
+    (cost[first] = 0), queue.push(0, first);
+    let n = 0;
+    for (let k = queue.pop(); k !== undefined; k = queue.pop()) {
+      if (++n % PART === 0) yield;
+      if (done[k]) continue;
+      done[k] = 1;
+      const c = queue.cost, x = k % w, y = Math.floor(k / w), from = k;
+      const go = (to: number, step: number, why?: Why) => { if (c + step < cost[to]) (cost[to] = c + step), (before[to] = from), (reasons[to] = why), queue.push(c + step, to); };
       for (const [dx, dy] of STEPS) {
-        const to = (y + dy) * w + x + dx;
-        if (!tileAt(grid, x + dx, y + dy) || done.has(to)) continue;
-        if (dx && dy) { if (reachable(grid, x, y, x + dx, y + dy) && !meets(solid, w, x, y, dx, dy)) go(to, 14); continue; }
-        const free = passable(grid, x, y, x + dx, y + dy) && !meets(solid, w, x, y, dx, dy), no = free ? undefined : stops(x, y, dx, dy);
+        const a = x + dx, b = y + dy, to = b * w + a;
+        if (a < 0 || b < 0 || a >= w || b >= h || done[to]) continue;
+        if (dx && dy) { if (reachable(grid, x, y, a, b) && !meets(solid, w, x, y, dx, dy)) go(to, 14); continue; }
+        const free = passable(grid, x, y, a, b) && !meets(solid, w, x, y, dx, dy), no = free ? undefined : stops(x, y, dx, dy);
         if (no) go(to, 10 + (cleared.has(to) ? 0 : no[1] * EFFORT[no[0]] * FAR), no[1] && !cleared.has(to) ? no[0] : undefined);
         else if (free) go(to, 10);
       }
-      const on = through(rooms, x, y);
+      const on = rooms.length ? through(rooms, x, y) : undefined;
       if (on) go(key(on), 10);
     }
   };
-  explore();
+  yield* explore();
   /** The tiles on the way to one of these, from the start. */
   const wayTo = (goals: Thing[]) => {
-    const to = goals.map(key).filter((k) => cost.has(k)).sort((a, b) => cost.get(a)! - cost.get(b)!)[0], steps: { k: number; why?: Why }[] = [];
-    for (let k: number | undefined = to; k !== undefined; k = before.get(k)?.k) steps.unshift({ k, why: before.get(k)?.why });
-    return steps;
+    const to = goals.map(key).filter((k) => cost[k] < Infinity).sort((a, b) => cost[a] - cost[b])[0], steps: { k: number; why?: Why }[] = [];
+    for (let k = to ?? -1; k >= 0; k = before[k]) steps.push({ k, why: reasons[k] });
+    return steps.reverse();
   };
   const asked = new Set<Thing>(); // gates whose switch was looked for
-  const blocks = (goals: Thing[][]): Stop[] => goals.flatMap((g) => {
+  const blocks = function* (goals: Thing[][]): Slices<Stop[]> { const all: Stop[] = []; for (const g of goals) all.push(...(yield* blocksOne(g))); return all; };
+  const blocksOne = function* (g: Thing[]): Slices<Stop[]> {
     const out: Stop[] = [], known: Stop[] = [], switches: Thing[][] = [];
     let last: Stop | undefined;
     for (const { k, why } of wayTo(g)) {
@@ -230,12 +259,12 @@ export function surveyWay(from: Level): Way {
       else out.push((last = { why, spots: [at] }));
       cleared.set(k, last);
     }
-    if (out.length) explore();
-    return [...new Set(known), ...out, ...blocks(switches)];
-  });
+    if (out.length) yield* explore();
+    return [...new Set(known), ...out, ...(yield* blocks(switches))];
+  };
 
   // ---------- what is wrong ----------
-  const { findings } = way, open = walk(l.things, rooms, shut(), start, NOTHING_SOLID); // as if nothing stood in the way
+  const { findings } = way, open = yield* walk(l.things, rooms, shut(), start, nothingSolid(w, l.grid.h)); // as if nothing stood in the way
   const stuck = solid.on.get(key(start));
   if (stuck) findings.push({ text: 'Something stands so close to the start that the squad is stuck in it.', stops: [{ why: whyOf(stuck), spots: [spot(key(start))!] }] });
   for (const { door: d } of rooms) {
@@ -252,12 +281,12 @@ export function surveyWay(from: Level): Way {
   if (!exits.length) findings.push({ text: 'There is no exit yet.', stops: [] });
   else {
     way.route = wayTo(exits).flatMap(({ k }) => spot(k) ?? []);
-    if (!exits.some(got)) { const s = blocks([exits]); findings.push({ text: exits.some(could) ? `${whose(s)} the way from the start to the exit.` : "The squad can't walk from the start to the exit.", stops: s }); }
+    if (!exits.some(got)) { const s = yield* blocks([exits]); findings.push({ text: exits.some(could) ? `${whose(s)} the way from the start to the exit.` : "The squad can't walk from the start to the exit.", stops: s }); }
   }
   for (const [name, kinds] of [['checkpoint', ['checkpoint']], ['treat', ['treat', 'heal']]] as const) {
     const missed = l.things.filter((t) => (kinds as readonly string[]).includes(t.kind) && !got(t));
     if (!missed.length) continue;
-    const s = blocks(missed.map((t) => [t]));
+    const s = yield* blocks(missed.map((t) => [t]));
     findings.push({ text: missed.every(could) ? `${whose(s)} the way to a ${name}.` : `The squad can't reach every ${name}.`, stops: s });
   }
   way.stops = [...new Set(findings.flatMap((f) => f.stops))]; // each place once, however much is behind it
@@ -270,4 +299,70 @@ export const problems = (l: Level): string[] => surveyWay(l).findings.map((f) =>
 /** The tiles that something among these keeps the squad from the middle of. */
 export const solidOn = (things: readonly Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip' | 'turn'>[], w: number, h: number): Set<number> => new Set(solidTiles(things.filter((t) => standsInTheWay(t as Thing)) as Thing[], w, h).on.keys());
 /** Every tile the squad gets to from a start, with `more` standing in the level too. `grid`: the level's, with walls. */
-export const groundReached = (things: Thing[], more: readonly Thing[], grid: IsoGrid, start: Thing) => walk(things, [], { ...grid, tiles: [...grid.tiles] }, start, solidTiles([...things, ...more].filter(standsInTheWay), grid.w, grid.h));
+export const groundReached = (things: Thing[], more: readonly Thing[], grid: IsoGrid, start: Thing): Tiles => finish(walk(things, [], { ...grid, tiles: [...grid.tiles] }, start, solidTiles([...things, ...more].filter(standsInTheWay), grid.w, grid.h)));
+
+/**
+ * Where the squad gets in a level without gates, and what of it something new would close. Only the ground round the new is
+ * walked again, so it takes no longer in a bigger level.
+ */
+export class Walked {
+  readonly before: Tiles;
+  private readonly solid: Solid;
+  private readonly trunks: Thing[];
+  private readonly start: number;
+  private box?: { x0: number; y0: number; x1: number; y1: number };
+  private inside?: Int32Array; // the places in the box as they were, by number
+  private beyond?: { of: Int32Array; count: number }; // and those outside it
+
+  /** `grid`: the level's, with walls. */
+  constructor(things: Thing[], private readonly grid: IsoGrid, start: Thing) {
+    (this.trunks = things.filter(standsInTheWay)), (this.solid = solidTiles(this.trunks, grid.w, grid.h)), (this.start = start.y * grid.w + start.x);
+    this.before = finish(walk([], [], grid, start, this.solid));
+  }
+
+  /** The ground these can be on. */
+  about(x0: number, y0: number, x1: number, y1: number) {
+    const { w, h } = this.grid, box = { x0: Math.max(0, x0 - 5), y0: Math.max(0, y0 - 5), x1: Math.min(w, x1 + 6), y1: Math.min(h, y1 + 6) }, was = this.box;
+    if (was && was.x0 === box.x0 && was.y0 === box.y0 && was.x1 === box.x1 && was.y1 === box.y1) return;
+    (this.box = box), (this.beyond = undefined), (this.inside = this.places(this.solid, true).of);
+  }
+
+  private within(k: number) { const { x0, y0, x1, y1 } = this.box!, { w } = this.grid, x = k % w, y = (k - x) / w; return x >= x0 && x < x1 && y >= y0 && y < y1; }
+  /** Numbers the places that hang together, in the box or outside it. 0: nobody gets there. */
+  private places(solid: Solid, within: boolean) {
+    const { grid, before, start } = this, { w, h } = grid, of = new Int32Array(w * h);
+    let count = 0;
+    const free = (k: number) => before.has(k) && !of[k] && (k === start || !solid.on.has(k)) && this.within(k) === within;
+    const from = (first: number) => {
+      const todo = [first];
+      of[first] = ++count;
+      for (let k = todo.pop(); k !== undefined; k = todo.pop()) {
+        const x = k % w, y = (k - x) / w;
+        for (const [dx, dy] of STEPS) { const a = x + dx, b = y + dy, to = b * w + a; if (a >= 0 && b >= 0 && a < w && b < h && free(to) && reachable(grid, x, y, a, b) && !meets(solid, w, x, y, dx, dy)) (of[to] = count), todo.push(to); }
+      }
+    };
+    if (within) { const { x0, y0, x1, y1 } = this.box!; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (free(y * w + x)) from(y * w + x); }
+    else for (const k of before.all) if (free(k)) from(k);
+    return { of, count };
+  }
+
+  /** With these too: what the squad no longer gets to in the box, and what it still does. Undefined when nothing is closed. */
+  closed(more: readonly Thing[]): { cut: (k: number) => boolean; open: (k: number) => boolean } | undefined {
+    const { grid, before, start } = this, { w, h } = grid, { x0, y0, x1, y1 } = this.box!, near = this.trunks.filter((t) => t.x > x0 - 9 && t.x < x1 + 9 && t.y > y0 - 9 && t.y < y1 + 9);
+    const solid = solidTiles([...near, ...more], w, h), now = this.places(solid, true), same = new Map<number, number>();
+    let split = false;
+    for (let y = y0; y < y1 && !split; y++) for (let x = x0; x < x1; x++) { const k = y * w + x, p = now.of[k]; if (!p) continue; const was = this.inside![k], one = same.get(was); if (one === undefined) same.set(was, p); else if (one !== p) { split = true; break; } }
+    if (!split) return;
+    // It fell apart in the box. The parts can still hang together round the outside.
+    const out = (this.beyond ??= this.places(this.solid, false)), up = Array.from({ length: now.count + out.count + 1 }, (_, i) => i);
+    const top = (i: number): number => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, number = (k: number) => (this.within(k) ? now.of[k] : out.of[k] && out.of[k] + now.count);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      if (x > x0 && y > y0 && x < x1 - 1 && y < y1 - 1) continue;
+      const k = y * w + x;
+      if (!now.of[k]) continue;
+      for (const [dx, dy] of STEPS) { const a = x + dx, b = y + dy, to = b * w + a; if (a < 0 || b < 0 || a >= w || b >= h || this.within(to) || !out.of[to]) continue; if (reachable(grid, x, y, a, b) && !meets(this.solid, w, x, y, dx, dy)) up[top(number(k))] = top(number(to)); }
+    }
+    const home = top(number(start)), open = (k: number) => { const n = number(k); return n > 0 && top(n) === home; }, cut = (k: number) => before.has(k) && !(solid.on.has(k) && this.within(k)) && !open(k);
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (cut(y * w + x)) return { cut, open };
+  }
+}

@@ -59,7 +59,7 @@ test('it stops at the biggest size, and an older editor refuses what it can\'t h
   enlarge(l, 'E', 8);
   expect(writeLevel(l).format).toBe(19);
   expect(enlarge(l, 'W', 1000)).toBe(MAX_SIZE - 72);
-  expect([roomFor(l, 'E'), roomFor(l, 'N'), enlarge(l, 'E', 8)]).toEqual([0, 64, 0]);
+  expect([roomFor(l, 'E'), roomFor(l, 'N'), enlarge(l, 'E', 8)]).toEqual([0, MAX_SIZE - 64, 0]);
   expect(again().grid.w).toBe(MAX_SIZE);
   l = newLevel('older look', 60);
   expect(enlarge(l, 'E', 8)).toBe(4);

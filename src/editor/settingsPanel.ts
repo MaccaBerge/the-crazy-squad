@@ -28,9 +28,9 @@ const TO: Record<Side, [name: string, arrow: string]> = { W: ['Up left', 'M17 17
 function sizePanel(o: Options, l: Level): string {
   const most = mostFor(l.look), full = SIDES.every((s) => !roomFor(l, s));
   return `<section><h3>Make it bigger</h3><p>This level is ${l.grid.w} × ${l.grid.h} tiles. ${full ? 'It can\'t get any bigger.' : `It can be ${most}&nbsp;×&nbsp;${most}.`}</p>
-    ${full ? '' : `${seg('grow-by', o.growBy ?? 16, [[8, '8 tiles'], [16, '16 tiles'], [32, '32 tiles']], 'How much')}
+    ${full ? '' : `${seg('grow-by', o.growBy ?? 16, (l.look === 'painterly' ? [8, 16, 32, 64, 128] : [8, 16, 32]).map((n) => [n, `${n}`] as [number, string]), 'How many tiles')}
     <div class="grid two sides">${SIDES.map((s) => `<button class="wide" data-act="enlarge" data-v="${s}"${roomFor(l, s) ? '' : ' disabled'}><svg viewBox="0 0 24 24"><path d="${TO[s][1]}"/></svg>${TO[s][0]}</button>`).join('')}</div>
     <button class="wide" data-act="enlarge" data-v="all">All the way round</button>
     <p>Everything you have made stays. Rivers, paths and hills run on into the new land.</p>`}
-    ${l.look === 'painterly' ? '' : '<p>Levels in the newest art can be twice as long.</p>'}</section>`;
+    ${l.look === 'painterly' ? '' : '<p>Levels in the newest art can be much bigger.</p>'}</section>`;
 }

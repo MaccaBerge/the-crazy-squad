@@ -177,7 +177,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -311,13 +311,18 @@ Saved areas stay on that Mac. To hand one over, put it in a level and share that
 
 ## How big a level can be
 
-A Painterly Twilight level can be 128 × 128 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 128. **Size** in Level settings makes a level bigger, on one side or all the way round.
+A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 512. **Size** in Level settings makes a level bigger, on one side or all the way round.
 
 - **Nothing is lost.** Everything keeps its place in the land, and what points at a tile still points at the same one (`src/editor/enlarge.ts`). Undo takes the land away again.
 - **What leaves the level goes on:** hills, rivers and paths up to 8 tiles wide. What is wider lies along the edge, such as a shore or a road, and becomes plain land.
 - **Treats someone has found** are known by their tile. Land added up to the left or up to the right moves every tile, so in a level that is in the game already they count as new. Add land down to the left or right there.
 - **Places past the 64th tile** have numbers of their own (`placeId`), so those in older levels keep theirs.
 - There is no way to make a level smaller, other than Undo.
+- **Work follows what is in view and what changes, never the whole level.** The land is made in squares of 32 × 32 tiles (`src/world/painterly/land.ts`), things are looked up by where they are drawn (`src/world/near.ts`, `src/editor/places.ts`), and Undo keeps only what a step changed (`src/editor/steps.ts`). New code that runs in a frame or a stroke must keep to this.
+- **From far away** a big level is put together from finished squares, a few in every frame (`src/editor/far.ts`). Until a square is ready, plain colours show there. Nothing moves in that view.
+- **Checks** on a level above 100 × 100 are worked out a little in every frame (`src/slices.ts`), so the number follows a moment later.
+- **The file:** a level above 128 × 128 is format 20. Its rows and plants are packed (`src/world/compact.ts`), or it would be many times longer and slow to save. Up to 128 × 128 nothing changed: a row of the file is still a row of the map.
+- **Why 512:** packed and full of plants it is about 450 KB. The shared project takes a million characters, and the browser keeps all levels in about five. Twice as long again would not fit. The number is `MAX_SIZE` in `levelFile.ts`.
 
 ## Checks and the way
 

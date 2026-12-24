@@ -95,7 +95,7 @@ export function edgeHeight(t: IsoTile, side: Rise): number | undefined {
 export function passable(g: IsoGrid, ax: number, ay: number, bx: number, by: number): boolean {
   const a = tileAt(g, ax, ay), b = tileAt(g, bx, by);
   if (!a || !b) return false;
-  const side = (Object.keys(SIDES) as Rise[]).find((s) => SIDES[s].x === bx - ax && SIDES[s].y === by - ay);
+  const dx = bx - ax, dy = by - ay, side: Rise | undefined = dx === 1 && !dy ? 'E' : dx === -1 && !dy ? 'W' : dy === 1 && !dx ? 'S' : dy === -1 && !dx ? 'N' : undefined;
   if (!side) return false;
   if (a.ramp && a.ramp === b.ramp && a.h === b.h && side !== a.ramp && side !== OPPOSITE[a.ramp]) return !a.gate && !b.gate && !a.water && !b.water; // wide stairs: no wall down the middle
   const ha = edgeHeight(a, side), hb = edgeHeight(b, OPPOSITE[side]);
@@ -140,20 +140,23 @@ export type Trunk = Vec & { z: number; height?: number }; // height: how high it
 
 const byTile = new WeakMap<readonly Trunk[], { count: number; tiles: Map<number, Trunk[]> }>();
 const NONE: readonly Trunk[] = [];
-const tileKey = (tx: number, ty: number) => tx * 4096 + ty;
-/** Something in this list was moved or taken away. */
-export const forgetTrunks = (trunks: readonly Trunk[]) => { byTile.delete(trunks); };
+const tileKey = (tx: number, ty: number) => tx * 65536 + ty;
+const tilesRound = (t: Trunk, visit: (key: number) => void) => { const x = Math.floor(t.x / TILE), y = Math.floor(t.y / TILE); for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) visit(tileKey(x + i, y + j)); };
+/** These were just taken out of the list, and those put in it. The rest of a big level is not looked at. */
+export function moveTrunks(trunks: readonly Trunk[], out: readonly Trunk[], into: readonly Trunk[]) {
+  const index = byTile.get(trunks);
+  if (!index) return;
+  for (const t of out) tilesRound(t, (k) => { index.tiles.set(k, (index.tiles.get(k) ?? []).filter((o) => o !== t)); });
+  for (const t of into) tilesRound(t, (k) => { const on = index.tiles.get(k); if (on) on.push(t); else index.tiles.set(k, [t]); });
+  index.count = trunks.length;
+}
 /** The trunks on the tiles round a point, so a forest of a thousand trees costs a step no more than a garden. */
 export function trunksNear(trunks: readonly Trunk[], p: Vec): readonly Trunk[] {
   if (!trunks.length) return NONE;
   let index = byTile.get(trunks);
   if (index?.count !== trunks.length) {
     const tiles = new Map<number, Trunk[]>();
-    const tx = (t: Trunk) => Math.floor(t.x / TILE), ty = (t: Trunk) => Math.floor(t.y / TILE);
-    for (const t of trunks) for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
-      const k = tileKey(tx(t) + x, ty(t) + y), on = tiles.get(k);
-      if (on) on.push(t); else tiles.set(k, [t]);
-    }
+    for (const t of trunks) tilesRound(t, (k) => { const on = tiles.get(k); if (on) on.push(t); else tiles.set(k, [t]); });
     byTile.set(trunks, (index = { count: trunks.length, tiles }));
   }
   return index.tiles.get(tileKey(Math.floor(p.x / TILE), Math.floor(p.y / TILE))) ?? NONE;
