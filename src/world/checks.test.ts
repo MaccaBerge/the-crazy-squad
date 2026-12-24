@@ -13,4 +13,4 @@ const block = (w: number, h: number, apart = 1) => Array.from({ length: w * h },
 
 it('says nothing about a village with more lamps than the old 16', () => expect(said(block(8, 8, 3))).toEqual([]));
 it('tells when so many lamps meet in one spot that some do not show there', () => expect(said(block(9, 9))).toEqual([expect.stringMatching(/^\d+ lamps light the same spot\. Only the strongest 48 show there\.$/)]));
-it('tells when a view may have more lamps than were measured', () => expect(said(block(16, 16)).join()).toContain('256 lamps can be on screen together. All of them are lit'));
+it('tells when a view may have more lamps than were measured', () => expect(said(block(24, 24)).join()).toMatch(/4\d\d|5\d\d lamps can be on screen together. All of them are lit/));

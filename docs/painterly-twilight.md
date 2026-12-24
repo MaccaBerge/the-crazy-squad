@@ -62,7 +62,8 @@ Until 2026-12-24 the hour only fell on the ground, as Phase 5 had it, so plants,
 - **Lamps light what stands near them,** and what stands in front of a lamp stays darker. Close to a lamp its own colour takes over, so lamplight is amber and not white.
 - **Windows, flames and lamps glow in the dark,** when they are painted in the bright yellows and oranges of Squad 64: on buildings, and on props named for their light. Those with no light of their own in the library get one where the picture shows it (`findGlows` in `glow.ts`). A light set by hand in the art library always goes first. "Lamps are lit: Never" turns all of it off.
 - **Stars** show in the river and in puddles on a dry night.
-- **Cost,** headless and without a graphics card, 960 × 540: day the same as before (40 ms a frame), night 50 against 42 with the same lamps, and 4 to 5 more for each lamp in view. Not measured on a Mac yet.
+- **Cost,** headless and without a graphics card, 960 × 540: day the same as before (40 ms a frame), night 50 against 42 with the same lamps, and 4 to 5 more for each lamp in view, until lamps were sorted by where they reach (next point).
+- **Every lamp in view is lit** (Marcus, 2026-12-24; before, only the 16 nearest the middle). The ground is divided in cells of 32 × 16 px that lie still in the level, and a pixel only looks at the lamps that reach its cell (`lampMap.ts`), so no lamp goes on or off as the view moves. Where more than 48 meet in one cell the weakest are left out. Checks warns of that, and from 400 lamps in 650 × 450 px.
 
 ## Rain and puddles
 
@@ -175,6 +176,17 @@ What makes it quick: the land lies on the graphics card in squares of 32 × 32 t
 
 Before, the smallest zoom held 47 frames a second just after opening, with one frame of 116 ms, and an earlier run stood still for 0.7 to 0.9 seconds there. After, every zoom on both levels held 60 and no frame took over 18 ms. At 0.3× the old picture was laid on by the browser, which the script can't time, so the two graphics card figures there can't be compared. Close up both versions held 60, so what felt slow there was the way swipes and arrow keys moved, not the drawing.
 
+**Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
+
+| Lamps | Frames a second | Processor | Graphics card |
+|---|---|---|---|
+| 60 | 60 | 3.2 / 4.3 | 3.8 / 7.0 |
+| 60, before (16 of them lit) | 60 | 3.7 / 5.4 | 3.8 / 6.7 |
+| 240 | 60 | 3.8 / 4.8 | 5.6 / 11.4 |
+| 480 | 60 | 9.0 / 9.8 | 7.4 / 11.8 |
+
+The editor held 60 as well while it moved, apart from the very first reading (59).
+
 **Rain in the editor** (2026-12-24, Twilight Crossing, 1440 × 900 at two px a point, drawn without a graphics card, so compare the numbers and don't read them as a Mac's)
 
 | | Before | After |
@@ -189,4 +201,4 @@ The drops have a canvas of their own (`src/editor/weatherPreview.ts`). The level
 ## Left to do
 
 - Play Twilight Crossing by hand, and look at the frame rate of the game in Safari, the in-app browser and the Mac app. The editor's was measured in the Mac app's engine, see above.
-- Measure a night with many lit houses on a Mac.
+- Measure a night on a Mac with many lamps, plants, dogs and rain together. Lamps alone are measured, see above.

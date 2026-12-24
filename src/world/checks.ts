@@ -64,7 +64,7 @@ export function* dogRouteSteps(l: Level): Slices<DogRoute[]> {
   return out;
 }
 
-const LAMPS_AT_ONCE = 240, ZONES_AT_ONCE = 24, VIEW = { w: 650, h: 450 }; // so many lamps were measured to run smoothly (docs/painterly-twilight.md), stage.ts draws so many zones; a wide window in level px
+const LAMPS_AT_ONCE = 400, ZONES_AT_ONCE = 24, VIEW = { w: 650, h: 450 }; // so many lamps were measured to run smoothly (docs/painterly-twilight.md), stage.ts draws so many zones; a wide window in level px
 /** The most of these that are on screen together. */
 function crowd(things: Thing[]): Thing[] {
   const at = (t: Thing) => ({ x: (t.x - t.y) * TILE, y: (t.x + t.y) * TILE / 2 });
