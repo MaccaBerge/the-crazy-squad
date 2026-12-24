@@ -19,7 +19,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
-| Bottom right | zoom, Fit, and View (the level map, the grid, the light, and what to draw over the level) |
+| Bottom right | Snap to grid, zoom, Fit, and View (the level map, the grid, the light, and what to draw over the level) |
 
 | Tool | Holds |
 |---|---|
@@ -295,7 +295,7 @@ The same keys as in the art library:
 - **A click beside everything lets go**, on empty ground or outside the level.
 - **⌘C and ⌘X take what is picked**, and ⌘V puts it down as often as you like, without the ground between, in this level or another. ⌘X removes it.
 - **⌥ while dragging** moves at a quarter of the pointer's speed, so every px can be hit from far away too. Shift with the arrow keys takes five steps.
-- **Shift lines up with the grid** while placing, and once a drag has begun.
+- **Shift lines up with the grid** while placing, and once a drag has begun. In the level editor it places freely when Snap to grid is on.
 - **The box round what is picked has a round handle that turns it** round its foot: plants, stones and all from the art library. Steps of 5°, ⌥ 1°, Shift 45°, and a double-click sets it straight. What it blocks, its lights, effects, shadow and what it goes in front of turn along with the picture (`src/world/painterly/turn.ts`). Flipping a turned one mirrors it as it is seen. Only one at a time. The handle goes to another side of the box when there is no room over it.
 
 ## Erasing
@@ -375,7 +375,7 @@ A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then ch
 - **Trees never close a way**, unless the builder turns that off. They also keep off paths and leave room beside them.
 - **What it grows is ordinary plants.** Each can be moved, erased, or given its own size and colour with Select.
 - **Plants stand off the middle of their tiles**, so a forest shows no rows. The brush does it by itself, up to 7 px and 4 for a tree. One put down by hand stands where the pointer is. Two buttons take every plant in a level off the grid, or back on it.
-- **Off the grid is the usual way to place.** Plants, light, mist, sounds, lamps, cabins, treats, chests and puzzles stand exactly where the pointer is, and Shift lines them up with the grid (when dragging: press first, then hold it). No tile lights up under them, only when they can't go there. The arrow keys move the picked one a px at a time. They may share a tile when they stand apart, except those the game knows by their tile (treats, chests, puzzles). Stairs, bridges, gates, ice paths, hidden paths, cracked walls, markers, enemies and furniture stay on the grid.
+- **Off the grid is the usual way to place.** Plants, light, mist, sounds, lamps, cabins, treats, chests and puzzles stand exactly where the pointer is, unless **Snap to grid** is on: the button with the magnet at the bottom right, or N. Then they go to the middle of tiles, placed or dragged, and the tile lights up. Shift does the opposite of the button for as long as it is held (when dragging: press first, then hold it). The choice stays on each computer. View's Tile grid only draws the lines. Placed freely, no tile lights up under them, only when they can't go there. The arrow keys move the picked one a px at a time. They may share a tile when they stand apart, except those the game knows by their tile (treats, chests, puzzles). Stairs, bridges, gates, ice paths, hidden paths, cracked walls, markers, enemies and furniture stay on the grid.
 - **The check of the way still walks tile by tile.** With trunks between tiles it may call a tight way closed, but it never shows one the game doesn't have.
 - **It still belongs to one tile.** A tree moves less than a bush, so there is always room to walk between two tiles side by side. Two trees corner to corner can lean together and close the gap: Checks shows that, and neither the brush nor the button does it where a way needs the gap.
 - **Wild plants** are the ones that grow by themselves and follow the land. In the twilight look they stand off the grid too. How much grows by water, cliffs, paths and elsewhere can be set, and which kinds. Keep these turns them into ordinary plants.
