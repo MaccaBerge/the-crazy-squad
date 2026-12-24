@@ -6,7 +6,8 @@ import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
 import { isDog, MAX_HEIGHT, type Level, type Thing } from '../world/levelFile';
-import { leavesIn, puddlesIn, steadyCloud, steadyRain, windOf } from '../world/levelWeather';
+import { leavesIn } from '../world/levelWeather';
+import { skyOf, type Sky } from '../world/turning';
 import { spotOf } from '../world/offGrid';
 import type { Lamp, LightKind } from '../world/lighting';
 import { isAir, readAir, type AirKind } from '../world/painterly/air';
@@ -24,10 +25,9 @@ import { groundAt } from '../world/painterly/soil';
 import { LiveLand, squaresIn } from '../world/painterly/land';
 import { rectAt, type Rect } from '../world/near';
 import { Places } from './places';
-import { fullPuddles } from '../world/rain';
 import { Stage, type Moment, type Quad, type View } from '../world/painterly/stage';
 import { disguise, riseOf } from '../world/secrets';
-import { windFrame } from '../nature/wind';
+import { ofWind, windFrame } from '../nature/wind';
 import type { Art, Cut, Picture } from './art';
 import { roundFoot } from '../world/painterly/turn';
 import type { Item } from './picture';
@@ -135,7 +135,7 @@ export function viewOf(size: { width: number; height: number }, { w, h }: { w: n
 }
 
 /** What the picture is drawn with at one moment. */
-export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean; /** One picture that stays: no leaves in the air. */ calm?: boolean }
+export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean; /** One picture that stays: no leaves in the air. */ calm?: boolean; /** The weather while it turns. Left out, it is the level's. */ sky?: Sky }
 
 const moves = (a: Flora) => a.wind || (a.card?.frames ?? 1) > 1;
 /** The same part of the plant in another pose. */
@@ -148,7 +148,7 @@ export class PainterlyScreen {
   private readonly textures = new WeakMap<Picture, WebGLTexture>();
   private land?: { key: string; of: Level; places: Places }; // the level that is on the graphics card
   private readonly gl: WebGLRenderingContext;
-  private readonly leaves = new Leaves();
+  private leaves = new Leaves();
   private spots = new Map<Flora, Spot[]>(); // where leaves come off each kind of plant
   private sheet?: Picture; // the poses those were read from
   private crowned?: { of: readonly Item[]; all: Crown[] }; // worked out again only when the pictures are others
@@ -162,6 +162,9 @@ export class PainterlyScreen {
     this.stage = new Stage(gl, art.painterly);
     this.canvas.addEventListener('webglcontextlost', () => { this.lost = true; });
   }
+
+  /** Another level is shown: the leaves of the one before are gone. */
+  fresh() { this.leaves = new Leaves(); }
 
   private texture(img: Picture) {
     let t = this.textures.get(img);
@@ -220,9 +223,9 @@ export class PainterlyScreen {
     const { stage } = this;
     if (this.land?.key !== key || this.land.of !== l || (given && this.land.places !== given)) (this.land = { key, of: l, places: given ?? new Places(l) }), stage.setLand(new LiveLand(l.grid));
     const { places } = this.land;
-    const rain = (s.lit && steadyRain(l.weather.rain)) || 0, pool = s.lit ? puddlesIn(l.weather, fullPuddles(rain)) : 0;
+    const sky = s.sky ?? skyOf(l.weather), { cloud } = sky, rain = s.lit ? sky.rain : 0, pool = s.lit && sky.pool > 0.02 ? sky.pool : 0;
     stage.look(view, pool);
-    const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), cloud = steadyCloud(l.weather.rain), wind = windFrame(t, windOf(l.weather));
+    const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), wind = windFrame(t, sky.wind);
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + (i.turn ? 260 : 140) > view.x && i.x - (i.turn ? 260 : 140) < view.x + view.w && i.y + (i.turn ? 260 : 130) > view.y && i.y - 260 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
     // A lamp keeps its number, which its flicker goes by, whatever else is in view.
@@ -236,7 +239,7 @@ export class PainterlyScreen {
     const effects = places.effects.flatMap((o) => { const a = flora(o.kind as FloraId), at = put(l.grid, a, o); return at.x > view.x - 300 && at.x < view.x + view.w + 300 && at.y > view.y - 300 && at.y < view.y + view.h + 400 ? effectsOn(a, at, o.flip, o.turn) : []; }), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
     const zones = places.airs.map((o) => airSpot(l.grid, { kind: o.kind as AirKind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind as AirKind, o.air))).filter((z) => Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius);
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
-    const moment: Moment = { time: t, air, wet: rain ? 1 : 0, rain, pool, blow: windOf(l.weather).windBase, zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], rings: [] };
+    const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], rings: [] };
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);

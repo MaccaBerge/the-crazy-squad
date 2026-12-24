@@ -10,6 +10,8 @@ export interface WindParams {
   gustEvery: number; // seconds between gusts
   windDir: number;
   windVeer: number;
+  /** While the wind turns: the winds that blow at the same time, and how much of each. Together 1. */
+  mix?: readonly { wind: WindParams; share: number }[];
 }
 
 /**

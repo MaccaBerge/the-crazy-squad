@@ -40,12 +40,16 @@ test('they blow downwind, further in strong wind, and there are more of them', (
   expect(far(0.8).n).toBeGreaterThan(far(0).n);
 });
 
-test('they are in the air at once when a level opens, and none are when it has none', () => {
+test('they are in the air at once when a level opens. Those in the air still land when there shall be none, and new ones come one by one', () => {
   const l = new Leaves(seeded()), g = level(), crowns = Array.from({ length: 12 }, (_, i) => crown(i + 2, 8));
   run(l, g, crowns, 0.2, 0.05);
   expect(l.count).toBeGreaterThan(5);
   run(l, g, crowns, 0.2, 0.05, 0);
+  expect(l.count).toBeGreaterThan(5);
+  run(l, g, crowns, 0.2, 30, 0);
   expect(l.count).toBe(0);
+  run(l, g, crowns, 0.2, 0.05);
+  expect(l.count).toBeLessThan(3);
 });
 
 test('they land on the ground that is really there, and lie under whoever walks', () => {

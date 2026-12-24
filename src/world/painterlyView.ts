@@ -20,6 +20,7 @@ import { FLAMES } from './lightArt';
 import { DEFAULT_LIGHT, lampNumbers, moodSky, phaseAt, type Lamp, type LevelLight } from './lighting';
 import { DEFAULT_SKY, leavesIn, puddlesIn, steadyCloud, type LevelWeather } from './levelWeather';
 import { fillPuddles, fullPuddles, rainfall, wetGround } from './rain';
+import { RUSH, toward } from './turning';
 import { CHEST, CRACKS, paintChest, paintCracks, paintRubble } from './secretArt';
 import { middleOf, type SecretSpot } from './secrets';
 import { pressure } from './tallGrass';
@@ -423,7 +424,7 @@ export class PainterlyView {
     (clock.phase = phaseAt(light.time)), (clock.running = light.moves);
     const preset = ['dawn', 'midday', 'golden-hour', 'night'].indexOf(params.get('time') ?? '');
     if (preset >= 0) clock.select(preset);
-    let mode: string | null = preview ?? sky.rain, overcast = preview ? 0 : steadyCloud(sky.rain), rain = rainfall(0, mode), wet = rain ? 1 : 0, elapsed = 0, enabled = true;
+    let mode: string | null = preview ?? sky.rain, overcast = preview ? 0 : steadyCloud(sky.rain), rain = rainfall(0, mode), falls = rain, grey: number | undefined, wet = rain ? 1 : 0, elapsed = 0, enabled = true;
     let leaves = leavesIn(sky), puddles = sky.puddles, left = fullPuddles(rain), pool = puddlesIn({ puddles }, left), blow = 0;
     // The same keys as in the other looks: 5 to 8 pick an hour, C stops the clock, Y runs it fast, H takes the light away.
     this.scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
@@ -437,8 +438,9 @@ export class PainterlyView {
       const start = probe.enabled ? performance.now() : 0;
       elapsed += dt;
       clock.advance(dt * daySeconds / (60 * light.day));
-      rain = enabled ? rainfall(elapsed, mode) : 0;
-      const cloud = enabled ? Math.max(overcast, rain, rainfall(elapsed + 4, mode), rainfall(Math.max(0, elapsed - 4), mode)) : 0;
+      // Changed from the editor, the weather turns. By itself it never changes this fast.
+      falls = toward(falls, rainfall(elapsed, mode), dt * RUSH), rain = enabled ? falls : 0;
+      const over = Math.max(overcast, falls, rainfall(elapsed + 4, mode), rainfall(Math.max(0, elapsed - 4), mode)), cloud = enabled ? (grey = toward(grey ?? over, over, dt * RUSH)) : 0;
       wet = wetGround(wet, rain, 1 - moodSky(light, clock.phase).night, dt);
       left = fillPuddles(left, rain, 1 - moodSky(light, clock.phase).night, dt);
       pool += (puddlesIn({ puddles }, left) - pool) * Math.min(1, dt * 1.5);

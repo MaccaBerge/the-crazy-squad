@@ -1,6 +1,7 @@
 import { isTwilight, sheet } from './look';
 import { rainfall, shower, wetGround } from './rain';
 import { snowfall } from './snowfall';
+import { RUSH, toward } from './turning';
 import { beamLight } from './canopy';
 import { rayLean, type valleyLight } from './valleyLight';
 import { probe } from '../valleyPerf';
@@ -45,6 +46,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
   let overcast=preview ? 0 : steadyCloud(weather.rain);
   const drawRain=snowy ? snowfall() : shower(lighting.sites);
   let rain=rainfall(0,mode),wetness=rain && !snowy ? 1 : 0,drift=0,cloudCover=Math.max(rain,overcast);
+  let pours=rain,grey:number|undefined;
   const preset=['dawn','midday','golden-hour','night'].indexOf(params.get('time') ?? '');
   if (preset>=0) clock.select(preset);
   const {gaps}=lighting;
@@ -137,8 +139,12 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     waterDt+=dt;
     elapsed+=dt;
     clock.advance(dt*daySeconds/(60*light.day));
-    rain=enabled ? rainfall(elapsed,mode) : 0;
-    cloudCover=enabled ? Math.max(overcast,rain,rainfall(elapsed+4,mode),rainfall(Math.max(0,elapsed-4),mode)) : 0;
+    // Changed from the editor, the weather turns. By itself it never changes this fast.
+    pours=toward(pours,rainfall(elapsed,mode),dt*RUSH);
+    rain=enabled ? pours : 0;
+    const over=Math.max(overcast,pours,rainfall(elapsed+4,mode),rainfall(Math.max(0,elapsed-4),mode));
+    grey=toward(grey ?? over,over,dt*RUSH);
+    cloudCover=enabled ? grey : 0;
     wetness=wetGround(wetness,snowy?0:rain,1-sky.night,dt);
     if(elapsed>=nextLight && (clock.running || nextLight===0 || lastCloud!==cloudCover || lastWet!==wetness)) {
       lastCloud=cloudCover;

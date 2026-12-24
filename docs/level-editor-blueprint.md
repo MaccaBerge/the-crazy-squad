@@ -84,6 +84,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/twilightArt.ts` | that look's art on the canvas |
 | `art/twilight.mjs` | packs its ground and plants from `art/pixellab/twilight/` |
 | `src/world/levelWeather.ts` | a level's rain and wind |
+| `src/world/turning.ts` | weather that turns bit by bit when it is changed |
 | `src/world/lightArt.ts` | paints the lantern and the campfire |
 | `src/world/chosenLevel.ts` | loads the level the URL asks for |
 | `src/editor/edit.ts` | what the tools do to a level. No screen, so every rule has a test |
@@ -218,6 +219,7 @@ A level is 8 to 64 tiles a side. Waterfalls are not stored: they appear wherever
 - **Sunbeams at night are moonbeams:** cooler and fainter.
 - **Sunbeams you place take over** from the few that fall by themselves, and always find a gap in the leaves. They lean and fade with the sun.
 - **Weather either comes and goes or lasts.** Lasting rain starts with wet ground and full puddles.
+- **Weather that is changed turns, it never jumps** (Marcus, 2026-12-24). Rain, clouds and wind take 2.5 seconds, wet ground 3.5 and puddles 5 (`TURN` in `turning.ts`). The last drops fall to the ground, snowflakes fade, and leaves in the air still land. It holds while building and while the game runs, where the ground and the puddles dry at the game's own slower pace. Another level opens with its weather settled, and so does everything for those who asked their computer for less motion. Seen from so far away that a level is put together from finished squares, the ground changes square by square.
 - **Puddles follow the rain, always lie there, or never do.** Where they gather comes from the ground: most on trodden earth, few on grass, none by cliffs, stairs, bridges and rivers.
 - **Leaves blow off the trees:** none, some or many. They show while building too, in the wind of the level.
 - **Light, weather and sound can be changed while the game runs.** The button beside "Back to building" opens the same options over the game. The game gets each change in a message and the level keeps it. Lamps and sunbeams are placed while building.

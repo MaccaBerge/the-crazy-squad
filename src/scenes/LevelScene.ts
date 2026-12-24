@@ -30,6 +30,7 @@ import { LocalController } from '../input/localController';
 import { defaultMove, stepVelocity } from '../movement';
 import { Party, SWAP_ACTIONS, type SwapAction } from '../party/party';
 import { DEFAULT_WEATHER, isWeather, WEATHER } from '../nature/weather';
+import { TurningWind } from '../world/turning';
 import { DEFAULT_SKY, readWeather, windOf, type LevelWeather } from '../world/levelWeather';
 import { readLight } from '../world/lighting';
 import { Fog } from '../nature/fog';
@@ -163,6 +164,7 @@ export class LevelScene extends Phaser.Scene {
   private ambience?: Ambience;
   private music?: LevelSound['music']; // what the level's file asks for
   private sky: LevelWeather = DEFAULT_SKY;
+  private gale?: TurningWind; // the wind, once the level editor has changed it
   private isoName = '';
   private entrances: { door: Vec; room: number }[] = []; // cabin doors, and the room behind each: -1 is the painted one (CabinScene)
   private rooms: readonly RoomSpot[] = []; // the insides of buildings
@@ -514,7 +516,7 @@ export class LevelScene extends Phaser.Scene {
     const hear = (e: MessageEvent) => {
       if (e.source !== window.parent || e.origin !== location.origin || !e.data?.light) return;
       const weather = readWeather(e.data.weather);
-      Object.assign(tuning, windOf(weather));
+      (this.gale ??= new TurningWind(windOf(this.sky))).turn(windOf(weather));
       this.iso?.weather.tune(readLight(e.data.light), (this.sky = weather));
       const sound = readSound(e.data.sound);
       this.ambience?.tune(sound);
@@ -532,7 +534,7 @@ export class LevelScene extends Phaser.Scene {
     this.entrances = (level.cabins ?? []).map((c) => { const d = doorTile(c); return { door: cabinDoor(c), room: this.rooms.findIndex((r) => r.door.x === d.x && r.door.y === d.y) }; });
     if (!chosen) this.reviewSpots(level);
     this.travelled.set(0, 0);
-    Object.assign(tuning, windOf(level.weather ?? DEFAULT_SKY));
+    (this.gale = undefined), Object.assign(tuning, windOf(level.weather ?? DEFAULT_SKY), { mix: undefined });
     this.sky = level.weather ?? DEFAULT_SKY;
     if (isPainterly()) denseView(this.game, false); // its art has one px for each px of the world
     this.iso = isPainterly() ? new PainterlyView(this, level) : new IsoView(this, level);
@@ -2077,6 +2079,7 @@ export class LevelScene extends Phaser.Scene {
     const s = this.active;
     this.worldT += (delta / 1000) * this.slow;
     const worldDt = Math.min(delta / 1000, 0.05) * this.slow;
+    if (this.gale && !this.gale.done) Object.assign(tuning, this.gale.step(worldDt));
     this.iso?.weather(worldDt,tuning);
     if (this.iso) this.ambience?.update(this.playerFeet, { ...this.iso.weather.air(), wind: this.sky.wind, snowy: !!this.iso.snow, indoors: this.iso.placeOf(this.playerFeet) >= 0 }, delta / 1000);
     const velocity = this.iso ? this.travelled : s.body.velocity;
