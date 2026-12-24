@@ -28,7 +28,7 @@ const WORDS: Record<Why, [string, string]> = {
   stuck: ['Shut in', "This dog can't run to the squad. Clear a way, or use it as a guard that stays."],
   cut: ['Cut off', "The squad never gets here. Fine for scenery; stairs or a bridge open it up."],
   plant: ['In the way', 'Move or erase this plant.'],
-  crowd: ['Crowded', 'Too many lights in one view. Take some away or spread them out.'],
+  crowd: ['Crowded', 'Many lights in one place. Take some away or spread them out.'],
   art: ['No art yet', 'This look has no picture for this yet.'],
 };
 export const tipOf = (s: Stop) => WORDS[s.why][1];

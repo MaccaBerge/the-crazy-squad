@@ -208,11 +208,18 @@ export function lampAt(lamp: Lamp, x: number, y: number, z: number, up = 0): num
  * How much of its own glow each lamp keeps, given the others round it. Glows in the air add up, so without this a few
  * lamps together turn the ground white. `size`: how far a lamp's glow reaches to either side, `flat`: seen at half height.
  */
-export function glowShares(lamps: Vec[], size: (n: number) => number, flat: boolean): number[] {
-  return lamps.map((a, n) => 1 / lamps.reduce((sum, b, m) => {
-    const apart = Math.hypot(a.x - b.x, (a.y - b.y) * (flat ? 2 : 1)) / ((size(n) + size(m)) / 2);
-    return m === n ? sum : sum + Math.max(0, 1 - apart);
-  }, 1));
+export function glowShares(lamps: readonly Vec[], size: (n: number) => number, flat: boolean): number[] {
+  // From left to right, each only looks at those near enough to touch: this runs every frame, with every lamp of a village.
+  const sizes = lamps.map((_, n) => size(n)), most = Math.max(0, ...sizes), order = lamps.map((_, n) => n).sort((a, b) => lamps[a].x - lamps[b].x), sums = lamps.map(() => 1);
+  order.forEach((n, i) => {
+    for (let j = i + 1; j < order.length; j++) {
+      const m = order[j], x = lamps[m].x - lamps[n].x, touch = (sizes[n] + sizes[m]) / 2;
+      if (x >= most) break;
+      const near = 1 - Math.hypot(x, (lamps[n].y - lamps[m].y) * (flat ? 2 : 1)) / touch;
+      if (near > 0) (sums[n] += near), (sums[m] += near);
+    }
+  });
+  return sums.map((s) => 1 / s);
 }
 
 /** The colour something is multiplied by, `light` (0 to 1) of the way from the sky's light to lamplight. */

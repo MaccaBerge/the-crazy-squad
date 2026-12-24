@@ -4,9 +4,10 @@
 
 import { turned } from './turn';
 import { AIR, type AirSpot } from './air';
-import { CAST_VERT, FINAL_FRAG, FINAL_VERT, LAMPS, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
+import { CAST_VERT, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
 import { PASS, SHEETS, SQUAD_64 } from './pack';
 import { GAP, PER_TILE, waterLine } from './puddles';
+import { CELLS, LampMap } from './lampMap';
 import { SQUARE, squaresIn, type Land } from './land';
 import { paintWater, WATER } from './river';
 import type { Air } from './sky';
@@ -35,7 +36,7 @@ interface Square { mark: number; flat?: WebGLBuffer; count: number; /** What is 
 const ROUND = 16, POOLS = ROUND * SQUARE * PER_TILE;
 const KEEP = 160; // squares the graphics card remembers
 const SOON = 256, FRAME = 5; // px outside the view that are made ready, and ms a frame that puddles may take
-const LOOSE = 6, SQUAD = 7, BASIN = 7; // the land needs no colours, and the last pass no puddles
+const LOOSE = 6, SQUAD = 7, BASIN = 7, LIT = 8; // the land needs no colours, and the last pass no puddles
 
 /** Tells apart the 32 × 32 × 32 colours the last pass looks up: the nearest Squad 64 colour, green weighed most. */
 export function squadTable(): Uint8Array {
@@ -85,7 +86,10 @@ export class Stage {
   private readonly fades = new Float32Array(SPRITES * 4);
   private readonly max: number | undefined;
   private shadeView: View = { x: 0, y: 0, w: 1, h: 1 };
-  private burning: readonly PoolOfLight[] = []; // the lamps that light this frame
+  private readonly burning = new LampMap(); // the lamps that light this frame
+  private lampTex?: WebGLTexture;
+  private lampRows = 0; // of the texture, which only grows
+  private readonly exact: number | undefined; // the texture format for numbers that are not rounded. Without it no lamp shines, and all else is as it should be
   private tallest = 0;
   private lit = false;
   runs: Run[] = [];
@@ -104,6 +108,7 @@ export class Stage {
     [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones] = Array.from({ length: 7 }, () => gl.createBuffer()!);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.full);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    this.exact = 'RGBA32F' in gl ? gl.RGBA32F : gl.getExtension('OES_texture_float') ? gl.RGBA : undefined;
     this.max = 'MAX' in gl ? gl.MAX : gl.getExtension('EXT_blend_minmax')?.MAX_EXT;
   }
 
@@ -380,13 +385,27 @@ export class Stage {
     const zone = new Float32Array(ZONES * 4), is = new Float32Array(ZONES * 2);
     near(m.zones.filter(seen), ZONES).forEach((a, i) => (zone.set([a.x, a.y, a.radius, a.power / 100], i * 4), is.set([AIR[a.kind].zone, a.seed * 1.7], i * 2)));
     gl.uniform4fv(p.to('uZone[0]'), zone), gl.uniform2fv(p.to('uZoneIs[0]'), is);
-    this.burning = near(m.lamps.filter((l) => l.power > 0.004 && Math.abs(l.x - middle.x) < view.w / 2 + l.reach && Math.abs(l.y - middle.y) < view.h / 2 + l.reach + 60), LAMPS);
-    const lamp = new Float32Array(LAMPS * 4), lampIs = new Float32Array(LAMPS * 4);
-    this.burning.forEach((l, i) => (lamp.set([l.x, l.y + l.z, l.reach, l.power], i * 4), lampIs.set([(l.colour >> 16) / 255, ((l.colour >> 8) & 255) / 255, (l.colour & 255) / 255, l.z + l.height], i * 4)));
-    gl.uniform4fv(p.to('uLamp[0]'), lamp), gl.uniform4fv(p.to('uLampIs[0]'), lampIs);
+    this.light(m.lamps, view);
     const ring = new Float32Array(RINGS * 4);
     near(m.rings.filter((r) => r.strength > 0), RINGS).forEach((r, i) => ring.set([r.x, r.y, r.r, r.strength], i * 4));
     gl.uniform4fv(p.to('uRing[0]'), ring);
+  }
+
+  /** Brings the lamps of this frame to the graphics card. */
+  private light(lamps: readonly PoolOfLight[], view: View) {
+    const { gl, scene: p, burning, exact } = this, on = exact === undefined ? [] : lamps.filter((l) => l.power > 0.004), { row } = CELLS;
+    burning.fill(on, view, this.tallest);
+    const { at, height, data } = burning;
+    if (exact !== undefined && on.length) {
+      const grow = !this.lampTex || height > this.lampRows;
+      this.lampTex ??= this.texture(null, 1, 1);
+      gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, this.lampTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      if (grow) (this.lampRows = data.length / row / 4), gl.texImage2D(gl.TEXTURE_2D, 0, exact, row, this.lampRows, 0, gl.RGBA, gl.FLOAT, data);
+      else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, row, height, gl.RGBA, gl.FLOAT, data.subarray(0, height * row * 4));
+    }
+    gl.uniform1i(p.to('uLamps'), LIT), gl.uniform1f(p.to('uLampRows'), Math.max(1, this.lampRows));
+    gl.uniform4f(p.to('uLampsAt'), at.x, at.y, on.length ? at.cols : 0, on.length ? at.rows : 0);
   }
 
   private ready() {
@@ -396,6 +415,7 @@ export class Stage {
     this.sheets.forEach((t, i) => (gl.activeTexture(gl.TEXTURE0 + i), gl.bindTexture(gl.TEXTURE_2D, t)));
     (['shade', 'mirror'] as const).forEach((n, i) => (gl.activeTexture(gl.TEXTURE0 + 4 + i), gl.bindTexture(gl.TEXTURE_2D, this.targets.get(n)?.tex ?? this.squad)));
     gl.activeTexture(gl.TEXTURE0 + BASIN), gl.bindTexture(gl.TEXTURE_2D, this.basin ?? this.squad);
+    gl.activeTexture(gl.TEXTURE0 + LIT), gl.bindTexture(gl.TEXTURE_2D, this.lampTex ?? this.squad);
   }
   private points(buffer: WebGLBuffer, alpha: WebGLBuffer, from: number) {
     const { gl } = this, { at } = this.scene, wide = FLOATS * 4, start = from * 4 * wide;
@@ -436,7 +456,7 @@ export class Stage {
       let n = 0;
       for (; i < to && list[i].tex === tex && n < SPRITES; i++, n++) {
         const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1, wide = ((q.u1 - q.u0) / (q.w * k)) * (q.flip ? -1 : 1), tall = (q.v1 - q.v0) / (q.h * high); // one px to the right and down, in its texture
-        const across = (q.turn ? q.h : 0) * high + q.w * k, near = q.takes && this.burning.some((l) => Math.abs(q.x - l.x) < l.reach + across && Math.abs(q.y + q.z - l.y - l.z) * 2 < l.reach) ? -1 : 0;
+        const across = (q.turn ? q.h : 0) * high + q.w * k, near = q.takes && this.burning.any(q.x - across, q.x + across, q.y + q.z) ? -1 : 0;
         // Thousands of these are written for every picture, so it is done without a list for each corner.
         for (let c = 0, at = n * 4 * FLOATS; c < 4; c++, at += FLOATS) {
           const right = c & 1, low = c >> 1;
@@ -515,7 +535,7 @@ export class Stage {
   destroy() {
     const { gl } = this;
     for (const t of this.targets.values()) gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.frame);
-    for (const t of [...this.sheets, this.squad, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : [])]) gl.deleteTexture(t);
+    for (const t of [...this.sheets, this.squad, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : [])]) gl.deleteTexture(t);
     for (const b of [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones, ...[...this.squares.values()].flatMap((q) => q.flat ?? [])]) gl.deleteBuffer(b);
     for (const p of [this.scene, this.shade, this.mirror, this.last]) gl.deleteProgram(p.program);
   }

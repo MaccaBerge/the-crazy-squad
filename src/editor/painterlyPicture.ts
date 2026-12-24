@@ -13,7 +13,7 @@ import { isLight, type Lamp, type LightKind } from '../world/lighting';
 import { isAir, readAir, type AirKind } from '../world/painterly/air';
 import { effectDots, effectsOn } from '../world/painterly/effects';
 import { haloOf, lampsOn, shines } from '../world/painterly/glow';
-import { airSpot, glowAt, glowPower, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
+import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
 import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
@@ -245,7 +245,7 @@ export class PainterlyScreen {
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + (i.turn ? 260 : 140) > view.x && i.x - (i.turn ? 260 : 140) < view.x + view.w && i.y + (i.turn ? 260 : 130) > view.y && i.y - 260 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
     // A lamp keeps its number, which its flicker goes by, whatever else is in view.
-    const lamps: Lamp[] = [], own: number[] = [], lamp = (at: Lamp, n: number) => { if (at.x > view.x - 400 && at.x < view.x + view.w + 400 && at.y > view.y - 400 && at.y < view.y + view.h + 400) lamps.push(at), own.push(n); };
+    const lamps: Lamp[] = [], own: number[] = [], round = lampsRound(view), lamp = (at: Lamp, n: number) => { if (at.x > round.left && at.x < round.right && at.y > round.top && at.y < round.bottom) lamps.push(at), own.push(n); };
     let count = 0;
     for (const o of places.lamps) {
       if (isFlora(o.kind)) { const a = flora(o.kind); for (const at of lampsOn(a, put(l.grid, a, o), o.flip, o.turn)) lamp(at, count++); continue; }
@@ -268,7 +268,7 @@ export class PainterlyScreen {
     seen.forEach((i, n) => { until(i.depth), all.push(quads[n]), keys.push(i.depth); });
     until(Infinity);
     stage.drawSorted(view, all, keys);
-    stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, air.flies)), ...moment.lamps.flatMap((p, i) => haloOf(lamps[i], p))].map((d) => stage.dot(d)));
+    stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, air.flies)), ...moment.lamps.flatMap((p, i) => (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260 ? haloOf(lamps[i], p) : []))].map((d) => stage.dot(d)));
   }
 }
 

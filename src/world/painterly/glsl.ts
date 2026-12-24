@@ -2,7 +2,9 @@
 // on all that stands on it. Lamps reach both. Sparks, smoke and signs keep their own colours.
 // The very last step finds the nearest of the Squad 64 colours for every pixel, without a dither.
 
-export const ZONES = 24, LAMPS = 16, RINGS = 12;
+import { CELLS } from './lampMap';
+
+export const ZONES = 24, RINGS = 12;
 
 export const SCENE_VERT = `
 attribute vec2 aPos;
@@ -50,8 +52,9 @@ uniform vec4 uAir; // shadow, rays, mist, how wet the ground is
 uniform float uSlope;
 uniform vec4 uZone[${ZONES}]; // x, y, radius, power
 uniform vec2 uZoneIs[${ZONES}]; // kind, seed
-uniform vec4 uLamp[${LAMPS}]; // x, y, reach, power
-uniform vec4 uLampIs[${LAMPS}]; // r, g, b, height
+uniform sampler2D uLamps; // lampMap.ts: which lamps reach each cell of the ground
+uniform vec4 uLampsAt; // x, y of the first cell, and how many across and down
+uniform float uLampRows;
 uniform vec4 uRing[${RINGS}]; // x, y, radius, strength
 varying vec2 vUv;
 varying vec2 vAt;
@@ -65,6 +68,13 @@ float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+vec4 lampTexel(float i) { return texture2D(uLamps, vec2(mod(i, ${CELLS.row}.0) + 0.5, floor(i / ${CELLS.row}.0) + 0.5) / vec2(${CELLS.row}.0, uLampRows)); }
+/** Where the lamps that reach this spot of the ground begin, and how many there are. */
+vec2 lampsBy(vec2 at) {
+  vec2 c = floor((at - uLampsAt.xy) / vec2(${CELLS.w}.0, ${CELLS.h}.0));
+  if (c.x < 0.0 || c.y < 0.0 || c.x >= uLampsAt.z || c.y >= uLampsAt.w) return vec2(0.0);
+  return lampTexel(c.y * uLampsAt.z + c.x).xy;
 }
 vec4 sheet() {
   float s = vIs.x;
@@ -95,12 +105,14 @@ vec3 standing(vec3 o, float kind) {
     float edge = 1.0 - max(texture2D(uLoose, vUv - vec2(0.0, vPx.y)).a, texture2D(uLoose, vUv + vec2(vPx.x * uSunlit.a, 0.0)).a);
     lit += uSunlit.rgb * step(0.5, edge) * (0.25 + 0.75 * max(raw.r, max(raw.g, raw.b)) / 255.0);
   }
-  for (int i = 0; i < ${LAMPS}; i++) {
-    vec4 a = uLamp[i];
-    if (vFoot.y < 0.5 || a.w <= 0.0) break;
-    vec4 b = uLampIs[i];
-    float ground = foot + z;
-    if (abs(at.x - a.x) > a.z || abs(ground - a.y) * 2.0 > a.z) continue; // most of them are out of reach
+  float ground = foot + z;
+  vec2 lamps = vFoot.y < 0.5 ? vec2(0.0) : lampsBy(vec2(lives ? vFoot.x : at.x, ground));
+  for (int i = 0; i < ${CELLS.most}; i++) {
+    if (float(i) >= lamps.y) break;
+    float k = lamps.x + float(i) * 2.0;
+    vec4 a = lampTexel(k);
+    if (abs((lives ? vFoot.x : at.x) - a.x) > a.z || abs(ground - a.y) * 2.0 > a.z) continue;
+    vec4 b = lampTexel(k + 1.0);
     float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (ground - a.y), 1.2 * max(0.0, abs(z + up - b.w) - 10.0))) / a.z;
     if (lives) { near = 1.0 - length(vec2(vFoot.x - a.x, 2.0 * (ground - a.y))) / a.z; if (near > 0.0) tint += a.w * near * near * (3.0 - 2.0 * near) * b.rgb * 0.95; }
     // A lamp behind it lights only what shows of its far side.
@@ -226,10 +238,11 @@ void main() {
     vec3 lit = opened(o) * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
-    for (int i = 0; i < ${LAMPS}; i++) {
-      vec4 a = uLamp[i];
-      if (a.w <= 0.0) break;
-      vec4 b = uLampIs[i];
+    vec2 lamps = lampsBy(vec2(at.x, at.y + z));
+    for (int i = 0; i < ${CELLS.most}; i++) {
+      if (float(i) >= lamps.y) break;
+      float k = lamps.x + float(i) * 2.0;
+      vec4 a = lampTexel(k), b = lampTexel(k + 1.0);
       float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (at.y + z - a.y), 1.5 * (z - b.w))) / a.z;
       if (near > 0.0) lit = lamplight(lit, o, b.rgb, a.w * near * near * (3.0 - 2.0 * near));
       if (under > 0.0 || (kind > 1.5 && kind < 2.5)) {

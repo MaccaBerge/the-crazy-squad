@@ -4,6 +4,7 @@ import type { Vec } from '../../movement';
 import { TILE } from '../constants';
 import { project, surfaceZ, type IsoGrid } from '../iso';
 import { flicker, glowShares, lampNumbers, type Lamp, type LevelLight } from '../lighting';
+import type { Rect } from '../near';
 import { fliesAt, type AirKind, type AirLook, type AirSpot } from './air';
 import { SQUAD_64 } from './pack';
 import { darkAt, type Air } from './sky';
@@ -18,9 +19,12 @@ export function airSpot(g: IsoGrid, t: { kind: AirKind; tx: number; ty: number; 
 /** How brightly lamps and windows shine at a phase of the clock, 0 to 1. A level that is made darker lights them earlier. */
 export const glowPower = (light: Pick<LevelLight, 'lamps' | 'brightness'>, phase: number) => (light.lamps === 'off' ? 0 : Math.min(1, Math.max(darkAt(phase) + 0.6 * Math.max(0, -light.brightness / 100), light.lamps === 'always' ? 0.8 : 0)));
 
+/** Where a lamp can stand and still change what this view shows: what it lights may be taller than the screen is far, and lamps close together share their light. */
+export const lampsRound = (v: { x: number; y: number; w: number; h: number }): Rect => ({ left: v.x - 500, top: v.y - 500, right: v.x + v.w + 500, bottom: v.y + v.h + 800 });
+
 /** The light lamps throw on the ground. `own`: the number of a lamp, which its flicker goes by. */
 export function poolsOf(lamps: readonly Lamp[], light: LevelLight, phase: number, t: number, own: (l: Lamp, i: number) => number = (_, i) => i): PoolOfLight[] {
-  const power = glowPower(light, phase), day = light.lamps === 'off' ? 0 : glowPower({ ...light, lamps: 'always' }, phase), all = lamps.map(lampNumbers), shares = glowShares([...lamps], (n) => all[n].reach, true);
+  const power = glowPower(light, phase), day = light.lamps === 'off' ? 0 : glowPower({ ...light, lamps: 'always' }, phase), all = lamps.map(lampNumbers), shares = glowShares(lamps, (n) => all[n].reach, true);
   return lamps.map((l, i) => {
     const { reach, height, bright, steady, on } = all[i];
     return { x: l.x, y: l.y, z: l.z, reach, height, colour: on, power: (l.own?.always ? day : power) * bright * (0.4 + 0.6 * shares[i]) * (steady ? 1 : flicker(t, own(l, i) * 2.3)) };

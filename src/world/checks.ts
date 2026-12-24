@@ -6,9 +6,10 @@ import type { Vec } from '../movement';
 import { TILE } from './constants';
 import { isHole, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
 import { isDog, walls, type Level, type Thing } from './levelFile';
-import { isLight } from './lighting';
+import { isLight, lampNumbers } from './lighting';
 import { isAir } from './painterly/air';
 import { glowsOf } from './painterly/glow';
+import { CELLS } from './painterly/lampMap';
 import { flora, floats, isFlora, isSolidFlora, isUnknown, MISSING } from './painterly/pack';
 import { placed, touched } from './painterly/place';
 import { bridgeRunsNorth, findFalls } from './tileLook';
@@ -63,7 +64,7 @@ export function* dogRouteSteps(l: Level): Slices<DogRoute[]> {
   return out;
 }
 
-const LAMPS_AT_ONCE = 16, ZONES_AT_ONCE = 24, VIEW = { w: 650, h: 450 }; // stage.ts lights this many; a wide window in level px
+const LAMPS_AT_ONCE = 240, ZONES_AT_ONCE = 24, VIEW = { w: 650, h: 450 }; // so many lamps were measured to run smoothly (docs/painterly-twilight.md), stage.ts draws so many zones; a wide window in level px
 /** The most of these that are on screen together. */
 function crowd(things: Thing[]): Thing[] {
   const at = (t: Thing) => ({ x: (t.x - t.y) * TILE, y: (t.x + t.y) * TILE / 2 });
@@ -73,6 +74,19 @@ function crowd(things: Thing[]): Thing[] {
   let most = 0, best: Thing | undefined;
   for (const t of things) { const { is, near } = seen(t), n = near.length > most ? near.filter(is).length : 0; if (n > most) (most = n), (best = t); }
   return best ? things.filter(seen(best).is) : [];
+}
+
+/** The lamp whose foot most lamps reach, and how many they are. */
+function brightest(lamps: readonly { t: Thing; reach: number }[]): [Thing | undefined, number] {
+  const all = lamps.map(({ t, reach }) => ({ t, reach, x: (t.x - t.y) * TILE, y: (t.x + t.y) * TILE })), widest = all.reduce((n, l) => Math.max(n, l.reach), 1), cells = new Map<number, typeof all>(), cell = (x: number, y: number) => Math.floor(y / widest) * 65536 + Math.floor(x / widest);
+  for (const l of all) { const k = cell(l.x, l.y), on = cells.get(k); if (on) on.push(l); else cells.set(k, [l]); }
+  let best: Thing | undefined, most = 0;
+  for (const { t, x, y } of all) {
+    const near = [-1, 0, 1].flatMap((j) => [-1, 0, 1].flatMap((i) => cells.get(cell(x + i * widest, y + j * widest)) ?? []));
+    const n = near.length > most ? near.filter((l) => Math.hypot(l.x - x, l.y - y) < l.reach).length : 0;
+    if (n > most) (most = n), (best = t);
+  }
+  return [best, most];
 }
 
 /** What else is worth a look, most serious first. `routes`: worked out already. */
@@ -108,10 +122,11 @@ export function* closerSteps(l: Level, way: Way, routes: DogRoute[]): Slices<Fin
   yield;
   const onTop = plants.filter((t) => isFlora(t.kind) && isSolidFlora(t.kind) && touched(placed(flora(t.kind), t).blockers).some((c) => busy.has(c.y * g.w + c.x)) && !astray.has(t));
   tell(many(onTop.length, 'A trunk or a boulder crowds a start, an exit, a dog, stairs or a bridge.', '# trunks or boulders crowd a start, an exit, a dog, stairs or a bridge.'), 'plant', onTop.map(spot));
-  for (const [list, most, name] of [[things.flatMap((t) => (isLight(t.kind) ? [t] : isFlora(t.kind) ? glowsOf(flora(t.kind)).map(() => t) : [])), LAMPS_AT_ONCE, 'lamps'], [things.filter((t) => isAir(t.kind) && t.kind !== 'air-flies'), ZONES_AT_ONCE, 'light and mist spots']] as const) {
-    const group = crowd(list);
-    if (group.length > most) tell(`${group.length} ${name} can be on screen together. Only the nearest ${most} are drawn.`, 'crowd', [spot(group[0])]);
-  }
+  const lamps = things.flatMap((t) => (isLight(t.kind) ? [{ t, reach: lampNumbers({ kind: t.kind, look: t.lamp }).reach }] : isFlora(t.kind) ? glowsOf(flora(t.kind)).map(({ reach }) => ({ t, reach })) : []));
+  const lit = crowd(lamps.map((l) => l.t)), air = crowd(things.filter((t) => isAir(t.kind) && t.kind !== 'air-flies')), [spotted, meet] = brightest(lamps);
+  if (lit.length > LAMPS_AT_ONCE) tell(`${lit.length} lamps can be on screen together. All of them are lit, but above ${LAMPS_AT_ONCE} the game may run less smoothly.`, 'crowd', [spot(lit[0])]);
+  if (meet > CELLS.most) tell(`${meet} lamps light the same spot. Only the strongest ${CELLS.most} show there.`, 'crowd', [spot(spotted!)]);
+  if (air.length > ZONES_AT_ONCE) tell(`${air.length} light and mist spots can be on screen together. Only the nearest ${ZONES_AT_ONCE} are drawn.`, 'crowd', [spot(air[0])]);
   for (const [text, bad] of [[MISSING.tall, g.tiles.findIndex((t) => t.tall)], [MISSING.snow, g.tiles.findIndex((t) => t.snow)]] as const) if (bad >= 0) tell(text, 'art', [{ x: bad % g.w, y: Math.floor(bad / g.w) }]);
   const cabin = things.find((t) => t.kind === 'cabin');
   if (cabin) tell(MISSING.cabin, 'art', [spot(cabin)]);
