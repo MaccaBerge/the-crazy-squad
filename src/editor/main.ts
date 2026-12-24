@@ -40,7 +40,7 @@ import { MATERIALS } from '../world/painterly/pack';
 import { clockText } from '../world/lighting';
 import { drawLight } from './lightPreview';
 import { moodLight, readyMood } from '../world/lighting';
-import { paintSnow } from '../world/snow';
+import { hasSnow, paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, type Item } from './picture';
 import { Outline, thingUnder } from './under';
@@ -66,7 +66,8 @@ import { weatherAct } from './weatherPanel';
 import { WeatherScreen } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
 import { heading } from './widgets';
-import { steadyCloud } from '../world/levelWeather';
+import { steadyCloud, steadyRain } from '../world/levelWeather';
+import { TURN, turning, TurningSky } from '../world/turning';
 import { airAt, phaseOf } from '../world/painterly/sky';
 import { check, checkPanel, checkSteps, drawCheck, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
@@ -433,6 +434,17 @@ function run(art: Art) {
   let farScene: Scene | undefined, farName = '', farHour: number | undefined, isFar = false, farAt = 0;
   const weather = new WeatherScreen();
   weather.canvas.id = 'weather', view.after(weather.canvas);
+  // Weather that is changed turns bit by bit. Another level, or one that was out of sight, has the weather it has at once.
+  const sky = new TurningSky(doc.whole.weather), falling = turning(TURN.sky);
+  let skyOver: Level | undefined, seenAt = 0, falls = 0;
+  function turnWeather(now: number) {
+    const { level, whole } = doc, other = level !== skyOver, dt = other || calm.matches || now - seenAt > 1000 ? Infinity : (now - seenAt) / 1000;
+    const rains = o.side === 'level' && o.settings === 'weather' && !level.room ? steadyRain(whole.weather.rain) ?? 0 : 0, was = falls;
+    sky.step(whole.weather, dt), (falls = falling(rains, dt));
+    if (dt === Infinity && (other || falls !== was)) weather.fresh();
+    if (other) screen?.fresh();
+    (skyOver = level), (seenAt = now);
+  }
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
   /** Planting an area of a Painterly Twilight level. */
   const nature = () => o.mode === 'plants' && painterly();
@@ -485,9 +497,9 @@ function run(art: Art) {
       screen!.covers(view, cam.dpr);
       drawItems(ctx, shown, origin, cam.scale, 0, squash(now));
     } else if (still) screen!.place(cam.dpr, origin, cam.scale);
-    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) }, sc!.places, wide);
+    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), sky: sky.now }, sc!.places, wide);
     else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
-    if (painterly()) { /* its light is in the picture */ } else if (lit()) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (painterly()) { /* its light is in the picture */ } else if (lit()) l.room ? drawRoomLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000) : drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000, sky.now.cloud);
     overlay(origin, l);
     if (mapped && !l.room && map.show(doc.level, doc.version, list, () => (colours ??= coloursOf(art)), now)) redraw();
   }
@@ -1813,9 +1825,10 @@ function run(art: Art) {
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
     onward(now);
+    if (!playing && !artBox.open) turnWeather(now);
     if (!playing && !artBox.open && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
-    if (!playing && !artBox.open) weather.draw(view, cam.dpr, o.side === 'level' && o.settings === 'weather' && !doc.level.room ? doc.level : undefined, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (!playing && !artBox.open) weather.draw(view, cam.dpr, falls, () => hasSnow(doc.level.grid), sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
     requestAnimationFrame(frame);
   }
   title();

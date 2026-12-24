@@ -66,22 +66,31 @@ const into=(n:number,from:number,size:number)=>from+((n-from)%size+size)%size;
 export function rainDrops() {
   type Drop={x:number;y:number;left:number;kind:number;vary:number}; // x, y: where it lands. left: px still to fall, below 0 while it splashes
   const drops:Drop[]=[]; // by chance: anything regular shows as a pattern
-  let lean=0,time=0,wide=0;
+  let lean=0,time=0,wide=0,was:number|undefined; // was: how hard it rained the last time
   return (view:{x:number;y:number;width:number;height:number},rain:number,wind:number,dt:number,pen:RainPen):void=>{
     lean+=(wind-lean)*Math.min(1,dt*1.2); // drops don't turn as fast as leaves do
     time+=dt;
-    if(!rain) return;
-    if(Math.abs(Math.log(view.width/wide))>.2) drops.length=0; // zoomed in one step: spread them evenly over the new view
+    const more=was!==undefined && rain>was;
+    was=rain;
+    if(!rain && !drops.length) return;
+    const zoomed=Math.abs(Math.log(view.width/wide))>.2;
+    if(zoomed) drops.length=0; // in one step: spread them evenly over the new view
     wide=view.width;
     const hard=.55+.45*rain,slant=lean*1.15,blown=Math.min(1,Math.abs(lean)*1.6),aside=Math.ceil(Math.abs(slant)*DEEP);
     // Drops seen now may land below the view, or beside it when the wind slants them.
     const left=view.x-20-(slant<0?aside:0),w=view.width+40+aside,top=view.y-4,h=view.height+8+DEEP;
     const count=Math.round(Math.min(MOST,DROPS*w*h/VIEW*rain**.75*(1+.4*blown*rain)));
-    for(let i=0;i<count;i++) {
+    // When it rains less, the drops that are too many still fall to the ground. When it rains more, the new ones start at the top.
+    for(let i=0;i<Math.max(count,drops.length);i++) {
       const fresh=!drops[i],d=drops[i]??={x:left+Math.random()*w,y:top+Math.random()*h,left:0,kind:i%6===0?2:i%6<3?1:0,vary:.75+.5*Math.random()};
       const {long,speed,a,falls}=DEPTHS[d.kind],fast=speed*hard*d.vary,far=falls*d.vary;
-      if(fresh) d.left=far-Math.random()*(far+SPLASH*fast); // anywhere on its way, or they would all land together
+      if(fresh) d.left=more && !zoomed ? far : far-Math.random()*(far+SPLASH*fast); // anywhere on its way, or they would all land together
       d.left-=fast*dt;
+      if(d.left<-SPLASH*fast && i>=count) {
+        const last=drops.pop()!;
+        if(last!==d) drops[i--]=last;
+        continue;
+      }
       if(d.left<-SPLASH*fast) (d.x=left+Math.random()*w),(d.y=top+Math.random()*h),(d.left=far);
       (d.x=into(d.x,left,w)),(d.y=into(d.y,top,h));
       if(d.left<=0) {

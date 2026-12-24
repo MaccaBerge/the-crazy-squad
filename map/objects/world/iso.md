@@ -63,7 +63,7 @@ Use `?map=iso&river=reflection&time=golden-hour&rain` to inspect the deck and ra
 
 A level's `light` (`lighting.ts`) sets the clock in `valleyWeather.ts`; `&time=dawn`, `midday`, `golden-hour` or `night` overrides it. `lamps.ts` works out once, at load, how much lamplight reaches each corner of each scenery picture. `illuminate` then tints it between the sky's colour and warm light, and the flicker repaints only what lamps in view reach. Scenery pictures carry the height of their ground in `state`: set it on any new scenery made in `isoView.ts`, or lamps treat it as lying on the lowest level. Actors keep their own colours, as at night. Lanterns and campfires block walking like trunks.
 
-`moodSky` (`lighting.ts`) lays the level's warmth, brightness, haze and shadows over the hour. `weather.tune` changes light and weather while a level runs.
+`moodSky` (`lighting.ts`) lays the level's warmth, brightness, haze and shadows over the hour. `weather.tune` changes light and weather while a level runs. The weather then turns bit by bit (`turning.ts`), and the wind in `tuning` holds the old and the new one (`mix`) until it has: read a wind with `windAt`, `windFrame` or `ofWind`, never by its own numbers.
 
 ## Canopy sunlight
 

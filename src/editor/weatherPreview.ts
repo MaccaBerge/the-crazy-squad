@@ -1,12 +1,12 @@
 // Rain and snow in the editor while the Weather settings are open, worked out by the game's own rain.ts and snowfall.ts.
 // They have a canvas of their own at one px for each px of the level, so they can fall on every frame while the level behind them
 // is drawn ten times a second, and the graphics card draws all of a frame's drops at once. Weather that comes and goes is left to Play.
+// How hard it rains is given to it, so it can start and stop bit by bit (turning.ts).
 
 import type { Vec } from '../movement';
-import type { Level } from '../world/levelFile';
-import { steadyRain, windOf } from '../world/levelWeather';
+import { ofWind } from '../nature/wind';
+import type { WindParams } from '../nature/weather';
 import { rainDrops, type RainPen } from '../world/rain';
-import { hasSnow } from '../world/snow';
 import { snowfall } from '../world/snowfall';
 
 type Pen = Parameters<ReturnType<typeof snowfall>>[0];
@@ -63,8 +63,8 @@ export class Rects implements RainPen {
 
 export class WeatherScreen {
   readonly canvas = document.createElement('canvas');
-  private readonly rain = rainDrops();
-  private readonly snow = snowfall();
+  private rain = rainDrops();
+  private snow = snowfall();
   private readonly rects = new Rects();
   private gl?: WebGLRenderingContext | null;
   private view?: WebGLUniformLocation | null;
@@ -89,18 +89,22 @@ export class WeatherScreen {
     if (!this.canvas.dataset.kept) (this.canvas.dataset.kept = 'yes'), this.canvas.addEventListener('webglcontextlost', (e) => e.preventDefault()), this.canvas.addEventListener('webglcontextrestored', () => this.start());
   }
 
-  /** `l`: the level whose weather shows, if any. `origin` and `scale`: where it is in a window of this size, as for everything else. */
-  draw(size: { width: number; height: number }, dpr: number, l: Level | undefined, origin: Vec, scale: number, seconds: number) {
-    const amount = (l && steadyRain(l.weather.rain)) || 0, { canvas, rects } = this, { style } = canvas;
-    if (canvas.hidden !== !amount) canvas.hidden = !amount;
-    if (!amount) return;
+  /** Another level is shown, or nobody watched: what fell is gone, and what falls now has done so for a while. */
+  fresh() { (this.rain = rainDrops()), (this.snow = snowfall()), (this.rects.count = 0); }
+
+  /** `amount`: how hard it rains now, or snows when it is `snowy`. `origin` and `scale`: where the level is in a window of this size, as for everything else. */
+  draw(size: { width: number; height: number }, dpr: number, amount: number, snowy: () => boolean, blows: WindParams, origin: Vec, scale: number, seconds: number) {
+    const { canvas, rects } = this, { style } = canvas;
+    const falls = amount > 0 || rects.count > 0; // the last drops still fall to the ground
+    if (canvas.hidden !== !falls) canvas.hidden = !falls;
+    if (!falls) return void (this.last = seconds);
     if (this.gl === undefined) this.start();
     const { gl } = this;
     if (!gl || gl.isContextLost()) return;
     const x = Math.floor(-origin.x / scale), y = Math.floor(-origin.y / scale), width = Math.ceil(size.width / scale) + 1, height = Math.ceil(size.height / scale) + 1;
-    const { windBase, windGust, windDir } = windOf(l!.weather), wind = (windBase + windGust / 2) * Math.cos((windDir * Math.PI) / 180), dt = Math.max(0, Math.min(0.2, seconds - this.last));
+    const wind = ofWind(blows, (w) => (w.windBase + w.windGust / 2) * Math.cos((w.windDir * Math.PI) / 180)), dt = Math.max(0, Math.min(0.2, seconds - this.last));
     rects.count = 0;
-    if (hasSnow(l!.grid)) this.snow(rects as unknown as Pen, { x, y, width, height } as Box, amount, wind, dt, x - this.corner.x, y - this.corner.y);
+    if (snowy()) this.snow(rects as unknown as Pen, { x, y, width, height } as Box, amount, wind, dt, x - this.corner.x, y - this.corner.y);
     else this.rain({ x, y, width, height }, amount, wind, dt, rects);
     (this.last = seconds), (this.corner = { x, y });
     if (canvas.width !== width || canvas.height !== height) (canvas.width = width), (canvas.height = height);

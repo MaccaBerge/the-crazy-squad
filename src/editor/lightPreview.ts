@@ -32,8 +32,8 @@ function pool(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, sq
   ctx.restore();
 }
 
-export function drawLight(ctx: CanvasRenderingContext2D, l: Level, origin: Vec, scale: number, seconds: number) {
-  const { width, height } = ctx.canvas, phase = phaseAt(l.light.time), sky = moodSky(l.light, phase), power = lampPower(sky, l.light), cloud = steadyCloud(l.weather.rain);
+export function drawLight(ctx: CanvasRenderingContext2D, l: Level, origin: Vec, scale: number, seconds: number, cloud = steadyCloud(l.weather.rain)) {
+  const { width, height } = ctx.canvas, phase = phaseAt(l.light.time), sky = moodSky(l.light, phase), power = lampPower(sky, l.light);
   const spot = (t: Thing) => { const f = spotOf(t), p = project(f.x, f.y, (tileAt(l.grid, t.x, t.y)?.h ?? 0) * STEP); return { x: origin.x + p.x * scale, y: origin.y + p.y * scale }; };
   const lamps = l.things.flatMap((t, i) => {
     if (!isLight(t.kind)) return [];

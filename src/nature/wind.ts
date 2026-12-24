@@ -75,10 +75,23 @@ export const gust = (x: number, y: number, t: number, p: WindParams) => puffs(x,
 
 /** The wind at a world position (px) and time (s). */
 export function windAt(x: number, y: number, t: number, p: WindParams): WindVec {
+  if (p.mix) return windFrame(t,p)(x,y);
   return sample(x,y,t,p,neighbourhood(Math.floor(x/CELL),Math.floor(y/CELL),t,p));
 }
 
-export function windFrame(t:number, p:WindParams) {
+/** Something of a wind as one number, also while it turns. */
+export const ofWind = (p: WindParams, f: (p: WindParams) => number): number => (p.mix ? p.mix.reduce((n, m) => n + m.share * f(m.wind), 0) : f(p));
+
+export function windFrame(t:number, p:WindParams):(x:number,y:number)=>WindVec {
+  if(!p.mix) return oneWind(t,p);
+  const winds=p.mix.map(({wind,share})=>({at:oneWind(t,wind),share}));
+  return (x,y)=>{
+    const out={x:0,y:0};
+    for(const {at,share} of winds) { const w=at(x,y); out.x+=w.x*share; out.y+=w.y*share; }
+    return out;
+  };
+}
+function oneWind(t:number, p:WindParams) {
   const rows = new Map<number,Map<number,Puff[]>>();
   return (x:number,y:number) => {
     const i=Math.floor(x/CELL), j=Math.floor(y/CELL);

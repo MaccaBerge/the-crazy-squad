@@ -85,7 +85,7 @@ export class Leaves {
 
   /** Lets time go by. `many`: how many times what `shedOf` says. `splash`: one came down on the water of that tile. */
   step(dt: number, grid: IsoGrid, view: View, crowns: readonly Crown[], wind: (x: number, y: number) => WindVec, many: number, splash?: (p: Vec, tile: number) => void) {
-    if (!many) return void ((this.live.length = 0), (this.warm = false));
+    if (!many) this.warm = true; // chosen while one watches, leaves come one by one. Those in the air still land
     if (!(dt > 0)) return;
     if (!this.warm && crowns.length) { this.warm = true; for (let s = 0; s < WARM; s += 0.1) this.pass(0.1, grid, view, crowns, wind, many); }
     this.pass(Math.min(dt, 0.1), grid, view, crowns, wind, many, splash);
