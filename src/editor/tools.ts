@@ -44,7 +44,7 @@ const HINTS: Record<Mode, string> = {
   goals: 'Pick one on the right, or click one that is there',
   story: 'Pick one on the right, or click one that is there',
   effects: 'Pick light, air or sound on the right, or click one that is there',
-  erase: 'Click or drag over what should go|⌥ click takes only that kind',
+  erase: 'Click or drag over what should go|⌥ click takes only that kind|⇧ drag up or down changes the size',
 };
 const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to change it, or drag it', ground: 'Drag to lay floor. The walls follow by themselves' };
 /** A name in the middle of a sentence. */

@@ -4,7 +4,7 @@ import { caps, COMMANDS, give, GROUPS, inGroup, keysNow, nameOfCommand, pressed,
 
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
 /** What can't be changed, so there is always a way out. */
-const FIXED = [['Two fingers', 'Move around, pinch to zoom'], ['Space + drag', 'Move around with a mouse'], ['Arrows', 'Hold to move around, or nudge what is picked'], [MAC ? '⌥ click' : 'Alt + click', "Use what's under the pointer"], [MAC ? '⌘ drag' : 'Ctrl + drag', 'Select: choose everything in a square'], [MAC ? '⇧ drag' : 'Shift + drag', 'Drag a copy away'], [MAC ? '⌥ while dragging' : 'Alt while dragging', 'Move in finer steps'], [MAC ? '⇧' : 'Shift', 'Hold it to line up with the grid while you place, or once you drag'], ['Esc', 'Let go, close, or back from Play']];
+const FIXED = [['Two fingers', 'Move around, pinch to zoom'], ['Space + drag', 'Move around with a mouse'], ['Arrows', 'Hold to move around, or nudge what is picked'], [MAC ? '⌥ click' : 'Alt + click', "Use what's under the pointer"], [MAC ? '⌘ drag' : 'Ctrl + drag', 'Select: choose everything in a square'], [MAC ? '⇧ drag' : 'Shift + drag', 'Drag a copy away'], [MAC ? '⇧ drag or swipe up or down' : 'Shift + drag or wheel up or down', 'Erase: bigger or smaller'], [MAC ? '⌥ while dragging' : 'Alt while dragging', 'Move in finer steps'], [MAC ? '⇧' : 'Shift', 'Hold it to line up with the grid while you place, or once you drag'], ['Esc', 'Let go, close, or back from Play']];
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const show = (keys: string) => esc(written(keys, MAC));
 

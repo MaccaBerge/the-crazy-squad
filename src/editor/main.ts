@@ -22,7 +22,7 @@ import { NAME } from './areaPanel';
 import { Overview } from './overview';
 import { LevelDoc } from './document';
 import { blendIn, blocked, brush, canErase, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
-import { sizeBeside, SIZES } from './brushSize';
+import { placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText } from './brushSize';
 import { builtOn, choose, kindOf, kindsIn, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
 import { isFloor } from '../world/twilight';
 import { isTwilightOnly } from '../world/valleyNature';
@@ -67,7 +67,7 @@ import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { WeatherScreen } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
-import { heading } from './widgets';
+import { heading, moved as slid } from './widgets';
 import { steadyCloud, steadyRain } from '../world/levelWeather';
 import { TURN, turning, TurningSky } from '../world/turning';
 import { airAt, phaseOf } from '../world/painterly/sky';
@@ -614,7 +614,7 @@ function run(art: Art) {
   /** How far the eraser reaches, lying on the land, and what goes with a click here. */
   function rub(origin: Vec, round: Round) {
     if (!hover) return;
-    const v = drag ? undefined : goingNow();
+    const v = drag && drag.kind !== 'size' ? undefined : goingNow();
     if (!brushing()) return outline(origin, hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : '');
     const { grid: g } = doc.level, { x, y } = spotAt(hover), r = (o.eraser.size / 2) * TILE, n = 96;
     if (v && v.ground.length + v.built.length) border(origin, v.ground.length ? v.ground : v.built, '#ff8d78', '#d2452f66', 1.5);
@@ -783,6 +783,7 @@ function run(art: Art) {
     | { kind: 'band'; from: Vec; to: Vec; at: Vec; far: boolean; before: Thing[] } // the square, in px of the level
     | { kind: 'group'; all: Moved[]; lead: Thing; start: Vec; moved: boolean; grab?: Vec; copy: boolean; in: boolean; /** Shift has been down since the press, for the copy. */ shift: boolean; why?: string }
     | { kind: 'turn'; thing: Thing; way: Side; from: number; was: number }
+    | { kind: 'size'; y: number; from: number } // the eraser gets bigger or smaller
     | { kind: 'done' };
   /** The tile a thing stands on, when only its picture reaches past the edge of the level. */
   const foot = (at: Vec): Hover | undefined => { const t = o.mode === 'select' ? under(at) : undefined; return t && { x: t.x, y: t.y, corner: { x: t.x, y: t.y }, off: { x: 0, y: 0 } }; };
@@ -885,11 +886,22 @@ function run(art: Art) {
     if (kind) (o.eraser.what = 'some'), (o.eraser.only = new Set([kind])); else o.eraser.what = 'ground';
     refresh();
   }
+  /** Shift is for its size, but not where a page of settings covers the tool. */
+  const resizing = () => o.mode === 'erase' && !o.side;
+  /** Only the slider follows, so it keeps up with the hand. The panel is made anew when what it says changes. */
+  function sizeEraser(size: number) {
+    const e = o.eraser, was = e.size, slide = document.getElementById('eraser-size') as HTMLInputElement | null;
+    if (size === was) return;
+    e.size = size;
+    if (!slide || !was || !size) refresh();
+    else (slide.value = `${placeOf(size)}`), slid(slide), redraw();
+  }
   function eraserAct(what: string, v: string, held: boolean) {
     const e = o.eraser;
     if (what === 'eraser-size') e.size = SIZES[+v] ?? 0;
     if (what === 'eraser-what') e.what = v as Eraser['what'];
     if (what === 'eraser-kind') choose(e, [v as Options['thing']]);
+    if (what === 'eraser-none') e.only.clear();
     if (what === 'eraser-group') choose(e, kindsIn(doc.level, e.only).find((g) => g.name === v)?.kinds.map((k) => k.kind) ?? []);
     if (held) redraw(); else refresh();
   }
@@ -1185,6 +1197,7 @@ function run(art: Art) {
     (mouse = at), (touching = e.pointerType === 'touch');
     (centred = e.shiftKey), (hover = pick(at) ?? foot(at));
     (slip.x = 0), (slip.y = 0);
+    if (resizing() && e.shiftKey && !e.button && !space) return (drag = { kind: 'size', y: at.y, from: o.eraser.size }), chip(), sayPointer(), redraw();
     const grip = !e.button && !(e.metaKey || e.ctrlKey) ? gripped(at) : undefined;
     if (grip && picked) typed(), (drag = { kind: 'turn', thing: picked, way: grip.side, from: wayTo(at, grip.at), was: readTurn(picked.turn) }), doc.begin();
     else if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
@@ -1208,6 +1221,7 @@ function run(art: Art) {
       if (step !== pinch.step) zoom(step - pinch.step, now), (pinch.step = step);
       return cam.keepIn(doc.level.grid);
     }
+    if (drag?.kind === 'size') return sizeEraser(sizeAfter(drag.from, drag.y - at.y)), chip(); // the ring stays where it was pressed
     const before = mouse ?? at;
     (mouse = at), (touching = e.pointerType === 'touch');
     if (drag?.kind === 'pan') return cam.pan(at.x - drag.last.x, at.y - drag.last.y), cam.keepIn(doc.level.grid), void (drag.last = at);
@@ -1249,6 +1263,7 @@ function run(art: Art) {
   view.addEventListener('pointerleave', () => { if (!drag) (hover = mouse = undefined), chip(), redraw(); });
   view.addEventListener('contextmenu', (e) => e.preventDefault());
   let wheel = 0;
+  const swipes = new SizeSwipe();
   view.addEventListener('wheel', (e) => {
     e.preventDefault();
     if (e.ctrlKey || e.metaKey) { // a trackpad pinch arrives as ctrl + wheel
@@ -1256,6 +1271,8 @@ function run(art: Art) {
       if (Math.abs(wheel) > 15) zoom(wheel > 0 ? -1 : 1, { x: e.clientX, y: e.clientY }), (wheel = 0);
       return;
     }
+    const steps = swipes.by(e, resizing() && !drag);
+    if (steps !== undefined) return sizeEraser(sizeBeside(o.eraser.size, steps)), chip();
     const by = swipe(cam.scale / cam.dpr);
     cam.pan(-e.deltaX * by, -e.deltaY * by);
     cam.keepIn(doc.level.grid);
@@ -1270,8 +1287,9 @@ function run(art: Art) {
     const ask = o.aim && !drag && hover ? cant(hover) : '';
     const s = o.copying.stamp, a = o.mode === 'select' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
     const stop = over && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
+    const size = mouse && resizing() && (drag ? drag.kind === 'size' : centred) ? sizeText(placeOf(o.eraser.size)) : '';
     const jam = drag?.kind === 'group' ? drag.why : undefined;
-    const text = drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
+    const text = drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
     c.hidden = !text;
     c.className = no || jam || stuck ? 'no' : '';
     c.textContent = text || '';
@@ -1845,7 +1863,7 @@ function run(art: Art) {
     if (playing) return void (e.key === 'Escape' && stop());
     if (settings.open || projectBox.open) return;
     if (artBox.open) { const name = pressed(e); if (artBox.key(e, name ? whose(name, keys.changes) : undefined)) e.preventDefault(); return; }
-    if ((e.target as Element).matches?.('input, textarea, select')) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops()));
+    if ((e.target as Element).matches?.('input, textarea, select') && !((e.target as Element).matches('[type=range]') && !/^(Arrow|Page|Home|End|Esc)/.test(e.key))) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops())); // a slider only wants the keys that move it
     const name = pressed(e), does = name && whose(name, keys.changes);
     if (does) {
       if (name === 'Enter' && (e.target as Element).matches?.('button, summary')) return; // it presses that button
