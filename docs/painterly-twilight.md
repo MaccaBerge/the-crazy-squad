@@ -40,7 +40,7 @@ Everything below was checked in the real editor and the real game in a headless 
 | 7 Moving world | done | time passes and stops, plants sway and spring back, shadows turn with the sun |
 | 8 Checks | done | faults made on purpose are found and shown |
 | 9 Demo level | done | Twilight Crossing walked start to exit by a script with all four (health loss off), five dogs beaten, no errors |
-| 10 Speed | measured in computer time | **not checked:** frame rate on a real graphics card, in Safari, the in-app browser and the Mac app |
+| 10 Speed | measured in computer time | the editor holds 60 a second on a MacBook M1 (below); **not checked:** the game there, Safari and the in-app browser |
 
 ## How it fits together
 
@@ -147,6 +147,19 @@ The "before" in the table above is worse here than on a Mac, because this machin
 
 What makes it quick: the land lies on the graphics card in squares of 32 × 32 tiles and a square is sent again only when it changes, only what is in view is drawn, drops and fireflies are worked out from the time instead of kept in lists, and shadows are part of the same pass as the light.
 
+**Moving about in the editor, on a Mac** (2026-12-24, `npm run speed` in `desktop/`, MacBook with M1 and 8 GB, window 1440 × 870 at two px a point, 60 frames a second at most, one run each). Milliseconds while the view moves: work on the processor and on the graphics card, median.
+
+| Level and zoom | Before, processor | Before, graphics card | After, processor | After, graphics card |
+|---|---|---|---|---|
+| 128 × 128, 0.3× | 3.8, slowest 40.4 | 0.2 | 0.5 | 2.0 |
+| 128 × 128, 0.5× | 4.0 | 4.7 | 0.5 | 2.0 |
+| 128 × 128, 6× | 0.5 | 1.4 | 0.3 | 0.4 |
+| 512 × 512, 0.3× | 4.1 | 0.2 | 0.6 | 2.2 |
+| 512 × 512, 0.5× | 4.3 | 5.5 | 0.5 | 2.5 |
+| 512 × 512, 6× | 0.7 | 1.4 | 0.4 | 0.4 |
+
+Before, the smallest zoom held 47 frames a second just after opening, with one frame of 116 ms, and an earlier run stood still for 0.7 to 0.9 seconds there. After, every zoom on both levels held 60 and no frame took over 18 ms. At 0.3× the old picture was laid on by the browser, which the script can't time, so the two graphics card figures there can't be compared. Close up both versions held 60, so what felt slow there was the way swipes and arrow keys moved, not the drawing.
+
 **Rain in the editor** (2026-12-24, Twilight Crossing, 1440 × 900 at two px a point, drawn without a graphics card, so compare the numbers and don't read them as a Mac's)
 
 | | Before | After |
@@ -160,5 +173,5 @@ The drops have a canvas of their own (`src/editor/weatherPreview.ts`). The level
 
 ## Left to do
 
-- Play Twilight Crossing by hand, and look at the frame rate in Safari, the in-app browser and the Mac app.
+- Play Twilight Crossing by hand, and look at the frame rate of the game in Safari, the in-app browser and the Mac app. The editor's was measured in the Mac app's engine, see above.
 - Lamplight looks pale on the light trail. Tune it when there is a Painterly lantern.
