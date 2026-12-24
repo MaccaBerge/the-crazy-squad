@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { banded, clicked, towards, type Choice } from './listChoice';
+import { banded, clicked, swept, towards, type Choice } from './listChoice';
 
 const list = ['a', 'b', 'c', 'd', 'e'], plain = { shift: false, add: false }, shift = { shift: true, add: false }, add = { shift: false, add: true };
 const has = (c: Choice) => [...(c.chosen ?? [])].sort().join('');
@@ -31,6 +31,13 @@ test('a stretch from one that is not in the list any more begins at the one that
 test('a square replaces what was chosen, or adds to it', () => {
   expect(has(banded(at('a'), ['c', 'd'], false))).toBe('cd');
   expect(has(banded(at('a'), ['c', 'd'], true))).toBe('acd');
+});
+test('a drag over them ticks all from the first, lets go of those it goes back over, and takes ticks away when the first had one', () => {
+  const ticking: Choice = { chosen: new Set(['e']), at: 'e', from: 'e', ticking: true };
+  expect(has(swept(list, ticking, 'b', 'd'))).toBe('bcde');
+  expect(has(swept(list, ticking, 'b', 'c'))).toBe('bce');
+  expect(has(swept(list, ticking, 'b', 'a'))).toBe('abe');
+  expect(has(swept(list, { ...ticking, chosen: new Set(list) }, 'd', 'b'))).toBe('ae');
 });
 test('the arrow keys go by where the pictures stand', () => {
   const spots = [[0, 0], [100, 0], [200, 0], [0, 100], [0, 240], [100, 240]].map(([left, top]) => ({ left, top }));
