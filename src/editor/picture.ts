@@ -23,6 +23,7 @@ import { isFurniture } from '../world/rooms';
 import { dressOf } from '../world/snowDress';
 import { inOrder, landItems, painterlyThing } from './painterlyPicture';
 import type { Layer } from '../library/mask';
+import type { Room } from '../world/painterly/within';
 import type { Flora } from '../world/painterly/pack';
 import { twilightGround } from './twilightArt';
 import { groundSnow, snowSample, snowy, type Use } from './snowArt';
@@ -50,6 +51,7 @@ export interface Item {
   down?: number; // px: how much nearer the ground under that column is
   z?: number; // how high the ground is that it stands on
   casts?: boolean; // a shadow
+  room?: Room; // the ground it takes up, when one can walk into it
   mark?: boolean; // only there for whoever builds
 }
 

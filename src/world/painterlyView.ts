@@ -37,6 +37,7 @@ import { andLater, flora, FLORA_IDS, INK, type Flora, type FloraId } from './pai
 import type { Layer } from '../library/mask';
 import { casts, put, SMALL } from './painterly/parts';
 import { trunksOf, type Planted } from './painterly/place';
+import { between, whereIs, type Room } from './painterly/within';
 import { Land } from './painterly/land';
 import { Near, rectAt, type Rect } from './near';
 import { boxOf, framed, turned } from './painterly/turn';
@@ -48,6 +49,7 @@ import { Stage, type Moment, type Quad, type View } from './painterly/stage';
 const FADED = 0.4; // what hides the active character goes this see-through
 const STANDING = 10, KEY_SCALE = 1e-6; // as in IsoView; small plants lie just over flat ground
 const LOW = 5; // depth of those small plants; what lies on flat ground has depth 1
+const BODY = 9, TALL = 30; // px: half as wide as the squad and the dogs are, and how high they reach
 const SWAY = 0.12; // s between two looks at the wind
 
 /** How deep a sort key of the land is in Phaser's display list. */
@@ -55,8 +57,10 @@ const depthOfKey = (k: number) => (k === FLAT ? 0 : k < SMALL / 2 ? LOW + (k - S
 const keyOfDepth = (d: number) => (d < LOW - 1 ? SMALL * 2 : d < STANDING - 1 ? SMALL + (d - LOW) / KEY_SCALE : (d - STANDING) / KEY_SCALE);
 
 interface Sprig { a: Flora; key: number; /** Of two as deep, the one that was made first is behind. */ n: number; layer?: Layer; root: Vec & { z: number }; quad: Quad; from: number; to: number; down: number; /** Px from its foot to the left and the right edge of this part. */ span: readonly [number, number]; flip: boolean; pose: number; wind: number; push: number; v: number; target: number; box: { left: number; top: number; right: number; bottom: number }; under?: ReadonlySet<number> }
+/** Something one can walk into, with all the parts of its picture. */
+interface Inn { room: Room; sprigs: Sprig[]; box: Rect }
 /** Everything that belongs to one plant or prop of the level. */
-interface Grown { sprigs: Sprig[]; trunks: Trunk[]; lamps: Lamp[]; effects: Placed[]; crowns: Crown[] }
+interface Grown { sprigs: Sprig[]; inn?: Inn; trunks: Trunk[]; lamps: Lamp[]; effects: Placed[]; crowns: Crown[] }
 type Body = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
 const behind = (a: Sprig, b: Sprig) => a.key - b.key || a.n - b.n;
 const meets = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -85,6 +89,7 @@ export class PainterlyView {
   private contact!: WebGLTexture;
   private cracks!: WebGLTexture;
   private readonly sprigs = new Near<Sprig>(); // by where they are, so a frame only looks at those near the view
+  private readonly inns = new Near<Inn>();
   private made: Sprig[] = [];
   private count = 0;
   private readonly dim = new Set<Sprig>(); // see-through now
@@ -142,7 +147,7 @@ export class PainterlyView {
     for (const f of level.flora ?? []) this.grown.push(this.grow(f.kind, f));
     this.secrets(secrets);
     for (const l of level.lights ?? []) {
-      const x = (l.tx + 0.5) * TILE, y = (l.ty + 0.5) * TILE, z = surfaceZ(grid, x, y), at = this.at(x, y, z), parts = addLight(scene, l.kind, at, this.depthOf(x, y, z), z, l.look?.colour);
+      const x = (l.tx + 0.5) * TILE, y = (l.ty + 0.5) * TILE, z = surfaceZ(grid, x, y), at = this.at(x, y, z), parts = addLight(scene, l.kind, at, this.projectFeet({ x, y }, z - 0.5).depth, z, l.look?.colour);
       const flame = parts.flame(), n = this.lamps.size;
       let burn = n * 3;
       scene.time.addEvent({ delay: 100, loop: true, callback: () => flame.setFrame(1 + ++burn % FLAMES).setVisible(this.weather.light.lamps !== 'off') });
@@ -150,6 +155,7 @@ export class PainterlyView {
       this.shine({ ...project(x, y, z), z, kind: l.kind, look: l.look });
       this.trunks.push({ x, y, z });
     }
+    for (const s of this.made) this.pass(s);
     layered(this.made.map(asGrown)).forEach((key, i) => { this.made[i].key = key; });
     for (const s of this.made) this.settle(s);
     this.made = [];
@@ -205,7 +211,7 @@ export class PainterlyView {
     });
   }
   private plant(id: FloraId, t: Planted, under?: ReadonlySet<number>) {
-    const a = flora(id), { x, y, z, root, parts } = put(this.grid, a, t), flip = !!t.flip, turn = t.turn || undefined, [l, up, r, low] = boxOf(framed(a, flip), turn);
+    const a = flora(id), { x, y, z, root, parts, room } = put(this.grid, a, t), flip = !!t.flip, turn = t.turn || undefined, [l, up, r, low] = boxOf(framed(a, flip), turn);
     const box = { left: x + l, right: x + r, top: y + up, bottom: y + low };
     const made: Sprig[] = [];
     for (const { key, from, to, ox, down, layer } of parts) {
@@ -216,13 +222,24 @@ export class PainterlyView {
     }
     this.made.push(...made);
     if (under) this.covers.push(...made);
-    return made;
+    if (room) { const inn: Inn = { room, sprigs: made, box }; this.inns.add(inn, box); return { sprigs: made, inn }; }
+    return { sprigs: made };
+  }
+  /** What someone or something at that place on the ground is drawn after and before, near what one can walk into. `span`: what it takes up from left to right. */
+  private among(at: Vec, box: Rect, span: readonly [number, number], key: number, own?: readonly Sprig[]) {
+    if (this.inns.size) for (const { room, sprigs } of this.inns.in(box)) if (sprigs !== own) key = between(whereIs(room, at), sprigs.map((s) => ({ key: s.key, layer: s.layer, left: s.quad.x + s.span[0], right: s.quad.x + s.span[1] })), span, key);
+    return key;
+  }
+  /** A tree, a crate and the like: before, in or behind what one can walk into. Long things have a depth for each part already. */
+  private pass(s: Sprig) {
+    if (s.a.layer === 'ground' || s.from || s.a.card?.floor || s.to < s.a.w + 2 * POSE_PAD) return;
+    s.key = this.among(s.root, s.box, [s.box.left, s.box.right], s.key);
   }
   /** One more light. */
   private shine(l: Lamp) { const { reach } = lampNumbers(l); this.lampOf.set(l, this.lampOf.size), this.lamps.add(l, { left: l.x - reach, right: l.x + reach, top: l.y - reach, bottom: l.y + reach }); }
   /** Something of the level's list, with what it blocks, its lights and what rises from it. */
   private grow(id: FloraId, t: Planted): Grown {
-    const a = flora(id), at = put(this.grid, a, t), g: Grown = { sprigs: this.plant(id, t), trunks: trunksOf(this.grid, id, t), lamps: a.card ? lampsOn(a, at, t.flip, t.turn) : [], effects: a.card ? effectsOn(a, at, t.flip, t.turn) : [], crowns: this.spots.has(id) ? [{ x: at.x, y: at.y, z: at.z, flip: t.flip, turn: t.turn, shed: shedOf(a), spots: this.spots.get(id)! }] : [] };
+    const a = flora(id), at = put(this.grid, a, t), g: Grown = { ...this.plant(id, t), trunks: trunksOf(this.grid, id, t), lamps: a.card ? lampsOn(a, at, t.flip, t.turn) : [], effects: a.card ? effectsOn(a, at, t.flip, t.turn) : [], crowns: this.spots.has(id) ? [{ x: at.x, y: at.y, z: at.z, flip: t.flip, turn: t.turn, shed: shedOf(a), spots: this.spots.get(id)! }] : [] };
     this.trunks.push(...g.trunks), g.lamps.forEach((l) => this.shine(l)), this.effects.push(...g.effects);
     for (const c of g.crowns) this.crowns.add(c, { left: c.x, right: c.x, top: c.y, bottom: c.y });
     return g;
@@ -245,6 +262,7 @@ export class PainterlyView {
     drop(this.effects, old.effects);
     for (const l of old.lamps) this.lamps.delete(l);
     for (const c of old.crowns) this.crowns.delete(c);
+    if (old.inn) this.inns.delete(old.inn);
     for (const s of gone) {
       this.sprigs.delete(s), this.loops.delete(s), this.awake.delete(s), this.slides.delete(s), this.dim.delete(s);
       const k = this.tileOf(s), on = this.byTile.get(k);
@@ -255,6 +273,7 @@ export class PainterlyView {
     const next = (this.grown[i] = now ? this.grow(now, t) : { sprigs: [], trunks: [], lamps: [], effects: [], crowns: [] });
     this.made = [];
     moveTrunks(this.trunks, old.trunks, next.trunks);
+    for (const s of next.sprigs) this.pass(s);
     // Its place in the drawing order goes by what stands near it.
     const near = [...new Set(next.sprigs.flatMap((o) => this.sprigs.in(o.box)))].sort(behind).concat(next.sprigs);
     layered(near.map(asGrown)).forEach((key, k) => { if (next.sprigs.includes(near[k])) near[k].key = key; });
@@ -318,7 +337,7 @@ export class PainterlyView {
       const tile = s.ty * grid.w + s.tx, { x, y } = middleOf(s), z = surfaceZ(grid, x, y);
       const under = s.kind === 'hidden' ? new Set(spots.filter((o) => o.kind === 'hidden' && o.row === s.row).map((o) => o.ty * grid.w + o.tx)) : undefined;
       if (s.kind === 'chest') {
-        const p = this.at(x, y, z), img = scene.add.image(p.x, p.y + 4, 'painterly-chest', 0).setOrigin(0.5, 1).setDepth(this.depthOf(x, y, z + 0.5));
+        const p = this.at(x, y, z), img = scene.add.image(p.x, p.y + 4, 'painterly-chest', 0).setOrigin(0.5, 1).setDepth(this.projectFeet({ x, y }, z).depth);
         this.chests.set(s.id, img), this.casters.set(img, z), this.trunks.push({ x, y, z });
       } else if (s.rise) {
         this.blocks.set(tile, grid.tiles[tile].h + s.rise);
@@ -354,7 +373,8 @@ export class PainterlyView {
   }
   projectFeet(pos: Vec, z = surfaceZ(this.grid, pos.x, pos.y)) {
     const p = this.at(pos.x, pos.y, z);
-    return { x: Math.round(p.x), y: Math.round(p.y), depth: this.depthOf(pos.x, pos.y, z + 0.5) };
+    const x = Math.round(p.x) - this.origin.x, y = Math.round(p.y) - this.origin.y, key = this.among(pos, { left: x - BODY, right: x + BODY, top: y - TALL, bottom: y }, [x - BODY, x + BODY], sortKey(pos.x, pos.y, z + 0.5));
+    return { x: Math.round(p.x), y: Math.round(p.y), depth: STANDING + key * KEY_SCALE };
   }
   drawRoute(from: Vec, path: readonly Vec[]) {
     const g = this.footprint.lineStyle(1, 0xffcb66, 0.85);
@@ -385,22 +405,25 @@ export class PainterlyView {
   /** How many of 21 places on someone who stands there are behind this part of a thing. */
   private hides({ a, layer, from, to, flip, quad: { x, y, turn } }: Sprig, feet: Vec) {
     let hid = 0;
-    for (let v = 2; v <= 20; v += 3) for (let u = -4; u <= 4; u += 4) { const [i, j] = turned([feet.x - this.origin.x + u - x, feet.y - this.origin.y - v - y], -(turn ?? 0)), px = a.anchor[0] + (flip ? -i - 1 : i); if (px >= from - POSE_PAD && px < to - POSE_PAD && layerAt(a, px, a.anchor[1] + j) === layer) hid++; }
+    for (let v = 2; v <= 20; v += 3) for (let u = -4; u <= 4; u += 4) { const [i, j] = turned([feet.x - this.origin.x + u - x, feet.y - this.origin.y - v - y], -(turn ?? 0)), px = a.anchor[0] + (flip ? -i - 1 : i); if (px >= from - POSE_PAD && px < to - POSE_PAD && layerAt(a, px, a.anchor[1] + j) === (layer ?? 'over')) hid++; }
     return hid;
   }
   /** What stands in front of the active character lets it show through, so the squad never disappears behind a cliff or a tree. */
   private fade(dt: number) {
-    const { grid, pos, origin } = this, b = this.sprite.getBounds(), s = { left: b.left - origin.x, right: b.right - origin.x, top: b.top - origin.y, bottom: b.bottom - origin.y }, me = sortKey(pos.x, pos.y, surfaceZ(grid, pos.x, pos.y));
+    const { grid, pos, origin } = this, b = this.sprite.getBounds(), s = { left: b.left - origin.x, right: b.right - origin.x, top: b.top - origin.y, bottom: b.bottom - origin.y }, feet = this.projectFeet(pos), me = keyOfDepth(feet.depth);
     const k = 1 - Math.exp(-8 * dt), tx = Math.floor(pos.x / TILE), ty = Math.floor(pos.y / TILE), tile = ty * grid.w + tx;
     const next = (now: number, to: number) => (Math.abs(to - now) < 0.004 ? to : now + (to - now) * k);
-    const near = this.sprigs.in(s), feet = this.projectFeet(pos), hidden = new Map<Rect, number>(), hiding = new Set<Rect>(); // the parts of a long thing fade together
-    for (const o of near) if (o.a.fade && o.key > me && !o.layer && o.box.top < s.top + 4 && meets(o.box, s) && o.quad.x + o.span[0] < s.right && o.quad.x + o.span[1] > s.left) hiding.add(o.box);
+    const near = this.sprigs.in(s), hidden = new Map<Rect, number>(), hiding = new Set<Rect>(); // the parts of a long thing fade together
+    for (const o of near) if (o.a.fade && o.key > me && !o.layer && !o.a.card?.floor && o.box.top < s.top + 4 && meets(o.box, s) && o.quad.x + o.span[0] < s.right && o.quad.x + o.span[1] > s.left) hiding.add(o.box);
+    // Behind something one can walk into, all of it is in front, also what is behind whoever is inside.
+    const past = new Set<Rect>();
+    if (this.inns.size) for (const { room, box } of this.inns.in(s)) if (whereIs(room, pos) === 'behind') past.add(box);
     // One with a way through goes by what of the character is really hidden, so it stays whole for whoever can be seen in it.
-    for (const o of near) if (o.a.fade && o.layer && o.layer !== 'under' && o.key > me && meets(o.box, s)) hidden.set(o.box, (hidden.get(o.box) ?? 0) + this.hides(o, feet));
+    for (const o of near) if (o.a.fade && (o.layer || o.a.card?.floor) && (o.layer !== 'under' || past.has(o.box)) && o.key > me && meets(o.box, s)) hidden.set(o.box, (hidden.get(o.box) ?? 0) + this.hides(o, feet));
     for (const [box, n] of hidden) if (n >= 8) hiding.add(box);
     for (const o of new Set([...near, ...this.dim, ...this.covers])) {
       if (!o.a.fade && !o.under) continue;
-      const to = o.under?.has(tile) || (o.layer !== 'under' && hiding.has(o.box)) ? FADED : 1, now = o.quad.alpha!;
+      const to = o.under?.has(tile) || ((o.layer !== 'under' || past.has(o.box)) && hiding.has(o.box)) ? FADED : 1, now = o.quad.alpha!;
       if (now !== to) o.quad.alpha = next(now, to);
       if (o.quad.alpha === 1) this.dim.delete(o); else this.dim.add(o);
     }

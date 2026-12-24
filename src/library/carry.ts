@@ -9,7 +9,7 @@ import { PICTURE, shifted } from '../editor/shapeTool';
 export const PARTS = {
   kind: { name: 'Kind and behaviour', has: () => true },
   blocks: { name: 'Blocking', has: (c: Card) => c.blocks[0] > 0 },
-  mask: { name: 'Over and under', has: (c: Card) => !!c.mask },
+  mask: { name: 'In front and behind', has: (c: Card) => !!c.mask || !!c.floor },
   lights: { name: 'Light', has: (c: Card) => !!c.lights },
   effects: { name: 'Effects', has: (c: Card) => !!c.effects },
   sound: { name: 'Sound', has: (c: Card) => !!c.sound },
@@ -25,7 +25,7 @@ type Flag = 'cover' | 'lies' | 'sways' | 'mirror' | 'fades';
 
 /** Turns something on or off, with what has to follow. Two of these can rule each other out: the one that was asked for wins. */
 export function turn(k: Flag, on: boolean, solid: boolean): Change {
-  if (k === 'lies' && on) return { lies: true, blocks: [0, 0], solid: undefined, cover: false };
+  if (k === 'lies' && on) return { lies: true, blocks: [0, 0], solid: undefined, floor: undefined, cover: false };
   if (k === 'cover' && on) return { cover: true, lies: false, ...(solid ? {} : { blocks: [0.6, 0.6] }) };
   return { [k]: on };
 }
@@ -38,7 +38,7 @@ export function carry(from: Card, parts: readonly PartOf[], to: Pick<Card, 'foot
   const out: Change = {}, does = (p: PartOf) => parts.includes(p);
   if (does('kind')) Object.assign(out, { group: from.group, lies: from.lies, sways: from.sways && (to.frames ?? 1) === 1, mirror: from.mirror, fades: from.fades, on: from.on });
   if (does('blocks')) Object.assign(out, { blocks: [...from.blocks], solid: structuredClone(from.solid), cover: from.cover });
-  if (does('mask')) { const by = [0, 1].map((i) => to.foot[i] - from.foot[i]) as [number, number]; out.mask = from.mask?.map((m) => ({ ...m, shape: shifted(m.shape, by, undefined, PICTURE) })); }
+  if (does('mask')) { out.floor = structuredClone(from.floor); const by = [0, 1].map((i) => to.foot[i] - from.foot[i]) as [number, number]; out.mask = from.mask?.map((m) => ({ ...m, shape: shifted(m.shape, by, undefined, PICTURE) })); }
   if (does('effects')) out.effects = from.effects?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
   if (does('sound')) out.sound = from.sound && { ...from.sound };
   if (does('action')) out.action = from.action && { ...from.action, then: from.action.then === to.id ? undefined : from.action.then };
@@ -46,7 +46,7 @@ export function carry(from: Card, parts: readonly PartOf[], to: Pick<Card, 'foot
   if (does('air')) Object.assign(out, { shadow: from.shadow && { ...from.shadow }, bend: from.bend });
   if (does('lights')) out.lights = from.lights?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
   const lies = 'lies' in out ? out.lies : to.lies, blocks = (out.blocks ?? to.blocks) as Card['blocks'] | undefined;
-  if (lies && blocks?.[0]) { if (does('blocks')) out.lies = false; else Object.assign(out, turn('lies', true, true)); }
+  if (lies && (blocks?.[0] || out.floor)) { if (does('blocks') || out.floor) out.lies = false; else Object.assign(out, turn('lies', true, true)); }
   return out;
 }
 

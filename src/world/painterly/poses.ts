@@ -3,7 +3,7 @@
 // with the pictures of a loop side by side. One sheet for the game and the level editor.
 
 import type { Vec } from '../../movement';
-import { has, maskOf, SIDES, type Layer } from '../../library/mask';
+import { cutIn, layersIn, maskOf, type Layer } from '../../library/mask';
 import { findGlows, shines } from './glow';
 import { FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 
@@ -19,7 +19,7 @@ const steps = (a: Flora) => (a.wind ? Array.from({ length: 2 * POSES + 1 }, (_, 
 
 export interface PoseCut { x: number; y: number; w: number; h: number }
 /** The layers it is drawn in, when parts of it are always over or under the squad. */
-const layersOf = (a: Flora): Layer[] => { const m = a.card?.mask; return m ? ['rest', ...SIDES.filter((s) => has(m, a.card!.frame, s))] : []; };
+const layersOf = (a: Flora): Layer[] => (a.card ? cutIn(a.card) : []);
 const cells = new Map<string, PoseCut>();
 /** The sheet's size. It changes with what lies on it. */
 export const POSE_SHEET = { w: WIDE, h: 0 };
@@ -52,7 +52,7 @@ export const POSE_PAD = PAD;
 export function paintPoses(ctx: CanvasRenderingContext2D, from: Record<'trees' | 'props' | 'details', CanvasImageSource>, library: (id: FloraId) => CanvasImageSource | undefined = () => undefined) {
   ctx.imageSmoothingEnabled = false;
   for (const a of on) {
-    const whole = a.sheet === 'library' ? library(a.id) : from[a.sheet], parts = whole && a.card?.mask ? split(a, whole) : undefined;
+    const whole = a.sheet === 'library' ? library(a.id) : from[a.sheet], parts = whole && (layersOf(a).length || a.card?.floor) ? split(a, whole) : undefined;
     if (whole && a.card && !a.card.lights && shines(a)) findGlows(a, pixels(a, whole), a.w);
     for (const layer of [undefined, ...layersOf(a)]) for (const p of steps(a)) {
       const img = layer ? parts?.[layer] : whole;
@@ -77,7 +77,7 @@ const covers = new Map<FloraId, Uint8Array>();
 export const layerAt = (a: Flora, x: number, y: number): Layer | undefined => (x >= 0 && y >= 0 && x < a.w && y < a.h ? ([undefined, 'rest', 'over', 'under'] as const)[covers.get(a.id)?.[Math.floor(y) * a.w + Math.floor(x)] ?? 0] : undefined);
 /** The picture in its layers, each a picture of the same size with only its own px. */
 function split(a: Flora, img: CanvasImageSource): Record<Layer, CanvasImageSource> {
-  const w = a.w * (a.card!.frames ?? 1), { h } = a, of = maskOf(a.card!.mask!, a.card!.frame), sheet = () => { const c = document.createElement('canvas'); (c.width = w), (c.height = h); return c; };
+  const w = a.w * (a.card!.frames ?? 1), { h } = a, m = layersIn(a.card!), of = m ? maskOf(m, a.card!.frame) : new Uint8Array(w * h).fill(1), sheet = () => { const c = document.createElement('canvas'); (c.width = w), (c.height = h); return c; };
   const all = sheet().getContext('2d', { willReadFrequently: true })!;
   all.drawImage(img, a.sx, a.sy, w, h, 0, 0, w, h);
   const { data } = all.getImageData(0, 0, w, h);
