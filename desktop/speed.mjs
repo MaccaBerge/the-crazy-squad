@@ -1,5 +1,5 @@
 // npm run speed: how smoothly the editor moves on this computer, with its own graphics card. It starts the dev server (or takes the
-// address of one that runs), opens a window for about a minute, moves and zooms by itself, and says what every frame took. Levels are made
+// address of one that runs), opens a window on top of the others for a minute or two (--sizes=32,512 for fewer levels), moves and zooms by itself, and says what every frame took. Levels are made
 // up in the page, and nothing you have made is touched: the window has a folder of its own, which is thrown away.
 
 import { app, BrowserWindow, screen } from 'electron';
@@ -34,15 +34,18 @@ const measure = async () => {
   let work = 0;
   const raf = requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (f) => raf((n) => { const a = performance.now(); f(n), (work += performance.now() - a); });
-  const run = (ms, act) => new Promise((done) => {
-    const gaps = [], works = [], began = performance.now();
+  const { gl } = (() => { const c = document.getElementById('screen'); return { gl: c?.getContext('webgl') }; })(), dot = new Uint8Array(4);
+  const run = (ms, act, wait) => new Promise((done) => {
+    const gaps = [], works = [], cards = [], began = performance.now();
     let last = 0, n = 0;
     const go = (now) => {
       if (last) gaps.push(now - last), works.push(work);
+      // Asking for a pixel waits until the graphics card has drawn all it was asked to.
+      if (wait && last) { const a = performance.now(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot), cards.push(performance.now() - a); }
       (last = now), (work = 0), act?.(n++);
       if (now - began < ms) return raf(go);
       const q = (list, k) => +([...list].sort((a, b) => a - b)[Math.floor(list.length * k)] ?? 0).toFixed(1);
-      done({ fps: Math.round((1000 * gaps.length) / gaps.reduce((a, b) => a + b, 0)), usual: q(gaps, 0.5), slow: q(gaps, 0.95), worst: q(gaps, 0.9999), work: q(works, 0.5), workSlow: q(works, 0.95) });
+      done({ fps: Math.round((1000 * gaps.length) / gaps.reduce((a, b) => a + b, 0)), usual: q(gaps, 0.5), slow: q(gaps, 0.95), worst: q(gaps, 0.9999), work: q(works, 0.5), workSlow: q(works, 0.95), card: q(cards, 0.5), cardSlow: q(cards, 0.95) });
     };
     raf(go);
   });
@@ -54,10 +57,11 @@ const measure = async () => {
   await wait(1500);
   for (let last = -1; scale() !== last; document.getElementById('in').click(), await wait(700)) {
     last = scale();
-    out.push({ zoom: last, still: await run(900), moving: await run(1800, pan) });
+    out.push({ zoom: last, still: await run(900), moving: await run(1800, pan), card: await run(900, pan, true) });
   }
   // Zooming all the way out and in again, a step every fifth of a second, as with two fingers.
   out.push({ zooming: await run(6000, (n) => { if (n % 12 === 0) wheel(0, Math.floor(n / 84) % 2 ? -16 : 16, { ctrlKey: true }); }) });
+  out[0].hidden = document.hidden;
   return out;
 };
 
@@ -70,18 +74,20 @@ app.whenReady().then(async () => {
   }
   const { workArea, scaleFactor, displayFrequency } = screen.getPrimaryDisplay();
   const win = new BrowserWindow({ ...workArea, show: false, webPreferences: { backgroundThrottling: false } });
-  win.showInactive();
+  win.setAlwaysOnTop(true, 'screen-saver'), win.showInactive();
   let bad = 0;
+  let hidden = 0;
   try {
     console.log(`${workArea.width} × ${workArea.height}, ${scaleFactor} px a point, ${displayFrequency} frames a second at most`);
     for (const size of only ?? [32, 128, 512]) {
       await win.loadURL(`${url}/editor.html`), await wait(800);
       const things = await win.webContents.executeJavaScript(`(${tools})(${size})`);
       await win.loadURL(`${url}/editor.html`), await wait(2500);
-      console.log(`\n${size} × ${size}, ${things} things. In ms: usual / slowest 5 in 100 / worst, and the work on the processor`);
+      console.log(`\n${size} × ${size}, ${things} things. In ms: usual / slowest 5 in 100 / worst, and the work on the processor. Then what the graphics card takes`);
       const show = (r) => `${r.fps} a second, ${r.usual} / ${r.slow} / ${r.worst}, work ${r.work} / ${r.workSlow}`;
-      for (const r of await win.webContents.executeJavaScript(`(${measure})()`)) console.log(r.zooming ? `  zooming     ${show(r.zooming)}` : `  ${`${r.zoom}×`.padEnd(5)} still ${show(r.still)}\n        moving ${show(r.moving)}`);
+      for (const r of await win.webContents.executeJavaScript(`(${measure})()`)) hidden ||= r.hidden, console.log(r.zooming ? `  zooming     ${show(r.zooming)}` : `  ${`${r.zoom}×`.padEnd(5)} still ${show(r.still)}\n        moving ${show(r.moving)}, graphics card ${r.card.card} / ${r.card.cardSlow}`);
     }
+    if (hidden) console.log('\nThe window was covered, so this says little.');
   } catch (e) { console.error(e), (bad = 1); }
   if (server) try { process.kill(-server.pid); } catch { /* it is gone */ }
   win.destroy(), rmSync(home, { recursive: true, force: true }), app.exit(bad);
