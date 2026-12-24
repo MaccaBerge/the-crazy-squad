@@ -22,7 +22,7 @@ it('the game has only art that follows the rules, each piece in a folder of its 
 });
 it('the game has every piece its levels use', () => {
   const levels = readdirSync(join(assets, 'levels')).filter((f) => f.endsWith('.json')).map((f) => JSON.parse(readFileSync(join(assets, 'levels', f), 'utf8')));
-  expect([...new Set(levels.flatMap((l) => (l.things ?? []).map((t) => t.kind)).filter(isLib))].filter(isUnknown)).toEqual([]);
+  expect([...new Set(levels.flatMap((l) => [...(l.things ?? []).map((t) => t.kind), ...(l.plants?.kinds ?? [])]).filter(isLib))].filter(isUnknown)).toEqual([]);
 });
 
 let dir;

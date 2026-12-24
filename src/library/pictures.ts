@@ -12,6 +12,11 @@ export const pictureOf = (id: LibId) => own.get(id) ?? `${import.meta.env.BASE_U
 export function usedIn(levels: readonly unknown[]): LibId[] {
   const out = new Set<LibId>();
   const look = (things: unknown) => { if (Array.isArray(things)) for (const t of things) { if (isLib(t?.kind) && !isUnknown(t.kind)) out.add(t.kind); look(t?.inside?.things); } };
-  for (const l of levels) look((l as { things?: unknown })?.things);
+  for (const l of levels as ({ things?: unknown; plants?: { kinds?: unknown } } | null)[]) {
+    look(l?.things);
+    // A gigantic level keeps most of what stands in it as rows, with a list of what there is (world/compact.ts).
+    const kinds = l?.plants?.kinds;
+    if (Array.isArray(kinds)) for (const k of kinds) if (isLib(k) && !isUnknown(k)) out.add(k);
+  }
   return [...andLater(out)] as LibId[];
 }

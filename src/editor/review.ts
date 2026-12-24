@@ -3,7 +3,6 @@
 
 import type { Listed, Me } from '../../server/access';
 import type { Level } from '../world/levelFile';
-import { writeLevel } from '../world/levelFile';
 import { isUnknown } from '../world/painterly/pack';
 import { problems } from '../world/way';
 import { isLib } from '../library/card';
@@ -35,7 +34,7 @@ export const wordFor = (l: Listed | undefined) => (l?.review?.state === 'changes
 export function fileFor(level: Level, l: Listed, list: readonly Listed[], inGame: readonly string[]): { file: string; text: string; /** It would take the place of a level it did not come from. */ replaces: boolean } {
   const wrong = problems(level), file = l.sent?.file ?? slug(level.name);
   if (wrong.length) throw new Error(`Not sent. ${wrong[0]}${wrong.length > 1 ? ` There ${wrong.length === 2 ? 'is 1 more thing' : `are ${wrong.length - 1} more things`} to fix, in Checks.` : ''}`);
-  const things = (writeLevel(level).things as { kind: string; inside?: { things?: { kind: string }[] } }[]).flatMap((t) => [t, ...(t.inside?.things ?? [])]);
+  const things = level.things.flatMap((t) => [t, ...(t.inside?.things ?? [])]);
   if (things.some((t) => isLib(t.kind) && isUnknown(t.kind))) throw new Error('Not sent. Some of its art is not on this computer.');
   if (list.some((o) => o.id !== l.id && o.sent?.file === file)) throw new Error('Not sent. Another level is in the game under this name. Give this one a name of its own.');
   return { file, text: levelText(level), replaces: !l.sent && inGame.includes(file) };
