@@ -60,7 +60,7 @@ import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { drawWeather } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
-import { check, checkPanel, drawCheck, type Checked, type CheckView, type Unfinished } from './checkView';
+import { check, checkPanel, drawCheck, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
@@ -363,7 +363,7 @@ function run(art: Art) {
   let ghostOf: Stamp | undefined;
 
   /** Where the squad can walk, worked out again when the level changes. On a level so big that it takes a while, once a stroke is done. */
-  let checked: Checked | undefined, wrong: Unfinished[] = [], checking: CheckView = 'way', wayOf = -1, wayTook = 0, ways = false, glance = 0;
+  let checked: Checked | undefined, wrong: Unfinished[] = [], over: CheckView | undefined, byChecks = false, wayOf = -1, wayTook = 0, glance = 0;
   function wayNow(): Way {
     if (!checked || (wayOf !== doc.version && !(drag && wayTook > 12))) {
       const began = performance.now(), l = doc.whole, asks = (p: Level, inside: boolean) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [{ text: `${inside ? 'Inside a cabin. ' : ''}${nameOf(p.things, t)}: ${need}`, id: inside ? undefined : t.id }] : []; });
@@ -378,7 +378,7 @@ function run(art: Art) {
     return checked.way;
   }
   /** What is wrong, ready to be shown. It is worked out by `wayNow`. */
-  const checksPanel = () => checkPanel(checked!, checking, doc.home ? [] : wrong);
+  const checksPanel = () => checkPanel(checked!, doc.home ? [] : wrong);
   /** The number on the Checks button follows a moment after the last change, so it never holds up a stroke. */
   function lookOver() { clearTimeout(glance); glance = setTimeout(() => (drag || playing ? lookOver() : wayNow()), 700); }
 
@@ -470,7 +470,7 @@ function run(art: Art) {
   const WHITE = [255, 255, 255] as const, GOLD = [255, 215, 94] as const, RED = [255, 122, 100] as const, pointed = new Outline(), chosen = new Outline();
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
-    if (ways && (shown === doc.level || nature())) { const now = wayNow(); if (checking === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else drawCheck(ctx, checked!, checking, list(), origin, cam); }
+    if (over && (shown === doc.level || nature())) { const now = wayNow(); if (over === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else drawCheck(ctx, checked!, over, list(), origin, cam); }
     if (shown.room && o.mode === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
     if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
     if (o.mode === 'ground' && !o.auto && !shown.room) {
@@ -1107,7 +1107,7 @@ function run(art: Art) {
     const height = hover && o.mode === 'height' && o.side !== 'level' && drag?.kind !== 'pan' ? `Height ${tileAt(doc.level.grid, hover.x, hover.y)!.h}` : '';
     const ask = o.aim && !drag && hover ? cant(hover) : '';
     const s = o.copying.stamp, a = o.mode === 'select' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
-    const stop = ways && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
+    const stop = over && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
     const jam = drag?.kind === 'group' ? drag.why : undefined;
     const text = drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '';
     c.hidden = !text;
@@ -1147,7 +1147,7 @@ function run(art: Art) {
     if (o.live || o.side === 'level') return settingsAct(what, v, held);
     if (what === 'seek') return (o.query = v), panel.found(o, doc.level);
     if (what === 'goto') return typed(), goTo(+v);
-    if (o.side === 'checks') return what === 'done' ? showWay(false) : undefined;
+    if (o.side === 'checks') return what === 'done' ? showWay(false) : what === 'show-on' ? pop('views', 'viewbtn', true) : undefined;
     if (what === 'tab') return setTab(v);
     const lamp = picked && isPlaced(picked.kind) ? picked : undefined, voice = picked && isSound(picked.kind) ? picked : undefined;
     if (picked && isPlant(picked.kind)) lookAct(doc, picked, what, v);
@@ -1370,18 +1370,23 @@ function run(art: Art) {
   $('out').onclick = () => zoom(-1);
   $('fit').onclick = fit;
   const shows = (id: string, on: boolean) => $(id).setAttribute('aria-checked', String(on));
-  const lightShown = () => { shows('dusk', painterly() ? !plain : dusk); $('settings').setAttribute('aria-pressed', String(o.side === 'level')); $('checks').setAttribute('aria-pressed', String(ways)); };
+  const lightShown = () => { shows('dusk', painterly() ? !plain : dusk); $('settings').setAttribute('aria-pressed', String(o.side === 'level')); $('checks').setAttribute('aria-pressed', String(o.side === 'checks')), $('viewbtn').classList.toggle('on', !!over); };
   $('dusk').onclick = () => { if (painterly()) plain = !plain; else dusk = !dusk; lightShown(), redraw(); };
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
 
-  /** What is wrong, in the panel and drawn on the level. The drawing stays while another tool is picked, until Checks is closed. */
+  /** Draws one of the views over the level, or none. It follows along while building, until it is switched off. */
+  function drawOver(view?: CheckView) { (over = view), (byChecks = false), (wayOf = -1), views(), refresh(); }
+  function views() { $('overs').innerHTML = viewSwitches(over, indoors()); }
+  $('overs').onclick = (e) => { const v = (e.target as Element).closest<HTMLElement>('[data-over]')?.dataset.over as CheckView | undefined; if (v) drawOver(v === over ? undefined : v); };
+  /** What is wrong. Until it is closed the level shows where the squad can walk, unless something else is drawn over it already. */
   function showWay(on: boolean) {
-    ways = on;
     wayOf = -1;
-    if (on) (checking = 'way'), wayNow();
+    if (on) wayNow();
+    if (on && !over) (over = 'way'), (byChecks = true);
+    if (!on && byChecks) (over = undefined), (byChecks = false);
     if (on || o.side === 'checks') openSide(on ? 'checks' : undefined); else refresh();
   }
-  $('checks').onclick = () => showWay(!(ways && o.side === 'checks'));
+  $('checks').onclick = () => showWay(o.side !== 'checks');
   /** Goes to where something is wrong, into the building if it is there. */
   function showFinding(f: Finding) {
     const at = f.stops[0]?.spots[0];
@@ -1392,9 +1397,8 @@ function run(art: Art) {
     showWay(true);
   }
   $('side').addEventListener('click', (e) => {
-    const at = (name: string) => (e.target as Element).closest<HTMLElement>(`[data-${name}]`)?.dataset, view = at('check'), show = at('show');
-    if (view) (checking = view.v as CheckView), showPanel(), redraw();
-    else if (show) showFinding(wayNow().findings[+show.show!]);
+    const at = (name: string) => (e.target as Element).closest<HTMLElement>(`[data-${name}]`)?.dataset, show = at('show');
+    if (show) showFinding(wayNow().findings[+show.show!]);
   });
 
   /** The map stays the way it was left. */
@@ -1506,6 +1510,7 @@ function run(art: Art) {
     (said = ''), (sizing = false);
     if (id === 'menu') menu();
     if (id === 'share') share();
+    if (id === 'views') views();
     $(id).hidden = false;
     $(button).setAttribute('aria-expanded', 'true');
   }
@@ -1535,6 +1540,7 @@ function run(art: Art) {
     if (to.share) return pop('share', 'sharebtn');
     if (to.art) return openArt();
     if (to.checks) return showWay(true);
+    if (to.over) return drawOver(to.over);
     if (to.settings) return (o.settings = to.settings), openSide('level');
     if (to.thing) return inHand(to.thing);
     if (to.ground) (o.ground = to.ground), (o.piece = to.ground === 'path' ? 15 : 0);

@@ -25,7 +25,7 @@
 </div>
 <div id="tr" class="box strip">
   <button id="update" hidden><svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg><span class="lab"></span></button>
-  <button id="checks" aria-pressed="false" title="What is wrong, and where the squad can walk" data-keys="checks"><svg viewBox="0 0 24 24"><path class="ok" d="m5 12.5 4.5 4.5L19 7.5"/><path class="no" d="M12 4 3 19.5h18zM12 10v4.5M12 17v.1"/></svg><b hidden></b><span class="lab">Checks</span></button>
+  <button id="checks" aria-pressed="false" title="What is wrong" data-keys="checks"><svg viewBox="0 0 24 24"><path class="ok" d="m5 12.5 4.5 4.5L19 7.5"/><path class="no" d="M12 4 3 19.5h18zM12 10v4.5M12 17v.1"/></svg><b hidden></b><span class="lab">Checks</span></button>
   <button id="play" title="Play from the middle of your view" data-keys="play"><svg viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>Play</button><button id="morebtn" aria-label="Ways to play" title="Ways to play" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
 </div>
 
@@ -46,6 +46,7 @@
 <div id="views" class="box pop" hidden>
   <h3>Show while building</h3>
   <button id="mapbtn" class="switch" role="switch" aria-checked="false"><span>Level map<i data-shows="map"></i></span><b></b></button><button id="grid" class="switch" role="switch" aria-checked="false"><span>Tile grid<i data-shows="grid"></i></span><b></b></button><button id="dusk" class="switch" role="switch" aria-checked="false"><span>The level's light<i data-shows="light"></i></span><b></b></button>
+  <h3>Draw over the level</h3><div id="overs"></div>
 </div>
 <div id="find" class="box pop" hidden><input id="query" type="search" placeholder="Try tree, water or light" aria-label="Find anything" autocomplete="off" spellcheck="false"><div id="hits"></div></div>
 <div id="held" class="box" role="status" hidden><span></span><button id="ready" class="wide">Mark as ready</button><button id="take" class="wide">Take over</button><button id="mycopy" class="wide">Make a copy</button><button id="heard" class="wide">OK</button></div>

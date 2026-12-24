@@ -19,7 +19,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
-| Bottom right | zoom, Fit, and View (the level map, the grid, the light) |
+| Bottom right | zoom, Fit, and View (the level map, the grid, the light, and what to draw over the level) |
 
 | Tool | Holds |
 |---|---|
@@ -307,9 +307,9 @@ Drag over empty ground with Select and press Copy (⌘C), then click to put the 
 
 Saved areas stay on that Mac. To hand one over, put it in a level and share that.
 
-## The way
+## Checks and the way
 
-W, or the Checks button, shows where the squad can walk. It follows along while the builder paints, with any tool, until Checks is closed. The button always shows how many problems there are.
+W, or the Checks button, lists what is wrong. The button always shows how many problems there are. While the list is open, the level shows where the squad can walk, and it follows along while the builder paints. "Show it on the level…" leads to the other views, which are in View.
 
 - **Green is where the squad gets, amber is where it never does.** What has no colour is closed: water, cliffs, buildings and shut gates.
 - **A dark circle is the room a trunk, a lamp or a chest takes.** Leaves take none. The squad squeezes past two that touch at a corner, but not between two side by side.
@@ -320,7 +320,9 @@ W, or the Checks button, shows where the squad can walk. It follows along while 
 
 It goes by whole tiles, so it can call a gap closed that the thinnest of the squad just fits through.
 
-The same box has four more views: what blocks feet, what is drawn in front of what, heights, and how each dog runs to the squad. It also finds bridges and stairs that lead nowhere, dogs that can't get out, places nobody reaches, and plants that stand in the way. In a Painterly level it tells which art is turned round because its own is missing.
+View, at the bottom right, draws one thing over the level at a time: where the squad can walk, what blocks, what is drawn in front of what, heights, or how each dog runs to the squad. It stays until it is switched off, and View is yellow meanwhile.
+
+Checks also finds bridges and stairs that lead nowhere, dogs that can't get out, places nobody reaches, and plants that stand in the way. In a Painterly level it tells which art is turned round because its own is missing.
 
 ## The level map
 
