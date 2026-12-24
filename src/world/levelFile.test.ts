@@ -104,7 +104,7 @@ test('lamp settings, sunbeams, mood and weather come back, and make a level form
   expect(copy(l).format).toBe(3);
   l.things.push({ kind: 'sunbeam', x: 2, y: 2 });
   l.light.warmth = 40;
-  l.weather = { rain: 'heavy', puddles: 'rain', wind: 'storm', blows: 'left' };
+  l.weather = { rain: 'heavy', puddles: 'rain', leaves: 'some', wind: 'storm', blows: 'left' };
   expect(readLevel(copy(l))).toEqual(l);
   const played = toIsoLevel(readLevel(copy(l)));
   expect(played.lights).toEqual([{ kind: 'lantern', tx: 1, ty: 1, look: { colour: 'blue', reach: 150 } }]);

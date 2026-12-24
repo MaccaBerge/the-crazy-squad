@@ -1,7 +1,7 @@
 // The weather of the whole level: what falls from the sky, and the wind.
 
 import type { Level } from '../world/levelFile';
-import { PUDDLES, RAINS, WINDS, type LevelWeather, type Puddles, type Rain, type Wind } from '../world/levelWeather';
+import { LEAVES, PUDDLES, RAINS, WINDS, type Leaves, type LevelWeather, type Puddles, type Rain, type Wind } from '../world/levelWeather';
 import { hasSnow } from '../world/snow';
 import type { LevelDoc } from './document';
 import { seg } from './widgets';
@@ -24,6 +24,11 @@ const PUDDLE: Record<Puddles, [string, string]> = {
   always: ['Always', 'They lie there in dry weather too.'],
   none: ['Never', 'The ground only gets wet.'],
 };
+const LEAF: Record<Leaves, [string, string]> = {
+  none: ['None', 'The trees keep their leaves.'],
+  some: ['Some', 'Now and then a leaf comes off a tree. More in strong wind.'],
+  many: ['Many', 'Leaves blow about all the time, as in autumn.'],
+};
 
 export function weatherPanel({ weather, grid, look }: Level): string {
   const snowy = hasSnow(grid) ? 1 : 0;
@@ -31,9 +36,10 @@ export function weatherPanel({ weather, grid, look }: Level): string {
       <p>${RAIN[weather.rain][2]}${snowy ? ' It snows here instead of raining, because snow lies in the level.' : ''}</p></section>
     ${look === 'painterly' ? `<section><h3>Puddles</h3>${seg('puddles', weather.puddles, PUDDLES.map((p) => [p, PUDDLE[p][0]]), 'Puddles')}<p>${PUDDLE[weather.puddles][1]}</p></section>` : ''}
     <section><h3>Wind</h3>${seg('wind', weather.wind, WINDS.map((w) => [w, WIND[w][0]]), 'Wind')}<p>${WIND[weather.wind][1]}</p>
-      <h3>Blows towards</h3>${seg('blows', weather.blows, [['left', 'Left'], ['right', 'Right']], 'Blows towards')}</section>`;
+      <h3>Blows towards</h3>${seg('blows', weather.blows, [['left', 'Left'], ['right', 'Right']], 'Blows towards')}</section>
+    ${look === 'painterly' ? `<section><h3>Leaves in the wind</h3>${seg('leaves', weather.leaves, LEAVES.map((n) => [n, LEAF[n][0]]), 'Leaves in the wind')}<p>${LEAF[weather.leaves][1]}</p></section>` : ''}`;
 }
 
 export function weatherAct(doc: LevelDoc, what: string, v: string) {
-  if (what === 'rain' || what === 'puddles' || what === 'wind' || what === 'blows') doc.edit((l) => { Object.assign(l.weather, { [what]: v } as Partial<LevelWeather>); });
+  if (what === 'rain' || what === 'puddles' || what === 'leaves' || what === 'wind' || what === 'blows') doc.edit((l) => { Object.assign(l.weather, { [what]: v } as Partial<LevelWeather>); });
 }
