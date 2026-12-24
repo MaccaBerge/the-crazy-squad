@@ -2,7 +2,7 @@
 // brought up to date after every change, so it does very little for each tile and each thing. No screen.
 
 import { isLight } from '../world/lighting';
-import { STEP } from '../world/iso';
+import { isHole, STEP } from '../world/iso';
 import { MAX_HEIGHT, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import type { Rect } from '../world/near';
 import { isAir } from '../world/painterly/air';
@@ -118,7 +118,7 @@ export class Places {
     const { index, level: { grid: { w, h, tiles, soil } }, things } = this, { across, left } = index, marks = new Int32Array(across * index.down).fill(1), row = w + 1;
     for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
       const t = tiles[i], c = y * row + x, k = ((8 * (x + y + 1)) >> 7) * across + ((16 * (x - y) + left) >> 7);
-      marks[k] = mix(marks[k], (soil ? soil[c] + 6 * (soil[c + 1] + 6 * (soil[c + row] + 6 * soil[c + row + 1])) : 0) * 256 + t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? 64 : 0));
+      marks[k] = mix(marks[k], (soil ? soil[c] + 6 * (soil[c + 1] + 6 * (soil[c + row] + 6 * soil[c + row + 1])) : 0) * 256 + t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? 64 : isHole(t) ? 128 : 0));
     }
     const names = new Map<ThingKind, number>();
     for (const t of things) {

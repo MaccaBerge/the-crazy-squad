@@ -44,9 +44,9 @@ const HINTS: Record<Mode, string> = {
   goals: 'Pick one on the right, or click one that is there',
   story: 'Pick one on the right, or click one that is there',
   effects: 'Pick light, air or sound on the right, or click one that is there',
-  erase: 'Click or drag over what should go. The ground stays',
+  erase: 'Click or drag over what should go|⌥ click takes only that kind',
 };
-const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to change it, or drag it', ground: 'Drag to lay floor. The walls follow by themselves', erase: 'Click or drag over what should go. The floor stays' };
+const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to change it, or drag it', ground: 'Drag to lay floor. The walls follow by themselves' };
 /** A name in the middle of a sentence. */
 export const lower = (name: string) => (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
 /** What to do now, in the parts hint.ts draws. `hand`: what the next click places, by name. */

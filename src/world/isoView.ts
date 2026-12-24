@@ -7,7 +7,7 @@ import type { Vec } from '../movement';
 import type { AnimsFile } from '../art/sprites';
 import type { TreeName } from '../nature/treeTypes';
 import { TILE } from './constants';
-import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
+import { isHole, project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
 import { makeIsoArt } from './isoArt';
 import { isTwilight, look as art, sheet } from './look';
 import { cornersOf, paintGround, PIECE, sampleCorners, toTwilight } from './twilight';
@@ -184,6 +184,7 @@ export class IsoView {
     const { w, h } = this.yard;
     for (let ty = 0; ty < h; ty++) for (let tx = 0; tx < w; tx++) {
       const t = tileAt(this.yard, tx, ty)!;
+      if (isHole(t)) continue;
       const cx = (tx + 0.5) * TILE, cy = (ty + 0.5) * TILE;
       const frame = pathFrame(this.yard, tx, ty);
       const look = tileTop(this.yard, tx, ty);

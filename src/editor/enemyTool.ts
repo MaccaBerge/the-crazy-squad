@@ -3,7 +3,7 @@
 
 import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
 import { headCount, MOST, MOST_IN_ALL, STOPS, USUAL_SIGHT, waitsForItself, type Group } from '../world/enemies';
-import { passable, tileAt, type IsoGrid } from '../world/iso';
+import { isHole, passable, tileAt, type IsoGrid } from '../world/iso';
 import { isLight } from '../world/lighting';
 import { footprint, isPlant, walls, type Level, type Thing } from '../world/levelFile';
 import { hasFloor, isSolid, seek } from '../world/rooms';
@@ -61,7 +61,7 @@ export function wrongSpot(l: Level, t: Thing, aim: Aim, at: Cell, on?: Thing): s
   if (aim.what === 'after') return on === t ? 'It can\'t come after itself' : canLead(on, t) ? undefined : 'Not a puzzle, a scene or a group';
   const tile = tileAt(l.grid, at.x, at.y), there = thingAt(l, at.x, at.y);
   if (l.room && !hasFloor(l.grid, at.x, at.y)) return 'They can\'t stand here';
-  if (!tile || tile.water && there?.kind !== 'crossing' || there?.kind === 'cabin') return 'They can\'t stand here';
+  if (!tile || isHole(tile) || tile.water && there?.kind !== 'crossing' || there?.kind === 'cabin') return 'They can\'t stand here';
   if (l.things.some((o) => isSolid(o.kind) && footprint(o).some(([x, y]) => x === at.x && y === at.y))) return 'Something is in the way';
   if (there && (isLight(there.kind) || there.kind === 'wall' || there.kind === 'chest' || (isPlant(there.kind) && isTree(there.kind)))) return 'Something is in the way';
   if (aim.what !== 'walk') return;
@@ -93,6 +93,7 @@ export function needs(l: Level, t: Thing, anywhere = seek(l)): string | undefine
   if (waitsForItself(l.things, t)) return 'It waits for something that waits for it, so it never comes.';
   if (!g.from) return 'Choose where they come from.';
   if (tileAt(l.grid, g.from.x, g.from.y)!.water && thingAt(l, g.from.x, g.from.y)?.kind !== 'crossing') return 'They would come in on water. Choose another spot.';
+  if (isHole(tileAt(l.grid, g.from.x, g.from.y))) return 'There is no ground where they come in. Choose another spot.';
   if (g.start === 'walk' && !walks(ground(l, false), g.from, [t])) return 'They can\'t walk from where they come in to this spot.';
 }
 

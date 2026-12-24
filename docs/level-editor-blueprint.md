@@ -31,7 +31,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Goals | the start, checkpoints, the exit, treats and secrets |
 | Story | scenes, puzzles, gates |
 | Effects | light and air at one spot, and sounds at one spot |
-| Erase | |
+| Erase | how wide it is, and what goes: all things, only some kinds, or the ground |
 
 Level settings holds what is true for the whole level: Sky, Weather, Sound, and Look for the older looks. Inside a building it is Room settings. The same panel changes the level live in Play.
 
@@ -49,7 +49,7 @@ Rules for anything new:
 
 - **One home for each thing.** Something for the whole level goes in Level settings, something at one spot goes in a tool.
 - **The everyday settings show, the rest is folded** under "More settings".
-- **One brush row everywhere:** Small, Medium, Large, Fill. Nature has Tiny too.
+- **One brush row everywhere:** Small, Medium, Large, Fill. Nature has Tiny too. Erase has a slider instead, from one thing to 100 tiles (`brushSize.ts`), made so that the others can take it over.
 - **What is outlined is what a click picks.** The pointer picks by the pixels that are drawn: the thing under it gets a line round its whole shape, and the ground gets its tile only where the ground itself shows. White is pointed at, gold is picked, red goes away with Erase. A gap of one pixel between leaves still counts as the tree. Fingers and Erase also take what stands on the tile, since small things are hard to hit.
 - **A tool looks past plants to what it works on.** With Enemies a dog behind a tree can be picked; with Select the tree in front is.
 - **Everything can be searched for by general words.** "Tree" finds every kind of tree. A new thing needs its words in `src/editor/find.ts`; the types demand them.
@@ -115,6 +115,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
 | `src/world/plants.ts` | a plant's size and colour, and how much grows by itself |
 | `src/editor/grow.ts` | what the Nature brush grows where: the ready mixes, clumps, room beside paths, ways kept open |
+| `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |
+| `src/editor/brushSize.ts` | the sizes a brush slider goes through |
 | `src/editor/plantPanel.ts` | Nature's options in the older looks, and a picked plant's |
 | `src/world/tallGrass.ts` | tall grass: where its tufts stand, how it sways and bends |
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
@@ -295,6 +297,14 @@ The same keys as in the art library:
 - **⌥ while dragging** moves at a quarter of the pointer's speed, so every px can be hit from far away too. Shift with the arrow keys takes five steps.
 - **Shift lines up with the grid** while placing, and once a drag has begun.
 - **The box round what is picked has a round handle that turns it** round its foot: plants, stones and all from the art library. Steps of 5°, ⌥ 1°, Shift 45°, and a double-click sets it straight. What it blocks, its lights, effects, shadow and what it goes in front of turn along with the picture (`src/world/painterly/turn.ts`). Flipping a turned one mirrors it as it is seen. Only one at a time. The handle goes to another side of the box when there is no room over it.
+
+## Erasing
+
+- **The ring is what it reaches, and red is what goes**, before the click. At its smallest it takes the one thing that is pointed at.
+- **A thing goes when its foot is in the ring**, not its leaves. A building goes when the ring touches any part of it.
+- **Only some** lists the kinds there are in the level, with how many. What is not chosen stays, and is looked past. ⌥ click chooses only the kind under the pointer.
+- **Ground leaves a hole.** What stands on it goes too, but for light, sounds and the squad's start, which keeps its tile. Nobody can walk or stand there; shots pass over. Painting any ground with Land fills it, as high as the land beside it. Inside a building it takes up the floor.
+- **In the file** a hole is a space in `ground`, and the level is format 21, so an older editor or game refuses it. Without holes nothing changed.
 
 ## Copying an area
 

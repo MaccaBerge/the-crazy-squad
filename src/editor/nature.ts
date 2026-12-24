@@ -1,7 +1,7 @@
 // The nature brush of the Painterly Twilight, on a level: an area to plant, what would grow there before it does, and the
 // areas planted earlier, which can be grown again. What grows where is world/painterly/groves.ts. No screen.
 
-import { tileAt, type IsoTile } from '../world/iso';
+import { isHole, tileAt, type IsoTile } from '../world/iso';
 import { isDog, footprint, walls, type Level, type Thing } from '../world/levelFile';
 import { isAir } from '../world/painterly/air';
 import { DEFAULT_GROVE, scatter, type Around, type Grove, type GroveLook, type Sprout } from '../world/painterly/groves';
@@ -52,7 +52,7 @@ const isGrown = (t: Thing, id?: number) => id !== undefined && t.made === id && 
 /** What an area has to grow round. `id`: an area that grows again, so its own plants are not in the way. */
 export function aroundOf(l: Level, id?: number, box?: Box): Around {
   const { grid: g } = l, taken = new Set<number>(), standing: Plant[] = [];
-  tilesOf(l, box, (t, i) => { if (t.water || t.ramp || t.ground === 'bridge') taken.add(i); });
+  tilesOf(l, box, (t, i) => { if (t.water || t.ramp || t.ground === 'bridge' || isHole(t)) taken.add(i); });
   for (const t of l.things) if (box && (t.x < box.x0 || t.y < box.y0 || t.x >= box.x1 || t.y >= box.y1)) continue; else if (isFlora(t.kind)) { if (!isGrown(t, id)) standing.push(t as Plant); } else if (!isAir(t.kind)) for (const [x, y] of footprint(t)) taken.add(y * g.w + x);
   return { standing, taken, guarded: guardsOf(l, box) };
 }

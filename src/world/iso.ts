@@ -54,7 +54,7 @@ export type Rise = 'N' | 'S' | 'W' | 'E';
 export interface IsoTile {
   tall?: boolean; // tall grass grows here, and bends for whoever walks through (tallGrass.ts)
   h: number; // height level of its top; a ramp's lower end
-  ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ...
+  ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ... or HOLE
   ramp?: Rise; // a ramp or stairs from h up to h + 1
   gate?: boolean; // closed gate blocks the whole tile
   built?: boolean; // a building off the grid stands on part of it, so nothing grows here
@@ -76,6 +76,10 @@ export interface IsoGrid {
   soil?: number[]; // the ground of a Painterly Twilight level: a material on every corner (painterly/soil.ts)
 }
 
+/** Ground that was taken away: nothing is drawn there and nobody walks there, but what flies passes over it. */
+export const HOLE = 'hole';
+export const isHole = (t: IsoTile | undefined): boolean => t?.ground === HOLE;
+
 export const tileAt = (g: IsoGrid, tx: number, ty: number): IsoTile | undefined =>
   tx < 0 || ty < 0 || tx >= g.w || ty >= g.h ? undefined : g.tiles[ty * g.w + tx];
 
@@ -84,7 +88,7 @@ const OPPOSITE: Record<Rise, Rise> = { N: 'S', S: 'N', W: 'E', E: 'W' };
 
 /** The height (in levels) of a tile's edge on one side, or undefined where it can't be crossed (a ramp's sides). */
 export function edgeHeight(t: IsoTile, side: Rise): number | undefined {
-  if (t.water || t.gate) return undefined;
+  if (t.water || t.gate || isHole(t)) return undefined;
   if (!t.ramp) return t.h;
   if (side === t.ramp) return t.h + 1;
   if (side === OPPOSITE[t.ramp]) return t.h;
@@ -167,7 +171,7 @@ export function trunksNear(trunks: readonly Trunk[], p: Vec): readonly Trunk[] {
 export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[] = [], from = p): boolean {
   const cx = Math.floor(from.x / TILE), cy = Math.floor(from.y / TILE);
   const tile = tileAt(g, cx, cy);
-  if (!tile || tile.water || tile.gate) return false;
+  if (!tile || tile.water || tile.gate || isHole(tile)) return false;
   const left = p.x - body.w / 2, right = p.x + body.w / 2, top = p.y - body.h;
   for (let y = Math.floor(top / TILE); y <= Math.floor(p.y / TILE); y++)
     for (let x = Math.floor(left / TILE); x <= Math.floor((right - 0.001) / TILE); x++)

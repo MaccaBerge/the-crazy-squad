@@ -1,5 +1,5 @@
 import type { snowfall } from './snowfall';
-import { STEP, type IsoGrid } from './iso';
+import { isHole, STEP, type IsoGrid } from './iso';
 import { TILE } from './constants';
 import type { Vec } from '../movement';
 
@@ -26,7 +26,7 @@ export function impactSites(grid:IsoGrid,heights:Float32Array,origin:Vec) {
   const sites:Vec[]=[];
   grid.tiles.forEach((tile,i)=>{
     const x=i%grid.w,y=Math.floor(i/grid.w),z=tile.h*STEP;
-    if(tile.water || tile.gate || tile.ramp || heights[i]>z) return;
+    if(tile.water || isHole(tile) || tile.gate || tile.ramp || heights[i]>z) return;
     sites.push({x:origin.x+(x-y)*TILE,y:origin.y+(x+y+1)*TILE/2-z});
   });
   return sites;

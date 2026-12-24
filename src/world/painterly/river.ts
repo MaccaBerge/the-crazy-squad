@@ -2,11 +2,11 @@
 // running south with a bank to its west and east. Those pictures are used as they are. A river running east takes them
 // mirrored, and a tile with banks on two sides or more takes each part from the picture of the nearest one. No Phaser.
 
-import { tileAt, type IsoGrid } from '../iso';
+import { isHole, tileAt, type IsoGrid } from '../iso';
 import { PASS } from './pack';
 
 const W = 1, E = 2, N = 4, S = 8;
-const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge'; }; // a river runs on past the edge of the map
+const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge' || isHole(t); }; // a river runs on past the edge of the map, and of the ground
 
 /** Which sides have a bank: 1 west, 2 east, 4 north, 8 south. */
 export const banksAt = (g: IsoGrid, x: number, y: number) => (wet(g, x - 1, y) ? 0 : W) | (wet(g, x + 1, y) ? 0 : E) | (wet(g, x, y - 1) ? 0 : N) | (wet(g, x, y + 1) ? 0 : S);

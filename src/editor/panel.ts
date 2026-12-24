@@ -12,6 +12,8 @@ import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
 import type { SettingsTab } from './find';
+import type { Eraser } from './eraser';
+import { eraserPanel } from './eraserPanel';
 import { isPlaced, lampPanel } from './lightPanel';
 import { roomFloor } from './roomArt';
 import { furnitureBack, isFurniture } from '../world/rooms';
@@ -46,6 +48,7 @@ export interface Options {
   piece: number; // the piece picked by hand, 0–15
   auto: boolean; // automatic edges
   size: number;
+  eraser: Eraser; // how wide the eraser is, and what it takes
   fill: boolean;
   pull: boolean; // Land: pull heights, or level them out
   thing: Placeable;
@@ -123,7 +126,7 @@ export class Panel {
       case 'goals': return goalPalette(l, o.armed ? o.thing : undefined);
       case 'story': return storyPalette(l, o.armed ? o.thing : undefined);
       case 'effects': return this.effects(o, l);
-      case 'erase': return "<section><h2>Erase</h2><p>Removes plants, enemies, stairs, bridges and markers. The squad's start point can be moved but not erased.</p></section>";
+      case 'erase': return eraserPanel(o.eraser, l);
     }
   }
 

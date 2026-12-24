@@ -3,7 +3,7 @@
 // same shader (stage.ts). Each picture also knows how high the ground it shows is, so shadows bend over cliffs. No Phaser.
 
 import { TILE } from '../constants';
-import { project, sortKey, STEP, tileAt, type IsoGrid } from '../iso';
+import { project, sortKey, STEP, isHole, tileAt, type IsoGrid } from '../iso';
 import { bridgeRunsNorth, findFalls, type Fall } from '../tileLook';
 import { PASS } from './pack';
 import { groundAt } from './soil';
@@ -59,6 +59,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
   const out: Slab[] = [], spill = new Map<number, Fall[]>();
   for (const f of falls) { const k = f.y * g.w + f.x, on = spill.get(k); if (on) on.push(f); else spill.set(k, [f]); }
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    if (isHole(tileAt(g, x, y))) continue;
     const t = tileAt(g, x, y)!, tile = y * g.w + x, high = t.h * STEP, cx = mid(x), cy = mid(y), p = project(x * TILE, y * TILE, high);
     const level = (z: number) => ({ z, zx: 0, zy: 0, lo: z, hi: z });
     const pass = (frame: number, at: { x: number; y: number }, rest: Pick<Slab, 'z' | 'zx' | 'zy' | 'lo' | 'hi' | 'depth'> & Partial<Slab>) =>

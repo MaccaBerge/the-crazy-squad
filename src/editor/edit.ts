@@ -1,6 +1,6 @@
 // What the tools do to a level. Pure functions on the data, so every rule is tested without a screen (edit.test.ts).
 
-import { tileAt, type IsoGrid, type IsoTile } from '../world/iso';
+import { HOLE, isHole, tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, isPlant, isWide, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { isTree } from '../world/valleyNature';
@@ -87,6 +87,28 @@ export function tidyStairs(g: IsoGrid) {
   });
 }
 
+/** Takes the ground away: a hole nobody can walk over. Dirt on its corner stays, as it is on the tiles beside it too. */
+export function clearGround(l: Level, cells: readonly Cell[]) {
+  for (const { x, y } of cells) {
+    const { path, floor } = tileAt(l.grid, x, y)!;
+    l.grid.tiles[y * l.grid.w + x] = { h: 0, ground: HOLE, ...(path ? { path } : {}), ...(floor ? { floor } : {}) };
+  }
+  if (cells.length) tidyStairs(l.grid);
+}
+/** Puts plain ground back where it was taken away, as high as the land beside it. */
+export function fillHoles(l: Level, cells: readonly Cell[]) {
+  const { grid: g } = l;
+  let left = cells.filter((c) => isHole(tileAt(g, c.x, c.y)));
+  const lay = ({ x, y }: Cell, h: number) => { const { path, floor } = tileAt(g, x, y)!; g.tiles[y * g.w + x] = { ...makeTile(h, '.')!, ...(path ? { path } : {}), ...(floor ? { floor } : {}) }; };
+  while (left.length) {
+    // From the rim inwards, so the middle of a wide hole gets its height too.
+    const rim = left.flatMap((c) => { const by = AROUND.map(([dx, dy]) => tileAt(g, c.x + dx, c.y + dy)).find((t) => t && !isHole(t)); return by ? [{ c, h: by.h }] : []; });
+    if (!rim.length) return left.forEach((c) => lay(c, 0));
+    for (const { c, h } of rim) lay(c, h);
+    left = left.filter((c) => isHole(tileAt(g, c.x, c.y)));
+  }
+}
+
 /** Paints ground. A path is painted on tile corners when edges are automatic, and on whole tiles by hand. */
 export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
   const g = l.grid, byHand = edges !== 'auto' && !isFloor(ground);
@@ -94,7 +116,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
   for (const { x, y } of cells) {
     if (ground === 'tall') {
       // It grows on the grass that is there. Stairs, bridges and water keep what they are; a tile that is all dirt turns to grass first.
-      if (wet(g, x, y) || tileAt(g, x, y)!.ramp || underCabin(l, { x, y })) continue;
+      if (wet(g, x, y) || isHole(tileAt(g, x, y)) || tileAt(g, x, y)!.ramp || underCabin(l, { x, y })) continue;
       const top = tileTop(g, x, y);
       if (top.sheet === 'valley' && (top.frame & 15) === 15) paint(l, [{ x, y }], 'grass', edges);
       tileAt(g, x, y)!.tall = true;
@@ -137,7 +159,7 @@ export function paintRiver(l: Level, cells: Cell[], banks: boolean) {
 export function setHeights(l: Level, cells: Cell[], height: (i: number) => number, edges: Edges) {
   if (edges !== 'auto') keepLooks(l.grid, cells);
   cells.forEach((c, i) => {
-    if (!underCabin(l, c)) tileAt(l.grid, c.x, c.y)!.h = Math.max(0, Math.min(MAX_HEIGHT, height(i)));
+    if (!underCabin(l, c) && !isHole(tileAt(l.grid, c.x, c.y))) tileAt(l.grid, c.x, c.y)!.h = Math.max(0, Math.min(MAX_HEIGHT, height(i)));
   });
   tidyStairs(l.grid);
 }
@@ -145,8 +167,8 @@ export function setHeights(l: Level, cells: Cell[], height: (i: number) => numbe
 /** Which way stairs on this tile would climb: towards a neighbour exactly one step higher. */
 export function stairsAt(g: IsoGrid, x: number, y: number): 'N' | 'W' | undefined {
   const t = tileAt(g, x, y);
-  if (!t || wet(g, x, y)) return;
-  const next = (dx: number, dy: number, h: number) => { const n = tileAt(g, x + dx, y + dy); return !!n && n.h === h && !n.ramp && !n.water; };
+  if (!t || isHole(t) || wet(g, x, y)) return;
+  const next = (dx: number, dy: number, h: number) => { const n = tileAt(g, x + dx, y + dy); return !!n && n.h === h && !n.ramp && !n.water && !isHole(n); };
   const north = next(0, -1, t.h + 1), west = next(-1, 0, t.h + 1);
   if (north && (next(0, 1, t.h) || !west)) return 'N';
   return west ? 'W' : undefined;
@@ -220,7 +242,7 @@ export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?
   if (kind === 'crossing' && !t.water) return 'Ice paths go on water';
   if (kind !== 'crossing' && !isAir(kind) && !isSound(kind)) for (const [a, b] of footprint(thing)) {
     const n = tileAt(g, a, b);
-    if (afloat ? !n?.water : !n || (n.h !== t.h && !isDetail(kind)) || n.ramp || wet(g, a, b)) return afloat ? 'Goes on water' : kind === 'cabin' ? `The cabin needs ${CABIN} × ${CABIN} level, dry tiles` : 'Needs dry, level ground';
+    if (afloat ? !n?.water : !n || isHole(n) || (n.h !== t.h && !isDetail(kind)) || n.ramp || wet(g, a, b)) return afloat ? 'Goes on water' : kind === 'cabin' ? `The cabin needs ${CABIN} × ${CABIN} level, dry tiles` : 'Needs dry, level ground';
   }
   for (const o of l.things) { const no = o !== moving && clash(thing, o); if (no) return no; }
 }
@@ -326,7 +348,7 @@ export function nearestStand(l: Level, to: Cell): Cell {
   for (const t of l.things) if (t.kind !== 'start' && !isAir(t.kind) && !isFlora(t.kind) && layerOf(t.kind) === 'stands') for (const [x, y] of footprint(t)) taken.add(y * l.grid.w + x);
   for (let y = 0; y < l.grid.h; y++) for (let x = 0; x < l.grid.w; x++) {
     const d = (x - to.x) ** 2 + (y - to.y) ** 2;
-    if (d >= near || (l.room && !hasFloor(l.grid, x, y)) || wet(l.grid, x, y) || tileAt(l.grid, x, y)!.ramp) continue;
+    if (d >= near || (l.room && !hasFloor(l.grid, x, y)) || wet(l.grid, x, y) || isHole(tileAt(l.grid, x, y)) || tileAt(l.grid, x, y)!.ramp) continue;
     if (!taken.has(y * l.grid.w + x)) (near = d), (best = { x, y });
   }
   return best ?? to;
