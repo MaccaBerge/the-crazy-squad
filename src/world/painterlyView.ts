@@ -419,7 +419,7 @@ export class PainterlyView {
       pool += (puddlesIn({ puddles }, left) - pool) * Math.min(1, dt * 1.5);
       const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), blows = windFrame(elapsed, wind), breeze = blows(view.x + view.w / 2, view.y + view.h / 2);
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
-      this.leaves.step(dt, this.grid, view, this.crowns, blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view)), (this.drops.leaves = leaves > 0);
+      this.leaves.step(dt, this.grid, view, this.crowns, blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view));
       const lamps = enabled ? poolsOf(this.lamps, light, clock.phase, elapsed) : [], dots = this.drops.step(dt, view, rain, breeze, lamps);
       for (const z of this.zones) if (z.kind === 'air-flies') dots.push(...glowAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
