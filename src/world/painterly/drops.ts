@@ -65,6 +65,8 @@ export class Drops {
   private readonly spray: { x: number; y: number; vx: number; vy: number; end: number }[] = [];
   private readonly falling: { x: number; y: number; pool: number; start: number; end: number; lift: number; kind: 'leaf' | 'ice' }[] = [];
   private t = 0;
+  /** Whether a leaf drops on the water now and then. */
+  leaves = true;
   private next = { leaf: 0.4, fish: 1.2 };
   private last?: Vec;
 
@@ -89,6 +91,9 @@ export class Drops {
     if (this.falling.length < 14) this.falling.push({ x: p.x, y: p.y, pool, kind, lift, start: this.t, end: this.t + (kind === 'leaf' ? 1.55 : Math.sqrt(lift / 150)) });
   }
 
+  /** A leaf that blew off a tree and came down on the water. In projected px. */
+  leafOn = (p: Vec, tile: number) => this.rings.add(p.x, p.y, this.pools[tile], 'leaf', this.t);
+
   /** Feet that may be in a puddle: every stride there makes a ring and throws up a few drops. */
   wade(pos: Vec, z: number, basins: Basins, pool: number) {
     let mine = this.walkers.find((w) => Math.hypot(w.x - pos.x, w.y - pos.y) < SAME);
@@ -107,7 +112,7 @@ export class Drops {
     const somewhere = () => { const w = near[Math.floor(Math.random() * near.length)]; return { ...w, x: w.x + Math.random() * 14 - 7, y: w.y + Math.random() * 6 - 3 }; };
     if (near.length) {
       if (t >= this.next.fish) { const w = somewhere(); this.rings.add(w.x, w.y, w.pool, 'fish', t), (this.next.fish = t + 5 + Math.random() * 5); }
-      if (t >= this.next.leaf) { const w = somewhere(); if (w.open) this.drop(w, w.pool, 'leaf', 27); this.next.leaf = t + 3 + Math.random() * 4; }
+      if (t >= this.next.leaf) { const w = somewhere(); if (w.open && this.leaves) this.drop(w, w.pool, 'leaf', 27); this.next.leaf = t + 3 + Math.random() * 4; }
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const d = this.falling[i], k = (t - d.start) / (d.end - d.start);

@@ -1,9 +1,9 @@
 // How a falling leaf moves (nature blueprint §5): it drops from the canopy to the ground under it, swinging back and
 // forth like a pendulum (slowest at the ends of the swing, fastest through the middle) while the wind carries it
-// downwind. Pure, so it's testable; leaves.ts draws it.
+// downwind. Pure, so it's testable; leaves.ts draws it, and world/painterly/leaves.ts in the Painterly Twilight.
 
 import type { WindParams } from './weather';
-import { windAt } from './wind';
+import { windAt, type WindVec } from './wind';
 
 export interface Leaf {
   x: number; // world position of the ground under the leaf
@@ -25,8 +25,12 @@ export const swing = (l: Leaf, t: number) => Math.sin(l.phase + t * SWING_RATE);
 
 /** Moves a leaf on by dt seconds. Returns false once it has faded away. */
 export function stepLeaf(l: Leaf, t: number, dt: number, weather: WindParams) {
+  return moveLeaf(l, t, dt, l.z > 0 ? windAt(l.x, l.y - l.z, t, weather) : STILL);
+}
+const STILL: WindVec = { x: 0, y: 0 };
+/** The same, for who already knows the wind there. */
+export function moveLeaf(l: Leaf, t: number, dt: number, w: WindVec) {
   if (l.z <= 0) return (l.age += dt) < LIE + FADE;
-  const w = windAt(l.x, l.y - l.z, t, weather);
   l.x += w.x * DRIFT * dt;
   l.y += w.y * DRIFT * dt;
   const s = swing(l, t);

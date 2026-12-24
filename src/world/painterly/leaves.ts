@@ -1,0 +1,146 @@
+// Leaves that come off the trees and blow away in a Painterly Twilight level, for the game and the level editor. How a leaf
+// falls is as in the first levels (nature/leafFall.ts). Each has the colour of the spot it left, or of the fallen leaves in
+// Phase 5I, lands on the ground that is
+// really under it, and goes behind and in front of things like anyone who walks there. No Phaser.
+
+import { FADE, LIE, moveLeaf, shedRate, swing, type Leaf } from '../../nature/leafFall';
+import type { WindVec } from '../../nature/wind';
+import { TILE } from '../constants';
+import { sortKey, STEP, surfaceZ, tileAt, unproject, type IsoGrid } from '../iso';
+import type { Vec } from '../../movement';
+import { nearest } from './moment';
+import type { Flora } from './pack';
+import { LYING } from './parts';
+import { POSE_PAD, poseCut } from './poses';
+import type { Dot, View } from './stage';
+import { turned } from './turn';
+
+/** Leaves a second in a light breeze. Big crowns lose more than small ones, and needles hardly fall. */
+const SHED: Record<string, number> = {
+  'twilight-old-oak': 0.8, 'twilight-silver-birch': 0.4, 'twilight-young-birch': 0.15, 'twilight-round-shrub': 0.08, 'twilight-berry-bush': 0.08, 'twilight-blueberry': 0.05,
+  'twilight-spruce': 0.05, 'twilight-windswept-pine': 0.05,
+};
+const NEEDLES = /\b(spruce|pine|fir|conifer|juniper|larch|evergreen|christmas)\b/i, BARE = /\b(dead|bare|burnt|snag|stump)\b/i;
+export function shedOf(a: Flora): number {
+  if (!a.wind) return 0;
+  const c = a.card;
+  if (!c) return SHED[a.id] ?? 0;
+  const said = [c.id.replace(/-/g, ' '), c.name, ...c.words].join(' ');
+  if ((c.group !== 'tree' && c.group !== 'bush') || BARE.test(said)) return 0;
+  if (NEEDLES.test(said)) return 0.05;
+  const [l, t, r, b] = a.bounds;
+  return Math.min(1, ((r - l) * (b - t)) / 9000) * (c.group === 'tree' ? 0.7 : 0.4);
+}
+
+/** Where a leaf can come off: px from the foot, and a Squad 64 colour. */
+export interface Spot { x: number; y: number; c: number }
+const CROWN = 0.36; // the lowest part of a plant, where the trunk shows, loses none
+/** The lit part of its crown, from its picture. `px`: rgba. Grey bark and dark hollows give no leaves. */
+export function spotsIn(a: Flora, px: ArrayLike<number>, w: number, left: number): Spot[] {
+  const [fx, fy] = a.anchor, low = fy - (fy - a.bounds[1]) * CROWN, found: { x: number; y: number; rgb: number; light: number }[] = [];
+  for (let y = 0; y < Math.min(a.h, low); y++) for (let x = 0; x < a.w; x++) {
+    const i = (y * w + x + left) * 4, r = px[i], g = px[i + 1], b = px[i + 2], most = Math.max(r, g, b);
+    if (px[i + 3] < 200 || !most || (most - Math.min(r, g, b)) / most < 0.35) continue;
+    found.push({ x: x - fx, y: y - fy, rgb: (r << 16) | (g << 8) | b, light: r * 0.3 + g * 0.59 + b * 0.11 });
+  }
+  const mid = found.map((f) => f.light).sort((p, q) => p - q)[Math.floor(found.length * 0.8)], colours = new Map<number, number>();
+  return found.filter((f) => f.light >= mid).map(({ x, y, rgb }) => { let c = colours.get(rgb); if (c === undefined) colours.set(rgb, (c = nearest(rgb))); return { x, y, c }; });
+}
+/** The same, read off the sheet of poses. */
+export function spotsOn(a: Flora, sheet: CanvasImageSource): Spot[] {
+  const cut = poseCut(a.id), c = document.createElement('canvas');
+  (c.width = cut.w), (c.height = cut.h);
+  const ctx = c.getContext('2d', { willReadFrequently: true })!;
+  ctx.drawImage(sheet, cut.x, cut.y, cut.w, cut.h, 0, 0, cut.w, cut.h);
+  return spotsIn(a, ctx.getImageData(0, 0, cut.w, cut.h).data, cut.w, POSE_PAD);
+}
+
+/** A plant that loses leaves: its foot in projected px, on ground of height z. */
+export interface Crown { x: number; y: number; z: number; flip?: boolean; turn?: number; shed: number; spots: readonly Spot[] }
+
+interface Blown extends Leaf { on: number; c: number } // y is that of the ground `on` px high under it
+/** Some of a leaf, at the depth where it belongs. */
+export interface LeafDot { dot: Dot; key: number }
+
+/** Some have turned already: the colours of the maple leaves and the oak leaf of Phase 5I. Without them, few would show against the dark ground. */
+const TURNED = [0xd5ae4e, 0xe07a5f, 0xc45a4a].map(nearest), TURN = 0.4, LEAFY = 0.06; // how many of them, and what sheds less has needles
+
+const MOST = 200, NEAR = 90; // leaves at a time; px round the view where trees lose leaves too
+const WARM = 7; // s that have gone by already when a level opens, so there are leaves in the air at once
+// Left, top and width of the rows of a leaf, one px high: lying flat, and tilted either way.
+const SHAPES = { flat: [[1, 0, 2], [0, 1, 4]], left: [[0, 0, 2], [1, 1, 2], [2, 2, 1]], right: [[2, 0, 2], [1, 1, 2], [1, 2, 1]] } as const;
+
+export class Leaves {
+  private readonly live: Blown[] = [];
+  private t = 0;
+  private warm = false;
+
+  constructor(private readonly random: () => number = Math.random) {}
+  get count() { return this.live.length; }
+
+  /** Lets time go by. `many`: how many times what `shedOf` says. `splash`: one came down on the water of that tile. */
+  step(dt: number, grid: IsoGrid, view: View, crowns: readonly Crown[], wind: (x: number, y: number) => WindVec, many: number, splash?: (p: Vec, tile: number) => void) {
+    if (!many) return void ((this.live.length = 0), (this.warm = false));
+    if (!(dt > 0)) return;
+    if (!this.warm && crowns.length) { this.warm = true; for (let s = 0; s < WARM; s += 0.1) this.pass(0.1, grid, view, crowns, wind, many); }
+    this.pass(Math.min(dt, 0.1), grid, view, crowns, wind, many, splash);
+  }
+
+  private pass(dt: number, grid: IsoGrid, view: View, crowns: readonly Crown[], wind: (x: number, y: number) => WindVec, many: number, splash?: (p: Vec, tile: number) => void) {
+    const t = (this.t += dt), { live, random } = this;
+    for (const c of crowns) {
+      if (!c.spots.length || c.x < view.x - NEAR || c.x > view.x + view.w + NEAR || c.y < view.y - NEAR || c.y > view.y + view.h + NEAR + 90) continue;
+      const w = wind(c.x, c.y);
+      if (live.length < MOST && random() < shedRate(c.shed, Math.hypot(w.x, w.y)) * many * dt) this.drop(c, t);
+    }
+    for (let i = live.length - 1; i >= 0; i--) {
+      const l = live[i], flying = l.z > 0;
+      if (!moveLeaf(l, t, dt, flying ? wind(l.x, l.y - l.z) : NONE)) { live.splice(i, 1); continue; }
+      if (flying) this.ground(l, grid, () => live.splice(i, 1), splash);
+    }
+  }
+
+  private drop(c: Crown, t: number) {
+    const s = c.spots[Math.floor(this.random() * c.spots.length)], [dx, dy] = turned([c.flip ? -s.x - 1 : s.x, s.y], c.turn);
+    const foot = c.y - 8 + this.random() * 18, l: Blown = { x: c.x + dx, y: Math.max(c.y + dy + 8, foot), z: 0, phase: this.random() * Math.PI * 2, age: 0, on: c.z, c: c.shed > LEAFY && this.random() < TURN ? TURNED[Math.floor(this.random() * TURNED.length)] : s.c };
+    (l.z = l.y - c.y - dy), (l.x -= swayOf(l, t)); // it starts at the very spot it left
+    this.live.push(l);
+  }
+
+  /** The ground under it can be higher or lower than where it came from. */
+  private ground(l: Blown, grid: IsoGrid, gone: () => void, splash?: (p: Vec, tile: number) => void) {
+    const at = unproject(l.x, l.y, l.on), z = surfaceZ(grid, at.x, at.y), up = z - l.on;
+    if (up && tileAt(grid, Math.floor(at.x / TILE), Math.floor(at.y / TILE))) {
+      // The same spot on the screen, over other ground.
+      if (l.z - up < -4) return void ((l.y -= l.z), (l.z = 0), (l.age = LIE)); // against a cliff: it is gone soon
+      (l.y -= up), (l.z = Math.max(0, l.z - up)), (l.on = z);
+    }
+    if (l.z > 0) return;
+    const w = unproject(l.x, l.y, l.on), tx = Math.floor(w.x / TILE), ty = Math.floor(w.y / TILE), tile = tileAt(grid, tx, ty);
+    if (!tile) gone();
+    else if (tile.water) splash?.({ x: l.x, y: l.y }, ty * grid.w + tx), gone();
+    else l.x += swayOf({ ...l, z: 1 }, this.t); // it stays where it was seen to land
+  }
+
+  /** What there is to draw, back to front. */
+  drawn(grid: IsoGrid, view: View): LeafDot[] {
+    const out: LeafDot[] = [];
+    for (const l of this.live) {
+      const x = Math.round(l.x + swayOf(l, this.t)), y = Math.round(l.y - l.z), s = swing(l, this.t);
+      if (x < view.x - 4 || x > view.x + view.w + 4 || y < view.y - 4 || y > view.y + view.h + 4) continue;
+      const key = depthOf(l, grid), a = l.z > 0 ? 1 : Math.min(1, (LIE + FADE - l.age) / FADE);
+      for (const [dx, dy, w] of SHAPES[l.z <= 0 || Math.abs(s) < 0.6 ? 'flat' : s > 0 ? 'right' : 'left']) out.push({ dot: { x: x + dx - 2, y: y + dy - 1, w, h: 1, c: l.c, a }, key });
+    }
+    return out.sort((p, q) => p.key - q.key);
+  }
+}
+
+const NONE: WindVec = { x: 0, y: 0 }, SWING = 5; // px to either side
+const swayOf = (l: Leaf, t: number) => (l.z > 0 ? SWING * swing(l, t) : 0);
+
+/** In the air it is as deep as the ground under it. On the ground it lies under everyone. */
+function depthOf(l: Blown, grid: IsoGrid): number {
+  const { x, y } = unproject(l.x, l.y, l.on), tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), tile = tileAt(grid, tx, ty);
+  if (l.z > 0 || !tile || tile.ramp || tile.ground === 'bridge') return sortKey(x, y, l.on + 0.6);
+  return tile.h ? sortKey((tx + 0.5) * TILE, (ty + 0.5) * TILE, l.on - STEP) + 0.45 : LYING + x + y;
+}
