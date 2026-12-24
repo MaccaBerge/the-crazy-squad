@@ -10,7 +10,7 @@ entity: src/nature/grass.ts
 
 # Nature
 
-`src/nature/`: the living world. Moving grass, trees with swaying leaf clumps, falling leaves, signs, flags and washing lines, one shared wind, and each level's weather light.
+`src/nature/`: the living world. Moving grass, trees with swaying leaf clumps, falling leaves (the Painterly look has its own `leaves.ts`, with the same fall), signs, flags and washing lines, one shared wind, and each level's weather light.
 
 ## Why this shape
 

@@ -13,14 +13,19 @@ export const PUDDLES = ['rain', 'always', 'none'] as const;
 /** `rain`: they fill when it rains and dry up after. `always`: they lie there in dry weather too. Only the Painterly Twilight look has them. */
 export type Puddles = (typeof PUDDLES)[number];
 
+export const LEAVES = ['none', 'some', 'many'] as const;
+/** How many leaves come off the trees and blow away. The harder the wind, the more. Only the Painterly Twilight look has them. */
+export type Leaves = (typeof LEAVES)[number];
+
 export interface LevelWeather {
   rain: Rain;
   puddles: Puddles;
+  leaves: Leaves;
   wind: Wind;
   blows: 'right' | 'left';
 }
 /** What a level has when its file doesn't say. */
-export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', wind: 'breeze', blows: 'right' };
+export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'right' };
 
 /** Reads the `weather` key of a level file. Anything missing or odd becomes the default. */
 export function readWeather(data: unknown): LevelWeather {
@@ -28,6 +33,7 @@ export function readWeather(data: unknown): LevelWeather {
   return {
     rain: RAINS.includes(w.rain as Rain) ? w.rain! : DEFAULT_SKY.rain,
     puddles: PUDDLES.includes(w.puddles as Puddles) ? w.puddles! : DEFAULT_SKY.puddles,
+    leaves: LEAVES.includes(w.leaves as Leaves) ? w.leaves! : DEFAULT_SKY.leaves,
     wind: WINDS.includes(w.wind as Wind) ? w.wind! : DEFAULT_SKY.wind,
     blows: w.blows === 'left' ? 'left' : 'right',
   };
@@ -50,5 +56,7 @@ export function windOf({ wind, blows }: LevelWeather): WindParams {
 export const steadyRain = (r: Rain) => ({ natural: undefined, clear: 0, cloudy: 0, drizzle: 0.25, heavy: 1 })[r];
 /** How grey the sky is in weather that lasts. */
 export const steadyCloud = (r: Rain) => (r === 'cloudy' ? 0.85 : steadyRain(r) ?? 0);
+/** How many times as many leaves as in the first levels, whose trees were bigger on the screen. */
+export const leavesIn = ({ leaves }: Pick<LevelWeather, 'leaves'>) => ({ none: 0, some: 2, many: 7 })[leaves];
 /** How full the puddles are, from what the rain has left in them. */
 export const puddlesIn = ({ puddles }: Pick<LevelWeather, 'puddles'>, left: number) => (puddles === 'none' ? 0 : puddles === 'always' ? Math.max(0.8, left) : left);

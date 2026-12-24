@@ -59,6 +59,15 @@ Everything below was checked in the real editor and the real game in a headless 
 - **The ground answers:** rings on water, a small leap on the ground. Feet in a puddle make rings and spray. Rings start each row elsewhere, so they never stand in a grid.
 - Cliffs and bridges are not mirrored. Puddles are for the eye only: nobody slows down or slips.
 
+## Leaves in the wind
+
+- **The old system is back** (Marcus, 2026-12-24): leaves come off the crowns, swing down and drift with the wind, as in the first levels (`src/nature/leafFall.ts`). `leaves.ts` does it for this look, in the editor and the game.
+- **Who sheds:** an old oak most, then birches, then bushes. Needles hardly fall. Trees and bushes from the art library shed by their size, unless their name or words say pine, spruce, dead and the like, or they don't sway.
+- **They land on what is really there:** the ground below a cliff, or water, where they make a ring. They go behind and in front of things, and lie under whoever walks. After about five seconds they are gone.
+- **None, some or many** is set for the whole level, in Weather. Strong wind brings more and carries them further.
+- Claude's choices, not confirmed: "some" is the usual, and two in five have the gold and coral of the 5I fallen leaves, because blue-green ones hardly show against the ground. No new art: a leaf is a few pixels drawn by code.
+- **Cost in the editor,** headless, Twilight Crossing: 1.6 ms a frame without leaves, 1.6 with 35 of them, 2.2 with 134. There are never more than 200.
+
 ## Choices Claude made
 
 Marcus has not confirmed these.

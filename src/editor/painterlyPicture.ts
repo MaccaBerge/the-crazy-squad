@@ -6,7 +6,7 @@ import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../world/iso';
 import { isDog, type Level, type Thing } from '../world/levelFile';
-import { puddlesIn, steadyCloud, steadyRain, windOf } from '../world/levelWeather';
+import { leavesIn, puddlesIn, steadyCloud, steadyRain, windOf } from '../world/levelWeather';
 import { spotOf } from '../world/offGrid';
 import { isLight, type Lamp } from '../world/lighting';
 import { isAir, readAir } from '../world/painterly/air';
@@ -14,6 +14,7 @@ import { effectDots, effectsOn } from '../world/painterly/effects';
 import { haloOf, lampsOn } from '../world/painterly/glow';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
+import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
 import { FLORA, flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
 import { casts, put } from '../world/painterly/parts';
 import { loopStep, poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
@@ -99,6 +100,11 @@ export class PainterlyScreen {
   private sent?: number; // the land the graphics card has
   private basins?: number; // and the land its puddles are for: worked out only when they show
   private readonly gl: WebGLRenderingContext;
+  private readonly leaves = new Leaves();
+  private spots = new Map<Flora, Spot[]>(); // where leaves come off each kind of plant
+  private sheet?: Picture; // the poses those were read from
+  private crowned?: { key: string; things: Level['things']; all: Crown[] }; // worked out again only when the level changed
+  private last = 0;
   lost = false;
 
   constructor(private readonly art: Art) {
@@ -113,6 +119,24 @@ export class PainterlyScreen {
     let t = this.textures.get(img);
     if (!t) this.textures.set(img, (t = this.stage.texture(img)));
     return t;
+  }
+
+  /** What of the level loses leaves. */
+  private crowns(l: Level, key: string): Crown[] {
+    const { poses } = this.art.painterly;
+    if (this.sheet !== poses) (this.sheet = poses), this.spots.clear(), (this.crowned = undefined);
+    if (this.crowned?.key === key && this.crowned.things === l.things) return this.crowned.all;
+    const all = l.things.flatMap((o): Crown[] => {
+      if (!isFlora(o.kind)) return [];
+      const a = flora(o.kind), shed = shedOf(a);
+      if (!shed) return [];
+      let spots = this.spots.get(a);
+      if (!spots) this.spots.set(a, (spots = spotsOn(a, poses)));
+      const { x, y, z } = put(l.grid, a, o);
+      return [{ x, y, z, flip: o.flip, turn: o.turn, shed, spots }];
+    });
+    this.crowned = { key, things: l.things, all };
+    return all;
   }
 
   private quad(i: Item, cut: Cut, sy: number): Quad {
@@ -139,7 +163,15 @@ export class PainterlyScreen {
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
-    stage.drawSorted(view, quads, seen.map((i) => i.depth));
+    // Leaves blow between the plants, each at its own depth.
+    const many = leavesIn(l.weather), all: Quad[] = [], keys: number[] = [];
+    this.leaves.step(t - this.last, l.grid, view, many ? this.crowns(l, key) : [], wind, many), (this.last = t);
+    const blown = this.leaves.drawn(l.grid, view);
+    let b = 0;
+    const until = (key: number) => { for (; b < blown.length && blown[b].key < key; b++) all.push(stage.dot(blown[b].dot)), keys.push(blown[b].key); };
+    seen.forEach((i, n) => { until(i.depth), all.push(quads[n]), keys.push(i.depth); });
+    until(Infinity);
+    stage.drawSorted(view, all, keys);
     stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, air.flies)), ...moment.lamps.flatMap((p, i) => haloOf(lamps[i], p))].map((d) => stage.dot(d)));
     gl.viewport(0, 0, view.w, view.h);
     stage.finish({ ...view }, !s.lit);

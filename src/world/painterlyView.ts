@@ -18,7 +18,7 @@ import type { IsoLevel } from './isoTestLevel';
 import { addLight } from './lamps';
 import { FLAMES } from './lightArt';
 import { DEFAULT_LIGHT, moodSky, phaseAt, type Lamp, type LevelLight } from './lighting';
-import { DEFAULT_SKY, puddlesIn, steadyCloud, type LevelWeather } from './levelWeather';
+import { DEFAULT_SKY, leavesIn, puddlesIn, steadyCloud, type LevelWeather } from './levelWeather';
 import { fillPuddles, fullPuddles, rainfall, wetGround } from './rain';
 import { CHEST, CRACKS, paintChest, paintCracks, paintRubble } from './secretArt';
 import { middleOf, type SecretSpot } from './secrets';
@@ -32,6 +32,7 @@ import { effectDots, effectsOn, REACH, type Placed } from './painterly/effects';
 import { haloOf, lampsOn } from './painterly/glow';
 import { airSpot, glowAt, PLAIN_AIR, poolsOf } from './painterly/moment';
 import { layered } from './painterly/layers';
+import { Leaves, shedOf, spotsOn, type Crown, type LeafDot, type Spot } from './painterly/leaves';
 import { andLater, flora, FLORA_IDS, INK, type Flora, type FloraId } from './painterly/pack';
 import type { Layer } from '../library/mask';
 import { casts, put, SMALL } from './painterly/parts';
@@ -54,7 +55,7 @@ const keyOfDepth = (d: number) => (d < LOW - 1 ? SMALL * 2 : d < STANDING - 1 ? 
 
 interface Sprig { a: Flora; key: number; layer?: Layer; root: Vec & { z: number }; quad: Quad; from: number; to: number; down: number; /** Px from its foot to the left and the right edge of this part. */ span: readonly [number, number]; flip: boolean; pose: number; wind: number; push: number; v: number; target: number; box: { left: number; top: number; right: number; bottom: number }; under?: ReadonlySet<number> }
 /** Everything that belongs to one plant or prop of the level. */
-interface Grown { sprigs: Sprig[]; trunks: Trunk[]; lamps: Lamp[]; effects: Placed[] }
+interface Grown { sprigs: Sprig[]; trunks: Trunk[]; lamps: Lamp[]; effects: Placed[]; crowns: Crown[] }
 type Body = Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
 type Rect = { left: number; top: number; right: number; bottom: number };
 const meets = (a: Rect, b: Rect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -72,6 +73,7 @@ export class PainterlyView {
   readonly grass: { disturb: (pos: Vec, width: number, strength: number, swing?: Swing, facing?: Vec) => void; step: (dt: number, wind?: WindParams) => void; readonly awakeCount: number };
   /** The bigger picture some attacks are drawn with, over the character's own. */
   also?: Phaser.GameObjects.Sprite;
+  private readonly inUse: Flora[];
   private readonly origin: Vec;
   private readonly size: { w: number; h: number };
   private readonly footprint: Phaser.GameObjects.Graphics;
@@ -90,6 +92,10 @@ export class PainterlyView {
   private readonly lamps: Lamp[] = [];
   private readonly zones: AirSpot[];
   private readonly effects: Placed[] = [];
+  private readonly crowns: Crown[] = []; // what loses leaves
+  private readonly spots = new Map<FloraId, Spot[]>(); // and where they come off
+  private readonly leaves = new Leaves();
+  private blown: LeafDot[] = [];
   private readonly grown: Grown[] = []; // in the order of the level's list
   private readonly slides = new Map<Sprig, { x: number; y: number; dx: number; dy: number; t: number }>(); // pushed, and still on the way
   private readonly pieces: { p: Piece; q: Quad; foot: readonly number[]; x: number; y: number; flip: boolean; t: number }[] = []; // of what broke
@@ -120,7 +126,8 @@ export class PainterlyView {
     this.origin = { x: h * TILE, y: top };
     this.size = { w: (w + h) * TILE, h: (w + h) * TILE / 2 + top + 16 };
     scene.cameras.main.setBackgroundColor(INK).setBounds(0, 0, this.size.w, this.size.h);
-    layOut(andLater([...FLORA_IDS, ...(level.flora ?? []).map((f) => f.kind)]));
+    const kinds = andLater([...FLORA_IDS, ...(level.flora ?? []).map((f) => f.kind)]);
+    layOut(kinds), (this.inUse = [...kinds].map(flora));
     this.textures();
     const secrets = level.secrets ?? [];
     for (const f of level.flora ?? []) this.grown.push(this.grow(f.kind, f));
@@ -175,7 +182,9 @@ export class PainterlyView {
     const canvas = (w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), paint(c.getContext('2d')!); return c; };
     this.outside(() => {
       this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': picture('twilight-pass') });
-      this.poses = this.stage.texture(canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, (id) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; })));
+      const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, (id) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; }));
+      this.poses = this.stage.texture(poses);
+      if (!this.spots.size) for (const a of this.inUse) if (shedOf(a)) this.spots.set(a.id, spotsOn(a, poses));
       this.contact = this.stage.texture(canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }));
       this.cracks = this.stage.texture(halved(paintCracks()));
     });
@@ -196,8 +205,8 @@ export class PainterlyView {
   }
   /** Something of the level's list, with what it blocks, its lights and what rises from it. */
   private grow(id: FloraId, t: Planted): Grown {
-    const a = flora(id), at = put(this.grid, a, t), g: Grown = { sprigs: this.plant(id, t), trunks: trunksOf(this.grid, id, t), lamps: a.card ? lampsOn(a, at, t.flip, t.turn) : [], effects: a.card ? effectsOn(a, at, t.flip, t.turn) : [] };
-    this.trunks.push(...g.trunks), this.lamps.push(...g.lamps), this.effects.push(...g.effects);
+    const a = flora(id), at = put(this.grid, a, t), g: Grown = { sprigs: this.plant(id, t), trunks: trunksOf(this.grid, id, t), lamps: a.card ? lampsOn(a, at, t.flip, t.turn) : [], effects: a.card ? effectsOn(a, at, t.flip, t.turn) : [], crowns: this.spots.has(id) ? [{ x: at.x, y: at.y, z: at.z, flip: t.flip, turn: t.turn, shed: shedOf(a), spots: this.spots.get(id)! }] : [] };
+    this.trunks.push(...g.trunks), this.lamps.push(...g.lamps), this.effects.push(...g.effects), this.crowns.push(...g.crowns);
     return g;
   }
   /** Feet find it by its tile, when it gives way to them, and a loop plays. */
@@ -213,11 +222,11 @@ export class PainterlyView {
   /** Number `i` of the level's list is this now, and stands here. Without `now` it is gone. `slides`: it moves there from where it was. */
   change(i: number, now: FloraId | undefined, t: Planted, slides = false) {
     const old = this.grown[i], gone = new Set(old.sprigs), from = old.sprigs[0]?.quad, drop = <T,>(all: T[], out: readonly T[]) => { for (const x of out) { const k = all.indexOf(x); if (k >= 0) all.splice(k, 1); } };
-    drop(this.trunks, old.trunks), drop(this.lamps, old.lamps), drop(this.effects, old.effects), drop(this.sprigs, old.sprigs);
+    drop(this.trunks, old.trunks), drop(this.lamps, old.lamps), drop(this.effects, old.effects), drop(this.crowns, old.crowns), drop(this.sprigs, old.sprigs);
     this.loops = this.loops.filter((s) => !gone.has(s));
     for (const [k, on] of this.byTile) if (on.some((s) => gone.has(s))) this.byTile.set(k, on.filter((s) => !gone.has(s)));
     for (const s of gone) this.awake.delete(s), this.slides.delete(s);
-    const next = (this.grown[i] = now ? this.grow(now, t) : { sprigs: [], trunks: [], lamps: [], effects: [] });
+    const next = (this.grown[i] = now ? this.grow(now, t) : { sprigs: [], trunks: [], lamps: [], effects: [], crowns: [] });
     forgetTrunks(this.trunks);
     // Its place in the drawing order goes by what stands near it.
     const near = this.sprigs.filter((s) => next.sprigs.some((o) => meets(o.box, s.box)));
@@ -390,7 +399,7 @@ export class PainterlyView {
     const preset = ['dawn', 'midday', 'golden-hour', 'night'].indexOf(params.get('time') ?? '');
     if (preset >= 0) clock.select(preset);
     let mode: string | null = preview ?? sky.rain, overcast = preview ? 0 : steadyCloud(sky.rain), rain = rainfall(0, mode), wet = rain ? 1 : 0, elapsed = 0, enabled = true;
-    let puddles = sky.puddles, left = fullPuddles(rain), pool = puddlesIn({ puddles }, left), blow = 0;
+    let leaves = leavesIn(sky), puddles = sky.puddles, left = fullPuddles(rain), pool = puddlesIn({ puddles }, left), blow = 0;
     // The same keys as in the other looks: 5 to 8 pick an hour, C stops the clock, Y runs it fast, H takes the light away.
     this.scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
       if (e.repeat) return;
@@ -408,8 +417,9 @@ export class PainterlyView {
       wet = wetGround(wet, rain, 1 - moodSky(light, clock.phase).night, dt);
       left = fillPuddles(left, rain, 1 - moodSky(light, clock.phase).night, dt);
       pool += (puddlesIn({ puddles }, left) - pool) * Math.min(1, dt * 1.5);
-      const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), breeze = windFrame(elapsed, wind)(view.x + view.w / 2, view.y + view.h / 2);
+      const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), blows = windFrame(elapsed, wind), breeze = blows(view.x + view.w / 2, view.y + view.h / 2);
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
+      this.leaves.step(dt, this.grid, view, this.crowns, blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view)), (this.drops.leaves = leaves > 0);
       const lamps = enabled ? poolsOf(this.lamps, light, clock.phase, elapsed) : [], dots = this.drops.step(dt, view, rain, breeze, lamps);
       for (const z of this.zones) if (z.kind === 'air-flies') dots.push(...glowAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
@@ -425,7 +435,7 @@ export class PainterlyView {
         if (next.time !== light.time) clock.phase = phaseAt(next.time);
         clock.running = next.moves;
         Object.assign(light, next);
-        (mode = weather.rain), (overcast = steadyCloud(weather.rain)), (puddles = weather.puddles);
+        (mode = weather.rain), (overcast = steadyCloud(weather.rain)), (puddles = weather.puddles), (leaves = leavesIn(weather));
       },
       indoors(_on: boolean) {},
       light: light as Readonly<LevelLight>,
@@ -509,6 +519,7 @@ export class PainterlyView {
       const p = project(s.tx * TILE, s.ty * TILE, (k + 1) * STEP), n = 1 / CRACKS.stages;
       extra.push({ q: { tex: this.cracks, u0: stage * n, v0: 0, u1: (stage + 1) * n, v1: 1, w: 32, h: 32, ox: 16, oy: 0, x: p.x, y: p.y, z: 0 }, key: sortKey((s.tx + 0.5) * TILE, (s.ty + 0.5) * TILE, k * STEP) + 0.04 });
     }
+    for (const { dot, key } of this.blown) extra.push({ q: this.stage.dot(dot), key });
     extra.sort((a, b) => a.key - b.key);
     let e = 0;
     for (const s of this.sprigs) {

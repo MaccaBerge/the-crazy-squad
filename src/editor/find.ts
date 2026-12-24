@@ -64,7 +64,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Mist everywhere', 'fog haze sky', { settings: 'sky' }],
   ['Fireflies everywhere', 'motes light sky', { settings: 'sky' }],
   ['When lamps are lit', 'light lantern sky', { settings: 'sky' }],
-  ['Rain and wind', 'weather storm snowfall drizzle clouds puddle wet reflection', { settings: 'weather' }],
+  ['Rain, wind and leaves', 'weather storm snowfall drizzle clouds puddle wet reflection leaf falling blowing autumn', { settings: 'weather' }],
   ['Music', 'song sound track', { settings: 'sound' }],
   ['Nature sounds', 'sound birds crickets water', { settings: 'sound' }],
   ['Look of the level', 'art style valley summer twilight', { settings: 'look' }, 'old'],
@@ -110,4 +110,4 @@ export function find(query: string, all: readonly Entry[]): Entry[] {
   }).sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ e }) => e);
 }
 /** What it shows before anything is typed. */
-export const SUGGESTED = ['Time of day', 'Plant a whole area', 'Copy an area', 'Lantern', 'Checkpoint', 'Table', 'Rain and wind'];
+export const SUGGESTED = ['Time of day', 'Plant a whole area', 'Copy an area', 'Lantern', 'Checkpoint', 'Table', 'Rain, wind and leaves'];
