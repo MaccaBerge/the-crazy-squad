@@ -54,8 +54,8 @@ test('harder rain has more and longer drops, and the wind leans them its own way
   const view={x:0,y:0,width:427,height:240};
   const look=(rain:number,wind:number)=>{
     const fall=streaks();
-    let s=fall(view,rain,wind,1/60,0,0);
-    for(let i=0;i<300;i++) s=fall(view,rain,wind,1/60,0,0);
+    let s=fall(view,rain,wind,1/60);
+    for(let i=0;i<300;i++) s=fall(view,rain,wind,1/60);
     return s;
   };
   const px=(s:ReturnType<typeof look>)=>s.reduce((n,d)=>n+d.h,0);
@@ -66,4 +66,16 @@ test('harder rain has more and longer drops, and the wind leans them its own way
   expect(Math.abs(lean(0))).toBeLessThan(30); // two drops can meet by chance
   expect(lean(.8)).toBeGreaterThan(100);
   expect(lean(-.8)).toBeLessThan(-100);
+});
+
+test('drops keep to the level when the camera moves, and end where they land',()=>{
+  const fall=streaks(),view={x:0,y:0,width:427,height:240},step=1/60;
+  let before=fall(view,1,0,step);
+  for(let i=0;i<120;i++) before=fall(view,1,0,step);
+  view.x+=3,view.y+=2; // a running squad, in one frame
+  const after=fall(view,1,0,0); // no time goes by, so whatever moved was moved by the camera
+  const key=(s:typeof before)=>s.filter(d=>d.x>10 && d.x<417 && d.y>10 && d.y<230).map(d=>`${d.x},${d.y},${d.h}`).sort();
+  expect(key(after)).toEqual(key(before));
+  expect(key(before).length).toBeGreaterThan(300);
+  expect(before.some(d=>d.w===3)).toBe(true); // some are splashing
 });

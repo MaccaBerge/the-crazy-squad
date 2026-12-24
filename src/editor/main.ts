@@ -58,7 +58,7 @@ import { clearPlants, Planting } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
-import { drawWeather } from './weatherPreview';
+import { WeatherScreen } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
 import { check, checkPanel, drawCheck, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
@@ -385,15 +385,19 @@ function run(art: Art) {
   // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
   let screen: PainterlyScreen | undefined, plain = false;
   try { screen = new PainterlyScreen(art); screen.canvas.id = 'screen'; view.before(screen.canvas); } catch (e) { console.warn(e); }
+  const weather = new WeatherScreen();
+  weather.canvas.id = 'weather', view.after(weather.canvas);
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
   /** Planting an area of a Painterly Twilight level. */
   const nature = () => o.mode === 'plants' && painterly();
+  let last = -1; // the step of the clock that was drawn last
   let watched = 0; // when the day began that is being watched
   const hourNow = (now: number) => (o.watching ? (doc.whole.light.time + (now - watched) / 1000) % 24 : undefined);
   /** The signs of placed light and air, which the game doesn't show. */
   const signs = () => o.mode === 'effects' || o.mode === 'erase' || isAir(picked?.kind) || (o.mode === 'select' && (choosing || drag?.kind === 'band' || [...o.group].some((t) => isAir(t.kind))));
   /** Light is being worked on, so it shows, whatever View says. */
   const lit = () => dusk || o.side === 'level' || o.mode === 'effects' || (o.mode === 'build' && isLight(o.thing)) || (!!picked && isPlaced(picked.kind));
+  let behindNow: unknown[] = []; // what the Painterly picture behind the tools was last drawn from
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     const on = painterly() ? target() : undefined, behind = painterly() && !!screen && !screen.lost;
@@ -406,10 +410,12 @@ function run(art: Art) {
       stand(next, hover.off);
       shown = inOrder([...shown, ...thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))]);
     }
-    if (behind) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) });
-    else drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
+    // Between two steps of the clock a pointer that moves changes the tools' marks, and not the level behind them.
+    const same = [l, shown, drawn, doc.version, origin.x, origin.y, cam.scale, view.width, view.height, cam.dpr, plain, signs(), picked, on, last], still = behind && !calm.matches && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i]);
+    behindNow = behind ? same : [];
+    if (behind && !still) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) });
+    else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
-    if (o.side === 'level' && o.settings === 'weather' && !l.room) drawWeather(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     overlay(origin, l);
     if (mapped && !l.room && map.show(doc.level, doc.version, list(), now)) redraw();
   }
@@ -1692,11 +1698,12 @@ function run(art: Art) {
   document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement && !b.closest('.artlist')) b.blur(); });
 
   // ---------- go ----------
-  let last = -1;
   function frame(now: number) {
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
     if (!playing && !artBox.open && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
+    // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
+    if (!playing && !artBox.open) weather.draw(view, cam.dpr, o.side === 'level' && o.settings === 'weather' && !doc.level.room ? doc.level : undefined, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
     requestAnimationFrame(frame);
   }
   title();
