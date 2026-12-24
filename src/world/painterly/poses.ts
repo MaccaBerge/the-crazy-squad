@@ -4,6 +4,7 @@
 
 import type { Vec } from '../../movement';
 import { has, maskOf, SIDES, type Layer } from '../../library/mask';
+import { findGlows, shines } from './glow';
 import { FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 
 export const POSES = 3; // to either side
@@ -52,6 +53,7 @@ export function paintPoses(ctx: CanvasRenderingContext2D, from: Record<'trees' |
   ctx.imageSmoothingEnabled = false;
   for (const a of on) {
     const whole = a.sheet === 'library' ? library(a.id) : from[a.sheet], parts = whole && a.card?.mask ? split(a, whole) : undefined;
+    if (whole && a.card && !a.card.lights && shines(a)) findGlows(a, pixels(a, whole), a.w);
     for (const layer of [undefined, ...layersOf(a)]) for (const p of steps(a)) {
       const img = layer ? parts?.[layer] : whole;
       const c = poseCut(a.id, p, layer), foot = a.anchor[1], tall = Math.max(1, foot - a.bounds[1]);
@@ -63,6 +65,12 @@ export function paintPoses(ctx: CanvasRenderingContext2D, from: Record<'trees' |
       }
     }
   }
+}
+/** The first picture of it, px for px. */
+function pixels(a: Flora, img: CanvasImageSource) {
+  const c = document.createElement('canvas'), ctx = ((c.width = a.w), (c.height = a.h), c.getContext('2d', { willReadFrequently: true })!);
+  ctx.drawImage(img, a.sx, a.sy, a.w, a.h, 0, 0, a.w, a.h);
+  return ctx.getImageData(0, 0, a.w, a.h).data;
 }
 const covers = new Map<FloraId, Uint8Array>();
 /** Which layer has something to see at this px of the picture. */

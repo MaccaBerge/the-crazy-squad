@@ -9,7 +9,7 @@ import { DEFAULT_GROVE, scatter } from './groves';
 import { FLORA, FLORA_IDS, flora, groundCut, PASS, sheetFile, SHEETS, SQUAD_64, variation, type SheetName } from './pack';
 import { placed, touched, trunksOf } from './place';
 import { banksAt, runsEast } from './river';
-import { airAt, hourAt, PRESETS, sample } from './sky';
+import { airAt, darkAt, hourAt, PRESETS, sample, TWILIGHT } from './sky';
 import { FLAT, landOf } from './slabs';
 import { layAt, sameSoil, soilAt } from './soil';
 
@@ -92,8 +92,8 @@ test('the presets are exact at their hours, and midnight has no seam', () => {
   }
   expect(sample(23.9999).style.fog).toBeCloseTo(sample(0).style.fog, 3);
   const plain = airAt({ ...DEFAULT_LIGHT, time: 20.5 }, phaseAt(20.5));
-  expect(plain.gain).toEqual(PRESETS[2].style.gain);
-  expect(plain.lift).toEqual(PRESETS[2].style.lift);
+  expect(plain.gain).toEqual(TWILIGHT.style.gain);
+  expect(plain.lift).toEqual(TWILIGHT.style.lift);
 });
 
 test('the nature brush repeats itself, spares paths and protected ground, and changes with its number', () => {

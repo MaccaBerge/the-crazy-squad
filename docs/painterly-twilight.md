@@ -19,7 +19,7 @@ The one living document for this work. It holds the rules, what is done, what is
 | 3 Vegetation | placing, moving, sorting, fading, dogs' paths | several blockers a plant, real heights for sight and shots | the 36 plants, stones and details |
 | 4 Nature brush | an older Plants brush | clumps, room beside paths | preview before applying, layers, locks, protected ground |
 | 5 Height, water, structures | heights 0 to 7, stairs, bridges, falls, ripples, reflections | draw them with the 5I crossing sheet | shores for bends, see the list below |
-| 6 Lighting | hour, mood, lamps, mist | four presets, light on the ground only | local effects that can be placed |
+| 6 Lighting | hour, mood, lamps, mist | presets, light on the ground and on all that stands on it | local effects that can be placed |
 | 7 Moving world | sky clock, sun and moon, wind, weather | the same clock and wind drive the new look | shadows that follow cliffs, the Squad 64 colour pass |
 | 8 Checks | Way button, findings that lead to the spot | more findings | views for depth, blockers, height and dogs' routes |
 | 9 Demo level | the 5J river pass as a fixture | | the level itself |
@@ -36,7 +36,7 @@ Everything below was checked in the real editor and the real game in a headless 
 | 3 Vegetation | done | plants placed by hand with rings and previews, nudged, undone; all 36 are inside their sheets and dogs' routes go round trunks, by test |
 | 4 Nature brush | done | preview, plant, grow again, lock, protect, undo; tests that no way is closed |
 | 5 Height, water, structures | done with the art there is | rivers all ways, falls of 1 and 2 steps, stairs and bridges both ways; see the missing art |
-| 6 Lighting | done | four skies side by side in the game, placed air moved and tuned in the editor |
+| 6 Lighting | done, and the light reaches everything since 2026-12-24 (below) | five skies side by side in the game, placed air moved and tuned in the editor |
 | 7 Moving world | done | time passes and stops, plants sway and spring back, shadows turn with the sun |
 | 8 Checks | done | faults made on purpose are found and shown |
 | 9 Demo level | done | Twilight Crossing walked start to exit by a script with all four (health loss off), five dogs beaten, no errors |
@@ -49,6 +49,20 @@ Everything below was checked in the real editor and the real game in a headless 
 - The Squad 64 colours are laid over the finished picture, characters included (`src/fx/squad64.ts`), before the menus and signs. There is no dither: its mesh came and went over the ground whenever the light or the weather changed. The ground changes colour in broad patches instead.
 - The level file has format 12: `look: "painterly"`, `soil` (a digit per tile corner), `groves` (planted areas), and `keep` (protected ground). Older levels keep their format.
 - The clock, weather and wind are the game's own (`valleyClock.ts`, `levelWeather.ts`, `wind.ts`). Nothing runs twice: a Painterly level never starts the older looks' light and shadows.
+
+## Day and night
+
+Until 2026-12-24 the hour only fell on the ground, as Phase 5 had it, so plants, houses and the squad looked the same at noon and at midnight. Marcus asked for a clear difference and a more immersive day.
+
+- **Everything takes the light of the hour:** plants, houses, props, leaves, the squad and dogs. The art was painted in the light of Painterly Twilight, so at 20:30 it is left exactly as it was painted (`stand` in `presets.json` is 1, 1, 1 there). Every other hour is told from that.
+- **Five skies to pick:** Dawn 06:30, Day 13:00, Evening 18:30 (golden, new), Twilight 20:30, Night 23:00. Stops marked `between` hold the day from morning to afternoon, and the night until 04:00.
+- **By day dark colours open up** (`open`) instead of only getting multiplied, or trees painted at dusk would stay dark. Squad 64 has no greens, so day is a bright teal, not green.
+- **The sun and the moon catch the edge** that is turned to them (`sun`).
+- **The squad and dogs take less of it** and are never lost in the dark. In the game Phaser draws them, so they are tinted (`tintOn` in `moment.ts`); in the editor the shader does the same sum. Change both.
+- **Lamps light what stands near them,** and what stands in front of a lamp stays darker. Close to a lamp its own colour takes over, so lamplight is amber and not white.
+- **Windows, flames and lamps glow in the dark,** when they are painted in the bright yellows and oranges of Squad 64: on buildings, and on props named for their light. Those with no light of their own in the library get one where the picture shows it (`findGlows` in `glow.ts`). A light set by hand in the art library always goes first. "Lamps are lit: Never" turns all of it off.
+- **Stars** show in the river and in puddles on a dry night.
+- **Cost,** headless and without a graphics card, 960 × 540: day the same as before (40 ms a frame), night 50 against 42 with the same lamps, and 4 to 5 more for each lamp in view. Not measured on a Mac yet.
 
 ## Rain and puddles
 
@@ -80,6 +94,7 @@ Marcus has not confirmed these.
 - Growing an area again leaves plants that are locked. A plant moved or flipped by hand no longer belongs to its area.
 - The nature brush keeps clear of the start, exits, checkpoints, stairs, bridges, dogs and puzzles, and leaves out trees that would close a way.
 - Both rails of a bridge are drawn. In 5J only one shows.
+- How bright and dark each hour is, the golden evening, and that painted windows shine by themselves.
 - Where puddles lie, how large they get and the colours of the sky in them. All of it is drawn by code, in Squad 64 colours, with no new art.
 - No snow, tall grass or cabins in this look until there is art for them.
 
@@ -174,4 +189,4 @@ The drops have a canvas of their own (`src/editor/weatherPreview.ts`). The level
 ## Left to do
 
 - Play Twilight Crossing by hand, and look at the frame rate of the game in Safari, the in-app browser and the Mac app. The editor's was measured in the Mac app's engine, see above.
-- Lamplight looks pale on the light trail. Tune it when there is a Painterly lantern.
+- Measure a night with many lit houses on a Mac.

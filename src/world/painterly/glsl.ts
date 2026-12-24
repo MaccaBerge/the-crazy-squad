@@ -1,14 +1,14 @@
-// The shaders of the Painterly Twilight look, as Phases 5J, 5H and 5F describe it. The light falls on the ground only: plants,
-// people and dogs keep their own colours on top of it. The very last step finds the nearest of the Squad 64 colours for every
-// pixel, without a dither.
+// The shaders of the Painterly Twilight look, as Phases 5J, 5H and 5F describe it. The light of the hour falls on the ground and
+// on all that stands on it. Lamps reach both. Sparks, smoke and signs keep their own colours.
+// The very last step finds the nearest of the Squad 64 colours for every pixel, without a dither.
 
 export const ZONES = 24, LAMPS = 16, RINGS = 12;
 
 export const SCENE_VERT = `
 attribute vec2 aPos;
 attribute vec4 aTex; // u, v, texture, kind
-attribute vec3 aHigh; // height, lowest, highest
-attribute vec3 aMove; // steps, phase, width of a step in u
+attribute vec3 aHigh; // height, lowest, highest. Of what stands: height, and where its foot is down and across
+attribute vec3 aMove; // steps, phase, width of a step in u. Of what stands: below 0 when a lamp reaches it, and one px to the right and one down in its texture
 attribute float aAlpha;
 uniform vec4 uView; // x, y, width, height in level px
 uniform float uTick;
@@ -16,9 +16,13 @@ varying vec2 vUv;
 varying vec2 vAt;
 varying vec3 vHigh;
 varying vec3 vIs; // texture, kind, alpha
+varying vec2 vPx;
+varying vec2 vFoot; // where the foot is across, and whether any lamp reaches it
 void main() {
   float step = aMove.x > 0.0 ? mod(uTick + aMove.y, aMove.x) : 0.0;
   vUv = vec2(aTex.x + step * aMove.z, aTex.y);
+  vPx = aMove.yz;
+  vFoot = vec2(aHigh.z, aMove.x < 0.0 ? 1.0 : 0.0);
   vAt = aPos;
   vHigh = aHigh;
   vIs = vec3(aTex.zw, aAlpha);
@@ -38,6 +42,10 @@ uniform float uTime;
 uniform vec4 uShadeAt; // x, y, width, height of the shadow map, in level px on the plane at height 0
 uniform vec2 uSun; // how far a shadow falls, in px of the screen for each px of height
 uniform vec3 uGain, uLift, uTint;
+uniform vec4 uStand; // what is on the ground: gain, and how far dark colours open up, for the ground too
+uniform vec4 uRaise; // what it is raised by, and how brightly windows and flames shine
+uniform vec4 uSunlit; // the bright edge, and the side it is on
+uniform float uDark; // how dark the night is
 uniform vec4 uAir; // shadow, rays, mist, how wet the ground is
 uniform float uSlope;
 uniform vec4 uZone[${ZONES}]; // x, y, radius, power
@@ -49,6 +57,8 @@ varying vec2 vUv;
 varying vec2 vAt;
 varying vec3 vHigh;
 varying vec3 vIs;
+varying vec2 vPx;
+varying vec2 vFoot; // where the foot is across, and whether any lamp reaches it
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float noise(vec2 p) {
@@ -63,6 +73,50 @@ vec4 sheet() {
   if (s < 2.5) return texture2D(uSheet2, vUv);
   if (s < 3.5) return texture2D(uSheet3, vUv);
   return texture2D(uLoose, vUv);
+}
+/** Daylight opens up the dark colours of art that was painted at dusk. White stays white. */
+vec3 opened(vec3 o) { return uStand.a > 0.001 ? 255.0 * (1.0 - pow(max(vec3(0.0), 1.0 - o / 255.0), vec3(1.0 + uStand.a))) : o; }
+/** Lamplight on a px that has the light of the hour already. Close to a lamp its colour takes over from the sky's. */
+vec3 lamplight(vec3 lit, vec3 o, vec3 colour, float much) {
+  vec3 deep = colour * colour, pale = mix(o, vec3(dot(o, vec3(0.3, 0.59, 0.11))), 0.45);
+  return lit * mix(vec3(1.0), deep, min(1.0, much)) + much * deep * (pale * 0.9 + 12.0);
+}
+/** The light on a px of something that stands at height vHigh.x with its foot on row vHigh.y. */
+vec3 standing(vec3 o, float kind) {
+  vec2 at = floor(vAt) + 0.5;
+  float z = vHigh.x, foot = vHigh.y, up = max(0.0, foot - at.y);
+  vec3 raw = o, gain = uStand.rgb;
+  vec3 lit = opened(o) * gain + uRaise.rgb * (0.35 + 0.65 * o / 255.0);
+  // People and dogs stay easy to see. The game tints their sprites by the same sum: tintOn in moment.ts.
+  bool lives = kind > 6.5;
+  vec3 tint = min(vec3(1.0), mix(gain, vec3(max(gain.r, max(gain.g, gain.b))), 0.25) * 0.85 + 0.15);
+  // The sun or the moon catches the edge that is turned to it.
+  if (kind < 6.5 && vIs.x > 3.5 && uSunlit.r + uSunlit.g + uSunlit.b > 1.0) {
+    float edge = 1.0 - max(texture2D(uLoose, vUv - vec2(0.0, vPx.y)).a, texture2D(uLoose, vUv + vec2(vPx.x * uSunlit.a, 0.0)).a);
+    lit += uSunlit.rgb * step(0.5, edge) * (0.25 + 0.75 * max(raw.r, max(raw.g, raw.b)) / 255.0);
+  }
+  for (int i = 0; i < ${LAMPS}; i++) {
+    vec4 a = uLamp[i];
+    if (vFoot.y < 0.5 || a.w <= 0.0) break;
+    vec4 b = uLampIs[i];
+    float ground = foot + z;
+    if (abs(at.x - a.x) > a.z || abs(ground - a.y) * 2.0 > a.z) continue; // most of them are out of reach
+    float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (ground - a.y), 1.2 * max(0.0, abs(z + up - b.w) - 10.0))) / a.z;
+    if (lives) { near = 1.0 - length(vec2(vFoot.x - a.x, 2.0 * (ground - a.y))) / a.z; if (near > 0.0) tint += a.w * near * near * (3.0 - 2.0 * near) * b.rgb * 0.95; }
+    // A lamp behind it lights only what shows of its far side.
+    else if (near > 0.0) lit = lamplight(lit, raw, b.rgb, a.w * near * near * (3.0 - 2.0 * near) * mix(0.3, 1.0, smoothstep(-16.0, 4.0, a.y - ground)));
+  }
+  if (lives) return raw * tint / max(1.0, max(tint.r, max(tint.g, tint.b)));
+  // Lit windows, flames and lamps: the same colours as in glow.ts.
+  if (kind > 5.5 && kind < 6.5 && raw.r > 247.0 && raw.g > 140.0 && raw.r - raw.b > 107.0) lit = mix(lit, raw * 1.04, uRaise.a);
+  return lit;
+}
+/** Stars in still water, each with its own slow twinkle. */
+float starAt(vec2 at) {
+  if (uDark < 0.55) return 0.0;
+  vec2 cell = floor(at / vec2(13.0, 7.0)), spot = floor(cell * vec2(13.0, 7.0) + vec2(hash(cell), hash(cell + 7.0)) * vec2(12.0, 6.0));
+  if (hash(cell + 3.0) > 0.3 || abs(floor(at.x) - spot.x) + abs(floor(at.y) - spot.y) > 0.5) return 0.0;
+  return smoothstep(0.55, 1.0, uDark) * smoothstep(-0.5, 0.6, sin(uTime * (0.5 + hash(cell + 5.0)) + hash(cell) * 40.0));
 }
 /** 1 where something between the sun and this spot stands higher than it. */
 float shadeAt(vec2 at, float z) {
@@ -99,7 +153,8 @@ void main() {
   vec4 c = sheet();
   if (c.a < 0.004) discard;
   float kind = vIs.y;
-  if (kind > 0.5) {
+  if (kind > 4.5) c.rgb = clamp(standing(c.rgb * 255.0, kind) / 255.0, 0.0, 1.0);
+  else if (kind > 0.5) {
     vec2 at = floor(vAt) + 0.5;
     float z = clamp(vHigh.x, vHigh.y, vHigh.z);
     vec3 o = c.rgb * 255.0;
@@ -126,7 +181,7 @@ void main() {
       float row = floor(at.y), wave = sin(row * 0.9 + uTime * 2.3) + sin(row * 0.37 - uTime * 1.6);
       vec2 m = (at + vec2(floor(wave * 1.2 + 0.5), 0.0) - uView.xy) / uView.zw;
       vec4 r = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
-      if (r.a > 0.0 && abs(r.a * 255.0 - 1.0 - z) < 1.5 && mod(row + floor(uTime * 3.0), 5.0) > 0.5) o = mix(o, r.rgb * vec3(130.0, 165.0, 200.0), 0.5);
+      if (r.a > 0.0 && abs(r.a * 255.0 - 1.0 - z) < 1.5 && mod(row + floor(uTime * 3.0), 5.0) > 0.5) o = mix(o, opened(r.rgb * 255.0) / 255.0 * uStand.rgb * vec3(130.0, 165.0, 200.0), 0.5);
       for (int i = 0; i < ${RINGS}; i++) {
         vec4 g = uRing[i];
         if (g.w <= 0.0) break;
@@ -165,10 +220,10 @@ void main() {
     }
     bool warm = o.r > o.b + 12.0;
     vec3 gain = uGain;
-    if (warm) gain.rg = vec2(0.91 + 0.09 * uGain.r, 0.8 + 0.2 * uGain.g);
+    if (warm) gain.rg = mix(vec2(0.91 + 0.09 * uGain.r, 0.8 + 0.2 * uGain.g), uGain.rg, smoothstep(0.5, 1.0, uDark) * 0.7); // wood and leaves stay warm until it is really dark
     float light = ray * uAir.y;
     float dim = 1.0 - min(0.92, max(shade * uAir.x, leaves * 0.62));
-    vec3 lit = o * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
+    vec3 lit = opened(o) * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     for (int i = 0; i < ${LAMPS}; i++) {
@@ -176,7 +231,7 @@ void main() {
       if (a.w <= 0.0) break;
       vec4 b = uLampIs[i];
       float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (at.y + z - a.y), 1.5 * (z - b.w))) / a.z;
-      if (near > 0.0) lit += a.w * near * near * (3.0 - 2.0 * near) * b.rgb * (o * 0.95 + 14.0);
+      if (near > 0.0) lit = lamplight(lit, o, b.rgb, a.w * near * near * (3.0 - 2.0 * near));
       if (under > 0.0 || (kind > 1.5 && kind < 2.5)) {
         vec2 d = vec2(at.x + sway - a.x, at.y - (a.y - z + b.w - z));
         glint += a.w * vec4(b.rgb, 1.0) * exp(-d.x * d.x / 16.0 - d.y * d.y / 500.0);
@@ -187,7 +242,7 @@ void main() {
       float far = smoothstep(0.0, 0.1, under);
       vec3 sky = mix(uSkyDeep, uSkyPale, 0.42 * smoothstep(0.5, 0.6, noise((at + vec2(uTime * 2.0 + sway * 2.0, 0.0)) * vec2(0.022, 0.05))));
       vec3 pool = mix(lit * 0.55, sky, 0.6 + 0.32 * far);
-      if (seen.a > 0.0) pool = mix(pool, seen.rgb * vec3(110.0, 145.0, 185.0), 0.8);
+      if (seen.a > 0.0) pool = mix(pool, opened(seen.rgb * 255.0) / 255.0 * uStand.rgb * vec3(110.0, 145.0, 185.0), 0.8);
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.9, glint.a * 1.3));
       // In dry weather a few thin lines of light grow and fade slowly, each on its own clock. In rain the rings are enough.
       float calm = 1.0 - smoothstep(0.0, 0.2, uRain.x);
@@ -197,10 +252,11 @@ void main() {
         if (mod(floor(at.y), 3.0) < 0.5 && abs(mod(wide, 48.0) - 24.0) < 11.0 * bright * (0.5 + own * 0.5)) pool = mix(pool, uSkyPale, 0.45 * bright * far);
       }
       pool = mix(pool, uSkyPale * 0.6 + vec3(80.0, 96.0, 102.0), max(rain.x * 0.8, rings));
+      if (seen.a <= 0.0 && uRain.x < 0.05) pool = mix(pool, vec3(226.0, 240.0, 255.0), 0.85 * far * starAt(at));
       if (lowAt(at - vec2(0.0, 1.0), z) < uRain.y) pool = lit * 0.45; // the far bank throws a line of shade
       else if (lowAt(at + vec2(0.0, 1.0), z) < uRain.y) pool = mix(pool, uSkyPale, 0.4); // the near edge catches the sky
       lit = pool;
-    } else if (kind > 1.5) { if (glint.a > 0.0) lit = mix(lit, glint.rgb / glint.a * 230.0, min(0.6, glint.a * 0.8)); }
+    } else if (kind > 1.5) { if (kind < 2.5 && uRain.x < 0.05) lit = mix(lit, vec3(144.0, 218.0, 254.0), 0.7 * starAt(at)); if (glint.a > 0.0) lit = mix(lit, glint.rgb / glint.a * 230.0, min(0.6, glint.a * 0.8)); }
     else lit = mix(lit, uSkyPale, rain.y * 0.6);
     lit += mist * uAir.z * vec3(41.0, 48.0, 58.0);
     lit = mix(lit, uLift * 2.0 + uTint * 0.42 + vec3(20.0, 26.0, 44.0), min(0.7, deep * 0.6 * uAir.z));

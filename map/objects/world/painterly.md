@@ -22,14 +22,14 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `turn.ts`: turned things. Whatever places a part of a picture (blocking, lights, effects, layers, shadow) must go through it
 - `parts.ts`: where something stands and what it goes in front of, for editor and game. A masked picture stands in up to three parts: `under`, `rest` and `over`
 - `effects.ts`: smoke, sparks, fireflies and drops from library assets
-- `glow.ts`: the lamps that library assets carry
+- `glow.ts`: the lamps that library assets carry, and the windows and flames that shine by themselves
 - `poses.ts`: one sheet with every plant in every bend, and the library's pictures
 - `soil.ts`, `slabs.ts`, `river.ts`: the ground on tile corners, and the land as pictures in order
 - `land.ts`: the land and its puddles in squares of 32 × 32 tiles, made when they come into view and again when they change
 - `src/world/near.ts`: finds what is drawn in a part of the picture, for things and tiles
 - `layers.ts`: small plants under whoever walks, but over the stump or tree they grow in front of
 - `stage.ts`, `glsl.ts`, `moment.ts`: the drawing, and what it needs to know about one moment
-- `sky.ts`, `presets.json`: the light by the hour, exact at the four approved hours
+- `sky.ts`, `presets.json`: the light by the hour, on the ground and on what stands. At 20:30 the art is left as it was painted
 - `air.ts`, `drops.ts`: beams, mist and fireflies that are placed; rain and spray
 - `puddles.ts`: where rain gathers. The shader shows it, and `drops.ts` asks it where feet splash
 - `leaves.ts`: leaves that come off the trees and blow away, in the editor and the game. How one falls is in `src/nature/leafFall.ts`
@@ -52,8 +52,9 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** the leaves of the first, top-down levels too, if `src/nature/leafFall.ts` changes.
 - **Does not hit:** Valley, Summer and the first Twilight look.
 - **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
+- **Hits:** the squad and dogs in only one of editor and game, if `standing` in `glsl.ts` changes without `tintOn` in `moment.ts`.
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/puddles.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/puddles.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`

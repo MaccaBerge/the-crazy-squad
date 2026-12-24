@@ -25,7 +25,7 @@ export const isPlaced = (k: string) => (PLACED as readonly string[]).includes(k)
 /** How light it is inside a building before any lamp. */
 export const brightness = (r: Room) => seg('roomlight', r.light, [['bright', 'Bright'], ['dim', 'Dim'], ['dark', 'Dark']], 'Light in the room');
 
-const SKY_NAMES = ['Dawn', 'Day', 'Twilight', 'Night'], PAINTERLY_MOOD: Partial<Record<Dial, string>> = { haze: 'Mist', beams: 'Light shafts' };
+const SKY_NAMES = ['Dawn', 'Day', 'Evening', 'Twilight', 'Night'], PAINTERLY_MOOD: Partial<Record<Dial, string>> = { haze: 'Mist', beams: 'Light shafts' };
 
 /** The light of the whole level: the hour first, and the mood laid over it folded away. */
 export function skyPanel(o: Options, { light, look }: Level): string {

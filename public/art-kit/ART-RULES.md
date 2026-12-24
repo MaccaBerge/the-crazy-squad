@@ -116,7 +116,7 @@ What blocks `[a, b]` tiles covers a diamond that is (a + b) × 16 px wide and (a
 
 ### Things that give light
 
-Draw the lamp or the flame as it looks when lit, but no glow round it. Then say where the light comes from, and the game lights the ground when it is dark:
+Draw the lamp or the flame as it looks when lit, but no glow round it. Windows, flames and lamps in the bright yellows and oranges (`#FC9831`, `#FCC549`, `#FEEE80`) glow in the dark by themselves on buildings, and on props named for their light. To choose the light yourself, say where the light comes from, and the game lights the ground when it is dark:
 
 ```json
 "lights": [{ "at": [31, 14], "colour": "amber", "reach": 92, "bright": 100 }]
