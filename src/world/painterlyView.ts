@@ -30,7 +30,7 @@ import type { AirSpot } from './painterly/air';
 import { Drops, fallMist } from './painterly/drops';
 import { effectDots, effectsOn, REACH, type Placed } from './painterly/effects';
 import { haloOf, lampsOn, shines } from './painterly/glow';
-import { airSpot, glowAt, glowPower, PLAIN_AIR, poolsOf, tintOn } from './painterly/moment';
+import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf, tintOn } from './painterly/moment';
 import { layered } from './painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type LeafDot, type Spot } from './painterly/leaves';
 import { andLater, flora, FLORA_IDS, INK, type Flora, type FloraId } from './painterly/pack';
@@ -44,7 +44,7 @@ import { boxOf, framed, turned } from './painterly/turn';
 import { layerAt, layOut, loopStep, paintPoses, poseCut, POSE_PAD, POSE_SHEET, windPose, yields } from './painterly/poses';
 import { airAt } from './painterly/sky';
 import { FLAT } from './painterly/slabs';
-import { Stage, type Moment, type Quad, type View } from './painterly/stage';
+import { Stage, type Moment, type PoolOfLight, type Quad, type View } from './painterly/stage';
 
 const FADED = 0.4; // what hides the active character goes this see-through
 const STANDING = 10, KEY_SCALE = 1e-6; // as in IsoView; small plants lie just over flat ground
@@ -472,7 +472,7 @@ export class PainterlyView {
       const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), blows = windFrame(elapsed, wind), breeze = blows(view.x + view.w / 2, view.y + view.h / 2);
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
       this.leaves.step(dt, this.grid, view, leaves ? this.crowns.in(rectAt(view, 200)) : [], blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view));
-      const near = enabled && this.lamps.size ? this.lamps.in(rectAt(view, 400)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps);
+      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps);
       for (const z of this.zones) if (z.kind === 'air-flies' && Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius) dots.push(...glowAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
       lamps.forEach((p, i) => { if (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260) dots.push(...haloOf(near[i], p)); });
@@ -556,10 +556,10 @@ export class PainterlyView {
   private drawOver() { this.stage.drawSprites(this.flying); }
 
   /** The light of the hour and of the lamps on one of Phaser's own sprites, as a tint over the one it has. A flash of white stays white. */
-  private shed(body: Body, z: number) {
+  private shed(body: Body, z: number, lamps: Near<PoolOfLight>) {
     const had = this.tinted.get(body), own = had && had.now === body.tintTopLeft ? had.own : body.tintTopLeft;
     if (body.tintMode === Phaser.TintModes.FILL) return void this.tinted.delete(body);
-    const now = multiply(own, tintOn(this.moment.air, this.moment.lamps, { x: body.x - this.origin.x, y: body.y - this.origin.y, z }));
+    const x = body.x - this.origin.x, y = body.y - this.origin.y, now = multiply(own, tintOn(this.moment.air, lamps.in({ left: x, right: x, top: y + z, bottom: y + z }), { x, y, z }));
     if (now !== body.tintTopLeft) body.setTint(now);
     this.tinted.set(body, { own, now });
   }
@@ -569,8 +569,11 @@ export class PainterlyView {
     const start = probe.enabled ? performance.now() : 0, { scene, origin, layers } = this, v = this.seen(80), list: Quad[] = [], keys: number[] = [], extra: { q: Quad; key: number }[] = [];
     (this.casting = []), (this.mirrored = []), (this.ready = false);
     if (!this.stage.settled(v, this.moment.pool)) this.outside(() => this.stage.look(v, this.moment.pool));
+    const lamps = new Near<PoolOfLight>(); // by the ground they light
+    for (const l of this.moment.lamps) if (l.power > 0) lamps.add(l, { left: l.x - l.reach, right: l.x + l.reach, top: l.y + l.z - l.reach / 2, bottom: l.y + l.z + l.reach / 2 });
     for (const [body, z] of this.casters) {
-      this.shed(body, z);
+      if (body.x - origin.x < v.x - 100 || body.x - origin.x > v.x + v.w + 100 || body.y - origin.y < v.y - 100 || body.y - origin.y > v.y + v.h + 100) continue; // a level can have hundreds of lamps
+      this.shed(body, z, lamps);
       if (!body.visible || !body.alpha || !body.active) continue;
       const f = body.frame, tex = f.source.glTexture?.webGLTexture, x = Math.round(body.x - origin.x), y = Math.round(body.y - origin.y);
       if (!tex || x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h) continue;
