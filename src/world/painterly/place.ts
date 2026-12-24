@@ -33,7 +33,7 @@ export function touched(blockers: readonly Vec[]): Vec[] {
 /** What it blocks in the game, on the height of the ground its foot stands on. */
 export function trunksOf(grid: IsoGrid, id: FloraId, t: Planted): Trunk[] {
   const a = flora(id), p = placed(a, t), z = surfaceZ(grid, p.x, p.y);
-  return p.blockers.map((b) => ({ ...b, z, height: a.height }));
+  return p.blockers.map((b) => ({ ...b, z, height: a.height, ...(a.card ? { round: true } : {}) }));
 }
 
 /** How far from the middle of its tile a level of format 12 could have it. */

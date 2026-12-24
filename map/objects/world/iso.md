@@ -33,6 +33,7 @@ so collision and AI stay square-grid maths and height is data.
 ## If you change this
 
 - **Hits:** ground that was taken away (`HOLE`, `isHole`) is still a tile, with height 0. Whatever draws, lands on or walks over tiles has to ask for it.
+- **Hits:** `roundGap` is how close feet come to what the art library blocks. `way.ts` (`hitsRound`, for the editor's check of the way), `actions.ts` (leaning on a thing to push it) and `shutIn` in `mask.ts` count with the same 8 px. Trees, lamps and cabins still meet the wide feet.
 - **Hits:** `LevelScene.createIso` (the `?map=iso` level) and its tests in `src/world/iso.test.ts`.
 - **Does not hit:** Tiled terrain in `LevelScene.createTopDown`. Both paths share party state, movement speeds, animations and the HUD.
 

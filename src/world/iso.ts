@@ -140,7 +140,16 @@ export function stairPace(g: IsoGrid, p: Vec, want: Vec, got: Vec): number {
 }
 
 type Feet = { w: number; h: number };
-export type Trunk = Vec & { z: number; height?: number }; // height: how high it blocks sight and shots; unset: a tree's 32
+export type Trunk = Vec & { z: number; height?: number; round?: boolean }; // height: how high it blocks sight and shots; unset: a tree's 32. round: feet are a circle to it (`roundGap`)
+
+/**
+ * How far feet at `p` are from a circle that something from the art library blocks, in px. Below 0 there is no room. Feet are
+ * wider than they are deep, so an opening of 20 px let the squad through when it lay along y, and not when the same thing was
+ * flipped and it lay along x. To these feet are round, so an opening is as wide whichever way it faces: 16 px between the middles.
+ */
+export const roundGap = (p: Vec, t: Vec) => Math.hypot(t.x - p.x + SOLE, t.y - p.y + SOLE) - 8;
+/** Their middle is this far up on both axes, the same for both ways round. */
+const SOLE = 1.5;
 
 const byTile = new WeakMap<readonly Trunk[], { count: number; tiles: Map<number, Trunk[]> }>();
 const NONE: readonly Trunk[] = [];
@@ -177,8 +186,8 @@ export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[
     for (let x = Math.floor(left / TILE); x <= Math.floor((right - 0.001) / TILE); x++)
       if (!reachable(g, cx, cy, x, y)) return false;
   const z = surfaceZ(g, p.x, p.y);
-  return !trunksNear(trunks, p).some(t => Math.abs(t.z - z) <= 1 &&
-    Math.hypot(Math.max(left - t.x, 0, t.x - right), Math.max(top - t.y, 0, t.y - p.y)) < 5);
+  return !trunksNear(trunks, p).some(t => Math.abs(t.z - z) <= 1 && (t.round ? roundGap(p, t) < 0 :
+    Math.hypot(Math.max(left - t.x, 0, t.x - right), Math.max(top - t.y, 0, t.y - p.y)) < 5));
 }
 
 /** Resolve the displacement Arcade already integrated. Short steps keep dashes and

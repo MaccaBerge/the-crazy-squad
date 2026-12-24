@@ -8,7 +8,7 @@ import { outlineOf } from '../../library/shapes';
 import type { Vec } from '../../movement';
 import { LINE } from '../story';
 import { TILE } from '../constants';
-import { isHole, surfaceZ, tileAt, type IsoGrid, type Trunk } from '../iso';
+import { isHole, roundGap, surfaceZ, tileAt, type IsoGrid, type Trunk } from '../iso';
 import type { Sprout } from './groves';
 import { andLater, FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 import { placed, touched } from './place';
@@ -38,7 +38,7 @@ export interface Outcome { was: FloraId; now?: FloraId; gift?: Gift }
 
 /** The feet of someone, `w` wide and `h` deep, with the middle of their front edge at (x, y). */
 export interface Feet extends Vec { w: number; h: number }
-const gapTo = (f: Feet, p: Vec) => Math.hypot(Math.max(0, Math.abs(p.x - f.x) - f.w / 2), Math.max(0, f.y - f.h - p.y, p.y - f.y)) - TRUNK;
+const gapTo = (f: Feet, p: Vec) => roundGap(f, p); // only what comes from the library can do anything
 
 /** What can be done with this. Something nobody bumps into can't be pushed. */
 export const actionOf = (a: Flora): Action | undefined => { const act = a.card?.action; return act?.does === 'push' && !a.collision.length ? undefined : act; };
