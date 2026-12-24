@@ -392,7 +392,8 @@ export class PainterlyView {
     if (this.footprint.visible) {
       const corners = [[-1, 0], [1, 0], [1, -1], [-1, -1]].map(([dx, dy]) => { const x = pos.x + dx * (body.w / 2 - 0.001), y = pos.y + dy * body.h; return new Phaser.Math.Vector2(this.at(x, y, surfaceZ(this.grid, x, y))); });
       this.footprint.clear().lineStyle(1, 0x68ffff).strokePoints(corners, true);
-      for (const t of this.trunks) { const p = this.at(t.x, t.y, t.z); this.footprint.lineStyle(1, 0xff8d78, 0.9).strokeEllipse(p.x, p.y, 14, 7); }
+      this.footprint.lineStyle(1, 0xff8d78, 0.9);
+      for (const t of this.trunks) { const p = this.at(t.x, t.y, t.z); if (t.shape) this.footprint.strokePoints(t.shape.edge.map(([x, y]) => new Phaser.Math.Vector2(this.at(t.x + x, t.y + y, t.z))), true); else this.footprint.strokeEllipse(p.x, p.y, 14, 7); }
     }
     this.pos = pos;
     const { x, y, depth } = this.projectFeet(pos), z = surfaceZ(this.grid, pos.x, pos.y);

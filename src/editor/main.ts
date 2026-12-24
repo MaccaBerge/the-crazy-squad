@@ -15,6 +15,7 @@ import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
+import { trace } from './blockLines';
 import { Camera, glide, swipe } from './camera';
 import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, type Moved } from './group';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
@@ -651,11 +652,11 @@ function run(art: Art) {
   /** What nobody walks through of a plant, a stone or a log. */
   function rings(origin: Vec, t: Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy' | 'flip' | 'turn'>) {
     if (!isSolidFlora(t.kind)) return;
-    const r = 5 * Math.SQRT2 * cam.scale, z = (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP;
+    const z = (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP;
     for (const b of standing(flora(t.kind), t).blockers) {
-      const p = project(b.x, b.y, z);
-      ctx.beginPath(), ctx.ellipse(origin.x + p.x * cam.scale, origin.y + p.y * cam.scale, r, r / 2, 0, 0, 7);
-      for (const [colour, width] of [['#241520', 4], ['#ffd75e', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
+      const line = new Path2D();
+      trace(line, b, (x, y) => { const p = project(x, y, z); return [origin.x + p.x * cam.scale, origin.y + p.y * cam.scale]; });
+      for (const [colour, width] of [['#241520', 4], ['#ffd75e', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke(line);
     }
   }
   let guarded: { name: string; mine: Set<number>; rest: number[] } | undefined;

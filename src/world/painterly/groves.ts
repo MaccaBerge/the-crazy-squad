@@ -3,7 +3,7 @@
 // it can be grown again. Rules from Phase 5E. No Phaser.
 
 import { tileAt, type IsoGrid } from '../iso';
-import { FLORA, flora, floats, headOf, looksOf, MATERIALS, type FloraId } from './pack';
+import { blocks, FLORA, flora, floats, headOf, looksOf, MATERIALS, type FloraId } from './pack';
 import { originX, placed, touched, type Planted } from './place';
 import { materialOf } from './soil';
 
@@ -28,7 +28,7 @@ function added(): { id: FloraId; weight: number }[][][] {
   for (const a of FLORA.values()) {
     const grows = a.card?.grows;
     if (!grows || a.card!.retired || floats(a.id) || headOf(a.id) !== a.id) continue;
-    for (const m of grows.on) out[MATERIALS.indexOf(m)][a.collision.length ? 2 : a.category === 'detail' ? 0 : 1].push({ id: a.id, weight: grows.often / 100 });
+    for (const m of grows.on) out[MATERIALS.indexOf(m)][blocks(a) ? 2 : a.category === 'detail' ? 0 : 1].push({ id: a.id, weight: grows.often / 100 });
   }
   return out;
 }

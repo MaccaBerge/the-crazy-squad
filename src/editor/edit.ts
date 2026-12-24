@@ -5,6 +5,7 @@ import { CABIN, footprint, isPlant, isWide, MAX_HEIGHT, makeTile, type Level, ty
 import { writePlant } from '../world/plants';
 import { isTree } from '../world/valleyNature';
 import { hasOffset, isLoose, offOf, onTile, sharesTile, spotOf } from '../world/offGrid';
+import { apart, gap } from '../world/blocks';
 import { TILE } from '../world/constants';
 import { footOf, solidOn } from '../world/way';
 import { isSound } from '../world/levelSound';
@@ -211,14 +212,14 @@ function clash(a: Thing, b: Thing): string | undefined {
   if (a.kind === b.kind && isLoose(a.kind) && close) return 'There is one here already';
   if (isThin(a.kind) || isThin(b.kind) || (isDetail(b.kind) && !isDetail(a.kind))) return; // grass and pebbles make room for whatever is bigger
   const here = 'Something is already here';
-  if (isWide(a.kind) && isWide(b.kind)) return solid(a).some((m) => solid(b).some((n) => Math.hypot(m.x - n.x, m.y - n.y) < 8)) ? here : undefined; // big things may stand wall to wall
-  if (isWide(a.kind) !== isWide(b.kind)) { const [wide, t] = isWide(a.kind) ? [a, b] : [b, a]; if (isLoose(t.kind) && t.kind !== 'cabin') { const at = footOf(t); return solid(wide).some((m) => Math.hypot(m.x - at.x, m.y - at.y) < 7) ? here : undefined; } }
+  if (isWide(a.kind) && isWide(b.kind)) return solid(a).some((m) => solid(b).some((n) => apart(m, n, 0) < -2)) ? here : undefined; // big things may stand wall to wall
+  if (isWide(a.kind) !== isWide(b.kind)) { const [wide, t] = isWide(a.kind) ? [a, b] : [b, a]; if (isLoose(t.kind) && t.kind !== 'cabin') { const at = footOf(t); return solid(wide).some((m) => gap(m, at.x, at.y) < 2) ? here : undefined; } }
   const free = (t: Thing) => isLoose(t.kind) && t.kind !== 'cabin';
   if (free(a) && free(b)) return close || (!sharesTile(a.kind) && !sharesTile(b.kind) && a.x === b.x && a.y === b.y) ? here : undefined; // what is picked up or opened is known by its tile
   for (const [home, t] of [[a, b], [b, a]]) if (home.kind === 'cabin' && free(t)) return within(home, t) ? here : undefined;
   return footprint(a).some(([i, j]) => footprint(b).some(([x, y]) => i === x && j === y)) ? here : undefined;
 }
-/** The middles of what is solid about something from the library. */
+/** What is solid about something from the library. */
 const solid = (t: Thing) => placed(flora(t.kind as FloraId), t).blockers;
 /** Does it stand inside the walls of a cabin? */
 function within(home: Thing, t: Thing) {
@@ -265,7 +266,7 @@ export const ONLY_ONE: readonly Placeable[] = ['start', 'mat'];
 /** Small plants and pebbles make room for what now stands on them. */
 export function makeRoom(l: Level, t: Thing) {
   if (isThin(t.kind) || isDetail(t.kind)) return;
-  const p = spotOf(t), gone = (o: Thing) => { if (o === t || !isDetail(o.kind)) return false; const q = spotOf(o); return t.kind === 'cabin' ? within(t, o) : isWide(t.kind) ? solid(t).some((m) => Math.hypot(m.x - q.x, m.y - q.y) < 7) : isLoose(t.kind) ? Math.hypot(p.x - q.x, p.y - q.y) < 5 : o.x === t.x && o.y === t.y; };
+  const p = spotOf(t), gone = (o: Thing) => { if (o === t || !isDetail(o.kind)) return false; const q = spotOf(o); return t.kind === 'cabin' ? within(t, o) : isWide(t.kind) ? solid(t).some((m) => gap(m, q.x, q.y) < 2) : isLoose(t.kind) ? Math.hypot(p.x - q.x, p.y - q.y) < 5 : o.x === t.x && o.y === t.y; };
   if (l.things.some(gone)) l.things = l.things.filter((o) => !gone(o));
 }
 

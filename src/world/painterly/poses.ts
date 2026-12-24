@@ -5,7 +5,7 @@
 import type { Vec } from '../../movement';
 import { cutIn, layersIn, maskOf, type Layer } from '../../library/mask';
 import { findGlows, shines } from './glow';
-import { FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
+import { blocks, FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 
 export const POSES = 3; // to either side
 const PAD = 5, WIDE = 2048;
@@ -13,7 +13,7 @@ const PAD = 5, WIDE = 2048;
 /** How many px the top of a plant moves at the furthest pose. Trunks hardly give, grass a lot. */
 const bend = (a: Flora) => (!a.wind ? 0 : Math.min(PAD, (a.canopy ? 2 : a.category === 'detail' ? 4 : 3) * (a.card?.bend ?? 100) / 100));
 /** Does it give way to feet? What grows on the ground and can be walked through. */
-export const yields = (a: Flora) => a.wind && !a.collision.length;
+export const yields = (a: Flora) => a.wind && !blocks(a);
 /** The pictures it has: bent to the left and the right, or the steps of its loop. */
 const steps = (a: Flora) => (a.wind ? Array.from({ length: 2 * POSES + 1 }, (_, i) => i - POSES) : Array.from({ length: a.card?.frames ?? 1 }, (_, i) => i));
 

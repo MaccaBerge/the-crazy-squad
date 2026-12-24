@@ -60,9 +60,7 @@ describe('ground that is solid in more than one place, and light', () => {
     const { card } = readCard({ ...oak, group: 'prop', ...tent, lights: [{ at: [40, 20] }, { at: [1, 1], colour: 'blue', reach: 40, bright: 50, steady: true, always: true }] });
     expect(card).toMatchObject({ blocks: [4, 4], solid: tent.solid, lights: [{ at: [40, 20], colour: 'amber', reach: 92, bright: 100, steady: false, always: false }, { colour: 'blue', always: true }] });
     expect(readCard(JSON.parse(cardText(card!))).card).toEqual(card);
-    const all = toFlora(card!).collision;
-    expect(all.some(([x, y]) => x > 0 && y > 0)).toBe(false); // the open part
-    expect(all.length).toBeGreaterThan(6);
+    expect(toFlora(card!)).toMatchObject({ shapes: tent.solid, wide: true });
   });
   it('says what is wrong with them', () => {
     expect(wrong({ solid: [] })).toContain('Leave it out');

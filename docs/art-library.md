@@ -34,7 +34,8 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | `src/editor/artDialog.ts`, `artScene.ts` | the window, and the scene in it |
 | `src/editor/snap.ts` | what lines up while something is dragged |
 | `src/editor/artHistory.ts` | undo and redo in the window |
-| `src/library/shapes.ts` | the shapes that block, and the circles the game makes of them |
+| `src/library/shapes.ts` | the shapes that block |
+| `src/world/blocks.ts` | how far feet, shots and looks are from those shapes, exactly as they were drawn |
 | `src/library/mask.ts`, `src/world/painterly/within.ts` | what is marked on the picture, and who is in front, inside or behind |
 | `src/editor/artWalker.ts` | Marcus in the picture, to try it |
 | `src/editor/shapeTool.ts` | taking hold of a shape and changing it, the ready-made ones |
@@ -86,7 +87,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 |---|---|
 | Basics | name, kind, words. Whether the Nature brush plants it, on what ground, how often and how far apart |
 | How it stands | lying flat, floating, moving in the wind and how much, whether it may be flipped, the length and the direction of its shadow. In this section and in Basics the cross where it stands is dragged, and drawn shapes and lights stay where they are on the picture (in a level, the picture is dragged) |
-| Blocking | up to 8 shapes nobody walks through: blocks, rounds, areas and walls, where any point can be rounded. Ready-made ones, drawn point by point, or fitted to the drawing. Corners, sides and points are dragged. To what comes from the library feet are round, so a doorway is as wide whichever way a building is flipped or turned |
+| Blocking | up to 8 shapes nobody walks through: blocks, rounds, areas and walls, where any point can be rounded. Ready-made ones, drawn point by point, or fitted to the drawing. Corners, sides and points are dragged. What is drawn is what blocks, to the px, and View > What blocks shows the same line in a level. To what comes from the library feet are round, so a doorway is as wide whichever way a building is flipped or turned |
 | In front and behind | whether the squad can walk into it. Then it has a floor, up to 4 shapes on the ground, and up to 8 shapes on the picture mark what is behind whoever is inside. Also whether it goes see-through, on from the start |
 | Light, effects and sound | up to 4 lights: where, colour, reach, strength, flicker, by day too. Up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
 | Actions | what the squad can do with it: break, open, push, read or pick up. How many blows it takes, what it gives, and which asset it turns into |

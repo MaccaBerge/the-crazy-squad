@@ -43,6 +43,6 @@ describe('shapes nobody walks through', () => {
     const big: Solid = { round: [-4, -4, 4, 4] }, from = performance.now();
     expect(circlesIn(big).length).toBeLessThan(420);
     expect(performance.now() - from).toBeLessThan(100);
-    expect(toFlora(readCard({ ...base, solid: [{ round: [-0.3, -0.3, 0.3, 0.3] }] }).card!).collision).toHaveLength(1);
+    expect(toFlora(readCard({ ...base, solid: [{ round: [-0.3, -0.3, 0.3, 0.3] }] }).card!).wide).toBe(false);
   });
 });
