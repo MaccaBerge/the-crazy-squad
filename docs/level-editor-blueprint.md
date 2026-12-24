@@ -301,8 +301,9 @@ The same keys as in the art library:
 ## Erasing
 
 - **The ring is what it reaches, and red is what goes**, before the click. At its smallest it takes the one thing that is pointed at.
+- **Shift changes its size without the panel**: hold it and drag up for bigger, down for smaller, with one finger pressed or two fingers swiping (a wheel does too). The ring stays where it is and nothing is erased. What a trackpad rolls on after the fingers left never moves the view (`SizeSwipe` in `brushSize.ts`).
 - **A thing goes when its foot is in the ring**, not its leaves. A building goes when the ring touches any part of it.
-- **Only some** lists the kinds there are in the level, with how many. What is not chosen stays, and is looked past. ⌥ click chooses only the kind under the pointer.
+- **Only some** lists the kinds there are in the level, with how many. What is not chosen stays, and is looked past. Deselect all at the top lets go of every kind at once. ⌥ click chooses only the kind under the pointer.
 - **Ground leaves a hole.** What stands on it goes too, but for light, sounds and the squad's start, which keeps its tile. Nobody can walk or stand there; shots pass over. Painting any ground with Land fills it, as high as the land beside it. Inside a building it takes up the floor.
 - **In the file** a hole is a space in `ground`, and the level is format 21, so an older editor or game refuses it. Without holes nothing changed.
 
