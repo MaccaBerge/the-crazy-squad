@@ -1687,8 +1687,9 @@ function run(art: Art) {
   });
   addEventListener('keyup', (e) => { if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
   addEventListener('blur', () => { (space = choosing = false), (view.style.cursor = ''), redraw(); });
-  // A clicked button hands the keyboard back to the level, so Space and the shortcuts keep working.
-  document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement) b.blur(); });
+  // A clicked button hands the keyboard back to the level, so Space and the shortcuts keep working. The library's
+  // pictures keep it, for the arrow keys.
+  document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement && !b.closest('.artlist')) b.blur(); });
 
   // ---------- go ----------
   let last = -1;
