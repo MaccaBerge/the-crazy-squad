@@ -12,7 +12,7 @@ import { LAMP_COLOURS } from '../world/lighting';
 import { boxRound, GROUND, PICTURE, pointsOf, type Grip } from './shapeTool';
 import { boundsOf, type Pixels } from '../library/picture';
 import type { Vec } from '../movement';
-import { PRESETS } from '../world/painterly/sky';
+import { NIGHT, TWILIGHT } from '../world/painterly/sky';
 import type { Art } from './art';
 import type { Choice } from './choice';
 import type { Guides } from './snap';
@@ -26,7 +26,7 @@ export type Backdrop = 'dark' | 'grey' | 'light';
 const BACKDROPS: Record<Backdrop, [string, string, string]> = { dark: ['#1d1e20', '#26282b', '#ffffff1c'], grey: ['#5d6066', '#666a70', '#00000030'], light: ['#d8d9d6', '#e4e5e2', '#00000026'] };
 const ZOOMS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24, 32];
 const SIZE = 18, MID = 9, TILE = 16;
-export const HOURS: Record<SceneHour, number> = { day: 13, evening: PRESETS[2].hour, night: PRESETS[3].hour };
+export const HOURS: Record<SceneHour, number> = { day: 13, evening: TWILIGHT.hour, night: NIGHT.hour };
 
 /** Where the pointer is: px from the foot as the picture was drawn, the ground there in tiles from the foot, the px of the picture, and how many px still count as a hit. */
 export interface Held { x: number; y: number; tile: [number, number]; on: [number, number]; near: number; /** Shift is held. */ even: boolean; /** ⌥ or Alt is held: finer steps. */ fine: boolean; /** ⌘ or Ctrl is held: it chooses. */ add: boolean }

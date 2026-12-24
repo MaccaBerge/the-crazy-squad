@@ -8,6 +8,7 @@ import { surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
 import { isDog, walls, type Level, type Thing } from './levelFile';
 import { isLight } from './lighting';
 import { isAir } from './painterly/air';
+import { glowsOf } from './painterly/glow';
 import { flora, floats, isFlora, isSolidFlora, isUnknown, MISSING } from './painterly/pack';
 import { placed, touched } from './painterly/place';
 import { bridgeRunsNorth, findFalls } from './tileLook';
@@ -107,7 +108,7 @@ export function* closerSteps(l: Level, way: Way, routes: DogRoute[]): Slices<Fin
   yield;
   const onTop = plants.filter((t) => isFlora(t.kind) && isSolidFlora(t.kind) && touched(placed(flora(t.kind), t).blockers).some((c) => busy.has(c.y * g.w + c.x)) && !astray.has(t));
   tell(many(onTop.length, 'A trunk or a boulder crowds a start, an exit, a dog, stairs or a bridge.', '# trunks or boulders crowd a start, an exit, a dog, stairs or a bridge.'), 'plant', onTop.map(spot));
-  for (const [list, most, name] of [[things.flatMap((t) => (isLight(t.kind) ? [t] : isFlora(t.kind) ? (flora(t.kind).card?.lights ?? []).map(() => t) : [])), LAMPS_AT_ONCE, 'lamps'], [things.filter((t) => isAir(t.kind) && t.kind !== 'air-flies'), ZONES_AT_ONCE, 'light and mist spots']] as const) {
+  for (const [list, most, name] of [[things.flatMap((t) => (isLight(t.kind) ? [t] : isFlora(t.kind) ? glowsOf(flora(t.kind)).map(() => t) : [])), LAMPS_AT_ONCE, 'lamps'], [things.filter((t) => isAir(t.kind) && t.kind !== 'air-flies'), ZONES_AT_ONCE, 'light and mist spots']] as const) {
     const group = crowd(list);
     if (group.length > most) tell(`${group.length} ${name} can be on screen together. Only the nearest ${most} are drawn.`, 'crowd', [spot(group[0])]);
   }

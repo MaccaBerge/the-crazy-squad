@@ -6,6 +6,7 @@ import { STEP } from '../world/iso';
 import { MAX_HEIGHT, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import type { Rect } from '../world/near';
 import { isAir } from '../world/painterly/air';
+import { shines } from '../world/painterly/glow';
 import { FLORA, isFlora } from '../world/painterly/pack';
 
 const CELL = 128, HIGH = MAX_HEIGHT * STEP; // px of the level a side; how far up the screen high land lifts what stands on it
@@ -18,7 +19,7 @@ function sortOf(kind: ThingKind): number {
   if (isAir(kind)) return AIRY;
   if (!isFlora(kind)) return (isLight(kind) ? LIT : 0) + (kind === 'start' || kind === 'exit' || kind === 'mat' ? SIGN : 0);
   const a = FLORA.get(kind);
-  return PLAIN + (a?.card?.lights ? LIT : 0) + (a?.card?.effects ? WORKS : 0);
+  return PLAIN + (a && shines(a) ? LIT : 0) + (a?.card?.effects ? WORKS : 0);
 }
 
 /** Where each thing stood when it was made. A few that moved since, or came after, are kept beside it. */

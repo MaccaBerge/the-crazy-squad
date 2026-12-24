@@ -15,9 +15,12 @@ import { FLAT, type LandSheet, type Slab } from './slabs';
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
 export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number } // foot in projected px
 export interface Ring { x: number; y: number; r: number; strength: number }
-export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; rings: readonly Ring[] }
+export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[] }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
-export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; alpha?: number; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
+export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
+/** `stands`: as everything does. `shines`: its windows and flames glow in the dark. `lives`: someone, who never gets so dark that one loses sight of them. */
+export const TAKES = { stands: 5, shines: 6, lives: 7 } as const;
+export type Takes = keyof typeof TAKES;
 /** A small rectangle in a Squad 64 colour. */
 export interface Dot { x: number; y: number; w: number; h: number; c: number; a: number }
 /** Slabs that lie at one depth, one after the other in the buffer. The flat ground (depth FLAT) is drawn square by square instead. */
@@ -82,6 +85,7 @@ export class Stage {
   private readonly fades = new Float32Array(SPRITES * 4);
   private readonly max: number | undefined;
   private shadeView: View = { x: 0, y: 0, w: 1, h: 1 };
+  private burning: readonly PoolOfLight[] = []; // the lamps that light this frame
   private tallest = 0;
   private lit = false;
   runs: Run[] = [];
@@ -166,7 +170,8 @@ export class Stage {
       const [sw, sh] = SIZES[s.sheet], sheet = SHEET_NUMBER[s.sheet];
       for (let c = 0; c < 4; c++) {
         const px = (c & 1) * s.w, py = (c >> 1) * s.h;
-        (out[n++] = s.x + px), (out[n++] = s.y + py), (out[n++] = (s.sx + (s.flip ? s.w - px : px)) / sw), (out[n++] = (s.sy + py) / sh), (out[n++] = sheet), (out[n++] = s.kind);
+        (out[n++] = s.x + px), (out[n++] = s.y + py), (out[n++] = (s.sx + (s.flip ? s.w - px : px)) / sw), (out[n++] = (s.sy + py) / sh), (out[n++] = sheet), (out[n++] = s.kind || TAKES.stands);
+        if (!s.kind) { (out[n++] = s.z), (out[n++] = s.y + s.h), (out[n++] = s.x + s.w / 2), (out[n++] = -1), (out[n++] = 0), (out[n++] = 0); continue; } // it stands, and any lamp may reach it
         (out[n++] = s.z + s.zx * px + s.zy * py), (out[n++] = s.lo), (out[n++] = s.hi), (out[n++] = s.steps ?? 0), (out[n++] = s.phase ?? 0), (out[n++] = PASS.size / sw);
       }
     }
@@ -360,6 +365,10 @@ export class Stage {
     gl.uniform3f(p.to('uGain'), air.gain[0], air.gain[1], air.gain[2]);
     gl.uniform3f(p.to('uLift'), air.lift[0], air.lift[1], air.lift[2]);
     gl.uniform3f(p.to('uTint'), air.tint[0], air.tint[1], air.tint[2]);
+    gl.uniform4f(p.to('uStand'), air.stand[0], air.stand[1], air.stand[2], air.open);
+    gl.uniform4f(p.to('uRaise'), air.raise[0], air.raise[1], air.raise[2], m.glow);
+    gl.uniform4f(p.to('uSunlit'), air.sunlit[0], air.sunlit[1], air.sunlit[2], Math.abs(air.sun.angle) < 0.15 ? 0 : -Math.sign(air.sun.angle)); // the side the light comes from
+    gl.uniform1f(p.to('uDark'), air.dark);
     gl.uniform4f(p.to('uAir'), this.lit ? air.shade : 0, air.rays, air.fog, m.wet);
     gl.uniform1f(p.to('uSlope'), air.slope);
     const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
@@ -371,8 +380,9 @@ export class Stage {
     const zone = new Float32Array(ZONES * 4), is = new Float32Array(ZONES * 2);
     near(m.zones.filter(seen), ZONES).forEach((a, i) => (zone.set([a.x, a.y, a.radius, a.power / 100], i * 4), is.set([AIR[a.kind].zone, a.seed * 1.7], i * 2)));
     gl.uniform4fv(p.to('uZone[0]'), zone), gl.uniform2fv(p.to('uZoneIs[0]'), is);
+    this.burning = near(m.lamps.filter((l) => l.power > 0.004 && Math.abs(l.x - middle.x) < view.w / 2 + l.reach && Math.abs(l.y - middle.y) < view.h / 2 + l.reach + 60), LAMPS);
     const lamp = new Float32Array(LAMPS * 4), lampIs = new Float32Array(LAMPS * 4);
-    near(m.lamps.filter((l) => l.power > 0.004), LAMPS).forEach((l, i) => (lamp.set([l.x, l.y + l.z, l.reach, l.power], i * 4), lampIs.set([(l.colour >> 16) / 255, ((l.colour >> 8) & 255) / 255, (l.colour & 255) / 255, l.z + l.height], i * 4)));
+    this.burning.forEach((l, i) => (lamp.set([l.x, l.y + l.z, l.reach, l.power], i * 4), lampIs.set([(l.colour >> 16) / 255, ((l.colour >> 8) & 255) / 255, (l.colour & 255) / 255, l.z + l.height], i * 4)));
     gl.uniform4fv(p.to('uLamp[0]'), lamp), gl.uniform4fv(p.to('uLampIs[0]'), lampIs);
     const ring = new Float32Array(RINGS * 4);
     near(m.rings.filter((r) => r.strength > 0), RINGS).forEach((r, i) => ring.set([r.x, r.y, r.r, r.strength], i * 4));
@@ -425,13 +435,14 @@ export class Stage {
       const { tex } = list[i];
       let n = 0;
       for (; i < to && list[i].tex === tex && n < SPRITES; i++, n++) {
-        const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1;
+        const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1, wide = ((q.u1 - q.u0) / (q.w * k)) * (q.flip ? -1 : 1), tall = (q.v1 - q.v0) / (q.h * high); // one px to the right and down, in its texture
+        const across = (q.turn ? q.h : 0) * high + q.w * k, near = q.takes && this.burning.some((l) => Math.abs(q.x - l.x) < l.reach + across && Math.abs(q.y + q.z - l.y - l.z) * 2 < l.reach) ? -1 : 0;
         // Thousands of these are written for every picture, so it is done without a list for each corner.
         for (let c = 0, at = n * 4 * FLOATS; c < 4; c++, at += FLOATS) {
           const right = c & 1, low = c >> 1;
           let x = left + right * q.w * k, y = top + low * q.h * high;
           if (q.turn) { const [a, b] = turned([x - q.x, y - q.y], q.turn); (x = q.x + a), (y = q.y + b); }
-          (verts[at] = x), (verts[at + 1] = y), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = low ? q.v1 : q.v0), (verts[at + 4] = 4), verts.fill(0, at + 5, at + FLOATS);
+          (verts[at] = x), (verts[at + 1] = y), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = low ? q.v1 : q.v0), (verts[at + 4] = 4), (verts[at + 5] = q.takes ? TAKES[q.takes] : 0), (verts[at + 6] = q.z), (verts[at + 7] = q.y), (verts[at + 8] = q.x), (verts[at + 9] = near), (verts[at + 10] = wide), (verts[at + 11] = tall);
           fades[n * 4 + c] = alpha;
         }
       }
@@ -467,10 +478,10 @@ export class Stage {
   }
 
   /** One px of each Squad 64 colour, side by side, for the small things that fly about. */
-  dot(d: Dot): Quad {
+  dot(d: Dot, takes?: Takes): Quad {
     this.colours ??= this.texture(new Uint8Array(SQUAD_64.flatMap((c) => [...[1, 3, 5].map((i) => parseInt(c.replace(/^#?/, '#').slice(i, i + 2), 16)), 255])), SQUAD_64.length, 1);
     const u = (d.c + 0.5) / SQUAD_64.length;
-    return { tex: this.colours, u0: u, v0: 0.5, u1: u, v1: 0.5, w: d.w, h: d.h, ox: 0, oy: 0, x: Math.round(d.x), y: Math.round(d.y), z: 0, alpha: d.a };
+    return { tex: this.colours, u0: u, v0: 0.5, u1: u, v1: 0.5, w: d.w, h: d.h, ox: 0, oy: 0, x: Math.round(d.x), y: Math.round(d.y), z: 0, alpha: d.a, takes };
   }
 
   // ---------- the editor's own canvas ----------

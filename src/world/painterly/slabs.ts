@@ -10,7 +10,7 @@ import { groundAt } from './soil';
 import { waterAt } from './river';
 
 export type LandSheet = 'terrain-0' | 'terrain-1' | 'twilight-pass' | 'water';
-/** 0 a picture that stands and keeps its own colours, 1 ground, 2 water, 3 a waterfall: 1 to 3 take the light. */
+/** 0 a picture that stands and is lit as everything that stands, 1 ground, 2 water, 3 a waterfall. */
 export type Kind = 0 | 1 | 2 | 3;
 
 export interface Slab {
@@ -102,7 +102,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
       const north = bridgeRunsNorth(g, x, y), at = { x: p.x, y: p.y - STEP };
       pass(PASS.deck, at, { ...flat, flip: north });
       if (tileAt(g, north ? x - 1 : x, north ? y : y - 1)?.ground !== 'bridge') pass(PASS.farRail, at, { ...flat, flip: north });
-      // The rail in front stands before whoever crosses, so it is sorted with them and keeps its own colours.
+      // The rail in front stands before whoever crosses, so it is sorted with them and lit like them.
       if (tileAt(g, north ? x + 1 : x, north ? y : y + 1)?.ground !== 'bridge')
         pass(PASS.nearRail, at, { ...level(high), flip: north, kind: 0, depth: north ? sortKey((x + 1) * TILE, cy, high + 0.1) : sortKey(cx, (y + 1) * TILE, high + 0.1) });
     }

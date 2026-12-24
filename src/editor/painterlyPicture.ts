@@ -9,11 +9,11 @@ import { isDog, MAX_HEIGHT, type Level, type Thing } from '../world/levelFile';
 import { leavesIn } from '../world/levelWeather';
 import { skyOf, type Sky } from '../world/turning';
 import { spotOf } from '../world/offGrid';
-import type { Lamp, LightKind } from '../world/lighting';
+import { isLight, type Lamp, type LightKind } from '../world/lighting';
 import { isAir, readAir, type AirKind } from '../world/painterly/air';
 import { effectDots, effectsOn } from '../world/painterly/effects';
-import { haloOf, lampsOn } from '../world/painterly/glow';
-import { airSpot, glowAt, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
+import { haloOf, lampsOn, shines } from '../world/painterly/glow';
+import { airSpot, glowAt, glowPower, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
 import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
@@ -192,7 +192,7 @@ export class PainterlyScreen {
 
   private quad(i: Item, cut: Cut, sy: number): Quad {
     const { img, x, y, w, h } = cut;
-    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, turn: i.turn, alpha: i.alpha, cast: i.plant?.card?.shadow };
+    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, turn: i.turn, alpha: i.alpha, takes: i.mark ? undefined : i.thing && isActor(i.thing) ? 'lives' : (i.plant ? shines(i.plant) : i.thing && isLight(i.thing.kind)) ? 'shines' : 'stands', cast: i.plant?.card?.shadow };
   }
 
   /** Draws the level where a canvas of this size shows it. `key` names the version of the level, `places` says where all is in it, `view` is what to paint: more than shows, if `place` shall be able to move it. */
@@ -239,7 +239,7 @@ export class PainterlyScreen {
     const effects = places.effects.flatMap((o) => { const a = flora(o.kind as FloraId), at = put(l.grid, a, o); return at.x > view.x - 300 && at.x < view.x + view.w + 300 && at.y > view.y - 300 && at.y < view.y + view.h + 400 ? effectsOn(a, at, o.flip, o.turn) : []; }), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
     const zones = places.airs.map((o) => airSpot(l.grid, { kind: o.kind as AirKind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind as AirKind, o.air))).filter((z) => Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius);
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
-    const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], rings: [] };
+    const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], glow: s.lit ? glowPower(l.light, phase) : 0, rings: [] };
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
@@ -248,7 +248,7 @@ export class PainterlyScreen {
     if (!s.calm) this.leaves.step(t - this.last, l.grid, view, many ? this.crowns(items) : [], wind, many), (this.last = t);
     const blown = s.calm ? [] : this.leaves.drawn(l.grid, view);
     let b = 0;
-    const until = (key: number) => { for (; b < blown.length && blown[b].key < key; b++) all.push(stage.dot(blown[b].dot)), keys.push(blown[b].key); };
+    const until = (key: number) => { for (; b < blown.length && blown[b].key < key; b++) all.push(stage.dot(blown[b].dot, 'stands')), keys.push(blown[b].key); };
     seen.forEach((i, n) => { until(i.depth), all.push(quads[n]), keys.push(i.depth); });
     until(Infinity);
     stage.drawSorted(view, all, keys);
