@@ -23,7 +23,7 @@ import { Overview } from './overview';
 import { LevelDoc } from './document';
 import { blendIn, blocked, brush, canErase, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText } from './brushSize';
-import { builtOn, choose, kindOf, kindsIn, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
+import { builtOn, choose, edgeOf, kindOf, kindsIn, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
 import { isFloor } from '../world/twilight';
 import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
@@ -616,14 +616,15 @@ function run(art: Art) {
     if (!hover) return;
     const v = drag && drag.kind !== 'size' ? undefined : goingNow();
     if (!brushing()) return outline(origin, hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : '');
-    const { grid: g } = doc.level, { x, y } = spotAt(hover), r = (o.eraser.size / 2) * TILE, n = 96;
+    const { grid: g } = doc.level;
     if (v && v.ground.length + v.built.length) border(origin, v.ground.length ? v.ground : v.built, '#ff8d78', '#d2452f66', 1.5);
     if (v?.things.length) ring(origin, round, v.things, RED, '#ff7a64');
     ctx.beginPath();
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * 2 * Math.PI, at = { x: x + r * Math.cos(a), y: y + r * Math.sin(a) }, p = project(at.x, at.y, surfaceZ(g, at.x, at.y));
+    for (const at of edgeOf(o.eraser, spotAt(hover))) {
+      const p = project(at.x, at.y, surfaceZ(g, at.x, at.y));
       ctx.lineTo(origin.x + p.x * cam.scale, origin.y + p.y * cam.scale);
     }
+    ctx.closePath();
     for (const [colour, width] of [['#241520', 4], ['#fff', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
   }
   /** The line round each of those that are chosen. A great many get a ring at their foot instead, which is quicker to draw. */
@@ -870,7 +871,7 @@ function run(art: Art) {
   /** What a click would take now. Worked out again only when the pointer, the eraser or the level is another. */
   function goingNow(): Taken | undefined {
     if (!mouse || !hover) return;
-    const e = o.eraser, at = spotAt(hover), key = [nameNow(), at.x, at.y, mouse.x, mouse.y, e.size, e.what, ...e.only].join();
+    const e = o.eraser, at = spotAt(hover), key = [nameNow(), at.x, at.y, mouse.x, mouse.y, e.size, e.shape, e.what, ...e.only].join();
     if (foreseen?.key !== key) foreseen = { key, v: going([at]) };
     return foreseen.v;
   }
@@ -899,6 +900,7 @@ function run(art: Art) {
   function eraserAct(what: string, v: string, held: boolean) {
     const e = o.eraser;
     if (what === 'eraser-size') e.size = SIZES[+v] ?? 0;
+    if (what === 'eraser-shape') (e.shape = v as Eraser['shape']), (e.size ||= 3); // one thing at a time has no shape
     if (what === 'eraser-what') e.what = v as Eraser['what'];
     if (what === 'eraser-kind') choose(e, [v as Options['thing']]);
     if (what === 'eraser-none') e.only.clear();
