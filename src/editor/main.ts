@@ -44,7 +44,11 @@ import { paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, type Item } from './picture';
 import { Outline, thingUnder } from './under';
-import { inOrder, PainterlyScreen } from './painterlyPicture';
+import { PainterlyScreen, Scene, viewOf, withOne } from './painterlyPicture';
+import { FarPicture } from './far';
+import { coloursOf, type Colours } from './small';
+import { rectAt, tilesIn } from '../world/near';
+import { goOn, type Slices } from '../slices';
 import { isAir } from '../world/painterly/air';
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
@@ -60,7 +64,10 @@ import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { WeatherScreen } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
-import { check, checkPanel, drawCheck, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
+import { heading } from './widgets';
+import { steadyCloud } from '../world/levelWeather';
+import { airAt, phaseOf } from '../world/painterly/sky';
+import { check, checkPanel, checkSteps, drawCheck, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
@@ -124,10 +131,10 @@ function run(art: Art) {
     uses: (id) => levels.reduce((n, l) => n + l.things.filter((t) => t.kind === libId(id)).length, 0),
     place: (id) => (doc.whole.look === 'painterly' && !indoors() ? inHand(libId(id)) : ($('hint').textContent = 'The art library is for levels in the Twilight look.')),
     tryOut(level, with_) { if (!playing) quiet(), setTrial(with_), (trying = true), start(writeLevel(level)); },
-    closed() { void art.painterly.restock().then(() => { (drawn = -1), refresh(); }), view.focus(); },
+    closed() { void art.painterly.restock().then(() => { repaint(), refresh(); }), view.focus(); },
   }, more, hub);
   /** The library is not what it was: the level and the tools show it. */
-  async function artShown() { await art.painterly.restock(), (drawn = wayOf = -1), (ghost = undefined), lookOver(), refresh(); }
+  async function artShown() { await art.painterly.restock(), repaint(), (wayOf = -1), (ghost = undefined), lookOver(), refresh(); }
   /** A number on a button at the top: something waits there. */
   function badge(id: string, n: number, what: string) { const b = $(id).querySelector<HTMLElement>('.badge')!; (b.hidden = !n), (b.textContent = `${n}`), b.setAttribute('aria-label', what); }
   function newArt() { const n = library.inbox.length; badge('libbtn', n, n === 1 ? '1 new picture' : `${n} new pictures`); }
@@ -218,7 +225,7 @@ function run(art: Art) {
   function sendSoon() { if (shared.signedIn && !sendTimer) sendTimer = setTimeout(() => { sendTimer = 0; void shared.now(); }, 4000); }
   /** The open level came from the project anew: undo starts over. */
   function reopen() { const at = doc.home; afresh(), (picked = undefined); if (at) { const h = doc.whole.things.find((t) => t.kind === 'cabin' && t.x === at.x && t.y === at.y && t.inside); if (h) doc.enter(h); } title(), history(), refresh(), lookOver(); }
-  function afresh() { const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next); }
+  function afresh() { far.forget(); const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next); }
   /** Whether the open level can be changed now, and what the bar over it says. */
   function holdOff() {
     const { closed, news } = shared, was = doc.frozen, stage = stageNow(), asks = !news && !!stage?.bar && stage.steps[0] === 'ready'; // someone wrote what to change
@@ -298,7 +305,7 @@ function run(art: Art) {
     levels[open] = doc.whole;
     keep(), history(), lookOver();
   }
-  function keep() { unsaved = true, clearTimeout(saveTimer), (saveTimer = setTimeout(saveNow, 400)); }
+  function keep() { unsaved = true, clearTimeout(saveTimer), (saveTimer = setTimeout(() => (drag ? keep() : saveNow()), doc.whole.grid.w * doc.whole.grid.h > AT_ONCE ? 1500 : 400)); } // a gigantic level takes longer to write
   function saveNow() {
     if (!unsaved) return;
     try {
@@ -332,60 +339,97 @@ function run(art: Art) {
   const copying = () => o.mode === 'select' && !!(o.copying.stamp || o.copying.area);
   /** Why the click that a question asked for can't be here. */
   const cant = (at: Cell) => { const t = picked, aim = o.aim; return !t || !aim ? undefined : isEnemy(t.kind) ? wrongSpot(doc.level, t, aim, at, aimed()) : wrongAim(aim, aimed()); };
-  let items: Item[] = [], drawn = -1, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
+  let items: Item[] = [], drawn = '', arts = 0, scened: { name: string; scene: Scene } | undefined, colours: Colours | undefined, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
   const redraw = () => { dirty = true; };
   const settle = (t: Thing) => { if (!calm.matches) (landed.set(t, performance.now()), (landing = performance.now() + LANDING)); };
   const squash = (now: number) => (t: Thing) => {
     const at = landed.get(t), k = at === undefined ? 1 : (now - at) / LANDING;
     return k >= 1 ? 1 : 1 + Math.sin(k * Math.PI * 2.5) * (1 - k) * 0.2 - (1 - k) * 0.25;
   };
-  const list = () => { if (drawn !== doc.version) (items = picture(doc.level, art)), (drawn = doc.version); return items; };
+  /** The version of the level and of the art, which all pictures of it go by. */
+  const nameNow = () => `${doc.version}.${arts}`;
+  /** Every picture of the level. In Painterly Twilight `scene` does the same for a part of it, which is much quicker in a big level. */
+  const list = () => { if (drawn !== nameNow()) (items = picture(doc.level, art)), (drawn = nameNow()); return items; };
+  const sceneOf = (l: Level) => new Scene(l, art, (t) => thingItems(l, art, t), scened?.scene.places);
+  const scene = () => { if (scened?.name !== nameNow() || scened.scene.level !== doc.level) scened = { name: nameNow(), scene: sceneOf(doc.level) }; return scened.scene; };
+  /** The pictures of one thing. */
+  const partsOf = (t: Thing) => () => (painterly() ? (doc.level.things.includes(t) ? thingItems(doc.level, art, t) : []) : list());
+  function repaint() { arts++, (colours = undefined), far.forget(); }
 
   /** The level as it would be with the copy put down under the pointer, worked out again when any of that changes. */
-  let ghost: { key: string; level?: Level; items: Item[] } | undefined;
+  let ghost: { key: string; level?: Level; items: () => Item[]; scene?: Scene } | undefined;
+  const ghostly = (key: string, level: Level | undefined, use?: 'preview') => { let all: Item[] | undefined; return { key, level, scene: level && painterly() ? sceneOf(level) : undefined, items: () => (all ??= level ? picture(level, art, use) : []) }; };
   const spot = (): Area | undefined => { const s = o.copying.stamp; return o.mode === 'select' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
   function ghostNow() {
     if (nature()) {
       const n = o.nature;
       if (!n.cells.size) return void (ghost = undefined);
       const key = [doc.version, JSON.stringify(n.look), n.id, [...n.cells].join(' ')].join();
-      if (ghost?.key !== key) { const level = natured(doc.level, n); ghost = { key, level, items: picture(level, art) }; }
-      return { level: ghost.level!, items: ghost.items };
+      if (ghost?.key !== key) ghost = ghostly(key, natured(doc.level, n, nameNow()));
+      return { level: ghost.level!, items: ghost.items, scene: ghost.scene };
     }
     const s = o.copying.stamp, a = spot();
     if (!s || !a || drag) return;
     const key = [doc.version, a.x, a.y, o.copying.ground].join();
     if (ghost?.key !== key || ghostOf !== s) {
       const level = preview(doc.level, s, a, o.copying.ground);
-      (ghost = { key, level, items: level ? picture(level, art, 'preview') : [] }), (ghostOf = s);
+      (ghost = ghostly(key, level, 'preview')), (ghostOf = s);
     }
-    return ghost.level && { level: ghost.level, items: ghost.items };
+    return ghost.level && { level: ghost.level, items: ghost.items, scene: ghost.scene };
   }
   let ghostOf: Stamp | undefined;
 
   /** Where the squad can walk, worked out again when the level changes. On a level so big that it takes a while, once a stroke is done. */
-  let checked: Checked | undefined, wrong: Unfinished[] = [], over: CheckView | undefined, byChecks = false, wayOf = -1, wayTook = 0, glance = 0;
+  let checked: Checked | undefined, looking: { version: number; work: Slices<Checked>; took: number } | undefined, wrong: Unfinished[] = [], over: CheckView | undefined, byChecks = false, wayOf = -1, wayTook = 0, glance = 0;
   function wayNow(): Way {
-    if (!checked || (wayOf !== doc.version && !(drag && wayTook > 12))) {
-      const began = performance.now(), l = doc.whole, asks = (p: Level, inside: boolean) => p.things.flatMap((t) => { const need = needs(p, t, seek(l)); return need ? [{ text: `${inside ? 'Inside a cabin. ' : ''}${nameOf(p.things, t)}: ${need}`, id: inside ? undefined : t.id }] : []; });
-      (checked = check(l)), (wrong = [...asks(l, false), ...l.things.flatMap((t) => (t.inside ? asks(t.inside, true) : []))]);
-      (wayOf = doc.version), (wayTook = performance.now() - began);
-      const n = checked.way.findings.length + wrong.length;
-      $('checks').classList.toggle('bad', n > 0);
-      $('checks').querySelector('b')!.textContent = `${n}`, ($('checks').querySelector('b')!.hidden = !n);
-      $('checks').querySelector('span')!.textContent = n === 1 ? 'problem' : n ? 'problems' : 'No problems';
-      if (o.side === 'checks') showPanel();
-    }
-    return checked.way;
+    if (checked?.level !== doc.whole) checked = undefined;
+    if (doc.whole.grid.w * doc.whole.grid.h > AT_ONCE) { if (wayOf !== doc.version && !drag) lookSlowly(); return checked?.way ?? NO_WAY; }
+    if (!checked || (wayOf !== doc.version && !(drag && wayTook > 12))) { const began = performance.now(); noteDown(check(doc.whole), performance.now() - began); }
+    return checked!.way;
+  }
+  const AT_ONCE = 100 * 100, NO_WAY: Way = { findings: [], route: [], stops: [], reach: () => 'closed', solid: [] }; // tiles
+  /** A gigantic level is looked over a little in every frame, so nothing stops meanwhile. A change starts it over. */
+  function lookSlowly() {
+    if (looking?.version === doc.version) return;
+    looking = { version: doc.version, work: checkSteps(doc.whole), took: 0 };
+    const go = () => {
+      const now = looking;
+      if (!now) return;
+      if (now.version !== doc.version) return (looking = undefined), lookOver();
+      const done = goOn(now.work, 5);
+      now.took += 5;
+      if (!done) return void requestAnimationFrame(go);
+      (looking = undefined), noteDown(done.value, now.took), redraw();
+    };
+    requestAnimationFrame(go);
+  }
+  /** Takes in what was found. */
+  function noteDown(found: Checked, took: number) {
+    const l = doc.whole, asks = (p: Level, inside: boolean) => p.things.flatMap((t) => { if (isFlora(t.kind)) return []; const need = needs(p, t, seek(l)); return need ? [{ text: `${inside ? 'Inside a cabin. ' : ''}${nameOf(p.things, t)}: ${need}`, id: inside ? undefined : t.id }] : []; });
+    (checked = found), (wrong = [...asks(l, false), ...l.things.flatMap((t) => (t.inside ? asks(t.inside, true) : []))]);
+    (wayOf = doc.version), (wayTook = took);
+    const n = checked.way.findings.length + wrong.length;
+    $('checks').classList.toggle('bad', n > 0);
+    $('checks').querySelector('b')!.textContent = `${n}`, ($('checks').querySelector('b')!.hidden = !n);
+    $('checks').querySelector('span')!.textContent = n === 1 ? 'problem' : n ? 'problems' : 'No problems';
+    if (o.side === 'checks') showPanel();
   }
   /** What is wrong, ready to be shown. It is worked out by `wayNow`. */
-  const checksPanel = () => checkPanel(checked!, doc.home ? [] : wrong);
+  const checksPanel = () => (checked ? checkPanel(checked, doc.home ? [] : wrong) : `${heading('Checks')}<p class="fine">Looking the level over…</p>`);
   /** The number on the Checks button follows a moment after the last change, so it never holds up a stroke. */
   function lookOver() { clearTimeout(glance); glance = setTimeout(() => (drag || playing ? lookOver() : wayNow()), 700); }
 
   // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
   let screen: PainterlyScreen | undefined, plain = false;
   try { screen = new PainterlyScreen(art); screen.canvas.id = 'screen'; view.before(screen.canvas); } catch (e) { console.warn(e); }
+  // From far away there is more of a big level in view than can be drawn anew all the time. It is put together from finished squares then.
+  const LIVE = 6e6; // px of the level that are drawn as they move
+  const far = new FarPicture((part, l, places) => {
+    screen!.paint(part, l, farScene!.near(rectAt(part)), farName, { lit: !plain, hour: farHour, seconds: 0, marks: false, squash: () => 1, still: () => true, calm: true }, places);
+    return screen!.canvas;
+  });
+  far.canvas.id = 'far', far.canvas.hidden = true, view.before(far.canvas);
+  let farScene: Scene | undefined, farName = '', farHour: number | undefined, isFar = false, farAt = 0;
   const weather = new WeatherScreen();
   weather.canvas.id = 'weather', view.after(weather.canvas);
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
@@ -402,23 +446,32 @@ function run(art: Art) {
   function render(now: number) {
     const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     const on = painterly() ? target() : undefined, behind = painterly() && !!screen && !screen.lost;
-    if (screen) screen.canvas.hidden = !behind;
+    const held = isFar && !!drag && !next && farScene?.level === l && now - farAt < 90 && cam.scale < 1; // a gigantic level takes in a stroke a few times a second
+    const sc = behind ? next?.scene ?? (held ? farScene! : scene()) : undefined, part = viewOf(view, l.grid, origin, cam.scale), name = held ? farName : `${nameNow()}${next ? ghost!.key : ''}`;
+    if (held) redraw(); else farAt = now;
+    isFar = behind && part.w * part.h > LIVE;
+    if (screen) (screen.canvas.hidden = !behind || isFar), (far.canvas.hidden = !isFar);
     if (behind) ctx.clearRect(0, 0, view.width, view.height);
     else (ctx.fillStyle = '#191a1b'), ctx.fillRect(0, 0, view.width, view.height);
-    let shown = next?.items ?? list();
+    let shown = !sc ? next?.items() ?? list() : isFar ? (signs() ? sc.signs(rectAt(part)) : []) : sc.items(part);
     if (placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off)) {
       const next: Thing = { kind: o.thing, x: hover.x, y: hover.y, ...(facing(l, o.thing, hover.x, hover.y, only(l)?.flip) ? { flip: true } : {}), ...(o.thing === 'hidden' ? { secret: { as: blendIn(l, hover.x, hover.y) } } : {}) };
       stand(next, hover.off);
-      shown = inOrder([...shown, ...thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) }))]);
+      shown = withOne(shown, thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) })));
     }
     // Between two steps of the clock a pointer that moves changes the tools' marks, and not the level behind them.
-    const same = [l, shown, drawn, doc.version, origin.x, origin.y, cam.scale, view.width, view.height, cam.dpr, plain, signs(), picked, on, last], still = behind && !calm.matches && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i]);
+    const same = [l, shown, name, origin.x, origin.y, cam.scale, view.width, view.height, cam.dpr, plain, signs(), picked, on, last], still = behind && !calm.matches && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i]);
     behindNow = behind ? same : [];
-    if (behind && !still) screen!.draw(view, cam.dpr, l, shown, `${drawn}${next && !nature() ? ghost!.key : ''}`, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) });
+    if (isFar) {
+      const day = hourNow(now);
+      (farScene = sc), (farName = name), (farHour = day === undefined ? undefined : Math.round(day * 2) / 2);
+      if (far.draw(view, l, sc!.places, name, JSON.stringify([l.light, l.weather, plain, farHour]), origin, cam.scale, () => (colours ??= coloursOf(art)), plain ? [1, 1, 1] : airAt(farHour === undefined ? l.light : { ...l.light, time: farHour }, phaseOf(farHour ?? l.light.time), steadyCloud(l.weather.rain)).gain)) redraw();
+      drawItems(ctx, shown, origin, cam.scale, 0, squash(now));
+    } else if (behind && !still) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on) }, sc!.places);
     else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) (l.room ? drawRoomLight : drawLight)(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000);
     overlay(origin, l);
-    if (mapped && !l.room && map.show(doc.level, doc.version, list(), now)) redraw();
+    if (mapped && !l.room && map.show(doc.level, doc.version, list, () => (colours ??= coloursOf(art)), now)) redraw();
   }
 
   /** The line round an area, on the height of each tile, and a light over it. */
@@ -452,10 +505,12 @@ function run(art: Art) {
   /** The outline round a whole area, so what stands in it stays easy to see. */
   function border(origin: Vec, cells: readonly Cell[], line: string, fill: string, width: number) {
     const { grid: g } = doc.level, inside = new Set(cells.map((c) => c.y * g.w + c.x)), s = cam.scale, edges = new Path2D(), tiles = new Path2D();
+    const many = cells.length > 12000; // from far away only the line round them then
     for (const c of cells) {
-      const p = project(c.x * TILE, c.y * TILE, tileAt(g, c.x, c.y)!.h * STEP), at = [[0, 0], [TILE, TILE / 2], [0, TILE], [-TILE, TILE / 2]].map(([dx, dy]) => [origin.x + (p.x + dx) * s, origin.y + (p.y + dy) * s] as const);
-      at.forEach(([x, y], i) => (i ? tiles.lineTo(x, y) : tiles.moveTo(x, y)));
-      tiles.closePath();
+      const p = project(c.x * TILE, c.y * TILE, tileAt(g, c.x, c.y)!.h * STEP), X = origin.x + p.x * s, Y = origin.y + p.y * s;
+      if (X < -TILE * s || Y < -TILE * s || X > cam.w + TILE * s || Y > cam.h) continue;
+      const at = [[0, 0], [TILE, TILE / 2], [0, TILE], [-TILE, TILE / 2]].map(([dx, dy]) => [origin.x + (p.x + dx) * s, origin.y + (p.y + dy) * s] as const);
+      if (!many || s >= 1) at.forEach(([x, y], i) => (i ? tiles.lineTo(x, y) : tiles.moveTo(x, y))), tiles.closePath();
       [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => {
         if (tileAt(g, c.x + dx, c.y + dy) && inside.has((c.y + dy) * g.w + c.x + dx)) return;
         edges.moveTo(...at[i]), edges.lineTo(...at[(i + 1) % 4]);
@@ -477,24 +532,26 @@ function run(art: Art) {
   const WHITE = [255, 255, 255] as const, GOLD = [255, 215, 94] as const, RED = [255, 122, 100] as const, pointed = new Outline(), chosen = new Outline();
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
-    if (over && (shown === doc.level || nature())) { const now = wayNow(); if (over === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else drawCheck(ctx, checked!, over, list(), origin, cam); }
+    if (over && (shown === doc.level || nature())) { const now = wayNow(); if (over === 'way' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else if (checked) drawCheck(ctx, checked, over, !painterly() ? list() : isFar ? [] : scene().items(viewOf(view, doc.level.grid, origin, cam.scale)), origin, cam); }
     if (shown.room && o.mode === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
-    if (grid) for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) outline(origin, { x, y }, '#0006', '', 1);
+    const part = { left: -origin.x / cam.scale, top: -origin.y / cam.scale, right: (cam.w - origin.x) / cam.scale, bottom: (cam.h - origin.y) / cam.scale };
+    if (grid && cam.scale >= 0.4) tilesIn(g, part, (x, y) => outline(origin, { x, y }, '#0006', '', 1));
     if (o.mode === 'ground' && !o.auto && !shown.room) {
       ctx.fillStyle = '#fff';
-      g.tiles.forEach((t, i) => {
+      tilesIn(g, part, (x, y) => {
+        const t = tileAt(g, x, y)!;
         if (!t.piece) return;
-        const p = project((i % g.w + 0.5) * TILE, (Math.floor(i / g.w) + 0.5) * TILE, t.h * STEP);
+        const p = project((x + 0.5) * TILE, (y + 0.5) * TILE, t.h * STEP);
         ctx.fillRect(origin.x + (p.x - 1) * cam.scale, origin.y + (p.y - 1) * cam.scale, 2 * cam.scale, 2 * cam.scale);
       });
     }
-    const on = target(), round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => by.draw(ctx, list, t, `${drawn}`, origin, cam.scale, cam.dpr, colour, tint);
+    const on = target(), round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => by.draw(ctx, partsOf(t), t, nameNow(), origin, cam.scale, cam.dpr, colour, tint);
     if (picked) { if (!round(chosen, picked, GOLD, 0)) outline(origin, picked, '#ffd75e', '', 2); rings(origin, picked), drawTurn(origin, picked); }
     if (o.group.size) ring(origin, round);
     if (drag?.kind === 'band' && drag.far) square(origin, drag.from, drag.to);
     if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
     // The two that matter most stay findable, also behind a tree.
-    for (const t of things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
+    for (const t of painterly() ? scene().places.signs : things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
     if (o.mode === 'story' || setter(picked) === 'story') story(origin);
     if (o.mode === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (o.mode === 'goals' || setter(picked) === 'goals') secrets(origin);
@@ -551,12 +608,14 @@ function run(art: Art) {
       for (const [colour, width] of [['#241520', 4], ['#ffd75e', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
     }
   }
+  let guarded: { name: string; mine: Set<number>; rest: number[] } | undefined;
   /** The area being planted, or the ground that stays clear. */
   function natural(origin: Vec) {
     const n = o.nature, { grid: g } = doc.level, cells = (on: Iterable<number>) => [...on].map((c) => ({ x: c % g.w, y: Math.floor(c / g.w) }));
     if (n.show === 'keep') {
-      const mine = new Set(g.tiles.flatMap((t, i) => (t.keep ? [i] : [])));
-      border(origin, cells([...guardsOf(doc.level)].filter((k) => !mine.has(k))), '#ffffff70', '#ffffff14', 1);
+      if (guarded?.name !== nameNow()) { const mine = new Set(g.tiles.flatMap((t, i) => (t.keep ? [i] : []))); guarded = { name: nameNow(), mine, rest: [...guardsOf(doc.level)].filter((k) => !mine.has(k)) }; }
+      const { mine, rest } = guarded;
+      border(origin, cells(rest), '#ffffff70', '#ffffff14', 1);
       border(origin, cells(mine), '#ffd75e', '#ffd75e40', 2);
     } else if (n.cells.size) border(origin, cells(n.cells), '#ffffffd0', '#ffffff0a', 1.5);
   }
@@ -592,14 +651,16 @@ function run(art: Art) {
     if (mine) (ctx.fillStyle = '#ffd75e1c'), ctx.fill();
     (ctx.strokeStyle = mine ? '#ffd75e' : '#ffffff60'), (ctx.lineWidth = (mine ? 2 : 1.5) * cam.dpr), ctx.stroke();
   }
+  /** What is in the level but the plants, of which a big level has very many. */
+  const others = () => (painterly() ? scene().places.others : doc.level.things);
   /** How far placed sounds are heard. The picked one last, so nothing lies over it. */
   function sounds(origin: Vec) {
     const { spot } = marks(origin);
-    for (const t of [...doc.level.things].sort((a, b) => +(a === picked) - +(b === picked))) if (isSound(t.kind)) ringRound(spot(t), readVoice(t.kind, t.voice).reach, t === picked);
+    for (const t of [...others()].sort((a, b) => +(a === picked) - +(b === picked))) if (isSound(t.kind)) ringRound(spot(t), readVoice(t.kind, t.voice).reach, t === picked);
   }
   /** How far dogs see, where they walk, and where groups come from. */
   function enemies(origin: Vec) {
-    const { things } = doc.level, { spot, link, dot, area } = marks(origin);
+    const things = others(), { spot, link, dot, area } = marks(origin);
     // The picked one last, so nothing lies over it.
     for (const t of [...things].sort((a, b) => +(a === picked) - +(b === picked))) {
       const mine = t === picked;
@@ -621,7 +682,7 @@ function run(art: Art) {
 
   /** What the story things are called, what they are linked to, and how close the squad must come. */
   function story(origin: Vec) {
-    const { things } = doc.level, { link, dot, area } = marks(origin);
+    const things = others(), { link, dot, area } = marks(origin);
     const find = (id?: number) => (id === undefined ? undefined : things.find((t) => t.id === id));
     for (const t of things) {
       const mine = t === picked, to = (id?: number) => { const on = find(id); if (on) link(t, on, mine || on === picked); };
@@ -647,7 +708,7 @@ function run(art: Art) {
 
   /** Where the secrets are, which nothing else in the level shows. */
   function secrets(origin: Vec) {
-    const { things } = doc.level, named = new Set<Thing>();
+    const things = others(), named = new Set<Thing>();
     for (const t of things) if (isSecret(t.kind)) outline(origin, t, '#ffd75e', '#ffd75e30');
     for (const t of things) if (t.kind === 'treat' || (isSecret(t.kind) && !named.has(t))) {
       if (t.kind !== 'treat') sameSecret(things, t).forEach((s) => named.add(s));
@@ -716,7 +777,7 @@ function run(art: Art) {
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level), hover.off);
   /** The thing whose picture is at this point. Where the ground shows it is the ground, so there is nothing, except where that would only be hard to hit. */
   const under = (at: Vec): Thing | undefined => {
-    const drawn = thingUnder(signs() || !painterly() ? list() : list().filter((i) => !i.mark), cam.toLevel(at), !!o.aim || !(o.mode === 'select' || o.mode === 'erase'));
+    const drawn = thingUnder(!painterly() ? list() : scene().at(cam.toLevel(at)).filter((i) => signs() || !i.mark), cam.toLevel(at), !!o.aim || !(o.mode === 'select' || o.mode === 'erase'));
     if (drawn) return drawn;
     const h = cam.pick(doc.level.grid, at), there = h && thingAt(doc.level, h.x, h.y), wide = touching || o.mode === 'erase' || (o.aim && o.aim.what !== 'look');
     return wide || there?.kind === 'exit' ? there : undefined; // the exit is only a line round its tile
@@ -850,7 +911,7 @@ function run(art: Art) {
   }
   const chosenNow = () => (o.group.size ? [...o.group] : picked ? [picked] : []);
   /** What can be seen, and so be chosen. */
-  const seen = () => new Set(list().flatMap((i) => (i.thing && (!i.mark || signs() || !painterly()) ? [i.thing] : [])));
+  const seen = () => new Set(painterly() ? doc.level.things.filter((t) => signs() || !isAir(t.kind)) : list().flatMap((i) => (i.thing && (!i.mark || signs() || !painterly()) ? [i.thing] : [])));
   function groupAct(what: string): boolean {
     if (what === 'group-none') return gather([]), true;
     if (what === 'group-less') return doc.edit((l) => { for (const t of o.group) remove(l, t); }), gather([]), true;
@@ -874,7 +935,7 @@ function run(art: Art) {
     if (!drag.moved || !to) return;
     const was = spotOf(lead), by = grab ? { x: (to.x + 0.5) * TILE + to.off.x - was.x, y: (to.y + 0.5) * TILE + to.off.y - was.y } : { x: (to.x - lead.x) * TILE, y: (to.y - lead.y) * TILE };
     if ((drag.why = moveGroup(doc.level, drag.all, by, drag.copy))) return;
-    if (!drag.in) { const made = drag.all.map(({ t }) => t); (drag.in = true), doc.level.things.push(...made); (picked = made.length === 1 ? made[0] : undefined), (o.group = new Set(made.length > 1 ? made : [])); }
+    if (!drag.in) { const made = drag.all.map(({ t }) => t); (drag.in = true), (doc.level.things = doc.level.things.concat(made)); (picked = made.length === 1 ? made[0] : undefined), (o.group = new Set(made.length > 1 ? made : [])); }
     doc.touch();
   }
   /** The pointer says what a press does here. */

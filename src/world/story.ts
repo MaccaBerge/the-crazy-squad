@@ -80,7 +80,7 @@ export function storyFields(t: Thing): Pick<Thing, 'id' | 'opens' | 'scene'> {
 const byId = (things: Thing[], id?: number) => (id === undefined ? undefined : things.find((t) => t.id === id));
 
 /** The thing's id, so that something can point at it. It gets one the first time. */
-export const idOf = (things: Thing[], t: Thing) => (t.id ??= 1 + Math.max(0, ...things.map((o) => o.id ?? 0)));
+export const idOf = (things: Thing[], t: Thing) => (t.id ??= 1 + things.reduce((n, o) => Math.max(n, o.id ?? 0), 0));
 
 /** What a new thing starts with. */
 export function dress(things: Thing[], t: Thing): Thing {

@@ -62,8 +62,9 @@ export const GROVE_RANGES = { density: [10, 300], cluster: [0, 100], seed: [0, 9
 export interface GroveFile extends Partial<GroveLook> { id: number; version: 1; x: number; y: number; rows: string[] }
 /** Its area as rows of characters, cut to where it is. */
 export function writeGrove(g: Grove, w: number): GroveFile {
-  const xs = g.cells.map((c) => c % w), ys = g.cells.map((c) => Math.floor(c / w)), x = Math.min(...xs), y = Math.min(...ys), on = new Set(g.cells);
-  const rows = Array.from({ length: Math.max(...ys) - y + 1 }, (_, j) => Array.from({ length: Math.max(...xs) - x + 1 }, (_, i) => (on.has((y + j) * w + x + i) ? '#' : '.')).join(''));
+  let x = Infinity, y = Infinity, right = 0, low = 0;
+  for (const c of g.cells) { const i = c % w, j = Math.floor(c / w); (x = Math.min(x, i)), (y = Math.min(y, j)), (right = Math.max(right, i)), (low = Math.max(low, j)); }
+  const on = new Set(g.cells), rows = Array.from({ length: low - y + 1 }, (_, j) => { let row = ''; for (let i = x; i <= right; i++) row += on.has((y + j) * w + i) ? '#' : '.'; return row; });
   const { preset, seed, density, cluster, solids, shrubs, details, keepClear } = g;
   return { id: g.id, version: 1, preset, seed, density, cluster, solids, shrubs, details, keepClear, x, y, rows };
 }
@@ -92,24 +93,50 @@ export interface Around {
   guarded: ReadonlySet<number>; // tiles nothing may grow on or hide
 }
 
+interface Root { X: number; Y: number; r: number; tree: boolean }
+const ROOM = 48, WIDE = 65536; // px: as far apart as two big trees have to be
+function kinNear(all: Map<number, Planted[]> | undefined, t: Planted, apart: number): boolean {
+  const n = Math.ceil(apart / 8);
+  if (all) for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) if (all.get(((t.y >> 3) + j) * WIDE + (t.x >> 3) + i)?.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < apart)) return true;
+  return false;
+}
+/** Whether the middle of any of these tiles is in this part of the screen. */
+function hides(tiles: ReadonlySet<number>, w: number, h: number, left: number, right: number, top: number, bottom: number): boolean {
+  if (tiles.size) for (let v = Math.max(0, Math.floor(top / 8 - 1) + 1); 8 * (v + 1) < bottom; v++) for (let u = Math.floor(left / 16) + 1; 16 * u < right; u++) {
+    if ((u + v) & 1) continue;
+    const x = (v + u) / 2, y = (v - u) / 2;
+    if (x >= 0 && y >= 0 && x < w && y < h && tiles.has(y * w + x)) return true;
+  }
+  return false;
+}
+
 /** What grows on a grid with these settings: the same for the same number. One thing a tile, trees first. */
 export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, around: Around): Sprout[] {
   const { w, h } = g, { seed, solids, shrubs, details, keepClear } = look, density = look.density / 100, cluster = look.cluster / 100, weight = PRESETS[look.preset];
-  const occupied = new Set([...around.taken, ...around.guarded]), selected = new Set(cells), items: Sprout[] = [], roots: { X: number; Y: number; r: number; tree: boolean; of: FloraId; at: Planted }[] = [], more = added();
+  const occupied = new Set([...around.taken, ...around.guarded]), selected = new Set(cells), items: Sprout[] = [], roots = new Map<number, Root[]>(), kin = new Map<FloraId, Map<number, Planted[]>>(), more = added();
+  /** Everything that stands near a point on the screen: nothing needs more room than a cell. */
+  const beside = (X: number, Y: number, is: (q: Root) => boolean) => { for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) for (const q of roots.get((Math.floor(Y / ROOM) + j) * WIDE + Math.floor(X / ROOM) + i) ?? []) if (is(q)) return true; return false; };
   const size = (id: FloraId) => { const a = flora(id); return a.category === 'detail' ? 4 : a.canopy ? 24 : 13; };
   const reserve = (t: Planted & { kind: FloraId }) => {
     const a = flora(t.kind), p = placed(a, t);
     occupied.add(t.y * w + t.x);
     for (const b of touched(p.blockers)) occupied.add(b.y * w + b.x);
-    roots.push({ X: p.x - p.y, Y: (p.x + p.y) / 2, r: size(t.kind), tree: a.canopy, of: headOf(t.kind), at: t });
+    const X = p.x - p.y, Y = (p.x + p.y) / 2, k = Math.floor(Y / ROOM) * WIDE + Math.floor(X / ROOM), on = roots.get(k), q = { X, Y, r: size(t.kind), tree: a.canopy };
+    if (on) on.push(q); else roots.set(k, [q]);
+    const of = headOf(t.kind);
+    if (!flora(of).card?.grows?.apart) return;
+    let all = kin.get(of);
+    if (!all) kin.set(of, (all = new Map()));
+    const c = (t.y >> 3) * WIDE + (t.x >> 3), same = all.get(c);
+    if (same) same.push(t); else all.set(c, [t]);
   };
   around.standing.forEach(reserve);
-  const trees = roots.filter((p) => p.tree), candidates: { k: number; priority: number; t: Sprout }[] = [];
+  const candidates: { k: number; priority: number; t: Sprout }[] = [];
   for (const c of [...selected].sort((a, b) => a - b)) {
     const x = c % w, y = Math.floor(c / w), { m, edge, clear } = materialOf(g, x, y);
     if (clear && keepClear) continue;
     const roll = (k: number) => random(x, y, seed * 31 + k), X = 16 * (x - y), Y = 8 * (x + y + 1);
-    const near = trees.some((p) => Math.hypot(p.X - X, p.Y - Y) < 32);
+    const near = beside(X, Y, (p) => p.tree && Math.hypot(p.X - X, p.Y - Y) < 32);
     const noise = random(x >> 2, y >> 2, seed) + random((x + 2) >> 2, (y + 1) >> 2, seed + 11) - 1;
     if (roll(0) >= RULES[m][0] * weight[m] * density * Math.max(0.12, 1 + cluster * noise * 1.6) * (edge ? 1.3 : 1) * (near ? 1.35 : 1)) continue;
     const k = solids && !clear && !edge && !near && POOLS[m][2].length + more[m][2].length && roll(1) < 0.15 ? 2 : shrubs && !clear && !near && POOLS[m][1].length + more[m][1].length && roll(2) < 0.28 ? 1 : 0;
@@ -118,16 +145,15 @@ export function scatter(g: IsoGrid, look: GroveLook, cells: Iterable<number>, ar
     const kind = choose(POOLS[m][k], more[m][k], roll(3)), looks = looksOf(kind), off = (n: number) => (k ? 0 : 2 * Math.floor(roll(n) * 5) - 4);
     candidates.push({ k, priority: roll(6), t: { kind: looks[Math.floor(roll(8) * looks.length)], x, y, dx: off(4), dy: off(5), flip: roll(7) < 0.5 && flora(kind).card?.mirror !== false } });
   }
-  const guards = [...around.guarded].map((c) => ({ x: 16 * (c % w - Math.floor(c / w)), y: 8 * (c % w + Math.floor(c / w) + 1) }));
   for (const { t } of candidates.sort((a, b) => b.k - a.k || b.priority - a.priority)) {
     const a = FLORA.get(t.kind)!, p = placed(a, t), X = p.x - p.y, Y = (p.x + p.y) / 2, r = size(t.kind), high = tileAt(g, t.x, t.y)!.h;
-    if (roots.some((q) => Math.hypot(q.X - X, q.Y - Y) < (q.r + r) * (q.r === 4 || r === 4 ? 0.65 : 1))) continue;
+    if (beside(X, Y, (q) => Math.hypot(q.X - X, q.Y - Y) < (q.r + r) * (q.r === 4 || r === 4 ? 0.65 : 1))) continue;
     const of = headOf(t.kind), apart = flora(of).card?.grows?.apart ?? 0;
-    if (apart && roots.some((q) => q.of === of && Math.hypot(q.at.x - t.x, q.at.y - t.y) < apart)) continue;
+    if (apart && kinNear(kin.get(of), t, apart)) continue;
     if ([t, ...touched(p.blockers)].some(({ x, y }) => x < 0 || y < 0 || x >= w || y >= h || occupied.has(y * w + x) || !selected.has(y * w + x) || tileAt(g, x, y)!.h !== high || (p.blockers.length > 0 && materialOf(g, x, y).clear))) continue;
     if (a.category !== 'detail') { // nothing that would hide protected ground or whoever stands on it
       const [left, top, right, bottom] = a.bounds, ox = originX(a, t.flip), from = X + (t.flip ? a.w - right : left) - ox, to = X + (t.flip ? a.w - left : right) - ox;
-      if (guards.some((q) => q.x + 9 > from && q.x - 9 < to && q.y > Y + top - a.anchor[1] && q.y - 24 < Y + bottom - a.anchor[1])) continue;
+      if (hides(around.guarded, w, h, from - 9, to + 9, Y + top - a.anchor[1], Y + bottom - a.anchor[1] + 24)) continue;
     }
     items.push(t), reserve(t);
   }

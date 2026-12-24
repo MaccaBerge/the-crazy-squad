@@ -85,7 +85,7 @@ export class IsoView {
     this.yard = level.yard ?? level.grid;
     this.rooms = level.rooms ?? [];
     const { w, h } = this.yard, indoors = (t: { tx: number; ty: number }) => roomAt(this.rooms, Math.floor(t.tx + 0.5), Math.floor(t.ty + 0.5)) >= 0;
-    const top = Math.max(...this.yard.tiles.map((t) => t.h)) * STEP + 160; // room above the highest tile, so the camera can centre on it
+    const top = this.yard.tiles.reduce((n, t) => Math.max(n, t.h), 0) * STEP + 160; // room above the highest tile, so the camera can centre on it
     this.origin = { x: h * TILE, y: top };
     this.outside = new Phaser.Geom.Rectangle(0, 0, (w + h) * TILE, (w + h) * TILE / 2 + top + 16);
     this.scene.cameras.main.setBackgroundColor(isTwilight() ? 0x0b2530 : 0x24452f).setBounds(0, 0, this.outside.width, this.outside.height);

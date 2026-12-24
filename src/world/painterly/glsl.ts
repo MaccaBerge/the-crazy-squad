@@ -31,7 +31,7 @@ precision highp float;
 uniform sampler2D uSheet0, uSheet1, uSheet2, uSheet3, uShade, uMirror, uLoose, uBasin;
 uniform vec4 uView;
 uniform vec2 uMirrorPart;
-uniform vec2 uLevel; // how large the level is, in px of the world
+uniform vec2 uLevel; // how much of the level the map of puddles holds before it goes round, in px of the world
 uniform vec4 uRain; // how hard it rains, where puddles begin, how full they are, how hard it blows
 uniform vec3 uSkyDeep, uSkyPale; // what puddles show of the sky
 uniform float uTime;

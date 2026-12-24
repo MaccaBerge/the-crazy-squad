@@ -11,7 +11,7 @@ import { exposedWater, Rings, waterPools } from '../waterSurface';
 import type { AirSpot } from './air';
 import { usualAir } from './air';
 import { nearest } from './moment';
-import { inPuddle, type Basins } from './puddles';
+import { rectAt, tilesIn } from '../near';
 import type { Dot, PoolOfLight, Ring, View } from './stage';
 
 /** A row of falls side by side, down one cliff. From `a` to `b` along its foot, in projected px. */
@@ -59,7 +59,6 @@ export class Drops {
   readonly curtains: Curtain[];
   private readonly rings = new Rings();
   private readonly pools: Uint32Array;
-  private readonly water: { x: number; y: number; pool: number; z: number }[] = [];
   private readonly fall = streaks();
   private readonly walkers: Vec[] = []; // where each pair of feet last splashed or was first seen
   private readonly spray: { x: number; y: number; vx: number; vy: number; end: number }[] = [];
@@ -70,10 +69,6 @@ export class Drops {
   constructor(private readonly grid: IsoGrid) {
     this.curtains = curtainsOf(grid);
     this.pools = waterPools(grid);
-    grid.tiles.forEach((t, i) => {
-      const x = i % grid.w, y = Math.floor(i / grid.w), p = project((x + 0.5) * TILE, (y + 0.5) * TILE, t.h * STEP);
-      if (t.water) this.water.push({ ...p, pool: this.pools[i], z: t.h * STEP });
-    });
   }
 
   /** Something that hits the water at a spot of the level, at height z. */
@@ -92,12 +87,12 @@ export class Drops {
   leafOn = (p: Vec, tile: number) => this.rings.add(p.x, p.y, this.pools[tile], 'leaf', this.t);
 
   /** Feet that may be in a puddle: every stride there makes a ring and throws up a few drops. */
-  wade(pos: Vec, z: number, basins: Basins, pool: number) {
+  wade(pos: Vec, z: number, ground: { wet(pos: Vec, pool: number): boolean }, pool: number) {
     let mine = this.walkers.find((w) => Math.hypot(w.x - pos.x, w.y - pos.y) < SAME);
     if (!mine) { this.walkers.push({ ...pos }); if (this.walkers.length > 16) this.walkers.shift(); return; }
     if (Math.hypot(mine.x - pos.x, mine.y - pos.y) < STRIDE) return;
     (mine.x = pos.x), (mine.y = pos.y);
-    if (!inPuddle(basins, pos, pool)) return;
+    if (!ground.wet(pos, pool)) return;
     const p = project(pos.x, pos.y, z);
     this.rings.add(p.x, p.y, 1, 'step', this.t);
     for (let i = 0; i < 5; i++) this.spray.push({ x: p.x + i * 2 - 4, y: p.y, vx: (i - 2) * 9 + Math.random() * 6 - 3, vy: -26 - Math.random() * 22, end: this.t + 0.3 + Math.random() * 0.12 });
@@ -105,10 +100,13 @@ export class Drops {
 
   /** What there is to draw now, for the part of the level in view. */
   step(dt: number, view: View, rain: number, wind: WindVec, lamps: readonly PoolOfLight[] = []): Dot[] {
-    const t = (this.t += dt), out: Dot[] = [], near = this.water.filter((w) => w.x > view.x && w.x < view.x + view.w && w.y > view.y && w.y < view.y + view.h);
-    const somewhere = () => { const w = near[Math.floor(Math.random() * near.length)]; return { ...w, x: w.x + Math.random() * 14 - 7, y: w.y + Math.random() * 6 - 3 }; };
-    if (near.length) {
-      if (t >= this.next.fish) { const w = somewhere(); this.rings.add(w.x, w.y, w.pool, 'fish', t), (this.next.fish = t + 5 + Math.random() * 5); }
+    const t = (this.t += dt), out: Dot[] = [];
+    if (t >= this.next.fish) {
+      const near: { x: number; y: number; pool: number }[] = [], { grid } = this;
+      tilesIn(grid, rectAt(view), (x, y) => { const o = grid.tiles[y * grid.w + x], p = o.water && project((x + 0.5) * TILE, (y + 0.5) * TILE, o.h * STEP); if (p && p.x > view.x && p.x < view.x + view.w && p.y > view.y && p.y < view.y + view.h) near.push({ ...p, pool: this.pools[y * grid.w + x] }); });
+      const w = near[Math.floor(Math.random() * near.length)];
+      if (w) this.rings.add(w.x + Math.random() * 14 - 7, w.y + Math.random() * 6 - 3, w.pool, 'fish', t), (this.next.fish = t + 5 + Math.random() * 5);
+      else this.next.fish = t + 0.5;
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const d = this.falling[i], k = (t - d.start) / (d.end - d.start);

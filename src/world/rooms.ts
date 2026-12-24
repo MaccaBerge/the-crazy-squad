@@ -211,7 +211,7 @@ export function wholeWorld(l: Level, placeId: (t: Thing) => number): { level: Le
   const homes = l.things.filter((t) => t.kind === 'cabin' && t.inside?.room);
   if (!homes.length) return { level: l, rooms: [] };
   const things = [...l.things], rooms: RoomSpot[] = [], tiles: { room: Level; x0: number; y0: number; spot: RoomSpot }[] = [];
-  let ids = Math.max(0, ...l.things.map((t) => t.id ?? 0)), right = l.grid.w, height = l.grid.h;
+  let ids = l.things.reduce((n, t) => Math.max(n, t.id ?? 0), 0), right = l.grid.w, height = l.grid.h;
   for (const home of homes) {
     const inside = home.inside!, floor = inside.grid.tiles.flatMap((t, i) => (t.off ? [] : [{ x: i % inside.grid.w, y: Math.floor(i / inside.grid.w) }]));
     const x0 = Math.min(...floor.map((c) => c.x)), y0 = Math.min(...floor.map((c) => c.y)), w = Math.max(...floor.map((c) => c.x)) - x0 + 1, h = Math.max(...floor.map((c) => c.y)) - y0 + 1;
@@ -226,6 +226,7 @@ export function wholeWorld(l: Level, placeId: (t: Thing) => number): { level: Le
   }
   const grid: IsoGrid = { w: right, h: height, tiles: [] };
   for (let y = 0; y < height; y++) for (let x = 0; x < right; x++) {
+    if (x < l.grid.w) { grid.tiles.push(tileAt(l.grid, x, y) ?? NOTHING()); continue; }
     const here = tiles.find(({ spot: s }) => x >= s.x && x < s.x + s.w && y < s.h);
     grid.tiles.push((here ? tileAt(here.room.grid, x - here.spot.x + here.x0, y + here.y0) : tileAt(l.grid, x, y)) ?? NOTHING());
   }

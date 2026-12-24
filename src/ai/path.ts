@@ -13,38 +13,49 @@ const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, 
  * `to` counts as free even if solid, since the target may stand at the edge of one. Null when there's no way there.
  */
 export function findPath(solid: SolidAt, from: Cell, to: Cell, limit = 4000, canStep?: (from: Cell, to: Cell) => boolean): Cell[] | null {
-  const key = (c: Cell) => `${c.x},${c.y}`;
+  interface Node extends Cell { g: number; n: number; came?: Node; done?: boolean } // n: which cell was found first, for when two are as good
+  const nodes = new Map<number, Node>(), key = (x: number, y: number) => (y + 32768) * 65536 + x + 32768;
   const free = (x: number, y: number) => (x === to.x && y === to.y) || !solid(x, y);
   const h = (c: Cell) => {
     const dx = Math.abs(c.x - to.x), dy = Math.abs(c.y - to.y);
     return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy); // octile distance
   };
-  const g = new Map([[key(from), 0]]);
-  const came = new Map<string, Cell>();
-  const open: Cell[] = [from];
-  const done = new Set<string>();
-
-  // shortcut: open list is a plain array scanned for the best cell; fine for one map's worth of tiles, use a heap if many dogs path at once.
-  while (open.length && done.size < limit) {
-    let best = 0;
-    for (let i = 1; i < open.length; i++) if (g.get(key(open[i]))! + h(open[i]) < g.get(key(open[best]))! + h(open[best])) best = i;
-    const c = open.splice(best, 1)[0], ck = key(c);
-    if (c.x === to.x && c.y === to.y) {
-      const path = [c];
-      for (let p = came.get(ck); p; p = came.get(key(p))) path.unshift(p);
-      return path;
+  // A heap: the most promising cell comes out first.
+  const open: { f: number; c: Node }[] = [], before = (a: { f: number; c: Node }, b: { f: number; c: Node }) => a.f < b.f || (a.f === b.f && a.c.n < b.c.n);
+  const push = (c: Node) => {
+    let i = open.push({ f: c.g + h(c), c }) - 1;
+    for (let up; i && before(open[i], open[(up = (i - 1) >> 1)]); i = up) [open[i], open[up]] = [open[up], open[i]];
+  };
+  const pop = () => {
+    const top = open[0], last = open.pop()!;
+    if (!open.length) return top.c;
+    open[0] = last;
+    for (let i = 0; ;) {
+      let least = i;
+      for (const n of [2 * i + 1, 2 * i + 2]) if (n < open.length && before(open[n], open[least])) least = n;
+      if (least === i) return top.c;
+      [open[i], open[least]] = [open[least], open[i]], (i = least);
     }
-    if (done.has(ck)) continue;
-    done.add(ck);
+  };
+  const first: Node = { x: from.x, y: from.y, g: 0, n: 0 };
+  nodes.set(key(from.x, from.y), first), push(first);
+  for (let done = 0; open.length && done < limit;) {
+    const c = pop();
+    if (c.done) continue;
+    if (c.x === to.x && c.y === to.y) {
+      const path: Cell[] = [];
+      for (let p: Node | undefined = c; p; p = p.came) path.push({ x: p.x, y: p.y });
+      return path.reverse();
+    }
+    (c.done = true), done++;
     for (const [dx, dy] of STEPS) {
-      const n = { x: c.x + dx, y: c.y + dy };
-      if (!free(n.x, n.y) || (dx && dy && (!free(c.x + dx, c.y) || !free(c.x, c.y + dy)))) continue;
+      const x = c.x + dx, y = c.y + dy, k = key(x, y), had = nodes.get(k), cost = c.g + (dx && dy ? Math.SQRT2 : 1);
+      if (had && (had.done || cost >= had.g)) continue;
+      if (!free(x, y) || (dx && dy && (!free(c.x + dx, c.y) || !free(c.x, c.y + dy)))) continue;
+      const n: Node = had ?? { x, y, g: 0, n: nodes.size };
       if (canStep && !canStep(c, n)) continue;
-      const nk = key(n), cost = g.get(ck)! + (dx && dy ? Math.SQRT2 : 1);
-      if (done.has(nk) || cost >= (g.get(nk) ?? Infinity)) continue;
-      g.set(nk, cost);
-      came.set(nk, c);
-      open.push(n);
+      if (!had) nodes.set(k, n);
+      (n.g = cost), (n.came = c), push(n);
     }
   }
   return null;

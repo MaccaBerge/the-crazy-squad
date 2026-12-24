@@ -16,12 +16,12 @@ export function airSpot(g: IsoGrid, t: { kind: AirKind; tx: number; ty: number; 
   return { ...look, kind: t.kind, x: Math.round(p.x + origin.x), y: Math.round(p.y + origin.y), z };
 }
 
-/** The light lamps throw on the ground. */
-export function poolsOf(lamps: readonly Lamp[], light: LevelLight, phase: number, t: number): PoolOfLight[] {
+/** The light lamps throw on the ground. `own`: the number of a lamp, which its flicker goes by. */
+export function poolsOf(lamps: readonly Lamp[], light: LevelLight, phase: number, t: number, own: (l: Lamp, i: number) => number = (_, i) => i): PoolOfLight[] {
   const sky = skyAt(phase), power = lampPower(sky, light), day = light.lamps === 'off' ? 0 : lampPower(sky, { ...light, lamps: 'always' }), all = lamps.map(lampNumbers), shares = glowShares([...lamps], (n) => all[n].reach, true);
   return lamps.map((l, i) => {
     const { reach, height, bright, steady, on } = all[i];
-    return { x: l.x, y: l.y, z: l.z, reach, height, colour: on, power: (l.own?.always ? day : power) * bright * (0.4 + 0.6 * shares[i]) * (steady ? 1 : flicker(t, i * 2.3)) };
+    return { x: l.x, y: l.y, z: l.z, reach, height, colour: on, power: (l.own?.always ? day : power) * bright * (0.4 + 0.6 * shares[i]) * (steady ? 1 : flicker(t, own(l, i) * 2.3)) };
   });
 }
 

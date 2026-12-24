@@ -5,10 +5,12 @@
 import { IsoNavigation } from '../ai/isoNavigation';
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, STEP, surfaceZ, tileAt } from '../world/iso';
-import { closerLook, dogRoutes, madeDo, trunksIn, type DogRoute } from '../world/checks';
+import { project, STEP, surfaceZ, tileAt, type IsoTile, type Trunk } from '../world/iso';
+import { tilesIn } from '../world/near';
+import { finish, type Slices } from '../slices';
+import { closerSteps, dogRouteSteps, madeDo, trunksIn, type DogRoute } from '../world/checks';
 import { walls, type Level } from '../world/levelFile';
-import { surveyWay, type Way } from '../world/way';
+import { surveySteps, type Way } from '../world/way';
 import type { Camera } from './camera';
 import type { Item } from './picture';
 import { findingsList } from './wayView';
@@ -22,12 +24,14 @@ const ABOUT: Record<CheckView, string> = {
   height: 'How many steps up the land is. Lines show edges that need stairs.', dogs: 'How each dog would run to the start, past everything in its way.',
 };
 
-export interface Checked { way: Way; routes: DogRoute[]; level: Level; feet?: HTMLCanvasElement }
+export interface Checked { way: Way; routes: DogRoute[]; level: Level; feet?: { nav: IsoNavigation; trunks: Trunk[]; bits: Map<number, number> } }
 /** Everything that is wrong with a level: what stops the squad first. */
-export function check(l: Level): Checked {
-  const way = surveyWay(l), routes = dogRoutes(l), more = closerLook(l, way, routes);
+export function* checkSteps(l: Level): Slices<Checked> {
+  const way = yield* surveySteps(l), routes = yield* dogRouteSteps(l), more = yield* closerSteps(l, way, routes);
   return { way: { ...way, findings: [...way.findings, ...more], stops: [...way.stops, ...more.flatMap((f) => f.stops)] }, routes, level: l };
 }
+
+export const check = (l: Level): Checked => finish(checkSteps(l));
 
 /** Something placed that still needs a word from the builder. */
 export interface Unfinished { text: string; id?: number }
@@ -49,10 +53,12 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Check
   const text = (words: string, x: number, y: number, size = 12, colour = '#fff') => { (ctx.font = `600 ${size * dpr}px 'Figtree Variable', system-ui`), (ctx.textAlign = 'center'), (ctx.lineWidth = 3 * dpr), (ctx.strokeStyle = DARK), ctx.strokeText(words, x, y), (ctx.fillStyle = colour), ctx.fillText(words, x, y); };
   const seen = ([x, y]: readonly [number, number]) => x > -60 && y > -60 && x < cam.w + 60 && y < cam.h + 60;
   const face = (to: Path2D, x: number, y: number, size = TILE, z = tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE))!.h * STEP) => { [[0, 0], [size, 0], [size, size], [0, size]].forEach(([dx, dy], i) => { const p = at(x + dx, y + dy, z); if (i) to.lineTo(...p); else to.moveTo(...p); }); to.closePath(); };
+  // Only what is on screen: the rest of a big level costs nothing.
+  const shown = (visit: (t: IsoTile, x: number, y: number) => void) => tilesIn(g, { left: -origin.x / s, top: -origin.y / s, right: (cam.w - origin.x) / s, bottom: (cam.h - origin.y) / s }, (x, y) => visit(tileAt(g, x, y)!, x, y));
   if (view === 'height') {
     const tops = HEIGHTS.map(() => new Path2D()), edges = new Path2D();
-    g.tiles.forEach((t, i) => {
-      const x = i % g.w, y = Math.floor(i / g.w), X = x * TILE, Y = y * TILE;
+    shown((t, x, y) => {
+      const X = x * TILE, Y = y * TILE;
       if (!seen(at(X, Y, t.h * STEP))) return;
       face(tops[t.h], X, Y);
       const east = tileAt(g, x + 1, y), south = tileAt(g, x, y + 1);
@@ -61,16 +67,20 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Check
     });
     tops.forEach((p, h) => ((ctx.fillStyle = `${HEIGHTS[h]}80`), ctx.fill(p)));
     (ctx.strokeStyle = '#fff'), (ctx.lineWidth = 2 * dpr), ctx.stroke(edges);
-    if (s >= 2) g.tiles.forEach((t, i) => { const p = at((i % g.w + 0.5) * TILE, (Math.floor(i / g.w) + 0.5) * TILE, (t.h + (t.ramp ? 0.5 : 0)) * STEP); if (seen(p)) text(t.ramp ? '↕' : String(t.h), p[0], p[1] + 4 * dpr, 11); });
+    if (s >= 2) shown((t, x, y) => { const p = at((x + 0.5) * TILE, (y + 0.5) * TILE, (t.h + (t.ramp ? 0.5 : 0)) * STEP); if (seen(p)) text(t.ramp ? '↕' : String(t.h), p[0], p[1] + 4 * dpr, 11); });
   }
   if (view === 'feet') {
     // Tried out every 4 px, with a dog's or a squad member's feet, as the game does.
-    const trunks = trunksIn(l), nav = new IsoNavigation(walls(l), trunks), no = new Path2D(), n = 4;
-    c.feet ??= (() => { const map = document.createElement('canvas'), m = map.getContext('2d', { willReadFrequently: true })!; (map.width = g.w * n), (map.height = g.h * n); for (let y = 0; y < g.h * n; y++) for (let x = 0; x < g.w * n; x++) if (!nav.fits({ x: (x + 0.5) * TILE / n, y: (y + 0.5) * TILE / n + 3 })) (m.fillStyle = RED), m.fillRect(x, y, 1, 1); return map; })();
-    const bits = c.feet.getContext('2d', { willReadFrequently: true })!.getImageData(0, 0, c.feet.width, c.feet.height).data;
-    for (let y = 0; y < g.h * n; y++) for (let x = 0; x < g.w * n; x++) if (bits[(y * g.w * n + x) * 4 + 3]) face(no, x * TILE / n, y * TILE / n, TILE / n);
+    const { nav, trunks, bits } = (c.feet ??= (() => { const trunks = trunksIn(l); return { nav: new IsoNavigation(walls(l), trunks), trunks, bits: new Map() }; })()), no = new Path2D(), n = 4;
+    // What a tile is like is worked out when it comes on screen, a bit for each of its 16 spots.
+    if (s >= 0.4) shown((_, x, y) => {
+      const k = y * g.w + x;
+      let bit = bits.get(k);
+      if (bit === undefined) { bit = 0; for (let i = 0; i < n * n; i++) if (!nav.fits({ x: (x + (i % n + 0.5) / n) * TILE, y: (y + (Math.floor(i / n) + 0.5) / n) * TILE + 3 })) bit |= 1 << i; bits.set(k, bit); }
+      if (bit === 65535) face(no, x * TILE, y * TILE); else if (bit) for (let i = 0; i < n * n; i++) if (bit & (1 << i)) face(no, x * TILE + (i % n) * TILE / n, y * TILE + Math.floor(i / n) * TILE / n, TILE / n);
+    });
     (ctx.fillStyle = `${RED}78`), ctx.fill(no);
-    for (const t of trunks) { const [x, y] = at(t.x, t.y, t.z), r = 5 * Math.SQRT2 * s; ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7), (ctx.strokeStyle = '#ffd75e'), (ctx.lineWidth = 1.5 * dpr), ctx.stroke(); }
+    for (const t of trunks) { const [x, y] = at(t.x, t.y, t.z); if (!seen([x, y])) continue; const r = 5 * Math.SQRT2 * s; ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7), (ctx.strokeStyle = '#ffd75e'), (ctx.lineWidth = 1.5 * dpr), ctx.stroke(); }
   }
   if (view === 'order') {
     let n = 0;
@@ -83,12 +93,12 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Check
       text(String(n), x, y - 7 * dpr, 12, '#ffd75e');
     }
   }
-  if (view === 'dogs') for (const { dog, path } of c.routes) {
+  if (view === 'dogs') for (const { dog, path, far } of c.routes) {
     const line = new Path2D(), here = at((dog.x + 0.5) * TILE, (dog.y + 0.5) * TILE, tileAt(g, dog.x, dog.y)!.h * STEP);
     path.forEach((p, i) => { const q = at(p.x, p.y, surfaceZ(g, p.x, p.y)); if (i) line.lineTo(...q); else line.moveTo(...q); });
     ctx.lineJoin = 'round', ctx.setLineDash([7 * dpr, 5 * dpr]);
     for (const [colour, width] of [[DARK, 5], ['#ff9d6a', 2.5]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * dpr), ctx.stroke(line);
     ctx.setLineDash([]), (ctx.lineJoin = 'miter');
-    if (!path.length) text('No way', here[0], here[1] + 16 * dpr, 13, RED);
+    if (!path.length) text(far ? 'Far away' : 'No way', here[0], here[1] + 16 * dpr, 13, RED);
   }
 }

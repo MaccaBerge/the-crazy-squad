@@ -54,11 +54,11 @@ const NO_BLOCKS: ReadonlyMap<number, number> = new Map();
 const mid = (n: number) => (n + 0.5) * TILE;
 const S = PASS.size;
 
-/** `blocks`: how high a cracked wall or a false cliff on a tile reaches, in levels. It is a piece of cliff like any other. */
-export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks: ReadonlyMap<number, number> = NO_BLOCKS): Slab[] {
+/** `blocks`: how high a cracked wall or a false cliff on a tile reaches, in levels. It is a piece of cliff like any other. `box`: only these tiles. */
+export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks: ReadonlyMap<number, number> = NO_BLOCKS, { x0, y0, x1, y1 } = { x0: 0, y0: 0, x1: g.w, y1: g.h }): Slab[] {
   const out: Slab[] = [], spill = new Map<number, Fall[]>();
   for (const f of falls) { const k = f.y * g.w + f.x, on = spill.get(k); if (on) on.push(f); else spill.set(k, [f]); }
-  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     const t = tileAt(g, x, y)!, tile = y * g.w + x, high = t.h * STEP, cx = mid(x), cy = mid(y), p = project(x * TILE, y * TILE, high);
     const level = (z: number) => ({ z, zx: 0, zy: 0, lo: z, hi: z });
     const pass = (frame: number, at: { x: number; y: number }, rest: Pick<Slab, 'z' | 'zx' | 'zy' | 'lo' | 'hi' | 'depth'> & Partial<Slab>) =>

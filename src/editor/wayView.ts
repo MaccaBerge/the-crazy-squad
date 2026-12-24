@@ -3,6 +3,7 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt } from '../world/iso';
+import { tilesIn } from '../world/near';
 import type { Level, Thing } from '../world/levelFile';
 import { feetOf, type Spot, type Stop, type Way, type Why } from '../world/way';
 import type { Camera } from './camera';
@@ -33,7 +34,7 @@ export const stopAt = (way: Way, x: number, y: number, home?: Thing) => way.stop
 
 const GREEN = '#7fd05a', AMBER = '#ffb13d', RED = '#ff6a55', DARK = '#241520';
 
-export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home: Thing | undefined, origin: Vec, { scale: s, dpr }: Camera) {
+export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home: Thing | undefined, origin: Vec, { scale: s, dpr, w: wide, h: high }: Camera) {
   const { grid: g } = l, here = new Path2D(), ends = new Path2D(), rim = new Path2D(), edge = new Path2D();
   const at = (x: number, y: number, z: number) => { const p = project(x * TILE, y * TILE, z * STEP); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
   /** The corners of a tile's top, on the slope if it is stairs. */
@@ -42,14 +43,21 @@ export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home:
     return [at(x, y, up('NW')), at(x + 1, y, up('NE')), at(x + 1, y + 1, up('SE')), at(x, y + 1, up('SW'))];
   };
   const face = (to: Path2D, c: readonly (readonly [number, number])[]) => { c.forEach((p, i) => (i ? to.lineTo(...p) : to.moveTo(...p))); to.closePath(); };
-  for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) {
+  const part = { left: -origin.x / s, top: -origin.y / s, right: (wide - origin.x) / s, bottom: (high - origin.y) / s }, seen = (x: number, y: number) => x > -60 && y > -60 && x < wide + 60 && y < high + 60;
+  // From far out only every few tiles are asked, and each stands for those round it.
+  const step = s >= 0.4 ? 1 : 2 ** Math.ceil(Math.log2(0.4 / s));
+  if (step > 1) for (let y = 0; y < g.h; y += step) for (let x = 0; x < g.w; x += step) {
+    const r = way.reach(x, y, home), h = tileAt(g, x, y)!.h;
+    if (r !== 'closed' && seen(...at(x, y, h))) face(r === 'here' ? here : ends, [at(x, y, h), at(x + step, y, h), at(x + step, y + step, h), at(x, y + step, h)]);
+  }
+  else tilesIn(g, part, (x, y) => {
     const r = way.reach(x, y, home);
-    if (r === 'closed') continue;
+    if (r === 'closed') return;
     const c = corners(x, y);
     face(r === 'here' ? here : ends, c);
     const line = r === 'here' ? rim : edge;
     [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => { if (way.reach(x + dx, y + dy, home) !== r) line.moveTo(...c[i]), line.lineTo(...c[(i + 1) % 4]); });
-  }
+  });
   (ctx.fillStyle = `${GREEN}48`), ctx.fill(here);
   (ctx.fillStyle = `${AMBER}58`), ctx.fill(ends);
   ctx.lineWidth = 1.5 * dpr;
@@ -60,7 +68,8 @@ export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home:
   ctx.lineWidth = 1.5 * dpr;
   for (const t of home ? l.things.filter((o) => o.kind === 'lantern' || o.kind === 'campfire' || o.kind === 'chest') : way.solid) {
     const r = 5 * Math.SQRT2 * s;
-    for (const foot of feetOf(t)) { const [x, y] = at(foot.x / TILE, foot.y / TILE, tileAt(g, t.x, t.y)!.h); ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7);
+    if (s < 0.4 || !seen(...at(t.x, t.y, 0))) continue;
+    for (const foot of feetOf(t)) { const [x, y] = at(foot.x / TILE, foot.y / TILE, tileAt(g, t.x, t.y)?.h ?? 0); ctx.beginPath(), ctx.ellipse(x, y, r, r / 2, 0, 0, 7);
     (ctx.fillStyle = `${DARK}a0`), ctx.fill();
     (ctx.strokeStyle = '#ffffff90'), ctx.stroke(); }
   }

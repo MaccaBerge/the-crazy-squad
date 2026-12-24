@@ -9,6 +9,7 @@ import { tileAt, type IsoGrid, type IsoTile } from './iso';
 import type { IsoLevel } from './isoTestLevel';
 import { DEFAULT_SKY, readWeather, writeWeather, type LevelWeather } from './levelWeather';
 import { DEFAULT_LIGHT, isLight, newLight, readLight, writeLamp, writeLight, type LampLook, type LevelLight, type LightKind } from './lighting';
+import { packPlants, packRows, unpackPlants, unpackRows, type PlantRows } from './compact';
 import { cornerOf, hasOffset, offOf, onTile, spotOf } from './offGrid';
 import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Voice } from './levelSound';
 import { isAir, readAir, writeAir, type AirKind, type AirLook } from './painterly/air';
@@ -34,9 +35,11 @@ import type { Zone } from './zones';
 /** `painterly` is the Painterly Twilight of Phase 5I (painterly/). `twilight` is its first version, for the levels made with it. */
 export const LOOKS = ['valley', 'summer', 'twilight', 'painterly'] as const;
 export type Look = (typeof LOOKS)[number];
-export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 128;
+export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 512;
 /** How long a side was at most before format 19. The older looks draw every tile by itself, so they stay at that. */
 const OLD_SIZE = 64;
+/** Up to here a level is written so it can be read as a map. Above it, short (compact.ts). */
+const WRITTEN_OUT = 128;
 export const mostFor = (look: Look) => (look === 'painterly' ? MAX_SIZE : OLD_SIZE);
 export const CABIN = 3; // tiles per wall
 
@@ -91,7 +94,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -110,6 +113,7 @@ export interface LevelFile {
   keep?: string[]; // painterly: # where nothing may grow
   groves?: GroveFile[]; // painterly: what the nature brush planted
   things: ThingFile[];
+  plants?: PlantRows; // format 20: plants that have nothing of their own, which are not among the things then
 }
 export type ThingFile = Omit<Thing, 'inside' | 'place'> & { inside?: RoomFile };
 
@@ -146,6 +150,10 @@ function freely(t: Thing): boolean {
 const leans = (t: Thing): boolean => (isFlora(t.kind) && !!readTurn(t.turn)) || !!t.inside?.things.some(leans);
 const writeInside = ({ grid, things, room }: Level): RoomFile => ({ ...(room!.look !== 'wood' ? { look: room!.look } : {}), ...(room!.light !== 'bright' ? { light: room!.light } : {}), floor: writeFloor(grid), things: things.map((t) => plain(t, grid)) });
 
+/** One thing, as it is in a level file. */
+export const writeThing = (t: Thing, grid: IsoGrid): ThingFile => ({ ...plain(t, grid), ...(t.kind === 'cabin' && t.inside ? { inside: writeInside(t.inside) } : {}) });
+export const readThing = (t: ThingFile, grid: IsoGrid): Thing => ({ ...plain(t, grid), ...(t.kind === 'cabin' && t.inside ? { inside: readInside(t.inside) } : {}) });
+
 function painterlyRows(l: Level, rows: (f: (t: IsoTile) => string) => string[]): Pick<LevelFile, 'soil' | 'keep' | 'groves'> {
   const keep = l.grid.tiles.some((t) => t.keep) ? rows((t) => (t.keep ? '#' : '.')) : undefined, groves = l.groves?.filter((g) => g.cells.length).map((g) => writeGrove(g, l.grid.w));
   return { soil: writeSoil(l.grid) ?? writeSoil({ ...l.grid, soil: newSoil(l.grid.w, l.grid.h) }), ...(keep ? { keep } : {}), ...(groves?.length ? { groves } : {}) };
@@ -160,7 +168,8 @@ export function writeLevel(l: Level): LevelFile {
   const later = { ...(light ? { light } : {}), ...(weather ? { weather } : {}), ...(snow ? { snow } : {}) };
   const second = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind) || isStory(t.kind));
   const third = !!weather || newLight(light) || l.things.some((t) => t.kind === 'sunbeam' || lampField(t).lamp);
-  const things = l.things.map((t): ThingFile => ({ ...plain(t, l.grid), ...(t.kind === 'cabin' && t.inside ? { inside: writeInside(t.inside) } : {}) }));
+  const big = Math.max(w, h) > WRITTEN_OUT ? packPlants(l.things, h) : undefined;
+  const things = (big?.rest ?? l.things).map((t) => writeThing(t, l.grid));
   const fifth = things.some((t) => t.dog || t.group || t.scene?.start === 'beaten');
   const sixth = things.some((t) => isSecret(t.kind) || t.scene?.start === 'treats');
   const seventh = !!sound || things.some((t) => isSound(t.kind));
@@ -168,8 +177,8 @@ export function writeLevel(l: Level): LevelFile {
   const tenth = l.look === 'twilight' || !!floor || things.some((t) => isTwilightOnly(t.kind));
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
-  return {
-    format: Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+  const file: LevelFile = {
+    format: big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -180,27 +189,40 @@ export function writeLevel(l: Level): LevelFile {
     ...(l.look === 'painterly' ? painterlyRows(l, rows) : {}),
     things,
   };
+  if (!big) return file;
+  for (const k of ROWS) if (file[k]) file[k] = packRows(file[k]);
+  return { ...file, ...(file.groves ? { groves: file.groves.map((g) => ({ ...g, rows: packRows(g.rows) })) } : {}), plants: big.plants };
+}
+/** What there is a row of for every row of tiles. */
+const ROWS = ['heights', 'ground', 'path', 'floor', 'tall', 'snow', 'soil', 'keep'] as const;
+/** A short file as if it was written out, but for its plants. */
+function spread(f: LevelFile): LevelFile {
+  const out = { ...f };
+  for (const k of ROWS) if (f[k]) out[k] = unpackRows(f[k])!;
+  if (Array.isArray(f.groves)) out.groves = f.groves.map((g) => ({ ...g, rows: unpackRows(g?.rows)! }));
+  return out;
 }
 
-function readThings(list: unknown, grid: IsoGrid, fits: (t: ThingFile) => boolean): Thing[] {
+function readThings(list: unknown, grid: IsoGrid, plants: Thing[], fits: (t: ThingFile) => boolean): Thing[] {
   const things = (Array.isArray(list) ? (list as ThingFile[]) : []).map((t): Thing => {
     if (!isThing(t?.kind) || !fits(t) || !Number.isInteger(t.x) || !Number.isInteger(t.y) || !tileAt(grid, t.x, t.y)) throw new Error(`This level has something unknown in it: ${JSON.stringify(t)}`);
-    return { ...plain(t, grid), ...(t.kind === 'cabin' && t.inside ? { inside: readInside(t.inside) } : {}) };
+    return readThing(t, grid);
   });
   tidyStory(things);
-  return things;
+  return plants.length ? plants.concat(things) : things;
 }
 function readInside(f: RoomFile): Level {
-  const grid = readFloor(f.floor), l = roomLevel(readRoom(f), grid, readThings(f.things, grid, (t) => isIndoors(t.kind)));
+  const grid = readFloor(f.floor), l = roomLevel(readRoom(f), grid, readThings(f.things, grid, [], (t) => isIndoors(t.kind)));
   tidyRoom(l);
   return l;
 }
 
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
-  const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  let f = data as LevelFile;
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
+  if (f.format === 20) f = spread(f);
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
   if (!(w >= least && w <= most && h >= least && h <= most) || ![f.heights, f.ground, f.path].every(block)) throw new Error('The rows of this level have the wrong size.');
@@ -221,7 +243,7 @@ export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Lev
   readSnow(grid, f.snow);
   readTall(grid, f.tall);
   readFloors(grid, f.floor);
-  const things = readThings(f.things, grid, (t) => !isFurniture(t.kind) && (painterly || !(isFlora(t.kind) || isAir(t.kind))));
+  const things = readThings(f.things, grid, painterly ? unpackPlants(f.plants, w, h) : [], (t) => !isFurniture(t.kind) && (painterly || !(isFlora(t.kind) || isAir(t.kind))));
   const groves = painterly && Array.isArray(f.groves) ? f.groves.flatMap((g) => readGrove(g, grid) ?? []) : [];
   return { name: String(f.name || 'Untitled').slice(0, 40), look: f.look ?? 'valley', ...(groves.length ? { groves } : {}), scatter: f.scatter !== false, wild: readWild(f.wild), light: readLight(f.light), weather: readWeather(f.weather), sound: readSound(f.sound), grid, things };
 }
@@ -253,7 +275,7 @@ export function walls(l: Level): IsoGrid {
 }
 
 /** A thing's id in a run: by place, so the treats someone has found stay found when the level around them changes. */
-export const placeId = (t: Thing) => t.place ?? (t.x < OLD_SIZE && t.y < OLD_SIZE ? t.y * OLD_SIZE + t.x + 1 : FAR + t.y * MAX_SIZE + t.x);
+export const placeId = (t: Thing) => t.place ?? (t.x < OLD_SIZE && t.y < OLD_SIZE ? t.y * OLD_SIZE + t.x + 1 : t.x < 128 && t.y < 128 ? FAR + t.y * 128 + t.x : 2 * FAR + t.y * 4096 + t.x);
 /** Where a level is bigger than levels used to be, places have numbers of their own, far above the others and those in buildings (rooms.ts). */
 const FAR = 2 ** 26;
 

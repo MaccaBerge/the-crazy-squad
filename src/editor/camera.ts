@@ -42,7 +42,7 @@ export class Camera {
 
   /** Shows the whole level inside the free part of the window (`inset`: CSS px covered on each side). */
   fit(g: IsoGrid, inset: { l: number; r: number; t: number; b: number }) {
-    const top = Math.max(...g.tiles.map((t) => t.h)) * STEP + 40, width = (g.w + g.h) * TILE, height = width / 2 + top;
+    const top = g.tiles.reduce((n, t) => Math.max(n, t.h), 0) * STEP + 40, width = (g.w + g.h) * TILE, height = width / 2 + top;
     const room = Math.min((this.w - (inset.l + inset.r) * this.dpr) / width, (this.h - (inset.t + inset.b) * this.dpr) / height);
     this.scale = ZOOMS.filter((z) => z <= room).at(-1) ?? room; // a very big level fits at no step
     this.x = (g.w - g.h) * TILE / 2 + (inset.r - inset.l) / 2 * this.dpr / this.scale;

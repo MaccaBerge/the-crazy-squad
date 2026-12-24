@@ -82,6 +82,7 @@ import { Shimmer } from '../fx/shimmer';
 import { Shockwave, shockwaveAt } from '../fx/shockwave';
 
 // Dev: ?grass=20000 covers the map in that many blades, with an fps readout (nature blueprint §8, step 2).
+const FAR_OFF = 60 * TILE; // much further than a screen shows or a dog sees
 const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) || 0;
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
 const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
@@ -850,7 +851,8 @@ export class LevelScene extends Phaser.Scene {
 
   private stepDogs(dt: number, s: Vec) {
     const nav = this.isoNav;
-    const here = (d: DogAI) => !this.iso || this.iso.placeOf(d.feet) === this.iso.placeOf(s); // the others can't get to you: they stand still
+    // Those in another room can't get to you, and those far off can't be seen: they stand still. One that hunts you keeps coming.
+    const here = (d: DogAI) => !this.iso || (this.iso.placeOf(d.feet) === this.iso.placeOf(s) && (HUNTING.has(d.state) || Math.hypot(d.feet.x - s.x, d.feet.y - s.y) < FAR_OFF));
     for (const d of this.brains) if (!d.out && !here(d)) d.sprite.body.setVelocity(0);
     const pack = this.brains.filter((d) => !d.out && here(d)), feet = pack.map((d) => d.feet);
     // Every dog that's after you gets its own spot round you. The closest ones that fit (packSpace apart) take the inner

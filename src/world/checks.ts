@@ -12,6 +12,7 @@ import { flora, floats, isFlora, isSolidFlora, isUnknown, MISSING } from './pain
 import { placed, touched } from './painterly/place';
 import { bridgeRunsNorth, findFalls } from './tileLook';
 import { banksAt, drawnBank, runsEast } from './painterly/river';
+import { finish, type Slices } from '../slices';
 import { feetOf, standsInTheWay, type Finding, type Spot, type Way, type Why } from './way';
 
 const dry = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return t && !t.water && t.ground !== 'bridge' && !t.gate ? t : undefined; };
@@ -43,26 +44,44 @@ export function brokenStairs(g: IsoGrid): Spot[] {
 /** Everything solid that stands in a level, as the game knows it. */
 export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).flatMap((t) => feetOf(t).map((p) => ({ ...p, z: surfaceZ(l.grid, p.x, p.y), ...(isFlora(t.kind) ? { height: flora(t.kind).height } : t.kind === 'cabin' ? { height: 48 } : {}) })));
 
-export interface DogRoute { dog: Thing; path: Vec[] } // empty: it never gets to the squad
+/** `path` is empty when it never gets to the squad, or when it is so far away that it doesn't try. */
+export interface DogRoute { dog: Thing; path: Vec[]; far?: boolean }
+const ASLEEP = 60; // tiles
 /** The way each dog would run to the squad's start, by the game's own path finding. */
-export function dogRoutes(l: Level): DogRoute[] {
+export const dogRoutes = (l: Level): DogRoute[] => finish(dogRouteSteps(l));
+export function* dogRouteSteps(l: Level): Slices<DogRoute[]> {
   const start = l.things.find((t) => t.kind === 'start'), nav = new IsoNavigation(walls(l), trunksIn(l)), mid = (t: Thing) => ({ x: (t.x + 0.5) * TILE, y: (t.y + 0.5) * TILE });
-  return start ? l.things.filter((t) => isDog(t.kind)).map((dog) => { const a = mid(dog), b = mid(start); return { dog, path: nav.clear(a, b) ? [a, b] : ((p) => (p.length ? [a, ...p] : []))(nav.route(a, b)) }; }) : [];
+  const out: DogRoute[] = [];
+  if (start) for (const dog of l.things.filter((t) => isDog(t.kind))) {
+    yield;
+    // From very far away no dog looks for the squad's start.
+    if (Math.hypot(dog.x - start.x, dog.y - start.y) > ASLEEP) { out.push({ dog, path: [], far: true }); continue; }
+    const a = mid(dog), b = mid(start);
+    out.push({ dog, path: nav.clear(a, b) ? [a, b] : ((p) => (p.length ? [a, ...p] : []))(nav.route(a, b)) });
+  }
+  return out;
 }
 
 const LAMPS_AT_ONCE = 16, ZONES_AT_ONCE = 24, VIEW = { w: 650, h: 450 }; // stage.ts lights this many; a wide window in level px
 /** The most of these that are on screen together. */
 function crowd(things: Thing[]): Thing[] {
   const at = (t: Thing) => ({ x: (t.x - t.y) * TILE, y: (t.x + t.y) * TILE / 2 });
-  return things.map((t) => { const p = at(t); return things.filter((o) => { const q = at(o); return q.x >= p.x - 1 && q.x < p.x + VIEW.w && Math.abs(q.y - p.y) < VIEW.h / 2; }); }).sort((a, b) => b.length - a.length)[0] ?? [];
+  const cells = new Map<number, Thing[]>(), cell = (x: number, y: number) => Math.floor(y / VIEW.h) * 65536 + Math.floor(x / VIEW.w);
+  for (const t of things) { const p = at(t), k = cell(p.x, p.y), on = cells.get(k); if (on) on.push(t); else cells.set(k, [t]); }
+  const seen = (t: Thing) => { const p = at(t), is = (o: Thing) => { const q = at(o); return q.x >= p.x - 1 && q.x < p.x + VIEW.w && Math.abs(q.y - p.y) < VIEW.h / 2; }; return { is, near: [-1, 0, 1].flatMap((y) => [-1, 0, 1].flatMap((x) => cells.get(cell(p.x + x * VIEW.w, p.y + y * VIEW.h)) ?? [])) }; };
+  let most = 0, best: Thing | undefined;
+  for (const t of things) { const { is, near } = seen(t), n = near.length > most ? near.filter(is).length : 0; if (n > most) (most = n), (best = t); }
+  return best ? things.filter(seen(best).is) : [];
 }
 
 /** What else is worth a look, most serious first. `routes`: worked out already. */
-export function closerLook(l: Level, way: Way, routes: DogRoute[]): Finding[] {
+export const closerLook = (l: Level, way: Way, routes: DogRoute[]): Finding[] => finish(closerSteps(l, way, routes));
+export function* closerSteps(l: Level, way: Way, routes: DogRoute[]): Slices<Finding[]> {
   const { grid: g, things } = l, out: Finding[] = [], painterly = l.look === 'painterly';
   const tell = (text: string, why: Why, spots: Spot[]) => { if (spots.length) out.push({ text, stops: spots.slice(0, 40).map((s) => ({ why, spots: [s] })) }); };
   const spot = ({ x, y }: Spot): Spot => ({ x, y }), many = (n: number, one: string, more: string) => (n === 1 ? one : more.replace('#', String(n)));
-  const bridges = brokenBridges(g), stairs = brokenStairs(g), stuck = routes.filter((r) => !r.path.length).map((r) => r.dog);
+  const bridges = brokenBridges(g), stairs = brokenStairs(g), stuck = routes.filter((r) => !r.path.length && !(r.far && way.reach(r.dog.x, r.dog.y) !== 'closed')).map((r) => r.dog);
+  yield;
   tell(many(bridges.length, 'A bridge has no land at one of its ends.', 'Bridges have no land at one of their ends (# tiles).'), 'bridge', bridges);
   tell(many(stairs.length, 'Stairs lead nowhere.', '# stairs lead nowhere.'), 'stairs', stairs);
   tell(many(stuck.length, "A dog can't get to the squad's start.", "# dogs can't get to the squad's start."), 'stuck', stuck.map(spot));
@@ -77,14 +96,16 @@ export function closerLook(l: Level, way: Way, routes: DogRoute[]): Finding[] {
     if (place.length >= 12) cut.push({ x: k % g.w, y: Math.floor(k / g.w) });
   });
   tell(many(cut.length, "There is a place the squad can't reach.", "There are # places the squad can't reach."), 'cut', cut);
+  yield;
   if (!painterly) return out;
   const plants = things.filter((t) => isFlora(t.kind)), lost = plants.filter((t) => { const u = tileAt(g, t.x, t.y)!; return floats(t.kind) ? !u.water : u.water || u.ramp || u.ground === 'bridge'; });
-  const strange = plants.filter((t) => isUnknown(t.kind)), names = [...new Set(strange.map((t) => `“${t.kind.slice(4)}”`))].join(', ');
+  const astray = new Set(lost), strange = plants.filter((t) => isUnknown(t.kind)), names = [...new Set(strange.map((t) => `“${t.kind.slice(4)}”`))].join(', ');
   tell(many(strange.length, `Something from the art library is missing in this version: ${names}.`, `# things from the art library are missing in this version: ${names}.`), 'art', strange.map(spot));
   tell(many(lost.length, 'Something stands in water or on stairs, or a boat on land.', '# things stand in water or on stairs, or are boats on land.'), 'plant', lost.map(spot));
   const busy = new Set(things.filter((t) => t.kind === 'start' || t.kind === 'exit' || t.kind === 'checkpoint' || isDog(t.kind)).map((t) => t.y * g.w + t.x));
   g.tiles.forEach((t, i) => { if (t.ramp || t.ground === 'bridge') busy.add(i); });
-  const onTop = plants.filter((t) => isFlora(t.kind) && isSolidFlora(t.kind) && touched(placed(flora(t.kind), t).blockers).some((c) => busy.has(c.y * g.w + c.x)) && !lost.includes(t));
+  yield;
+  const onTop = plants.filter((t) => isFlora(t.kind) && isSolidFlora(t.kind) && touched(placed(flora(t.kind), t).blockers).some((c) => busy.has(c.y * g.w + c.x)) && !astray.has(t));
   tell(many(onTop.length, 'A trunk or a boulder crowds a start, an exit, a dog, stairs or a bridge.', '# trunks or boulders crowd a start, an exit, a dog, stairs or a bridge.'), 'plant', onTop.map(spot));
   for (const [list, most, name] of [[things.flatMap((t) => (isLight(t.kind) ? [t] : isFlora(t.kind) ? (flora(t.kind).card?.lights ?? []).map(() => t) : [])), LAMPS_AT_ONCE, 'lamps'], [things.filter((t) => isAir(t.kind) && t.kind !== 'air-flies'), ZONES_AT_ONCE, 'light and mist spots']] as const) {
     const group = crowd(list);
