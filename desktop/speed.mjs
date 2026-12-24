@@ -1,6 +1,6 @@
 // npm run speed: how smoothly the editor moves on this computer, with its own graphics card. It starts the dev server (or takes the
 // address of one that runs), opens a window on top of the others for a minute or two (--sizes=32,512 for fewer levels), moves and zooms by itself, and says what every frame took. With --lamps=60,240 it
-// is night in a level with so many lamps in every view of the game, and the game is measured too, with the squad walking. Levels are made
+// is night in a level with so many lamps to every 650 × 450 px, and the game is measured too, with the squad walking. Levels are made
 // up in the page, and nothing you have made is touched: the window has a folder of its own, which is thrown away.
 
 import { app, BrowserWindow, screen } from 'electron';
@@ -103,7 +103,7 @@ app.whenReady().then(async () => {
       await win.loadURL(`${url}/editor.html`), await wait(800);
       const things = await win.webContents.executeJavaScript(`(${tools})(${size}, ${lamps})`);
       await win.loadURL(`${url}/editor.html`), await wait(2500);
-      console.log(`\n${size} × ${size}, ${things} things${lamps === undefined ? '' : `, at night, ${lamps} lamps in a view of the game`}. In ms: usual / slowest 5 in 100 / worst, and the work on the processor. Then what the graphics card takes`);
+      console.log(`\n${size} × ${size}, ${things} things${lamps === undefined ? '' : `, at night, ${lamps} lamps to 650 × 450 px, as Checks counts them`}. In ms: usual / slowest 5 in 100 / worst, and the work on the processor. Then what the graphics card takes`);
       const show = (r) => `${r.fps} a second, ${r.usual} / ${r.slow} / ${r.worst}, work ${r.work} / ${r.workSlow}`;
       for (const r of await win.webContents.executeJavaScript(`(${measure})(false, ${lamps !== undefined})`)) (hidden ||= r.hidden), console.log(r.zooming ? `  zooming     ${show(r.zooming)}` : `  ${`${r.zoom}×`.padEnd(5)} still ${show(r.still)}\n        moving ${show(r.moving)}, graphics card ${r.card.card} / ${r.card.cardSlow}`);
       if (lamps === undefined) continue;

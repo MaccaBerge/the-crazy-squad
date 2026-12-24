@@ -50,7 +50,9 @@ export const glowAt = (z: AirSpot, t: number, share: number): Dot[] => fliesAt(z
 export function tintOn(air: Air, lamps: readonly PoolOfLight[], at: Vec & { z: number }): number {
   const most = Math.max(...air.stand), c = air.stand.map((v) => Math.min(1, (v * 0.75 + most * 0.25) * 0.85 + 0.15));
   for (const l of lamps) {
-    const near = 1 - Math.hypot(at.x - l.x, 2 * (at.y + at.z - l.y - l.z)) / l.reach;
+    const x = at.x - l.x, y = 2 * (at.y + at.z - l.y - l.z);
+    if (Math.abs(x) >= l.reach || Math.abs(y) >= l.reach) continue; // most of them: this is asked for everyone in view, every frame
+    const near = 1 - Math.sqrt(x * x + y * y) / l.reach;
     if (near > 0) [16, 8, 0].forEach((shift, i) => { c[i] += l.power * near * near * (3 - 2 * near) * (((l.colour >> shift) & 255) / 255) * 0.95; });
   }
   const over = Math.max(1, ...c); // a tint can't brighten, so the strongest colour is full and the others follow

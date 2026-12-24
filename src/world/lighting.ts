@@ -215,7 +215,9 @@ export function glowShares(lamps: readonly Vec[], size: (n: number) => number, f
     for (let j = i + 1; j < order.length; j++) {
       const m = order[j], x = lamps[m].x - lamps[n].x, touch = (sizes[n] + sizes[m]) / 2;
       if (x >= most) break;
-      const near = 1 - Math.hypot(x, (lamps[n].y - lamps[m].y) * (flat ? 2 : 1)) / touch;
+      const y = (lamps[n].y - lamps[m].y) * (flat ? 2 : 1);
+      if (Math.abs(y) >= touch) continue;
+      const near = 1 - Math.sqrt(x * x + y * y) / touch;
       if (near > 0) (sums[n] += near), (sums[m] += near);
     }
   });
