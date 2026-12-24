@@ -232,3 +232,4 @@ kbd{font:600 13px/20px 'Figtree Variable',system-ui,sans-serif;background:var(--
 .phone #prefs[open]{grid-template:56px auto minmax(0,1fr)/minmax(0,1fr)}.phone #prefs nav{flex-direction:row;border-right:0;border-bottom:1px solid var(--line)}.phone #prefs nav button{flex:auto}.phone .artview .row>span{display:none}.phone .artview .seg{width:148px;flex:1 1 148px}
 .kinds{display:flex;align-items:center;justify-content:space-between}.kinds h3{margin:0}.kinds button{height:32px;padding:0 8px;margin:-4px -8px -4px 0;font-size:14px;color:var(--soft);border-radius:6px}.kinds button:hover{color:var(--ink);background:var(--raise)}.pic small{font-size:12px;line-height:12px;color:var(--soft);font-variant-numeric:tabular-nums}
 #eraser-size+output{width:56px}
+.artpart p.bad{color:#ffcf87}

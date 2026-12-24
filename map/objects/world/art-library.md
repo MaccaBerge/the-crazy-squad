@@ -35,6 +35,7 @@ One description (`card.ts`, with lights and shapes in `extras.ts`, over and unde
 - **Hits:** "Try it in the game" (`artTrial.ts`), which hands unsaved art to the game through `sessionStorage` (`setTrial`, `useTrial` in `mine.ts`).
 - **Hits:** what blocks (`shapes.ts`): `circlesIn` is all the game knows of a shape (feet, shots, dogs), and `put` in `parts.ts` uses `blocksIn` to know what is in front. Circles along an edge stand 3 px apart: further apart leaves notches that whoever glides along it is caught in. A shape object is never changed in place, as its circles are kept.
 - **Hits:** the sheet of plants (`poses.ts` keeps one cell for each layer of a masked picture) and the parts it stands in (`put`), if `mask` is read otherwise. A mask is in px on the picture, not tiles on the ground: the tools take a `Plane` (`shapeTool.ts`) to serve both.
+- **Hits:** walking into things, if `floor` is read otherwise: `within.ts` for the game and the editor, `artWalker.ts` for Marcus in the window. With a floor, all that no mark is about is in front (`layersIn` in `mask.ts`), without one it goes by what blocks.
 - **Hits:** undo in the window (`artHistory.ts`), if there is something new to change there: it must be in the `Snap`, or it can't be undone.
 - **Hits:** the Nature brush (`added` in `groves.ts`), when `grows` is read otherwise. Areas keep what they grew until they are grown again.
 - **Hits:** what the tools offer (`placeables` in `tools.ts`), when `of` is read otherwise: only the first of several looks is on offer.

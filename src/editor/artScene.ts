@@ -15,6 +15,7 @@ import type { Vec } from '../movement';
 import { NIGHT, TWILIGHT } from '../world/painterly/sky';
 import type { Art } from './art';
 import type { Choice } from './choice';
+import { Walker } from './artWalker';
 import type { Guides } from './snap';
 import { TRYING } from './library';
 import { inOrder, PainterlyScreen } from './painterlyPicture';
@@ -72,24 +73,28 @@ export class ArtScene {
   private at?: Held; // the pointer
   private foot = { x: 0, y: 0 }; // on the canvas
   private stood: readonly [number, number] = [0, 0]; // and on the picture, as it was drawn last
+  /** Someone to drag through what can be walked into. */
+  private readonly walker = new Walker();
   /** What can be taken hold of now, and which of them is picked. */
-  part: 'ground' | 'mask' | 'lights' | 'effects' | 'none' = 'ground';
+  part: 'ground' | 'floor' | 'mask' | 'lights' | 'effects' | 'none' = 'ground';
   pick = 0;
 
   constructor(private readonly root: HTMLElement, private readonly art: Art, hand: Hand) {
     try { this.screen = new PainterlyScreen(art); root.append(this.screen.canvas); } catch { /* the page takes its place */ }
     root.append(this.page, this.marks);
-    let down: 'hand' | 'view' | undefined, last = { x: 0, y: 0 }, from: Vec | undefined, space = false;
+    let down: 'hand' | 'view' | 'walker' | undefined, last = { x: 0, y: 0 }, from: Vec | undefined, space = false;
     const px = (e: MouseEvent) => { const box = root.getBoundingClientRect(), dpr = devicePixelRatio || 1; return { x: (e.clientX - box.left) * dpr, y: (e.clientY - box.top) * dpr }; };
     const spot = (e: MouseEvent): Held => {
       const k = this.scale, p = px(e), x = (p.x - this.foot.x) / k * (this.flip ? -1 : 1), y = (p.y - this.foot.y) / k;
       return { x, y, on: [this.stood[0] + x, this.stood[1] + y], tile: [(y + x / 2) / TILE, (y - x / 2) / TILE], near: 10 * (devicePixelRatio || 1) / k, even: e.shiftKey, fine: e.altKey, add: e.metaKey || e.ctrlKey };
     };
-    const hover = (p: Held) => { root.style.cursor = space ? 'grab' : hand.over(p); };
+    const walks = (p: Held) => this.plain && !p.add && !this.sketch && this.walker.hit(p.x, p.y);
+    const hover = (p: Held) => { const on = walks(p); root.style.cursor = space || on ? 'grab' : hand.over(p); if (on) this.over = undefined; };
     root.onpointerdown = (e) => {
       if (!this.card || (e.button > 1 && !e.ctrlKey)) return;
       root.setPointerCapture(e.pointerId), (last = px(e));
       this.fixed = this.placed;
+      if (!e.button && !space && walks(spot(e))) return this.walker.grab(spot(e)), (root.style.cursor = 'grabbing'), void (down = 'walker');
       down = e.button === 1 || space || !hand.down(spot(e)) ? 'view' : 'hand';
       from = down === 'view' && !e.button && !space ? last : undefined;
       if (down === 'view') (this.fixed = undefined), (root.style.cursor = 'grabbing');
@@ -98,10 +103,11 @@ export class ArtScene {
     root.onpointermove = (e) => {
       this.at = spot(e);
       if (down === 'hand') hand.move(this.at);
+      else if (down === 'walker') this.walker.drag(this.at);
       else if (down) { const p = px(e); this.pan(p.x - last.x, p.y - last.y), (last = p); } else if (this.card) hover(this.at);
     };
     root.onpointerleave = () => { if (!down) (this.at = undefined), (this.over = undefined); };
-    root.onpointerup = root.onpointercancel = (e) => { const was = down; (down = undefined), (this.fixed = undefined); if (was === 'hand') hand.up(); if (from && e.type === 'pointerup') { const p = px(e); if (Math.hypot(p.x - from.x, p.y - from.y) <= 4 * (devicePixelRatio || 1)) hand.miss(); } from = undefined; if (was && this.card) hover(spot(e)); };
+    root.onpointerup = root.onpointercancel = (e) => { const was = down; (down = undefined), (this.fixed = undefined), (this.walker.held = false); if (was === 'hand') hand.up(); if (from && e.type === 'pointerup') { const p = px(e); if (Math.hypot(p.x - from.x, p.y - from.y) <= 4 * (devicePixelRatio || 1)) hand.miss(); } from = undefined; if (was && this.card) hover(spot(e)); };
     root.ondblclick = (e) => { if (this.card) hand.twice(spot(e)); };
     // As in the level: two fingers or the wheel move it, and a pinch or ⌘ with the wheel zooms.
     let wheel = 0;
@@ -150,6 +156,7 @@ export class ArtScene {
     this.card = card && { ...card, id: TRYING, ...(pixels ? { shows: boundsOf(pixels, card.frame[0]) } : {}) };
     this.beside = beside;
     this.img = card && pixels ? canvasOf(pixels) : undefined;
+    if (another) this.walker.leave();
     if (this.card) {
       shelve(this.card);
       this.masked = this.card.mask;
@@ -216,7 +223,7 @@ export class ArtScene {
     else { const p = page.getContext('2d')!; p.clearRect(0, 0, w, h), drawItems(p, this.items, origin, s, 0, () => 1); }
 
     // A shape lies on the ground, or flat on the picture when it says what is over the squad and what is under it.
-    const flat = this.part === 'mask', plane = flat ? PICTURE : GROUND;
+    const flat = this.part === 'mask', onFloor = this.part === 'floor', plane = flat ? PICTURE : GROUND;
     let lie = flat ? on : at;
     // Where it stands, what nobody walks through, and what else can be set in the picture.
     const line = (colour = '#ffd75e', bold = 2) => { for (const [c, width] of [['#241520', bold + 2], [colour, bold]] as const) (ctx.strokeStyle = c), (ctx.lineWidth = width * dpr), ctx.stroke(); };
@@ -226,9 +233,10 @@ export class ArtScene {
       const [u, v] = lie(p), r = (small ? 3 : 4) * dpr + (hot ? 2 * dpr : 0);
       for (const [colour, k] of [['#241520', r + 2 * dpr], [picked ? '#fff' : hot ? '#ffefb0' : '#ffd75e', r]] as const) { ctx.fillStyle = colour, ctx.beginPath(); if (dot) ctx.arc(u, v, k, 0, 7); else ctx.rect(u - k, v - k, 2 * k, 2 * k); ctx.fill(); }
     };
-    const { group, band } = this, several = !!band || group.size > 0, masks = c.mask ?? [], shapes = flat ? masks.map((m) => m.shape) : shapesOf(c), ground = flat || this.part === 'ground', { over: hot } = this, its = flat ? 'mask' : 'solid', tone = (i: number) => (!flat ? '#ffd75e' : masks[i]?.as === 'under' ? '#d9a2ff' : '#7fe7ff');
+    const { group, band } = this, several = !!band || group.size > 0, masks = c.mask ?? [], shapes = flat ? masks.map((m) => m.shape) : onFloor ? c.floor ?? [] : shapesOf(c), ground = flat || onFloor || this.part === 'ground', { over: hot } = this, its = flat ? 'mask' : 'solid', tone = (i: number) => (onFloor ? '#9be58a' : !flat ? '#ffd75e' : masks[i]?.as === 'under' ? '#d9a2ff' : '#7fe7ff');
     const fill = (alpha: string, colour = '#ffd75e') => { (ctx.fillStyle = `${colour}${alpha}`), ctx.fill(); };
-    shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch && !several ? '40' : hot?.i === i ? '38' : flat ? '30' : '1c', tone(i)); if (several && group.has(`${its}:${i}`)) return fill('50', tone(i)), line('#fff', 2.5); line(flat ? tone(i) : !several && ground && i !== this.pick ? '#b9975a' : '#ffd75e', flat && i !== this.pick ? 1 : 2); });
+    if (onFloor) for (const o of shapesOf(c)) path(outlineOf(o)), line('#b9975a', 1);
+    shapes.forEach((o, i) => { path(outlineOf(o)); if (ground) fill(i === this.pick && !this.sketch && !several ? '40' : hot?.i === i ? '38' : flat ? '30' : '1c', tone(i)); if (several && group.has(`${its}:${i}`)) return fill('50', tone(i)), line('#fff', 2.5); line(flat || onFloor ? tone(i) : !several && ground && i !== this.pick ? '#b9975a' : '#ffd75e', flat && i !== this.pick ? 1 : 2); });
     if (ground && !several && !this.sketch && shapes[this.pick]) {
       const o = shapes[this.pick], t = this.turning, box = boxRound(t && isDrawn(o) ? t.of : o, 10 * dpr / s, t?.by, plane), its = hot?.i === this.pick ? hot : undefined, turns = !!t || its?.on === 'turn';
       if (isDrawn(o)) ctx.setLineDash([5 * dpr, 4 * dpr]), path(box.corners), line('#ffffffb0', 1), ctx.setLineDash([]);
@@ -252,6 +260,7 @@ export class ArtScene {
       if (its) fill('70');
       line(its ? '#fff' : '#ffd75e');
     });
+    if (this.plain && c.floor && (flat || onFloor) && !this.sketch && !several) { if (this.walker.held) ctx.clearRect(0, 0, w, h); this.walker.name(ctx, x + this.walker.x * s * side, y + this.walker.y * s, s, dpr); }
     if (this.guides) {
       const { tile, px } = this.guides, long = 24, thin = () => { ctx.setLineDash([]); line('#7fe7ff', 1); };
       tile?.forEach((n, k) => { if (n !== undefined) path([[n, -long], [n, long]].map((p) => (k ? [p[1], p[0]] : p) as [number, number]), false), thin(); });
@@ -286,7 +295,9 @@ export class ArtScene {
     if (this.img) {
       const i = c.frames > 1 ? Math.floor(t * c.speed) % c.frames : 0, [x, y] = on([0, 0]);
       p.imageSmoothingEnabled = false;
-      p.setTransform(side, 0, 0, 1, x, y), p.drawImage(this.img, i * fw, 0, fw, fh, 0, 0, fw * s, fh * s), p.setTransform(1, 0, 0, 1, 0, 0);
+      const draw = (img: HTMLCanvasElement) => { p.setTransform(side, 0, 0, 1, x, y), p.drawImage(img, i * fw, 0, fw, fh, 0, 0, fw * s, fh * s), p.setTransform(1, 0, 0, 1, 0, 0); };
+      const [fx, fy] = on(c.foot), shown = !!c.floor && !this.sketch && (this.part === 'mask' || this.part === 'floor');
+      this.walker.draw(p, this.art, shown ? c : undefined, this.img, i, draw, (dx, dy) => [fx + dx * s * side, fy + dy * s], s);
     }
     if (this.part === 'lights') for (const g of c.lights ?? []) {
       const [x, y] = on(g.at), r = g.reach * s, rgb = LAMP_COLOURS[g.colour].air, glow = p.createRadialGradient(x, y, 0, x, y, r), air = (a: number) => `rgba(${rgb >> 16},${(rgb >> 8) & 255},${rgb & 255},${a})`;

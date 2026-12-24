@@ -35,6 +35,8 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | `src/editor/snap.ts` | what lines up while something is dragged |
 | `src/editor/artHistory.ts` | undo and redo in the window |
 | `src/library/shapes.ts` | the shapes that block, and the circles the game makes of them |
+| `src/library/mask.ts`, `src/world/painterly/within.ts` | what is marked on the picture, and who is in front, inside or behind |
+| `src/editor/artWalker.ts` | Marcus in the picture, to try it |
 | `src/editor/shapeTool.ts` | taking hold of a shape and changing it, the ready-made ones |
 | `src/editor/artForm.ts` | the sections of settings on the right of it |
 | `src/world/painterly/effects.ts` | smoke, sparks, fireflies and drops, worked out from the time alone |
@@ -85,12 +87,14 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 | Basics | name, kind, words. Whether the Nature brush plants it, on what ground, how often and how far apart |
 | How it stands | lying flat, floating, moving in the wind and how much, whether it may be flipped, the length and the direction of its shadow. In this section and in Basics the cross where it stands is dragged, and drawn shapes and lights stay where they are on the picture (in a level, the picture is dragged) |
 | Blocking | up to 8 shapes nobody walks through: blocks, rounds, areas and walls, where any point can be rounded. Ready-made ones, drawn point by point, or fitted to the drawing. Corners, sides and points are dragged |
-| In front and behind | up to 8 shapes on the picture itself. What is drawn inside them is always in front of the squad (the beam of a gate) or always behind it (the planks one walks on). Made, moved and turned as blocking is, but flat on the picture and in px. Also whether it goes see-through, on from the start |
+| In front and behind | whether the squad can walk into it. Then it has a floor, up to 4 shapes on the ground, and up to 8 shapes on the picture mark what is behind whoever is inside. Also whether it goes see-through, on from the start |
 | Light, effects and sound | up to 4 lights: where, colour, reach, strength, flicker, by day too. Up to 6 of smoke, sparks, fireflies and dripping water, each from its own spot. One sound, louder as the squad comes closer |
 | Actions | what the squad can do with it: break, open, push, read or pick up. How many blows it takes, what it gives, and which asset it turns into |
 
-- **A way through** takes two things: Blocking with room between the posts, and a shape in "In front and behind" over what is above the squad's heads. What no shape is about goes by where the squad stands, as always. Where two shapes lie on each other, the last one counts.
-- **See-through:** a big thing the squad is behind goes see-through. One with shapes in "In front and behind" does so only when it really hides someone, so a gate stays whole while they can be seen in it. What is always behind the squad never does. Switched off, nothing of it does. The built-in plants have no such switch.
+- **Something to walk into** (a cave, a hut, a gate) has a floor: all the ground inside, out to the outer edge of the doorway. Where someone's feet are decides, never the picture. In front of it they are over all of it. Behind it they are under all of it. On the floor they are under all of it except what is marked "Behind", which is what one sees in through the opening. "The squad can walk into it" makes a floor from what blocks. Blocking has to leave a way in, and the section says so when it doesn't. Where two marks lie on each other, the last one counts.
+- **Marcus stands in the picture** while that section is used, and can be dragged through it. He is drawn as the game would, with where he is over his head.
+- **Marks without a floor** count wherever the squad stands, as before there were floors. Someone behind the thing is then drawn over what is marked "Behind", so give it a floor instead.
+- **See-through:** a big thing the squad is behind goes see-through. One with a floor or marks does so only when it really hides someone, so a gate stays whole while they can be seen in it. What is always behind the squad never does. Switched off, nothing of it does. The built-in plants have no such switch.
 - **Several are chosen as on any computer:** ⌘ (Ctrl on Windows) and a click takes one more or lets it go, Shift and a click takes all between, ⌘A takes all that show, the arrow keys walk and Shift extends. A square is drawn from beside the pictures, or from anywhere with ⌘. A plain click, a click beside them or Esc lets go. `src/editor/listChoice.ts` has the rules.
 - **"Choose several"** puts a box on every picture, and changes those that are ticked. A drag from one to another ticks all between, as on a phone, or takes the ticks away when the first had one. The list scrolls along near its edges. It never touches what they don't have in common until it is set.
 - **Several looks:** "Make them looks of ..." joins those that are ticked. Each stays an asset of its own, with a foot and a shape of its own, and names the first one in `of`. The tools offer the first only, and each one placed gets one of the looks. "Another look" on a placed one takes the next.

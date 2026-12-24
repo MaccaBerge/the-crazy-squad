@@ -45,7 +45,7 @@ export type Deed = (typeof DEEDS)[number];
 export const GIFTS = ['treat', 'health', 'power'] as const;
 export type Gift = (typeof GIFTS)[number];
 export const HITS = [1, 12] as const, WORDS = 400; // letters
-export const MOST = { solid: 8, mask: 8, lights: 4, effects: 6 } as const;
+export const MOST = { solid: 8, mask: 8, floor: 4, lights: 4, effects: 6 } as const;
 export const AMOUNT = [20, 300] as const, SHADOW = { size: [0, 200], turn: [-90, 90] } as const, BEND = [25, 250] as const;
 export const HEARD = 6; // tiles, as a campfire
 export const GLOW_RANGES = { reach: [16, 240], bright: [20, 200] } as const;
@@ -77,6 +77,8 @@ function yes(v: unknown, name: string, no: No) { if (v !== undefined && typeof v
 
 const fine = (n: number) => Math.round(n * 100) / 100 || 0;
 export const readSolid = (data: unknown, no: No): Solid[] | undefined => list(data, 'solid', MOST.solid, no, readShape([-FAR, FAR], true));
+/** The ground inside it, where the squad can be. */
+export const readFloor = (data: unknown, no: No): Solid[] | undefined => list(data, 'floor', MOST.floor, no, readShape([-FAR, FAR], false));
 /** One shape, with every place in it from `lo` to `hi`. */
 const readShape = ([lo, hi]: readonly [number, number], walls: boolean) => {
   const isFar = (n: unknown): n is number => isNumber(n) && n >= lo && n <= hi;

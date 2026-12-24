@@ -30,6 +30,7 @@ import { disguise, riseOf } from '../world/secrets';
 import { ofWind, windFrame } from '../nature/wind';
 import type { Art, Cut, Picture } from './art';
 import { roundFoot } from '../world/painterly/turn';
+import { between, whereIs, type Room } from '../world/painterly/within';
 import type { Item } from './picture';
 
 /** px round a level that its trees can reach into. */
@@ -44,12 +45,27 @@ const slabItem = (s: Slab, art: Art): Item => {
 
 /** One plant, stone or log, or something from the asset library. A long one comes in columns, each with a depth of its own. */
 export function floraItems(l: Level, art: Art, kind: FloraId, t: Pick<Thing, 'x' | 'y' | 'dx' | 'dy' | 'flip' | 'turn'>, thing?: Thing): Item[] {
-  const a = flora(kind), { x, y, z, root, parts } = put(l.grid, a, t), foot = a.anchor[0] + POSE_PAD, img = art.painterly.poses;
-  return parts.map(({ key, from, to, down, layer }) => { const cut = poseCut(kind, 0, layer); return { cut: { img, x: cut.x + from, y: cut.y, w: to - from, h: cut.h }, x, y, ox: foot - from, oy: a.anchor[1], scale: 1, depth: key, flip: t.flip, turn: t.turn, thing, plant: a, z, root, down, from, layer, casts: casts(a) && layer !== 'under' }; });
+  const a = flora(kind), { x, y, z, root, parts, room } = put(l.grid, a, t), foot = a.anchor[0] + POSE_PAD, img = art.painterly.poses;
+  return parts.map(({ key, from, to, down, layer }) => { const cut = poseCut(kind, 0, layer); return { cut: { img, x: cut.x + from, y: cut.y, w: to - from, h: cut.h }, x, y, ox: foot - from, oy: a.anchor[1], scale: 1, depth: key, flip: t.flip, turn: t.turn, thing, plant: a, z, root, down, from, layer, room, casts: casts(a) && layer !== 'under' }; });
+}
+
+/** Who and what stands near something one can walk into, before it, in it or behind it. The game does the same (`among` in painterlyView.ts). */
+function passed(items: readonly Item[]): readonly Item[] {
+  const rooms = new Map<Room, { key: number; layer?: Item['layer']; left: number; right: number }[]>();
+  for (const i of items) if (i.room) { const [l, , r] = roundFoot(i), leaf = { key: i.depth, layer: i.layer, left: i.x + l, right: i.x + r }, had = rooms.get(i.room); if (had) had.push(leaf); else rooms.set(i.room, [leaf]); }
+  if (!rooms.size) return items;
+  return items.map((i) => {
+    if (i.room || i.land || i.mark || i.depth < 0 || (!i.root && !i.thing) || (i.plant && (i.plant.layer === 'ground' || i.cut.w < i.plant.w))) return i;
+    const [l, , r] = i.plant ? roundFoot(i) : [-9, 0, 9], at = i.root ?? spotOf(i.thing!);
+    let { depth } = i;
+    for (const [room, leaves] of rooms) depth = between(whereIs(room, at), leaves, [i.x + l, i.x + r], depth);
+    return depth === i.depth ? i : { ...i, depth };
+  });
 }
 
 /** The list back to front, with small plants over what they grow in front of. The items given stay as they are: the editor keeps them. */
-export function inOrder(items: readonly Item[]): Item[] {
+export function inOrder(given: readonly Item[]): Item[] {
+  const items = passed(given);
   const plants = items.filter((i) => i.plant), keys = layered(plants.map((i) => { const [l, , r] = roundFoot(i); return { a: i.plant!, x: i.x, y: i.y, z: i.z!, flip: i.flip, turn: i.turn, down: i.down, span: [i.x + l, i.x + r] as const, key: i.depth }; })), up = new Map(plants.map((i, n) => [i, keys[n]]));
   return items.map((i) => { const depth = up.get(i) ?? i.depth; return depth === i.depth ? i : { ...i, depth }; }).sort((a, b) => a.depth - b.depth);
 }
