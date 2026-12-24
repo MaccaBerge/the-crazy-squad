@@ -7,6 +7,7 @@ const LIST = {
   ground: ['Paint ground', 'Tools', 'g'], height: ['Raise and lower land', 'Tools', 'h'],
   smaller: ['Smaller brush', 'Brush', '['], bigger: ['Bigger brush', 'Brush', ']'], fill: ['Fill on or off', 'Brush', 'f'], auto: ['Automatic edges on or off', 'Brush', 'a'], plant: ['Plant the area you painted', 'Brush', 'Enter'],
   duplicate: ['Duplicate it', "What's picked", 'mod+d'], turn: ['Flip or turn it', "What's picked", 'r'], remove: ['Remove it', "What's picked", 'Backspace', 'Delete'],
+  snap: ['Snap to grid on or off', "What's picked", 'n'],
   copy: ['Copy it', "What's picked", 'mod+c'], cut: ['Cut it', "What's picked", 'mod+x'], paste: ['Place what was copied', "What's picked", 'mod+v'],
   undo: ['Undo', 'Level', 'mod+z'], redo: ['Redo', 'Level', 'mod+shift+z'], save: ['Save now', 'Level', 'mod+s'], find: ['Find anything', 'Level', '/', 'mod+k'],
   level: ['Level settings', 'Level', 's'], checks: ['Checks', 'Level', 'w'], play: ['Play from here', 'Level', 'p'], start: ['Play from the start', 'Level', 'shift+p'],

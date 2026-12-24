@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { hintHtml, parts } from './hint';
 import { allOf, chipsOf, latelyOf, shown, used } from './palette';
-import { hintOf, lower } from './tools';
+import { hintOf, lower, type Lines } from './tools';
 
 test('a kind shows only what is of it, and everything has the tool it belongs to', () => {
   const nature = allOf('single', false, 'painterly');
@@ -27,8 +27,11 @@ test('what was used last comes first, once', () => {
 
 test('the hint says what a click places, with its keys apart', () => {
   expect(lower('Old oak') + lower('K9 cop')).toBe('old oakK9 cop');
-  const text = hintOf('build', false, 'painterly', '', 'Lantern');
-  expect(parts(text)).toEqual([{ text: 'Click the level to place the lantern' }, { key: '⇧', text: 'lines up with the grid' }, { key: 'Esc', text: 'stops' }]);
+  const said = (grid?: Lines) => parts(hintOf('build', false, 'painterly', '', 'Lantern', grid)).slice(1, -1), text = hintOf('build', false, 'painterly', '', 'Lantern');
+  expect(parts(text)).toEqual([{ text: 'Click the level to place the lantern' }, { key: 'Esc', text: 'stops' }]);
+  expect(said({ loose: true, on: false, key: 'N' })).toEqual([{ key: 'N', text: 'turns snap on' }, { key: '⇧', text: 'snaps this one' }]);
+  expect(said({ loose: true, on: true, key: '' })).toEqual([{ key: '⇧', text: 'places it freely' }]);
+  expect(said({ loose: false, on: true, key: 'N' })).toEqual([{ text: 'Always on the grid' }]);
   expect(parts('⇧ drag copies|Enter: plants it|Drag to paint')).toEqual([{ key: '⇧ drag', text: 'copies' }, { key: 'Enter', text: 'plants it' }, { text: 'Drag to paint' }]);
   expect(hintHtml('<b>')).toBe('<span>&#60;b&#62;</span>');
 });

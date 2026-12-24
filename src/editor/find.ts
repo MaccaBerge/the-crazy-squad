@@ -9,7 +9,7 @@ import { CATALOGUE, homeOf, nameFor, nameIn, offered, placeables, toolOf, type C
 
 export type SettingsTab = 'sky' | 'weather' | 'sound' | 'size' | 'look';
 /** Where the search leads. */
-export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; editor?: 'keys' | 'people' | 'mac'; art?: true; share?: true }
+export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; editor?: 'keys' | 'people' | 'mac'; art?: true; share?: true; snap?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
 
 /** The general words for each kind, on top of its name. */
@@ -75,6 +75,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['This Mac', 'github sign in out connect account art folder inbox update version shared project computer editor settings', { editor: 'mac' }],
   ['Share this level', 'approve ready send game older versions history publish review', { share: true }],
   ['Art library', 'assets new art inbox pictures submit import add chatgpt codex sprites', { art: true }],
+  ['Snap to grid', 'line up align magnet free placing off exact tiles straight', { snap: true }],
   ['Problems', 'checks blocked wrong errors missing', { checks: true }],
   ['Where the squad can walk', 'way route path blocked reach view', { over: 'way' }],
   ['What blocks', 'feet collision blocking hitbox walls view', { over: 'feet' }],
@@ -85,7 +86,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
 const OUTSIDE = (to: Place) => !!to.settings || to.mode === 'height' || to.mode === 'snow' || to.mode === 'plants';
 
 export function entries(look: Look, indoors: boolean): Entry[] {
-  const place = (to: Place) => (to.art ? 'Art library' : to.share ? 'Share' : to.editor ? 'Settings' : to.checks ? 'Checks' : to.over ? 'View' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
+  const place = (to: Place) => (to.art ? 'Art library' : to.snap ? 'Bottom right' : to.share ? 'Share' : to.editor ? 'Settings' : to.checks ? 'Checks' : to.over ? 'View' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
   const make = (name: string, words: string, to: Place, kind = ''): Entry => ({ name, kind, words: `${words} ${place(to)}`, where: place(to), to });
   return [
     ...placeables().filter((k) => offered(k, indoors, look)).map((k) => make(nameFor(k, look), isLib(k) ? `art library ${flora(k).card!.words.join(' ')} ${flora(k).card!.group}` : WORDS[k], { mode: homeOf(k), thing: k }, KINDS[CATALOGUE[k].category])),

@@ -604,7 +604,7 @@ function run(art: Art) {
     else if (placing()) {
       // What stands free of the grid shows itself where it will stand, so no tile lights up. Only where it can't go one does.
       if (whyNot()) outline(origin, hover, '#ff8d78', '#d2452f66');
-      else if (!isLoose(o.thing)) outline(origin, hover, '#fff', '#ffffff2e');
+      else if (!isLoose(o.thing) || lined()) outline(origin, hover, '#fff', '#ffffff2e');
       else { const next: Thing = { kind: o.thing, x: hover.x, y: hover.y }; stand(next, hover.off), rings(origin, next); }
     }
     else if (o.mode === 'erase') rub(origin, round);
@@ -769,8 +769,12 @@ function run(art: Art) {
 
   // ---------- what the pointer is on ----------
   type Hover = NonNullable<ReturnType<Camera['pick']>>;
-  let centred = false; // Shift is held: what is put down or moved lines up with the grid
-  const pick = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return h && centred ? { ...h, off: { x: 0, y: 0 } } : h; };
+  const SNAP_KEY = 'crazy-squad/editor-snap';
+  let centred = false; // Shift is held
+  let snaps = localStorage.getItem(SNAP_KEY) === 'on'; // Snap to grid is on, until it is switched off
+  /** What is put down or moved lines up with the grid. Shift does the opposite of the switch. The eraser has Shift for its size. */
+  const lined = () => (o.mode === 'erase' ? centred : centred !== snaps);
+  const pick = (at: Vec) => { const h = cam.pick(doc.level.grid, at); return h && lined() ? { ...h, off: { x: 0, y: 0 } } : h; };
   /** From a thing's foot to the pointer, in the window's px. */
   function held(t: Thing, at: Vec) {
     const f = footOf(t), p = project(f.x, f.y, surfaceZ(doc.level.grid, f.x, f.y)), c = cam.toLevel(at);
@@ -1481,7 +1485,7 @@ function run(art: Art) {
   /** `again`: also when it says the same, over a message that is shown there. */
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
-    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it|⇧ drag copies|Esc lets go` : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined);
+    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') });
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
   }
@@ -1577,6 +1581,14 @@ function run(art: Art) {
   const shows = (id: string, on: boolean) => $(id).setAttribute('aria-checked', String(on));
   const lightShown = () => { shows('dusk', painterly() ? !plain : dusk); $('settings').setAttribute('aria-pressed', String(o.side === 'level')); $('checks').setAttribute('aria-pressed', String(o.side === 'checks')), $('viewbtn').classList.toggle('on', !!over); };
   $('dusk').onclick = () => { if (painterly()) plain = !plain; else dusk = !dusk; lightShown(), redraw(); };
+  const showSnap = () => $('snap').setAttribute('aria-pressed', String(snaps));
+  function snapTo(on: boolean) {
+    localStorage.setItem(SNAP_KEY, (snaps = on) ? 'on' : 'off');
+    if (mouse && hover && !drag) hover = pick(mouse) ?? hover;
+    showSnap(), sayHint(false), chip(), redraw();
+  }
+  $('snap').onclick = () => snapTo(!snaps);
+  showSnap();
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
 
   /** Draws one of the views over the level, or none. It follows along while building, until it is switched off. */
@@ -1745,6 +1757,7 @@ function run(art: Art) {
     if (to.editor) return openPrefs(to.editor);
     if (to.share) return pop('share', 'sharebtn');
     if (to.art) return openArt();
+    if (to.snap) return snapTo(true);
     if (to.checks) return showWay(true);
     if (to.over) return drawOver(to.over);
     if (to.settings) return (o.settings = to.settings), openSide('level');
@@ -1860,7 +1873,7 @@ function run(art: Art) {
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveNow, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
-    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), light: () => $('dusk').click(), settings: () => openPrefs(),
+    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), settings: () => openPrefs(),
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());

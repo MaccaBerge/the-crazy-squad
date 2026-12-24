@@ -50,7 +50,10 @@ const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to chan
 /** A name in the middle of a sentence. */
 export const lower = (name: string) => (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);
 /** What to do now, in the parts hint.ts draws. `hand`: what the next click places, by name. */
-export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return', hand?: string) => (hand ? `Click the ${indoors ? 'floor' : 'level'} to place the ${lower(hand)}|⇧ lines up with the grid|Esc stops` : (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? `Drag to pick an area${plant ? `|${plant}: plants it` : ''}|Esc lets it go` : HINTS[m]));
+/** How what is in the hand goes by the grid. `on`: Snap to grid is on. `key` turns it on and off. */
+export interface Lines { loose: boolean; on: boolean; key: string }
+const gridText = (g?: Lines) => (!g ? '' : !g.loose ? '|Always on the grid' : `${g.key ? `|${g.key}: turns snap ${g.on ? 'off' : 'on'}` : ''}|⇧ ${g.on ? 'places it freely' : 'snaps this one'}`);
+export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return', hand?: string, grid?: Lines) => (hand ? `Click the ${indoors ? 'floor' : 'level'} to place the ${lower(hand)}${gridText(grid)}|Esc stops` : (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? `Drag to pick an area${plant ? `|${plant}: plants it` : ''}|Esc lets it go` : HINTS[m]));
 
 /** The Painterly Twilight has more plants than one page holds. */
 export const PLANT_CATEGORIES = ['Trees', 'Bushes', 'Rocks', 'Small'] as const;
