@@ -14,6 +14,9 @@ export function fitBars() {
   for (const [name, on] of Object.entries(layoutFor(innerWidth, innerHeight))) c.toggle(name, on);
   for (let i = 1; i <= GIVES; i++) c.remove(`b${i}`);
   for (let i = 1; i <= GIVES && left.offsetWidth + right.offsetWidth + edge > innerWidth; i++) c.add(`b${i}`);
+  // The level map lies in the corner when there is room for it under the tools, and beside them when there is not.
+  const tools = $('rail'), high = $('map').offsetHeight;
+  c.toggle('corner', !!high && tools.offsetTop + tools.scrollHeight + 12 + high + 12 <= innerHeight);
   // The hint keeps to the middle between what stands beside it.
   const map = $('map').offsetWidth ? $('map').getBoundingClientRect().right : $('rail').getBoundingClientRect().right, side = $('side').getBoundingClientRect(), slim = c.contains('slim'), half = innerWidth / 2;
   const room = slim ? (side.width ? side.left : innerWidth) - 76 - 12 : 2 * Math.min(half - map - 12, $('zoom').getBoundingClientRect().left - 12 - half);
