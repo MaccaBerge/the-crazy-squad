@@ -187,7 +187,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
 | `weather` | what is not as usual of `rain` (`natural`, `clear`, `cloudy`, `drizzle`, `heavy`), `puddles` (`rain`, `always`, `none`; Painterly Twilight only), `leaves` (`some`, `none`, `many`; Painterly Twilight only), `wind` (`still`, `breeze`, `windy`, `storm`) and `blows` (`right`, `left`) |
 | `heights` | a digit per tile, 0 to 7 |
-| `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way |
+| `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way, a space where there is no ground (`format` 21) |
 | `path` | `#` where dirt lies on the tile's north corner |
 | `floor` | what lies on the tile's north corner in the twilight look: `d` deep forest floor, `e` packed earth, `r` rock, `w` wet ground. Left out when there is none |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
