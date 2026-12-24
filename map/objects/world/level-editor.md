@@ -27,7 +27,8 @@ The rules (`edit.ts`), undo (`document.ts`), storage (`store.ts`), view (`camera
 
 - **Hits:** levels being worked on live in the browser under `localStorage` key `crazy-squad/editor`. Renaming it loses them.
 - **Hits:** areas people saved are under the same key as `stamps`, read with `readLevel`. A format change must keep reading them too.
-- **Hits:** a new field on a thing that names another thing or a tile needs a line in `relink` (`src/world/story.ts`), or a copied area points at the original.
+- **Hits:** a new field on a thing that names another thing or a tile needs a line in `relink` (`src/world/story.ts`), or a copied area points at the original, and a level that is made bigger points at the wrong tile.
+- **Hits:** something new that is kept per tile outside `IsoTile` (such as `soil` and `groves`) needs a line in `enlarge.ts`.
 - **Hits:** everyone with the Mac app. A merge to main reaches them as an update (`.github/workflows/editor-update.yml`), so saved levels must still open. A change to `desktop/main.mjs`, `files.mjs`, `art.mjs` or `preload.cjs` needs a new app instead: raise `APP` in `desktop/updates.mjs` when the page depends on it.
 - **Hits:** what is solid in the game (`trunks` in `isoView.ts`) must match `standsInTheWay` in `src/world/way.ts`, or the way the editor shows is wrong. A new reason to be stuck needs words in `src/editor/wayView.ts`.
 - **Hits:** `started()` at the end of `main.ts` tells the app the editor is up. Without it the app takes the update for broken and goes back.

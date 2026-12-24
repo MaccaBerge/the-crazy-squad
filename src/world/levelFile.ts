@@ -34,7 +34,10 @@ import type { Zone } from './zones';
 /** `painterly` is the Painterly Twilight of Phase 5I (painterly/). `twilight` is its first version, for the levels made with it. */
 export const LOOKS = ['valley', 'summer', 'twilight', 'painterly'] as const;
 export type Look = (typeof LOOKS)[number];
-export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 64;
+export const MAX_HEIGHT = 7, MIN_SIZE = 8, MAX_SIZE = 128;
+/** How long a side was at most before format 19. The older looks draw every tile by itself, so they stay at that. */
+const OLD_SIZE = 64;
+export const mostFor = (look: Look) => (look === 'painterly' ? MAX_SIZE : OLD_SIZE);
 export const CABIN = 3; // tiles per wall
 
 export const isPlant = (k: string): k is ValleyArt => (plantArt as readonly string[]).includes(k);
@@ -88,7 +91,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -166,7 +169,7 @@ export function writeLevel(l: Level): LevelFile {
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
   return {
-    format: weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -196,7 +199,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   const f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   const h = f.heights?.length, w = f.heights?.[0]?.length;
   const block = (rows: unknown) => Array.isArray(rows) && rows.length === h && rows.every((r) => typeof r === 'string' && r.length === w);
@@ -250,7 +253,9 @@ export function walls(l: Level): IsoGrid {
 }
 
 /** A thing's id in a run: by place, so the treats someone has found stay found when the level around them changes. */
-export const placeId = (t: Thing) => t.place ?? t.y * MAX_SIZE + t.x + 1;
+export const placeId = (t: Thing) => t.place ?? (t.x < OLD_SIZE && t.y < OLD_SIZE ? t.y * OLD_SIZE + t.x + 1 : FAR + t.y * MAX_SIZE + t.x);
+/** Where a level is bigger than levels used to be, places have numbers of their own, far above the others and those in buildings (rooms.ts). */
+const FAR = 2 ** 26;
 
 /** The level as the game plays it. */
 export function toIsoLevel(from: Level): IsoLevel {

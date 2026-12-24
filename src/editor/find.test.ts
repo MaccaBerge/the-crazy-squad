@@ -25,6 +25,7 @@ test('the names tools had before lead to where they are now', () => {
   const to = (q: string) => find(q, entries('painterly', false))[0].to;
   expect(to('weather').settings ?? to('rain').settings).toBe('weather');
   expect(to('music').settings).toBe('sound');
+  expect(to('bigger').settings).toBe('size');
   expect(to('copy').mode).toBe('select');
   expect(to('checks').checks).toBe(true);
   expect(to('heights').over).toBe('height');

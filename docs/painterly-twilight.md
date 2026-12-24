@@ -116,6 +116,7 @@ Milliseconds of work on the processor for one frame, median and slowest 5 in 100
 | 48 × 48 | 1.0 / 1.7 | 1.3 / 2.4 |
 | 64 × 64 | 1.0 / 1.7 | 1.2 / 2.6 |
 | Twilight Crossing, 40 × 40 | 1.1 / 1.6 | 1.1 / 1.7 |
+| 128 × 128, 6850 plants (2026-12-24, both columns together) | 3.2 / 6.2 | the same run at 64 × 64: 2.5 / 5.4 |
 | Twilight Clearing, the older look | 8.1 / 11 | 9.1 / 15 |
 
 **The editor**, at 1440 × 900, before and after the browser stopped copying the picture (it now lies behind the tools)

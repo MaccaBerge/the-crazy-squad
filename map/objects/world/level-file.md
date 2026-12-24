@@ -43,7 +43,8 @@ Terrain is rows of characters, so a change reads as a map in a diff. Looks picke
 ## If you change this
 
 - **Hits:** every file in `public/assets/levels/` and every level saved in a builder's browser. Add keys with a default. A level is written with the lowest `format` that has everything it uses, so an editor from before refuses it instead of dropping it. For a new key, add the next format in `writeLevel` and let `readLevel` accept it.
-- **Hits:** saved treats are remembered by tile. Moving one makes it a new treat.
+- **Hits:** saved treats are remembered by tile. Moving one makes it a new treat, and so does land added on the west or north side (`src/editor/enlarge.ts`).
+- **Hits:** `MAX_SIZE` is part of `placeId`. Raising it renumbers the places past the 64th tile, so found treats there are forgotten.
 - **Hits:** `tileLook.ts` changes the look of the test level too.
 - **Does not hit:** Tiled maps.
 

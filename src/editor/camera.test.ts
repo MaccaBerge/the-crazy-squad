@@ -23,14 +23,24 @@ test('zooming keeps what is under the pointer in place', () => {
   expect(c.scale).toBe(6);
   expect(Math.hypot(c.toLevel(at).x - before.x, c.toLevel(at).y - before.y)).toBeLessThan(0.5);
   c.zoom(-99, at);
-  expect(c.scale).toBe(1);
+  expect(c.scale).toBe(0.5);
 });
 
-test('Fit shows every corner of the level, clear of the panels', () => {
-  const g = newLevel('x', 16).grid, c = camera();
+test.each([16, 128])('Fit shows every corner of a level of %i tiles, clear of the panels', (size) => {
+  const g = newLevel('x', size).grid, c = camera();
   c.fit(g, { l: 100, r: 260, t: 60, b: 60 });
-  for (const [x, y] of [[0, 0], [15, 0], [0, 15], [15, 15]]) {
+  for (const [x, y] of [[0, 0], [size - 1, 0], [0, size - 1], [size - 1, size - 1]]) {
     const p = spot(c, x, y);
     expect(p.x > 100 && p.x < 540 && p.y > 60 && p.y < 440).toBe(true);
   }
+});
+
+test('zooming goes on from between two steps', () => {
+  const g = newLevel('x', 128).grid, c = camera(), at = { x: 300, y: 200 };
+  c.fit(g, { l: 100, r: 260, t: 60, b: 60 });
+  expect(c.scale).toBeLessThan(0.5);
+  c.zoom(-1, at);
+  expect(c.scale).toBeLessThan(0.5);
+  c.zoom(1, at);
+  expect(c.scale).toBe(0.5);
 });

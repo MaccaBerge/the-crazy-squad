@@ -6,8 +6,8 @@ import { STEP, tileAt, unproject, type IsoGrid } from '../world/iso';
 import { MAX_HEIGHT } from '../world/levelFile';
 import type { Cell } from './edit';
 
-/** Device px per world px. The art has two px per world px, so from 2 up these stay whole. */
-export const ZOOMS = [1, 2, 4, 6, 8, 12];
+/** Device px per world px. The art has two px per world px, so from 2 up these stay whole. Half is for seeing a big level at once. */
+export const ZOOMS = [0.5, 1, 2, 4, 6, 8, 12];
 
 export class Camera {
   x = 0; // the world-screen point in the middle of the window
@@ -26,7 +26,8 @@ export class Camera {
 
   /** Steps the zoom, keeping the point under the pointer where it is. */
   zoom(step: number, at: Vec) {
-    const i = ZOOMS.indexOf(this.scale), next = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, (i < 0 ? 1 : i) + step))];
+    let next = this.scale;
+    for (let n = Math.abs(step); n > 0; n--) next = (step > 0 ? ZOOMS.find((z) => z > next) : ZOOMS.filter((z) => z < next).at(-1)) ?? next;
     const before = this.toLevel(at);
     this.scale = next;
     const after = this.toLevel(at);
@@ -43,7 +44,7 @@ export class Camera {
   fit(g: IsoGrid, inset: { l: number; r: number; t: number; b: number }) {
     const top = Math.max(...g.tiles.map((t) => t.h)) * STEP + 40, width = (g.w + g.h) * TILE, height = width / 2 + top;
     const room = Math.min((this.w - (inset.l + inset.r) * this.dpr) / width, (this.h - (inset.t + inset.b) * this.dpr) / height);
-    this.scale = ZOOMS.filter((z) => z <= room).at(-1) ?? ZOOMS[0];
+    this.scale = ZOOMS.filter((z) => z <= room).at(-1) ?? room; // a very big level fits at no step
     this.x = (g.w - g.h) * TILE / 2 + (inset.r - inset.l) / 2 * this.dpr / this.scale;
     this.y = (width / 2 - top) / 2 + (inset.b - inset.t) / 2 * this.dpr / this.scale;
   }

@@ -23,13 +23,13 @@ const CELL = 48, OVER = 1e-4; // far less than between two things that stand on 
 
 /** The drawing order of each, in the order given. Things that stand keep theirs. */
 export function layered(all: readonly Grown[]): number[] {
-  const keys = all.map((g) => g.key), cells = new Map<string, Spot[]>();
+  const keys = all.map((g) => g.key), cells = new Map<number, Spot[]>();
   const spots = all.map(({ a, x, y, z, flip, turn, span = [-Infinity, Infinity], down = 0, key }): Spot => {
     const [l, t, r, b] = boxOf(framed(a, flip), turn);
     return { key, foot: y + z + down, left: Math.max(span[0], x + l - POSE_PAD), right: Math.min(span[1], x + r + POSE_PAD), top: y + t, bottom: y + b };
   });
-  const each = (s: Spot, visit: (cell: string) => void) => {
-    for (let i = Math.floor(s.left / CELL); i <= Math.floor(s.right / CELL); i++) for (let j = Math.floor(s.top / CELL); j <= Math.floor(s.bottom / CELL); j++) visit(`${i},${j}`);
+  const each = (s: Spot, visit: (cell: number) => void) => {
+    for (let i = Math.floor(s.left / CELL); i <= Math.floor(s.right / CELL); i++) for (let j = Math.floor(s.top / CELL); j <= Math.floor(s.bottom / CELL); j++) visit(i * 65536 + j);
   };
   const seen = (s: Spot) => each(s, (c) => { const on = cells.get(c); if (on) on.push(s); else cells.set(c, [s]); });
   const low = (i: number) => all[i].a.layer === 'ground';

@@ -5,7 +5,7 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid } from '../world/iso';
-import { isDog, type Level, type Thing } from '../world/levelFile';
+import { isDog, MAX_HEIGHT, type Level, type Thing } from '../world/levelFile';
 import { leavesIn, puddlesIn, steadyCloud, steadyRain, windOf } from '../world/levelWeather';
 import { spotOf } from '../world/offGrid';
 import { isLight, type Lamp } from '../world/lighting';
@@ -30,6 +30,8 @@ import type { Art, Cut, Picture } from './art';
 import { roundFoot } from '../world/painterly/turn';
 import type { Item } from './picture';
 
+/** px round a level that its trees can reach into. */
+const ROUND = 140;
 /** Flat ground is under everything, small plants just over it. */
 const GROUND = -4e6;
 
@@ -146,8 +148,14 @@ export class PainterlyScreen {
 
   /** Draws the level where a canvas of this size shows it. `key` names the land, so it is only sent to the graphics card when it changed. */
   draw(size: { width: number; height: number }, dpr: number, l: Level, items: readonly Item[], key: string, origin: Vec, scale: number, s: Showing) {
-    const { stage, gl } = this, left = Math.floor(-origin.x / scale), top = Math.floor(-origin.y / scale);
-    const view: View = { x: left, y: top, w: Math.ceil(size.width / scale) + 1, h: Math.ceil(size.height / scale) + 1 };
+    const { stage, gl } = this, view: View = { x: Math.floor(-origin.x / scale), y: Math.floor(-origin.y / scale), w: Math.ceil(size.width / scale) + 1, h: Math.ceil(size.height / scale) + 1 };
+    // Far out, the window shows more than there is. No px are spent on the emptiness round the level.
+    if (scale < 1) {
+      const { w, h } = l.grid, wide = (w + h) * TILE + 2 * ROUND, high = (w + h) * TILE / 2 + (MAX_HEIGHT + 1) * STEP + 2 * ROUND;
+      if (wide < view.w) (view.x = -h * TILE - ROUND), (view.w = wide);
+      if (high < view.h) (view.y = -(MAX_HEIGHT + 1) * STEP - ROUND), (view.h = high);
+    }
+    const { x: left, y: top } = view;
     if (this.canvas.width !== view.w || this.canvas.height !== view.h) (this.canvas.width = view.w), (this.canvas.height = view.h);
     if (this.land !== key) { const { mark, slabs } = landNow(l.grid, this.art); if (this.sent !== mark) stage.setLand(slabs), (this.sent = mark); this.land = key; }
     const rain = (s.lit && steadyRain(l.weather.rain)) || 0, pool = s.lit ? puddlesIn(l.weather, fullPuddles(rain)) : 0;
@@ -176,6 +184,8 @@ export class PainterlyScreen {
     gl.viewport(0, 0, view.w, view.h);
     stage.finish({ ...view }, !s.lit);
     const k = scale / dpr, place = `translate(${(origin.x + left * scale) / dpr}px,${(origin.y + top * scale) / dpr}px)`, { style } = this.canvas;
+    const smooth = scale < 1 ? 'auto' : '';
+    if (style.imageRendering !== smooth) style.imageRendering = smooth;
     if (style.transform !== place) style.transform = place;
     if (style.width !== `${view.w * k}px`) style.width = `${view.w * k}px`;
     if (style.height !== `${view.h * k}px`) style.height = `${view.h * k}px`;
