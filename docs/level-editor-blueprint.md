@@ -319,7 +319,11 @@ A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: thos
 - **Places past the 64th tile** have numbers of their own (`placeId`), so those in older levels keep theirs.
 - There is no way to make a level smaller, other than Undo.
 - **Work follows what is in view and what changes, never the whole level.** The land is made in squares of 32 × 32 tiles (`src/world/painterly/land.ts`), things are looked up by where they are drawn (`src/world/near.ts`, `src/editor/places.ts`), and Undo keeps only what a step changed (`src/editor/steps.ts`). New code that runs in a frame or a stroke must keep to this.
-- **From far away** a big level is put together from finished squares, a few in every frame (`src/editor/far.ts`). Until a square is ready, plain colours show there. Nothing moves in that view.
+- **Moving the view paints nothing new.** The canvas is a sixth of the window larger on each side than what shows. While what shows is still on it, the browser only moves the finished picture (`place` in `painterlyPicture.ts`). Leaves and water wait until the view stands still.
+- **Getting around close up:** a swipe goes a little further than the fingers do above 2× (`reach` in `camera.ts`), and a held arrow key glides, slowly at first (`glide`).
+- **From far away** (more than 2.6 million px of the level in view, `LIVE` in `main.ts`) the level is put together from finished squares, one in every frame while the view moves and up to four while it rests (`src/editor/far.ts`). Until a square is ready, plain colours show there. Nothing moves in that view.
+- **The squares stay on the graphics card.** Nothing may copy the WebGL canvas to another canvas in a frame. It is slow on every computer, and worst on a Retina screen.
+- **Measure on a Mac.** `npm run speed` in `desktop/` opens a window, moves and zooms by itself and says what each frame took. A computer without a graphics card can't tell how the editor feels.
 - **Checks** on a level above 100 × 100 are worked out a little in every frame (`src/slices.ts`), so the number follows a moment later.
 - **The file:** a level above 128 × 128 is format 20. Its rows and plants are packed (`src/world/compact.ts`), or it would be many times longer and slow to save. Up to 128 × 128 nothing changed: a row of the file is still a row of the map.
 - **Why 512:** packed and full of plants it is about 450 KB. The shared project takes a million characters, and the browser keeps all levels in about five. Twice as long again would not fit. The number is `MAX_SIZE` in `levelFile.ts`.

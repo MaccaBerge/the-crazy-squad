@@ -15,7 +15,7 @@ import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
-import { Camera } from './camera';
+import { Camera, glide, reach } from './camera';
 import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, type Moved } from './group';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
@@ -1181,7 +1181,8 @@ function run(art: Art) {
       if (Math.abs(wheel) > 15) zoom(wheel > 0 ? -1 : 1, { x: e.clientX, y: e.clientY }), (wheel = 0);
       return;
     }
-    cam.pan(-e.deltaX, -e.deltaY);
+    const by = reach(cam.scale / cam.dpr);
+    cam.pan(-e.deltaX * by, -e.deltaY * by);
     cam.keepIn(doc.level.grid);
     if (mouse && !drag) hover = pick(mouse) ?? foot(mouse);
     redraw();
@@ -1784,7 +1785,7 @@ function run(art: Art) {
       e.preventDefault(), doc.edit((l) => { const why = moveGroup(l, all, { x: x + y, y: y - x }); if (why) $('hint').textContent = `They can't go further. ${why}.`; }), refresh();
     }
     else if (move && picked && isLoose(picked.kind)) { const k = e.shiftKey ? 5 : 1; e.preventDefault(), act('nudge', `${-move[0] * k},${-move[1] * k}`); }
-    else if (move) cam.pan(move[0] * 60, move[1] * 60), cam.keepIn(doc.level.grid), redraw();
+    else if (move) e.preventDefault(), arrows.has(e.key) || (arrows.set(e.key, move), (glides ||= performance.now()));
     else if (e.key !== 'Escape') return;
     else if (!drag && popped()) closePops();
     else if (!drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
@@ -1793,8 +1794,16 @@ function run(art: Art) {
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
     else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), takeUp(false)), refresh();
   });
-  addEventListener('keyup', (e) => { if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
-  addEventListener('blur', () => { (space = choosing = false), (view.style.cursor = ''), redraw(); });
+  /** The arrow keys that are held, and the way each goes. The view glides along in every frame, instead of jumping as often as a key repeats. */
+  const arrows = new Map<string, number[]>();
+  let glides = 0, glided = 0; // when it began, and the last step of it
+  function onward(now: number) {
+    if (!arrows.size) return void (glided = glides = 0);
+    const ms = glided ? Math.min(50, now - glided) : 16, far = glide(now - glides, innerWidth) * ms, [x, y] = [...arrows.values()].reduce((a, b) => [a[0] + b[0], a[1] + b[1]]);
+    (glided = now), cam.pan(x * far, y * far), cam.keepIn(doc.level.grid), redraw();
+  }
+  addEventListener('keyup', (e) => { arrows.delete(e.key); if (e.key === 'Meta') arrows.clear(); if (e.code === 'Space') (space = false), (view.style.cursor = ''); });
+  addEventListener('blur', () => { arrows.clear(), (space = choosing = false), (view.style.cursor = ''), redraw(); });
   // A clicked button hands the keyboard back to the level, so Space and the shortcuts keep working. The library's
   // pictures keep it, for the arrow keys.
   document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement && !b.closest('.artlist')) b.blur(); });
@@ -1803,6 +1812,7 @@ function run(art: Art) {
   function frame(now: number) {
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
+    onward(now);
     if (!playing && !artBox.open && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
     if (!playing && !artBox.open) weather.draw(view, cam.dpr, o.side === 'level' && o.settings === 'weather' && !doc.level.room ? doc.level : undefined, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);

@@ -14,7 +14,7 @@ import { smallOf, type Colours } from './small';
 
 const SIDE = 512, WIDE = 2 ** 20; // px of the level: a square. A power of two, so it can be made smaller by the graphics card
 const MOVING = 1, RESTING = 4, FRAME = 6; // squares a frame may paint while the view moves and while it rests, and the ms it may take
-const MOST = 40e6; // px of kept squares
+const MOST = 20e6; // px of kept squares, about a hundred MB on the graphics card
 
 const VERT = `
 attribute vec2 aPos;
