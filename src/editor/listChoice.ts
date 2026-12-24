@@ -39,6 +39,13 @@ export function banded(c: Choice, inside: readonly string[], add: boolean): Choi
   return made(c, all, inside.at(-1) ?? c.at, inside[0] ?? c.from);
 }
 
+/** While they are ticked: dragged from one to another, all between are ticked, or let go when the first one was. */
+export function swept(list: readonly string[], c: Choice, a: string, b: string): Choice {
+  const all = new Set(c.chosen), off = all.has(a);
+  for (const k of between(list, a, b)) if (off) all.delete(k); else all.add(k);
+  return made(c, all, b, a);
+}
+
 export interface Spot { left: number; top: number }
 /** Which one an arrow key goes to, by where they stand. */
 export function towards(spots: readonly Spot[], i: number, key: string): number {

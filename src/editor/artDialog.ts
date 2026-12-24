@@ -23,7 +23,7 @@ import type { Hub } from './github';
 import { artHint, EFFECT_NAMES, shapesIn, effectsIn, esc, GROUP_LISTS, GROUP_NAMES, lightsIn, many, masksIn, pasting, sectionOf, sections, type Flag, type Part, type Section, type Shown } from './artForm';
 import { type MoreMenu, type Row } from './chrome';
 import { hintHtml } from './hint';
-import { banded, clicked, towards, type Choice } from './listChoice';
+import { banded, clicked, swept, towards, type Choice } from './listChoice';
 import { ArtScene, type Backdrop, type Held, type SceneGround, type SceneHour } from './artScene';
 import { alike, ArtHistory, waits, type Place } from './artHistory';
 import { ready, type Library, type New } from './library';
@@ -84,7 +84,7 @@ export class ArtDialog {
   private ticking = false; // chosen with a box on every picture
   private from?: string; // where a stretch of them begins
   private how = { shift: false, add: false }; // held at the last click on one
-  private band_?: string[]; // what the square round some of them has inside
+  private drawn?: Choice; // what a drag over them has chosen
   private dragged = false; // a square was drawn, so the click that ends it is none
   private bulk: Record<string, unknown> = {};
   /** Shapes, lights and effects that were copied, to put on any picture. */
@@ -236,33 +236,42 @@ export class ArtDialog {
     if (!chosen) this.bulk = {};
     (this.chosen = chosen && new Set(chosen)), (this.at = at), (this.from = from), (this.picks = {}), (this.adding = undefined);
   }
-  /** Draws a square round pictures to choose them: from beside them, or from anywhere with ⌘. A click beside them lets go. */
+  /** Draws a square round pictures to choose them: from beside them, or from anywhere with ⌘. A click beside them lets go. While they
+   * are ticked, a drag from one to another ticks all between, as on a phone. The list scrolls along near its edges. */
   private square(e: PointerEvent) {
-    const box = this.part('.artlist'), add = e.metaKey || e.ctrlKey, edge = box.getBoundingClientRect(), on = (e.target as Element).closest('.pic');
+    const box = this.part('.artlist'), add = e.metaKey || e.ctrlKey, edge = box.getBoundingClientRect(), on = (e.target as Element).closest<HTMLElement>('.pic'), first = this.ticking && !add ? on?.dataset.v : undefined;
     this.dragged = false;
-    if (e.button || e.pointerType === 'touch' || (on ? !add : (e.target as Element).closest('button')) || e.clientX > edge.left + box.clientWidth) return;
+    if (e.button || e.pointerType === 'touch' || (on ? !add && first === undefined : (e.target as Element).closest('button')) || e.clientX > edge.left + box.clientWidth) return;
     const here = (q: { clientX: number; clientY: number }) => [q.clientX - edge.left, q.clientY - edge.top + box.scrollTop], from = here(e), before = this.choice, keeps = add || e.shiftKey, all = [...box.querySelectorAll<HTMLElement>('.pic')];
     if (!on) e.preventDefault(); // no text is marked
-    let last: PointerEvent | undefined, line: HTMLElement | undefined;
+    let last: PointerEvent | undefined, line: HTMLElement | undefined, going = false;
     const draw = () => {
       if (!last || !this.root.open) return;
-      if (line) box.scrollTop += last.clientY < edge.top + 24 ? -10 : last.clientY > edge.bottom - 24 ? 10 : 0;
+      // The nearer the edge, and past it, the faster. One that begins at an edge scrolls only when it goes that way.
+      const up = edge.top + 48 - last.clientY, down = last.clientY - (edge.bottom - 48);
+      if (going) box.scrollTop += up > 0 && last.clientY < e.clientY ? -Math.min(18, 2 + up / 5) : down > 0 && last.clientY > e.clientY ? Math.min(18, 2 + down / 5) : 0;
       const [x, y] = here(last), [l, t, w, h] = [Math.min(x, from[0]), Math.min(y, from[1]), Math.abs(x - from[0]), Math.abs(y - from[1])];
-      if (!line && Math.hypot(w, h) > 5 && this.on.may()) (line = document.createElement('i')), (line.className = 'artband'), box.append(line);
+      going ||= Math.hypot(w, h) > 5 && this.on.may();
+      if (going && first === undefined && !line) (line = document.createElement('i')), (line.className = 'artband'), box.append(line);
+      let now: Choice | undefined;
+      if (going && first !== undefined) {
+        // The one under the pointer, or the nearest in sight. Rows count for more than columns.
+        const px = last.clientX, py = Math.max(edge.top + 1, Math.min(edge.bottom - 1, last.clientY)), far = (b: HTMLElement) => { const q = b.getBoundingClientRect(); return Math.max(q.left - px, px - q.right, 0) + 4 * Math.max(q.top - py, py - q.bottom, 0); };
+        now = swept(all.map((b) => b.dataset.v!), before, first, all.map((b) => [b, far(b)] as const).reduce((m, k) => (k[1] < m[1] ? k : m))[0].dataset.v!);
+      }
       if (line) {
         const hit = all.filter((b) => { const q = b.getBoundingClientRect(), [left, top] = here({ clientX: q.left, clientY: q.top }); return left < l + w && left + q.width > l && top < t + h && top + q.height > t; });
         line.style.cssText = `left:${Math.max(0, l)}px;top:${Math.max(0, t)}px;width:${Math.min(w, box.clientWidth - l)}px;height:${Math.min(h, box.scrollHeight - t)}px`;
-        this.band_ = hit.map((b) => b.dataset.v!);
-        const { chosen, at } = banded(before, this.band_, keeps);
-        for (const b of all) b.setAttribute('aria-pressed', String(chosen ? chosen.has(b.dataset.v!) : b.dataset.v === at));
+        now = banded(before, hit.map((b) => b.dataset.v!), keeps);
       }
+      if (now) { const { chosen, at } = (this.drawn = now); for (const b of all) b.setAttribute('aria-pressed', String(chosen ? chosen.has(b.dataset.v!) : b.dataset.v === at)); if (chosen && this.chosen) this.part('.artcard h2').textContent = `${chosen.size} chosen`; }
       tick = requestAnimationFrame(draw);
     };
     let tick = 0;
-    const stop = new AbortController(), move = (q: PointerEvent) => { const first = !last; (last = q), first && draw(); };
+    const stop = new AbortController(), move = (q: PointerEvent) => { const begins = !last; (last = q), begins && draw(); };
     const done = (q: PointerEvent) => {
       stop.abort(), cancelAnimationFrame(tick);
-      if (line) line.remove(), (this.dragged = true), setTimeout(() => (this.dragged = false)), (this.how = { shift: false, add: keeps }), q.type === 'pointerup' ? void this.click('band', '') : this.tiles();
+      if (going) line?.remove(), (this.dragged = true), setTimeout(() => (this.dragged = false)), q.type === 'pointerup' ? void this.click('band', '') : this.tiles();
       else if (!on && this.chosen && !this.ticking && q.type === 'pointerup') void this.click('single', '');
     };
     addEventListener('pointermove', move, stop), addEventListener('pointerup', done, stop), addEventListener('pointercancel', done, stop);
@@ -687,7 +696,7 @@ export class ArtDialog {
       this.said = '';
       if (what === 'tab') (this.tab = v as 'new' | 'library'), (this.at = undefined), (this.picks = {}), (this.adding = undefined), (this.far = true), this.letGo();
       if (what === 'pick') this.choose(clicked(this.listed, this.choice, v, this.on.may() ? this.how : { shift: false, add: false }));
-      if (what === 'band' && this.band_) this.choose(banded(this.choice, this.band_, this.how.add)), (this.band_ = undefined);
+      if (what === 'band' && this.drawn) this.choose(this.drawn), (this.drawn = undefined);
       if (what === 'part') { const p = v as Section, on = !this.opened.delete(p), last = [...this.opened].pop(); this.adding = undefined; if (on) this.opened.add(p), (this.open_ = this.partIn(p)); else if (this.open_ && sectionOf(this.open_) === p) this.open_ = last && this.partIn(last); if (on && p === 'gives' && lightsIn(this.now ?? {}).length && scene.hour === 'day') (scene.hour = 'evening'), scene.build(); }
       if (what === 'back' || what === 'forth') await this.travel(what === 'back' ? 'undo' : 'redo');
       if (what === 'try') return void (await this.tryIt());
