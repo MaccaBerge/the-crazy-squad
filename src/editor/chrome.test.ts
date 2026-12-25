@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { FULL, type Me } from '../../server/access';
 import { layoutFor } from './chrome';
 import { levelMenu, sharePanel, type MenuShows, type ShareShows } from './levelMenu';
-import { summary } from './projectDialog';
+import { codeIn, summary } from './projectDialog';
 import { stageOf } from './review';
 
 const on = (w: number, h: number) => Object.entries(layoutFor(w, h)).flatMap(([k, v]) => (v ? [k] : []));
@@ -34,4 +34,11 @@ test('what someone may do reads as a sentence', () => {
   expect(summary({ ...FULL, approve: false, art: false })).toBe('Changes every level and makes new ones');
   expect(summary({ levels: ['a'], create: false, restore: false, away: false, approve: false, art: true })).toBe('Changes 1 level and approves art');
   expect(summary({ levels: [], create: false, restore: false, away: false, approve: false, art: false })).toBe('Looks at the levels');
+});
+
+test('an invite can be pasted as the whole link or only the code', () => {
+  const code = 'ABCD-2345-WXYZ-6789', page = 'https://the-crazy-squad.marcus-linna-berge.workers.dev/join';
+  for (const pasted of [code, ` ${code}\n`, `${page}#${code}`, `Here: ${page}#${code}.`, `crazysquad://join/${code}`]) expect(codeIn(pasted)).toBe(code);
+  expect(codeIn('abcd2345wxyz6789')).toBe('abcd2345wxyz6789'); // the service puts the dashes in
+  for (const cut of [page, `${page}#ABCD-2345`]) expect(() => codeIn(cut)).toThrow('not complete');
 });

@@ -17,6 +17,13 @@ export function summary(a: Access): string {
   return (does.length ? `${does.join(', ')} and ${last}` : last).replace(/^./, (c) => c.toUpperCase());
 }
 
+/** The code in what someone pasted: the whole invite link, or only the code. */
+export function codeIn(text: string): string {
+  const code = text.match(/\b[A-Z0-9]{4}(?:-[A-Z0-9]{4}){3}\b/i)?.[0];
+  if (!code && text.includes('/')) throw new Error('This link is not complete. Copy all of it, or ask for a new one.');
+  return code ?? text;
+}
+
 const day = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }), clock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit' });
 export function when(at: number, now = Date.now()): string {
   const d = new Date(at), n = new Date(now), days = Math.round((new Date(n).setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 864e5);
@@ -110,7 +117,7 @@ export class ProjectDialog {
     if (['remove', 'out', 'signout', 'restore'].includes(what) && this.sure !== what + v) return (this.sure = what + v), this.draw();
     (this.sure = ''), (this.said = ''), (this.busy = true);
     try {
-      if (what === 'join') await this.enter(link!.join((this.code = v)));
+      if (what === 'join') (this.code = v), await this.enter(link!.join((this.code = codeIn(v))));
       if (what === 'admin') {
         if (hub && !hub.who) (this.wants = true), await hub.connect();
         else await this.enter(link!.admin());
@@ -168,7 +175,7 @@ export class ProjectDialog {
   private macPage(): string {
     const { shared, hub, on } = this, { me } = shared, folder = on.folder();
     const code = hub?.code ? `<section class="last"><p>Type this code on GitHub, and approve:</p><b class="artcode">${esc(hub.code)}</b><div class="row">${this.button('code', '', 'Copy the code')}${this.button('stop', '', 'Cancel')}</div></section>` : '';
-    return `${on.joinable() && !me ? `<section><h3>Join the shared project</h3><form data-form="join"><div class="row"><input id="invitecode" aria-label="Your invite code" value="${esc(this.code)}" placeholder="Your invite code" autocomplete="off" spellcheck="false" maxlength="24"><button class="wide go">Join</button></div></form><p>Levels are then the same on every Mac, and older versions are kept.</p></section>` : ''}${code}
+    return `${on.joinable() && !me ? `<section><h3>Join the shared project</h3><form data-form="join"><div class="row"><input id="invitecode" aria-label="Your invite link or code" value="${esc(this.code)}" placeholder="Paste your invite link" autocomplete="off" spellcheck="false"><button class="wide go">Join</button></div></form><p>Levels are then the same on every Mac, and older versions are kept.</p></section>` : ''}${code}
       <div class="lines">${me ? this.line('Shared project', `Signed in as ${esc(me.name)}${me.role === 'admin' ? ', the admin' : ''}`, this.button('signout', '', 'Sign out', 'Really? Your levels stay here')) : on.joinable() && !this.code && !hub?.code && (!hub || hub.ready) ? this.line('Are you the admin?', 'Sign in with GitHub instead of a code', this.button('admin', '', 'Sign in as the admin')) : ''}
       ${hub?.ready && !hub.code ? this.line('GitHub', hub.who ? `Connected as ${esc(hub.who)}. Art and levels go into the game from here` : 'Connect once, and art and levels can go into the game from here', hub.who ? this.button('disconnect', '', 'Disconnect') : this.button('connect', '', 'Connect')) : ''}
       ${folder ? this.line('Art folder', folder.name ? `“${esc(folder.name)}”. New art in its inbox shows up by itself` : 'Choose one, and new art in its inbox shows up by itself', this.button('folder', '', folder.name ? 'Change' : 'Choose')) : ''}
