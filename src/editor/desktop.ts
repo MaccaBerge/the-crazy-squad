@@ -1,5 +1,6 @@
 // The level store of the Mac app (desktop/): work in progress in the app's own files, and the shared folder.
 
+import type { MenuList } from './appMenu';
 import type { Link } from '../project/link';
 import type { Packer } from '../project/packer';
 import type { Level } from '../world/levelFile';
@@ -20,6 +21,13 @@ export interface Desktop {
   update?(): Promise<void>;
   /** The art folder: an inbox for new art, and the library. An app from before the art library lacks it. */
   art?: ArtFolder;
+  /** The menus at the top of the screen. An app from before the page filled them in lacks this. */
+  menu?: {
+    show(list: MenuList[]): Promise<void>;
+    onPick(run: (id: string) => void): void;
+    /** Undo or redo in the words being typed. */
+    edit(what: 'undo' | 'redo'): Promise<void>;
+  };
   /** The shared project. An app from before it lacks this. */
   project?: Link;
   /** GitHub. An app from before it lacks this. */

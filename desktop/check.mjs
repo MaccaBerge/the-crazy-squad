@@ -148,9 +148,40 @@ export async function check(win, home, site) {
     await click('#share [data-step=put]');
     await until('the level is on GitHub', () => files.some((f) => f.startsWith('public/assets/levels/')) && sent?.number === 1);
   };
+  /** The menus at the top, chosen from as with the mouse. */
+  const menus = async () => {
+    const find = (name, list = site.menu().items) => list.reduce((hit, i) => hit ?? (i.label === name && !i.submenu ? i : i.submenu && find(name, i.submenu.items)), undefined);
+    const choose = (name) => find(name).click(), told = (test) => () => { const i = find('Tile Grid'); return i && test(i); };
+    await until('the editor fills in the menus', () => !!find('Save') && find('Save').accelerator === 'CommandOrControl+S');
+    await choose('Tile Grid');
+    await until('a tick follows the level', told((i) => i.checked));
+    await choose('Tile Grid');
+    await until('and goes again', told((i) => !i.checked));
+    await choose('Save');
+    await until('Save says so', () => ask("document.getElementById('saved').textContent === 'Saved ✓'"));
+    const levels = () => site.menu().items.flatMap((m) => m.submenu.items).find((i) => i.label === 'Open Level').submenu.items;
+    levels()[1].click();
+    await until('another level opens from the menu', () => levels()[1].checked && JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')).open === 1);
+    const before = JSON.stringify(saved()), changed = () => JSON.stringify(saved()) !== before;
+    await choose('Select');
+    page.selectAll(); // what the Mac's own item does
+    await until('Select All in the menu chooses things', () => ask("document.getElementById('side').textContent.includes('things chosen')"));
+    page.cut(); // what the role in the menu does
+    await until('Cut in the menu takes what is chosen', changed);
+    await choose('Undo');
+    await until('Undo in the menu brings it back', () => !changed());
+    await choose('Rename…');
+    await until('Rename opens the name', () => ask("document.activeElement.id === 'lname'"));
+    await page.insertText('Words');
+    await choose('Undo');
+    await until('Undo is for the words while typing', async () => !(await ask("document.activeElement.value")).includes('Words') && !changed());
+    levels()[0].click();
+    await until('the first level opens again', () => levels()[0].checked);
+  };
   const ready = () => ask("!document.getElementById('loading') && !!window.desktop");
   try {
     await until('the editor opens', ready);
+    await menus();
     await art();
     await share();
     await until('a level lands in the shared folder', () => inShared().length === 1 && water(sharedLevel()) >= 0);

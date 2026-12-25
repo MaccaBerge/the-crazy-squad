@@ -48,6 +48,14 @@ contextBridge.exposeInMainWorld('desktop', {
     /** Calls `show` with { who } or { error } when signing in ends. */
     onChange: (show) => { ipcRenderer.on('github', (_event, state) => show(state)); },
   },
+  /** The menus at the top of the screen (menu.mjs). */
+  menu: {
+    show: (list) => later('menu:show', list),
+    /** Calls `run` with the id of what was chosen. */
+    onPick: (run) => { ipcRenderer.on('menu', (_event, id) => run(id)); },
+    /** Undo or redo in the words being typed. */
+    edit: (what) => later('menu:edit', what),
+  },
   started: () => later('started'),
   /** Calls `show` with { ready, newApp } now and whenever it changes. */
   onUpdate: (show) => { ipcRenderer.on('update', (_event, state) => show(state)); return later('update:state').then(show); },

@@ -24,6 +24,7 @@
       "art.mjs",
       "files.mjs",
       "github.mjs",
+      "menu.mjs",
       "project.mjs",
       "check.mjs",
       "updates.mjs",

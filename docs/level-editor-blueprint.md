@@ -7,7 +7,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 - A calm, neutral tool. The level has the colour; each window has one green button, for the next step. Here it is Play.
 - Nine tools: Select, Land, Nature, Build, Enemies, Goals, Story, Effects, Erase. The options for the chosen tool are on the right. See "Where things are".
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
-- Nothing is lost: every change is saved as you work, and one drag is one undo.
+- Nothing is lost: every change is saved as you work, and one drag is one undo. ⌘S, or "Save now" in the level's "…" menu, saves at once and says "Saved ✓" by the name.
 - It says why. If something can't go somewhere, the pointer tells you the reason. Checks, beside Play, says what would stop the squad from finishing.
 - Automatic edges are a switch. On: shores and paths finish themselves. Off: you pick the exact piece, and nothing round it changes.
 
@@ -53,7 +53,7 @@ Rules for anything new:
 - **What is outlined is what a click picks.** The pointer picks by the pixels that are drawn: the thing under it gets a line round its whole shape, and the ground gets its tile only where the ground itself shows. White is pointed at, gold is picked, red goes away with Erase. A gap of one pixel between leaves still counts as the tree. Fingers and Erase also take what stands on the tile, since small things are hard to hit.
 - **A tool looks past plants to what it works on.** With Enemies a dog behind a tree can be picked; with Select the tree in front is.
 - **Everything can be searched for by general words.** "Tree" finds every kind of tree. A new thing needs its words in `src/editor/find.ts`; the types demand them.
-- **A new shortcut goes in `src/editor/shortcuts.ts`**, and what it does in `DO` in `main.ts`. The types demand both, and it is in Settings by itself.
+- **A new shortcut goes in `src/editor/shortcuts.ts`**, and what it does in `DO` in `main.ts`. The types demand both, and it is in Settings by itself. If people would look for it in the Mac's menus, add it to `src/editor/appMenu.ts` too.
 - **Spacing is 4, 8, 12 or 16.** 4 inside bars, 8 between things that belong together, 12 between boxes, 16 from a box's edge to what is in it. Heights are 40 for buttons, fields and rows, 32 for small ones, 44 in the bars, 56 for tools.
 - **What is rarely used goes behind a "…"** (`MoreMenu` in `chrome.ts`). What can't be undone asks once more there.
 
@@ -150,13 +150,15 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 
 | File | Job |
 |---|---|
-| `desktop/main.mjs` | the window, the menu, and serving the built site at `squad://editor` |
+| `desktop/main.mjs` | the window, and serving the built site at `squad://editor` |
 | `desktop/files.mjs` | everything that touches files, with tests |
 | `desktop/art.mjs` | the art folder: its inbox, its library and the rules in it, with tests |
 | `desktop/github.mjs` | signing in to GitHub and sending approved art, with tests |
 | `desktop/updates.mjs` | fetching a newer editor and game, and going back from a broken one, with tests |
+| `desktop/menu.mjs` | the menus at the top of the screen, as the page asks for them, with tests |
+| `src/editor/appMenu.ts` | what is in those menus, with tests |
 | `desktop/pack.mjs` | numbers a build and packs it as an update |
-| `desktop/preload.cjs` | what the page may ask for: read and write work in progress, share a level, pick a file, update, the art folder |
+| `desktop/preload.cjs` | what the page may ask for: read and write work in progress, share a level, pick a file, update, the art folder, the menus |
 | `src/editor/desktop.ts` | the app's `LevelStore` |
 | `scripts/importLevels.mjs` | `npm run levels`: checks the shared levels and copies them into the game |
 
@@ -164,6 +166,8 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 - **"Save a copy as a file" is in every editor**, for everyone, signed in or not: in the level's "…" menu and in Share.
 - **The shared folder is the old way to share**, and is in Settings, This Mac, for everyone. It doesn't reach the shared project. The folder is `Crazy Squad Levels` in iCloud Drive if it is there, otherwise the app asks. It never makes that folder, because a second one with the same name would not be the shared one.
 - **Sharing never loses a level.** What it replaces moves to `Older versions`.
+- **The page decides what is in the menus** at the top of the screen (`appMenu.ts`), so they change with an ordinary update, show the shortcuts each person chose, and have ticks for how things are now. The app only knows the Mac's own items (such as Copy and Quit) and its own three: the shared folder, changing it, and looking for updates.
+- **The page hears a key before the menus do.** The menus get what it leaves, so ⌘Z in a text field undoes the words. Keys without ⌘ are only shown there. `[` and `]` are left out, because the Mac would show other keys on a Norwegian keyboard.
 - **The app is not signed by Apple.** It has a local signature only, so the first open on a Mac goes through System Settings, Privacy & Security, Open Anyway.
 
 GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the game in it before handing it over. Build it yourself on a Mac with `npm ci && npm run dist` in `desktop/`.
@@ -173,7 +177,7 @@ GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the 
 Every merge to main that changes the editor or the game puts a new version on the `editor` release on GitHub (`.github/workflows/editor-update.yml`). The app looks there when it opens and once an hour, and fetches a newer version quietly.
 
 - **Nobody is interrupted.** An Update button appears at the top of the editor. Until it is pressed, or the app is opened again, nothing changes.
-- **An update swaps the editor and game inside the app, not the app round them.** An app without an Apple signature may not replace itself. A change to the round part (`main.mjs`, `files.mjs`, `art.mjs`, `github.mjs`, `preload.cjs`, or the icon, `icon.png`) needs a new app: raise `APP` in `updates.mjs` when the new editor depends on it.
+- **An update swaps the editor and game inside the app, not the app round them.** An app without an Apple signature may not replace itself. A change to the round part (`main.mjs`, `menu.mjs`, `files.mjs`, `art.mjs`, `github.mjs`, `preload.cjs`, or the icon, `icon.png`) needs a new app: raise `APP` in `updates.mjs` when the new editor depends on it.
 - **A damaged download is thrown away.** Its checksum has to match.
 - **A version that doesn't start is dropped.** The app goes back to the one before it by itself, and never tries that one again.
 - **Work in progress is outside the editor**, so an update can't replace it. `Work/levels-before-update.json` keeps a copy from just before.
