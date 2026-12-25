@@ -5,6 +5,7 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 ## What it does
 
 - **The admin signs in with GitHub.** Everyone else joins with an invite link that works once, for 7 days. Nobody has a password.
+- **Someone signed out gets back in with Invite again**, on their entry in People: a link that signs in the same person, with the access they have. It is also the way to a second Mac. Inviting by name always makes a new person.
 - **The admin decides** in Settings, People: change every level or chosen ones, make new ones, go back to older versions, put levels away, approve levels, approve new art. Everyone in the project can look at every level.
 - **The service decides, not the app.** The editor only hides what would be refused.
 - **Building needs no button.** A change is saved on the Mac at once and sent a few seconds later. Offline, it waits.

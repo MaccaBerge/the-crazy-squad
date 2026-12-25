@@ -46,6 +46,32 @@ test('an invite works once, and not for ever', async () => {
   expect((await nobody('POST', 'join', { code: ` ${next.code.toLowerCase().replaceAll('-', ' ')} ` })).status).toBe(200);
 });
 
+test('inviting someone again lets the same person back in, with their access', async () => {
+  const boss = await admin(), c = await builder(boss), access = { levels: 'all', create: true, restore: true, away: true, approve: true, art: true };
+  await boss('PUT', `people/${c.id}`, { access });
+  await c('POST', 'leave', {});
+  const { code } = await boss('POST', 'invites', { person: c.id });
+  expect((await boss('GET', 'people')).invites).toMatchObject([{ name: 'Christian', person: c.id }]);
+  expect((await nobody('POST', 'join', { code, mac: 'Air' })).me).toEqual({ id: c.id, name: 'Christian', role: 'builder', access });
+  expect((await boss('GET', 'people')).people.map((p) => p.macs.length)).toEqual([1, 1]);
+  expect((await nobody('POST', 'join', { code })).status).toBe(403);
+});
+
+test('inviting again is only for builders who are there, and ends when it is cancelled, too old or they are removed', async () => {
+  const boss = await admin(), c = await builder(boss), again = () => boss('POST', 'invites', { person: c.id }), join = async ({ code }) => (await nobody('POST', 'join', { code })).status;
+  for (const person of ['admin', 'nobody', null]) expect((await boss('POST', 'invites', { person })).status).toBe(404);
+  const cancelled = await again();
+  await boss('DELETE', `invites/${cancelled.id}`);
+  expect(await join(cancelled)).toBe(403);
+  const late = await again();
+  now += INVITE_LASTS + 1;
+  expect(await join(late)).toBe(403);
+  const removed = await again();
+  await boss('DELETE', `people/${c.id}`);
+  expect(await join(removed)).toBe(403);
+  expect((await boss('GET', 'people')).people).toHaveLength(1);
+});
+
 test('a builder can do nothing of the admin\'s', async () => {
   const boss = await admin(), c = await builder(boss);
   for (const [m, p, b] of [['GET', 'people'], ['POST', 'invites', { name: 'X' }], ['PUT', `people/${c.id}`, { access: { levels: 'all', away: true } }], ['DELETE', `people/${c.id}`], ['DELETE', 'macs/anything'], ['DELETE', 'invites/anything']]) expect((await c(m, p, b)).status, `${m} ${p}`).toBe(403);
