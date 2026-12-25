@@ -363,7 +363,7 @@ W, or the Checks button, lists what is wrong. The button always shows how many p
 
 It goes by whole tiles, so it can call a gap closed that the thinnest of the squad just fits through.
 
-View, at the bottom right, draws one thing over the level at a time: where the squad can walk, what blocks, what is drawn in front of what, heights, or how each dog runs to the squad. It stays until it is switched off, and View is yellow meanwhile. Heights are drawn once, in squares that are kept, and moving only lays those down (`src/editor/heights.ts`).
+View, at the bottom right, draws one thing over the level at a time: where the squad can walk, what blocks, what is drawn in front of what, heights, or how each dog runs to the squad. It stays until it is switched off, and View is yellow meanwhile. Heights are drawn once, in squares that are kept, and moving only lays those down (`src/editor/heights.ts`). The dogs' ways are shown for every dog, however far away: one search from the start finds them all, and where they meet one line is drawn (`src/editor/dogLines.ts`). In the game a dog only sets off when it notices the squad, and stands still while they are more than 60 tiles apart unless it is already hunting.
 
 Checks also finds bridges and stairs that lead nowhere, dogs that can't get out, places nobody reaches, and plants that stand in the way. In a Painterly level it tells which art is turned round because its own is missing.
 
