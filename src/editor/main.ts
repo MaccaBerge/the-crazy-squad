@@ -56,7 +56,8 @@ import { coloursOf, type Colours } from './small';
 import type { View } from '../world/painterly/stage';
 import { rectAt, tilesIn, type Rect } from '../world/near';
 import { goOn, type Slices } from '../slices';
-import { isAir } from '../world/painterly/air';
+import { AIR, isAir, usualAir } from '../world/painterly/air';
+import { airSpot } from '../world/painterly/moment';
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
 import { answerEnemy, enemyAct, needs, sight, wrongSpot } from './enemyTool';
@@ -555,13 +556,15 @@ function run(art: Art) {
   const warm = () => { readied(); if (painterly() && !doc.home) far?.warm(doc.whole, scene().places, nameNow(), () => (colours ??= coloursOf(art))); };
 
   // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
-  let screen: PainterlyScreen | undefined, plain = false;
+  let screen: PainterlyScreen | undefined, plain = false, aloft: Thing | undefined;
+  /** Drawn without its light. Never while light and air are worked on, or there would be nothing to see of them. */
+  const dim = () => plain && o.mode !== 'effects' && !isAir(picked?.kind);
   try { screen = new PainterlyScreen(art); screen.canvas.id = 'screen'; view.before(screen.canvas); } catch (e) { console.warn(e); }
   // From far away there is more of a big level in view than can be drawn anew all the time. It is put together from finished squares then.
   const LIVE = 2.6e6; // px of the level that are drawn as they move
   const far = screen && new FarPicture(screen.stage, (part, l, places, onto) => {
-    screen!.compose(part, l, farScene!.near(rectAt(part)), farName, { lit: !plain, hour: farHour, seconds: 0, marks: false, squash: () => 1, still: () => true, calm: true }, places);
-    screen!.stage.finish(part, plain, onto);
+    screen!.compose(part, l, farScene!.near(rectAt(part)), farName, { lit: !dim(), hour: farHour, seconds: 0, marks: false, squash: () => 1, still: () => true, calm: true, hand: aloft }, places);
+    screen!.stage.finish(part, dim(), onto);
   });
   let farScene: Scene | undefined, farName = '', farHour: number | undefined, isFar = false, farAt = 0;
   const weather = new WeatherScreen();
@@ -618,23 +621,24 @@ function run(art: Art) {
     // Between two steps of the clock the level behind the tools is the same picture, and a view that moves only moves it. While a large
     // one moves, its leaves and water wait: painting it would hold up the movement.
     const wide = isFar ? part : round(part, cam.scale), rest = moving() && wide.w * wide.h > 3e5;
-    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, plain, signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y].join(), calm.matches && on, rest || last];
+    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, dim(), signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y].join(), calm.matches && on, rest || last];
     const still = behind && !isFar && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i] || (i === same.length - 1 && rest)) && screen!.holds(part);
     if (!still) behindNow = behind && !isFar ? same : [];
     let shown = still ? [] : !sc ? next?.items() ?? list() : isFar ? (signs() ? sc.signs(rectAt(part)) : []) : sc.items(wide);
+    aloft = undefined;
     if (shadow && !still) {
-      const next: Thing = { kind: shadow.kind, x: shadow.x, y: shadow.y, ...(facing(l, shadow.kind, shadow.x, shadow.y, only(l)?.flip) ? { flip: true } : {}), ...(shadow.kind === 'hidden' ? { secret: { as: blendIn(l, shadow.x, shadow.y) } } : {}) };
+      const next: Thing = (aloft = { kind: shadow.kind, x: shadow.x, y: shadow.y, ...(facing(l, shadow.kind, shadow.x, shadow.y, only(l)?.flip) ? { flip: true } : {}), ...(shadow.kind === 'hidden' ? { secret: { as: blendIn(l, shadow.x, shadow.y) } } : {}) });
       stand(next, shadow.off);
       shown = withOne(shown, thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) })));
     }
     if (isFar) {
       const day = hourNow(now);
       (farScene = sc), (farName = name), (farHour = day === undefined ? undefined : Math.round(day * 2) / 2);
-      if (far!.draw(view, l, sc!.places, name, JSON.stringify([l.light, l.weather, plain, farHour]), origin, cam.scale, () => (colours ??= coloursOf(art)), plain ? [1, 1, 1] : airAt(farHour === undefined ? l.light : { ...l.light, time: farHour }, phaseOf(farHour ?? l.light.time), steadyCloud(l.weather.rain)).gain, moving())) redraw();
+      if (far!.draw(view, l, sc!.places, name, JSON.stringify([l.light, l.weather, dim(), farHour]), origin, cam.scale, () => (colours ??= coloursOf(art)), dim() ? [1, 1, 1] : airAt(farHour === undefined ? l.light : { ...l.light, time: farHour }, phaseOf(farHour ?? l.light.time), steadyCloud(l.weather.rain)).gain, moving(), aloft && isAir(aloft.kind) ? { t: aloft, ...airSpot(l.grid, { kind: aloft.kind, tx: aloft.x, ty: aloft.y, dx: aloft.dx, dy: aloft.dy }, usualAir(aloft.kind)), reach: (aloft.kind === 'air-beam' ? 3 : 1) * AIR[aloft.kind].radius } : undefined)) redraw();
       screen!.covers(view, cam.dpr);
       drawItems(ctx, shown, origin, cam.scale, 0, squash(now));
     } else if (still) screen!.place(cam.dpr, origin, cam.scale);
-    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !plain, hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), sky: sky.now }, sc!.places, wide);
+    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !dim(), hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), hand: aloft, picked, sky: sky.now }, sc!.places, wide);
     else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) l.room ? drawRoomLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000) : drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000, sky.now.cloud);
     overlay(origin, l);

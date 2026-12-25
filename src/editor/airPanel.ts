@@ -24,7 +24,7 @@ export function paintAir(kind: AirKind): HTMLCanvasElement {
 
 const ABOUT: Record<AirKind, string> = {
   'air-beam': 'Leans with the sun and the moon, and drifts a little.', 'air-moon': 'A pool of light on the ground.', 'air-canopy': 'The shade of leaves you never see. It sways.',
-  'air-mist': 'Rolls close to the ground.', 'air-depth': 'The ground pales, as if it lay further away.', 'air-flies': 'Out at dusk and at night.',
+  'air-mist': 'Rolls close to the ground, thickest at night.', 'air-depth': 'The ground pales, as if it lay further away. Most at night.', 'air-flies': 'Out at dusk and at night.',
 };
 export function airPanel(t: Thing): string {
   const kind = t.kind as AirKind, a = readAir(kind, t.air);
