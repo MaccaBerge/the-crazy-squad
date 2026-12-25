@@ -2,7 +2,7 @@
 // on the other asset is put right, so the result is always a description that holds. No screen.
 
 import { LIMITS, type Card } from './card';
-import { shapesOf } from './extras';
+import { readStood, shapesOf } from './extras';
 import { PICTURE, shifted } from '../editor/shapeTool';
 
 /** What can be taken along, a part at a time. */
@@ -23,10 +23,19 @@ export const partsOf = (c: Card) => (Object.keys(PARTS) as PartOf[]).filter((p) 
 type Change = Partial<Record<keyof Card, unknown>>;
 type Flag = 'cover' | 'lies' | 'sways' | 'mirror' | 'fades';
 
+/** What blocks, kept for when it stands again. Of new art it can be wrong still: then there is nothing to keep. */
+function standing({ blocks, solid, floor, cover }: Partial<Card>) {
+  let ok = true;
+  const stood = readStood({ blocks, solid, floor, cover }, () => (ok = false));
+  return ok ? stood : undefined;
+}
+/** What lay flat stands again, with all that blocked before. */
+export const upright = (c: Partial<Card>): Partial<Card> => (c.lies && c.stood ? { solid: undefined, floor: undefined, cover: false, ...structuredClone(c.stood), lies: false, stood: undefined } : {});
+
 /** Turns something on or off, with what has to follow. Two of these can rule each other out: the one that was asked for wins. */
-export function turn(k: Flag, on: boolean, solid: boolean): Change {
-  if (k === 'lies' && on) return { lies: true, blocks: [0, 0], solid: undefined, floor: undefined, cover: false };
-  if (k === 'cover' && on) return { cover: true, lies: false, ...(solid ? {} : { blocks: [0.6, 0.6] }) };
+export function turn(k: Flag, on: boolean, c: Partial<Card>): Change {
+  if (k === 'lies') return on ? { lies: true, stood: c.lies ? c.stood : standing(c), blocks: [0, 0], solid: undefined, floor: undefined, cover: false } : { lies: false, ...upright(c) };
+  if (k === 'cover' && on) { const up = upright(c), now = { ...c, ...up } as Card; return { ...up, cover: true, lies: false, ...(now.blocks && shapesOf(now).length ? {} : { blocks: [0.6, 0.6] }) }; }
   return { [k]: on };
 }
 
@@ -46,8 +55,8 @@ export function carry(from: Card, parts: readonly PartOf[], to: Pick<Card, 'foot
   if (does('air')) Object.assign(out, { shadow: from.shadow && { ...from.shadow }, bend: from.bend });
   if (does('lights')) out.lights = from.lights?.map((g) => ({ ...g, at: moved(g.at, from, to) }));
   const lies = 'lies' in out ? out.lies : to.lies, blocks = (out.blocks ?? to.blocks) as Card['blocks'] | undefined;
-  if (lies && (blocks?.[0] || out.floor)) { if (does('blocks') || out.floor) out.lies = false; else Object.assign(out, turn('lies', true, true)); }
-  return out;
+  if (lies && (blocks?.[0] || out.floor)) { if (does('blocks') || out.floor) out.lies = false; else Object.assign(out, turn('lies', true, { ...to, ...out, lies: to.lies } as Partial<Card>)); }
+  return out.lies === false ? { ...upright(to), ...out } : out;
 }
 
 /** One change for many assets, as it is for each of them. `words`: added to those it has. */
@@ -55,7 +64,7 @@ export function forEach(change: Change, c: Partial<Card>): Change {
   const out: Change = {};
   for (const [k, v] of Object.entries(change)) {
     if (k === 'words') out.words = [...new Set([...(Array.isArray(c.words) ? c.words : []), ...(v as string[])])].slice(0, LIMITS.words);
-    else if (k === 'cover' || k === 'lies' || k === 'sways' || k === 'mirror' || k === 'fades') { if (!(k === 'sways' && v && (c.frames ?? 1) > 1)) Object.assign(out, turn(k, v as boolean, !!c.blocks && shapesOf(c as Card).length > 0)); }
+    else if (k === 'cover' || k === 'lies' || k === 'sways' || k === 'mirror' || k === 'fades') { if (!(k === 'sways' && v && (c.frames ?? 1) > 1)) Object.assign(out, turn(k, v as boolean, { ...c, ...out } as Partial<Card>)); }
     else out[k as keyof Card] = v;
   }
   return out;

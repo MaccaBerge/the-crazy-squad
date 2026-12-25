@@ -126,6 +126,19 @@ export function solidFields(all: readonly Solid[]): { blocks: [number, number]; 
   return { blocks: extent(all), solid: plain ? undefined : all.map((s) => (isBox(s) ? (s.map(fine) as Box) : s)) };
 }
 
+/** What stood on the ground before it was laid flat. It does nothing until it stands again. */
+export interface Stood { blocks: [number, number]; solid?: Solid[]; floor?: Solid[]; cover?: true }
+export function readStood(data: unknown, no: No): Stood | undefined {
+  const d = inside(data, 'stood', ['blocks', 'solid', 'floor', 'cover'], no), say: No = (text) => no(`stood: ${text}`);
+  if (!d) return;
+  const solid = readSolid(d.solid, say), floor = readFloor(d.floor, say), cover = yes(d.cover, 'cover', say), b = d.blocks ?? [0, 0];
+  const ok = Array.isArray(b) && b.length === 2 && b.every((n) => isNumber(n) && n >= 0 && n <= 2 * FAR) && !b[0] === !b[1];
+  if (!ok) say(`"blocks" must be two numbers from 0 to ${2 * FAR}, both above 0 or both 0.`);
+  const blocks = solid ? extent(solid) : ok ? ([...(b as number[])] as [number, number]) : ([0, 0] as [number, number]);
+  if (!blocks[0] && !floor) return;
+  return { blocks, ...(solid ? { solid } : {}), ...(floor ? { floor } : {}), ...(cover && blocks[0] ? { cover } : {}) };
+}
+
 // ---------- light ----------
 
 export function readLights(data: unknown, frame: readonly [number, number], no: No): Glow[] | undefined {

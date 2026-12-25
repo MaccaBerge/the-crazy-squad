@@ -66,6 +66,8 @@ const add = (what: string, v: string, name: string) => `<button class="wide" dat
 const round = (n: number) => Math.round(n * 10) / 10;
 
 export const shapesIn = (d: Partial<Card>): readonly Solid[] => (Array.isArray(d.solid) ? d.solid : Array.isArray(d.blocks) ? shapesOf({ blocks: d.blocks }) : []);
+/** What comes back when something that lies flat stands again, in words. */
+const kept = ({ lies, stood }: Partial<Card>) => { const n = lies && stood ? shapesIn(stood).length : 0; return n > 1 ? `Its ${n} shapes come` : n ? 'Its shape comes' : ''; };
 export const masksIn = (d: Partial<Card>): readonly Mask[] => (Array.isArray(d.mask) ? d.mask : []);
 export const floorsIn = (d: Partial<Card>): readonly Solid[] => (Array.isArray(d.floor) ? d.floor : []);
 export const lightsIn = (d: Partial<Card>): readonly Glow[] => (Array.isArray(d.lights) ? d.lights : []);
@@ -107,9 +109,10 @@ const SECTIONS: Record<Section, { sum: (s: Shown) => string; body: (s: Shown) =>
       ${(s.d.frames ?? 1) > 1 ? `<div class="field"><span>Speed</span>${number('speed', s.d.speed ?? 8, 'Pictures a second', LIMITS.speed, '1')}</div>` : ''}`,
   },
   ground: {
-    sum: ({ d }) => { const n = shapesIn(d).length; return n ? (n > 1 ? `${n} shapes` : '1 shape') : 'Walked through'; },
+    sum: ({ d }) => { const n = shapesIn(d).length; return kept(d) ? 'Off while it lies flat' : n ? (n > 1 ? `${n} shapes` : '1 shape') : 'Walked through'; },
     body: (s) => {
       if (s.sketch && s.on === 'ground') return sketching(s.sketch);
+      if (kept(s.d)) return `<p>It lies flat, so nothing blocks. ${kept(s.d)} back when it stands again.</p><button class="wide" data-do="flag" data-v="lies">Let it stand again</button>`;
       const all = shapesIn(s.d), at = s.on === 'ground' ? s.picks.ground ?? 0 : -1, full = all.length >= MOST.solid;
       return `${numbered(all.map(nameOf)).map((n, i) => item('ground', i, n, i === at, () => shapeBody(all[i], false, s.point), 'again', full)).join('')}
         ${full ? '' : s.adding === 'ground' ? shapes('ground') : add('adding', 'ground', 'Add a shape')}

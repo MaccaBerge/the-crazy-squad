@@ -4,7 +4,7 @@
 import { GROUPS, LIMITS, libId, readCard, toFlora, type Card, type Group } from '../library/card';
 import { trialLevel } from './artTrial';
 import type { Level } from '../world/levelFile';
-import { carry, forEach, partsOf, type PartOf } from '../library/carry';
+import { carry, forEach, partsOf, upright, type PartOf } from '../library/carry';
 import { floorFor, type Side } from '../library/mask';
 import { EFFECTS, FAR, HEARD, MOST, solidFields, tidyAction, usualGlow, usualGrowth, type Action, type EffectKind, type Glow } from '../library/extras';
 import { frameOf, isDrawn, isRound, POINTS, reframed, turnOf, type Box, type Solid } from '../library/shapes';
@@ -710,15 +710,15 @@ export class ArtDialog {
       if (what === 'group-less') await this.change(removeAll(this.now ?? {}, this.group));
       if (what === 'cut') { const d = this.now ?? {}, on = new Set(this.group.size ? this.group : this.current); if (on.size && this.may) { (this.clip = liftAll(d, on, scene.stands)), (this.copied = undefined), await this.change(removeAll(d, on)); if (this.open_) this.pick = -1; this.point = undefined; } }
       if (what === 'lift') { const on = new Set(this.group.size ? this.group : this.current); if (on.size) (this.clip = liftAll(this.now ?? {}, on, scene.stands)), (this.copied = undefined), (this.said = `Copied ${saying(on)}. Open another one and paste.`); }
-      if (what === 'lay' && this.clip && scene.size) { const { change, on, left } = layAll(this.now ?? {}, this.clip, scene.stands, scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
+      if (what === 'lay' && this.clip && scene.size) { const d = this.now ?? {}, up = this.clip.solid.length ? upright(d) : {}, { change, on, left } = layAll({ ...d, ...up }, this.clip, scene.stands, scene.size); if (on.size) await this.change({ ...up, ...change }), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
       if (what === 'group-copy' && scene.size) { const { change, on, left } = copyAll(this.now ?? {}, this.group.size ? this.group : new Set(this.current), scene.size); if (on.size) await this.change(change), this.gather([...on]); if (left) this.said = `There was no room for ${left} of them.`; }
       this.fresh = ['part', 'nth', 'adding', 'shape', 'sketch', 'sketched', 'fit', 'again', 'more', 'effect'].includes(what);
       if (what === 'adding') (this.open_ = v as Part), (this.adding = v as Part);
       if (what === 'look') this.looking = !this.looking;
       if (what === 'enter') {
-        const d = this.now ?? {}, on = !floorsIn(d).length;
+        const now = this.now ?? {}, on = !floorsIn(now).length, up = on ? upright(now) : {}, d = { ...now, ...up };
         if (on) (this.open_ = 'floor'), (this.pick = 0); else if (this.open_ === 'floor') this.open_ = 'mask';
-        (this.adding = undefined), (this.point = undefined), await this.change({ floor: on ? [floorFor(shapesIn(d))] : undefined, ...(on ? { lies: false } : {}) });
+        (this.adding = undefined), (this.point = undefined), await this.change({ ...up, floor: on ? up.floor ?? [floorFor(shapesIn(d))] : undefined, ...(on ? { lies: false } : {}) });
       }
       if (what === 'mute') this.hush(), await this.change({ sound: undefined });
       if (FORMS.includes(what)) (this.adding = undefined), await this.form_(what, v);
@@ -909,8 +909,8 @@ const onto = (at: readonly number[], frame: readonly [number, number]) => at.map
 
 /** Another foot, while what is drawn on the picture stays where it is on it. One block round the foot goes along. */
 const stand = (d: Partial<Card>, from: readonly number[], to: [number, number]): Partial<Card> => {
-  const x = to[0] - from[0], y = to[1] - from[1];
-  return { foot: to, ...(Array.isArray(d.solid) ? solidFields(d.solid.map((s) => shifted(s, [-(y + x / 2) / 16, -(y - x / 2) / 16], 0.01))) : {}) };
+  const x = to[0] - from[0], y = to[1] - from[1], along = (all: readonly Solid[]) => solidFields(all.map((s) => shifted(s, [-(y + x / 2) / 16, -(y - x / 2) / 16], 0.01)));
+  return { foot: to, ...(Array.isArray(d.solid) ? along(d.solid) : {}), ...(d.lies && d.stood?.solid ? { stood: { ...d.stood, ...along(d.stood.solid) } } : {}) };
 };
 
 /** As much of a description as it takes to show the picture, when the rest is not right yet. */
