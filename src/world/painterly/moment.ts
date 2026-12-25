@@ -45,6 +45,8 @@ export function nearest(colour: number): number {
 const HALO = nearest(0xfcc549), SPARK = nearest(0xfeee80);
 /** The fireflies of a spot, each a spark with a soft square of light round it. */
 export const glowAt = (z: AirSpot, t: number, share: number): Dot[] => fliesAt(z, t, share).flatMap((f) => [{ x: f.x - 2, y: f.y - 2, w: 5, h: 5, c: HALO, a: f.f * 0.26 }, { x: f.x, y: f.y, w: 2, h: 2, c: SPARK, a: f.f }]);
+/** The sparks alone, for what water mirrors: a dot, and the row of the ground right under it. */
+export const sparksAt = (z: AirSpot, t: number, share: number) => fliesAt(z, t, share).map((f) => ({ dot: { x: f.x, y: f.y, w: 2, h: 2, c: SPARK, a: 1 }, foot: f.y + 12, z: z.z }));
 
 /** The light on someone who stands there, as the colour their picture is multiplied by: what `standing` in glsl.ts does, for sprites that are not drawn by it. */
 export function tintOn(air: Air, lamps: readonly PoolOfLight[], at: Vec & { z: number }): number {

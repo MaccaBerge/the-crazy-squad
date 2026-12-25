@@ -8,7 +8,7 @@ import { inArc, type Swing } from '../combat/swing';
 import type { Vec } from '../movement';
 import { AURA, springStep } from '../nature/grass';
 import type { WindParams } from '../nature/weather';
-import { windFrame } from '../nature/wind';
+import { ofWind, windFrame } from '../nature/wind';
 import { Squad64 } from '../fx/squad64';
 import { probe } from '../valleyPerf';
 import { TILE } from './constants';
@@ -30,7 +30,7 @@ import type { AirSpot } from './painterly/air';
 import { Drops, fallMist } from './painterly/drops';
 import { effectDots, effectsOn, REACH, type Placed } from './painterly/effects';
 import { haloOf, lampsOn, shines } from './painterly/glow';
-import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf, tintOn } from './painterly/moment';
+import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf, sparksAt, tintOn } from './painterly/moment';
 import { layered } from './painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type LeafDot, type Spot } from './painterly/leaves';
 import { andLater, flora, FLORA_IDS, INK, type Flora, type FloraId } from './painterly/pack';
@@ -119,6 +119,7 @@ export class PainterlyView {
   private readonly over: Phaser.GameObjects.Extern;
   private standing: { list: Quad[]; keys: number[] } = { list: [], keys: [] };
   private flying: Quad[] = [];
+  private above: Quad[] = []; // what flies over water, mirrored in it
   private moment: Moment = { time: 0, air: PLAIN_AIR, wet: 0, rain: 0, pool: 0, blow: 0, zones: [], lamps: [], glow: 0, rings: [] };
   private readonly tinted = new WeakMap<Body, { own: number; now: number }>(); // the tint someone has for a reason of its own, and with the light on it
   private casting: Quad[] = [];
@@ -472,13 +473,14 @@ export class PainterlyView {
       const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), blows = windFrame(elapsed, wind), breeze = blows(view.x + view.w / 2, view.y + view.h / 2);
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
       this.leaves.step(dt, this.grid, view, leaves ? this.crowns.in(rectAt(view, 200)) : [], blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view));
-      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps);
-      for (const z of this.zones) if (z.kind === 'air-flies' && Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius) dots.push(...glowAt(z, elapsed, air.flies));
+      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps), above = this.leaves.over(this.grid, view);
+      for (const z of this.zones) if (z.kind === 'air-flies' && Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius) dots.push(...glowAt(z, elapsed, air.flies)), above.push(...sparksAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
       lamps.forEach((p, i) => { if (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260) dots.push(...haloOf(near[i], p)); });
       this.act(dt);
+      this.above = above.map((o) => this.stage.above(o));
       this.flying = [...this.pieces.map((o) => o.q), ...dots.map((d) => this.stage.dot(d))];
-      this.moment = { time: elapsed, air, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, blow, zones: enabled ? this.zones : [], lamps, glow: enabled ? glowPower(light, clock.phase) : 0, rings: this.drops.ripples() };
+      this.moment = { time: elapsed, air, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, blow, zones: enabled ? this.zones : [], lamps, glow: enabled ? glowPower(light, clock.phase) : 0, rings: this.drops.ripples(), hits: this.drops.water.take(), lean: Math.cos((ofWind(wind, (w) => w.windDir) * Math.PI) / 180) };
       if (probe.enabled) probe.weather = performance.now() - start;
     };
     return Object.assign(step, {
@@ -597,6 +599,7 @@ export class PainterlyView {
     }
     while (e < extra.length) list.push(extra[e].q), keys.push(extra[e++].key);
     while (m < bodies.length) this.mirrored.push(bodies[m++].q);
+    this.mirrored.push(...this.above);
     this.standing = { list, keys };
     // Phaser's own pictures, by how deep they are. Between two of them one layer is enough.
     const cam = scene.cameras.main.worldView, own = new Set<unknown>([this.over, ...layers.map((l) => l.extern)]), splits: number[] = [];

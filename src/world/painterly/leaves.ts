@@ -11,6 +11,7 @@ import { nearest } from './moment';
 import type { Flora } from './pack';
 import { LYING } from './parts';
 import { POSE_PAD, poseCut } from './poses';
+import { afloat, type Ripples } from './ripples';
 import type { Dot, View } from './stage';
 import { turned } from './turn';
 
@@ -66,7 +67,8 @@ export function spotsOn(a: Flora, sheet: CanvasImageSource): Spot[] {
 /** A plant that loses leaves: its foot in projected px, on ground of height z. */
 export interface Crown { x: number; y: number; z: number; flip?: boolean; turn?: number; shed: number; spots: readonly Spot[] }
 
-interface Blown extends Leaf { on: number; c: number } // y is that of the ground `on` px high under it
+type Water = Pick<Ripples, 'land' | 'drift'>;
+interface Blown extends Leaf { on: number; c: number; /** On water: how fast it moves there. */ afloat?: Vec } // y is that of the ground `on` px high under it
 /** Some of a leaf, at the depth where it belongs. */
 export interface LeafDot { dot: Dot; key: number }
 
@@ -79,19 +81,20 @@ export class Leaves {
   private readonly live: Blown[] = [];
   private t = 0;
   private warm = false;
+  private water?: Water;
 
   constructor(private readonly random: () => number = Math.random) {}
   get count() { return this.live.length; }
 
-  /** Lets time go by. `many`: how many times what `shedOf` says. `splash`: one came down on the water of that tile. */
-  step(dt: number, grid: IsoGrid, view: View, crowns: readonly Crown[], wind: (x: number, y: number) => WindVec, many: number, splash?: (p: Vec, tile: number) => void) {
+  /** Lets time go by. `many`: how many times what `shedOf` says. `splash`: one came down on the water of that tile. With what it returns, the leaf floats there. */
+  step(dt: number, grid: IsoGrid, view: View, crowns: readonly Crown[], wind: (x: number, y: number) => WindVec, many: number, splash?: (p: Vec, tile: number) => Water | undefined) {
     if (!many) this.warm = true; // chosen while one watches, leaves come one by one. Those in the air still land
     if (!(dt > 0)) return;
     if (!this.warm && crowns.length) { this.warm = true; for (let s = 0; s < WARM; s += 0.1) this.pass(0.1, grid, view, crowns, wind, many); }
     this.pass(Math.min(dt, 0.1), grid, view, crowns, wind, many, splash);
   }
 
-  private pass(dt: number, grid: IsoGrid, view: View, crowns: readonly Crown[], wind: (x: number, y: number) => WindVec, many: number, splash?: (p: Vec, tile: number) => void) {
+  private pass(dt: number, grid: IsoGrid, view: View, crowns: readonly Crown[], wind: (x: number, y: number) => WindVec, many: number, splash?: (p: Vec, tile: number) => Water | undefined) {
     const t = (this.t += dt), { live, random } = this;
     for (const c of crowns) {
       if (!c.spots.length || c.x < view.x - NEAR || c.x > view.x + view.w + NEAR || c.y < view.y - NEAR || c.y > view.y + view.h + NEAR + 90) continue;
@@ -100,6 +103,7 @@ export class Leaves {
     }
     for (let i = live.length - 1; i >= 0; i--) {
       const l = live[i], flying = l.z > 0;
+      if (l.afloat) { if (!this.floats(l, dt, grid, wind)) live.splice(i, 1); continue; }
       if (!moveLeaf(l, t, dt, flying ? wind(l.x, l.y - l.z) : NONE)) { live.splice(i, 1); continue; }
       if (flying) this.ground(l, grid, () => live.splice(i, 1), splash);
     }
@@ -112,8 +116,19 @@ export class Leaves {
     this.live.push(l);
   }
 
+  /** It drifts before the wind and away from what lands near it, turns slowly, comes to rest at a shore, and goes under in the end. */
+  private floats(l: Blown, dt: number, grid: IsoGrid, wind: (x: number, y: number) => WindVec): boolean {
+    const v = l.afloat!, w = wind(l.x, l.y), p = this.water?.drift(l.x, l.y, l.on) ?? NONE, k = Math.min(1, dt * 1.6);
+    (v.x += (w.x * 34 + p.x - v.x) * k), (v.y += (w.y * 17 + p.y - v.y) * k);
+    const x = l.x + v.x * dt, y = l.y + v.y * dt;
+    if (afloat(grid, x, l.y, l.on)) l.x = x; else v.x *= -0.3;
+    if (afloat(grid, l.x, y, l.on)) l.y = y; else v.y *= -0.3;
+    if (this.random() < dt * 0.35) this.water?.land(l.x, l.y, l.on, 2, 0.25);
+    return (l.age += dt) < FLOAT + FADE;
+  }
+
   /** The ground under it can be higher or lower than where it came from. */
-  private ground(l: Blown, grid: IsoGrid, gone: () => void, splash?: (p: Vec, tile: number) => void) {
+  private ground(l: Blown, grid: IsoGrid, gone: () => void, splash?: (p: Vec, tile: number) => Water | undefined) {
     const at = unproject(l.x, l.y, l.on), z = surfaceZ(grid, at.x, at.y), up = z - l.on;
     if (up && tileAt(grid, Math.floor(at.x / TILE), Math.floor(at.y / TILE))) {
       // The same spot on the screen, over other ground.
@@ -123,7 +138,7 @@ export class Leaves {
     if (l.z > 0) return;
     const w = unproject(l.x, l.y, l.on), tx = Math.floor(w.x / TILE), ty = Math.floor(w.y / TILE), tile = tileAt(grid, tx, ty);
     if (!tile || isHole(tile)) gone();
-    else if (tile.water) splash?.({ x: l.x, y: l.y }, ty * grid.w + tx), gone();
+    else if (tile.water) { const x = l.x + swayOf({ ...l, z: 1 }, this.t); if ((this.water = splash?.({ x, y: l.y }, ty * grid.w + tx)) && afloat(grid, x, l.y, l.on)) (l.afloat = { x: 0, y: 0 }), (l.x = x); else gone(); }
     else l.x += swayOf({ ...l, z: 1 }, this.t); // it stays where it was seen to land
   }
 
@@ -133,13 +148,24 @@ export class Leaves {
     for (const l of this.live) {
       const x = Math.round(l.x + swayOf(l, this.t)), y = Math.round(l.y - l.z), s = swing(l, this.t);
       if (x < view.x - 4 || x > view.x + view.w + 4 || y < view.y - 4 || y > view.y + view.h + 4) continue;
-      const key = depthOf(l, grid), a = l.z > 0 ? 1 : Math.min(1, (LIE + FADE - l.age) / FADE);
-      for (const [dx, dy, w] of SHAPES[l.z <= 0 || Math.abs(s) < 0.6 ? 'flat' : s > 0 ? 'right' : 'left']) out.push({ dot: { x: x + dx - 2, y: y + dy - 1, w, h: 1, c: l.c, a }, key });
+      const key = depthOf(l, grid), a = l.z > 0 ? 1 : Math.min(1, ((l.afloat ? FLOAT : LIE) + FADE - l.age) / FADE), turn = l.afloat ? Math.sin(l.phase + l.age * 0.5) : l.z <= 0 ? 0 : s;
+      if (l.afloat) out.push({ dot: { x: x - 3, y: y - 1, w: 6, h: 3, c: DEEP, a: 0.7 * a }, key: key - 0.01 }, { dot: { x: x - 1, y: y - 1, w: 2, h: 1, c: WET, a: 0.8 * a }, key: key + 0.01 });
+      for (const [dx, dy, w] of SHAPES[Math.abs(turn) < 0.6 ? 'flat' : turn > 0 ? 'right' : 'left']) out.push({ dot: { x: x + dx - 2, y: y + dy - 1, w, h: 1, c: l.c, a }, key });
     }
     return out.sort((p, q) => p.key - q.key);
   }
+  /** Those in the air over water, for what it mirrors: a dot, and the row of the ground under it. */
+  over(grid: IsoGrid, view: View): { dot: Dot; foot: number; z: number }[] {
+    return this.live.flatMap((l) => {
+      if (!(l.z > 0) || l.x < view.x || l.x > view.x + view.w || l.y < view.y || l.y - l.z > view.y + view.h) return [];
+      const at = unproject(l.x, l.y, l.on);
+      return tileAt(grid, Math.floor(at.x / TILE), Math.floor(at.y / TILE))?.water ? [{ dot: { x: l.x + swayOf(l, this.t) - 2, y: l.y - l.z, w: 3, h: 2, c: l.c, a: 1 }, foot: Math.round(l.y), z: l.on }] : [];
+    });
+  }
 }
 
+const FLOAT = 22; // s a leaf stays on the water
+const DEEP = nearest(0x0c1a40), WET = nearest(0x4cb6cf);
 const NONE: WindVec = { x: 0, y: 0 }, SWING = 5; // px to either side
 const swayOf = (l: Leaf, t: number) => (l.z > 0 ? SWING * swing(l, t) : 0);
 

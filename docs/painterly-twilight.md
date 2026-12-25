@@ -78,9 +78,23 @@ Land that drops away up the screen, to the north or the west, has its wall on th
 
 ## Water
 
-Marcus wants more realistic water in the same palette, and to compare ways of making it (2026-12-25). There are two, and **View > Water from Codex** in the editor switches between them, for the game on that computer too (`waterWay` in `river.ts`, or `?water=codex`). Levels don't store which. He may want to try a third.
+Marcus wants realistic water in the same palette, and to compare ways of making it (2026-12-25). There are three, and **View > Water** in the editor picks one, for the game on that computer too (`waterWay` in `river.ts`, or `?water=clear`, `puddle` or `codex`). Levels don't store which. When he has chosen, the others can go.
 
-### Our own, from the puddles (what shows unless it is switched)
+### Clear water (what shows unless another is picked)
+
+He asked for "clear, clean water, with a magical feel, reflections and realistic ripples" that adapts to the weather, and where leaves and other things can land.
+
+- **Ripples are real waves** (`waves.ts`). The graphics card keeps a sheet with a number for each 2 px of the water in view: how high it stands. Thirty times a second every number follows its neighbours. So rings cross each other, slow down where it is shallow and turn back from the shore, without a rule for any of it. Only pieces of 8 × 8 tiles with water in them and near the view are moved, and nothing is ever read back.
+- **What makes them** (`ripples.ts`): raindrops, the foot of a waterfall, fish, leaves, and ice that is shot into the water. Anything new calls `land`.
+- **The bed shows through:** sand and stones, drawn by the shader. Red goes first, so it turns turquoise and then deep blue. Waves bend the bed and what is mirrored, and gather sunlight on the bed in a slow net.
+- **It mirrors** the sky, what stands near, stars, lamps, lit windows, fireflies and leaves in the air.
+- **The magic is quiet:** at night the water glows where it is moved, and at any hour a few small lights drift in it. Nothing jumps or flickers.
+- **Weather:** rain makes rings and dulls the reflections, wind sends waves in patches and in its own direction, clouds take the net of sunlight away, and the sky's colour is that of the hour.
+- **Leaves float** (`leaves.ts`): they drift before the wind, are pushed away by what lands beside them, come to rest at the shore and go under after 22 s.
+- **Not there yet:** rivers don't flow, cliffs and bridges are not mirrored, and nobody wades in it. Without half-float textures there are no real ripples, and rain has the puddles' rings.
+- **Cost,** headless and without a graphics card, 960 × 540 over the most water of a River valley, against the puddles' water, still and moving: 41 and 40 frames a second against 43 and 44 at 40 × 40, 25 and 31 against 35 and 42 at 512 × 512, where water fills the view. The script's share is about 0.2 ms a frame. Not measured on a Mac.
+
+### As the puddles are
 
 - **Lakes and rivers go through the puddles' part of the shader** (`glsl.ts`): the sky with its clouds, everything that stands near upside down, rings, stars and lamps.
 - **`shores.ts` says how far each spot is from the shore,** softened so that shores bend instead of following the tiles. The numbers lie in the puddles' map: no puddle comes near a river, so they never meet. Water one tile wide keeps nearly its whole tile.

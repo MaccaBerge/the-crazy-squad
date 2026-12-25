@@ -12,6 +12,8 @@ import type { AirSpot } from './air';
 import { usualAir } from './air';
 import { nearest } from './moment';
 import { rectAt, tilesIn } from '../near';
+import { Ripples } from './ripples';
+import { waterWay } from './river';
 import type { Dot, PoolOfLight, Ring, View } from './stage';
 
 /** A row of falls side by side, down one cliff. From `a` to `b` along its foot, in projected px. */
@@ -57,18 +59,21 @@ export function sprayOf(c: Curtain, t: number, wind: number): Dot[] {
 /** Everything that moves by itself in the air and on the water of a level that is being played. */
 export class Drops {
   readonly curtains: Curtain[];
+  /** What hits clear water. */
+  readonly water: Ripples;
   private readonly rings = new Rings();
   private readonly pools: Uint32Array;
   private readonly fall = streaks();
   private readonly walkers: Vec[] = []; // where each pair of feet last splashed or was first seen
   private readonly spray: { x: number; y: number; vx: number; vy: number; end: number }[] = [];
-  private readonly falling: { x: number; y: number; pool: number; start: number; end: number; lift: number }[] = [];
+  private readonly falling: { x: number; y: number; z: number; pool: number; start: number; end: number; lift: number }[] = [];
   private t = 0;
   private next = { fish: 1.2 };
 
   constructor(private readonly grid: IsoGrid) {
     this.curtains = curtainsOf(grid);
     this.pools = waterPools(grid);
+    this.water = new Ripples(grid, this.curtains);
   }
 
   /** Something that hits the water at a spot of the level, at height z. */
@@ -76,15 +81,18 @@ export class Drops {
     const h = exposedWater(this.grid, pos.x, pos.y);
     if (h === undefined || z < h) return;
     const pool = this.pools[Math.floor(pos.y / TILE) * this.grid.w + Math.floor(pos.x / TILE)], p = project(pos.x, pos.y, h);
-    if (z === h) this.rings.add(p.x, p.y, pool, 'ice', this.t);
-    else this.drop(p, pool, z - h);
+    if (z === h) this.rings.add(p.x, p.y, pool, 'ice', this.t), this.water.land(p.x, p.y, h, 5, 1.6);
+    else this.drop(p, pool, z - h, h);
   };
-  private drop(p: Vec, pool: number, lift: number) {
-    if (this.falling.length < 14) this.falling.push({ x: p.x, y: p.y, pool, lift, start: this.t, end: this.t + Math.sqrt(lift / 150) });
+  private drop(p: Vec, pool: number, lift: number, z: number) {
+    if (this.falling.length < 14) this.falling.push({ x: p.x, y: p.y, z, pool, lift, start: this.t, end: this.t + Math.sqrt(lift / 150) });
   }
 
   /** A leaf that blew off a tree and came down on the water. In projected px. */
-  leafOn = (p: Vec, tile: number) => this.rings.add(p.x, p.y, this.pools[tile], 'leaf', this.t);
+  leafOn = (p: Vec, tile: number) => {
+    this.rings.add(p.x, p.y, this.pools[tile], 'leaf', this.t), this.water.land(p.x, p.y, this.grid.tiles[tile].h * STEP, 3, 0.7);
+    return waterWay() === 'clear' ? this.water : undefined;
+  };
 
   /** Feet that may be in a puddle: every stride there makes a ring and throws up a few drops. */
   wade(pos: Vec, z: number, ground: { wet(pos: Vec, pool: number): boolean }, pool: number) {
@@ -101,16 +109,17 @@ export class Drops {
   /** What there is to draw now, for the part of the level in view. */
   step(dt: number, view: View, rain: number, wind: WindVec, lamps: readonly PoolOfLight[] = []): Dot[] {
     const t = (this.t += dt), out: Dot[] = [];
+    if (waterWay() === 'clear') this.water.step(dt, view, rain);
     if (t >= this.next.fish) {
-      const near: { x: number; y: number; pool: number }[] = [], { grid } = this;
-      tilesIn(grid, rectAt(view), (x, y) => { const o = grid.tiles[y * grid.w + x], p = o.water && project((x + 0.5) * TILE, (y + 0.5) * TILE, o.h * STEP); if (p && p.x > view.x && p.x < view.x + view.w && p.y > view.y && p.y < view.y + view.h) near.push({ ...p, pool: this.pools[y * grid.w + x] }); });
+      const near: { x: number; y: number; z: number; pool: number }[] = [], { grid } = this;
+      tilesIn(grid, rectAt(view), (x, y) => { const o = grid.tiles[y * grid.w + x], p = o.water && project((x + 0.5) * TILE, (y + 0.5) * TILE, o.h * STEP); if (p && p.x > view.x && p.x < view.x + view.w && p.y > view.y && p.y < view.y + view.h) near.push({ ...p, z: o.h * STEP, pool: this.pools[y * grid.w + x] }); });
       const w = near[Math.floor(Math.random() * near.length)];
-      if (w) this.rings.add(w.x + Math.random() * 14 - 7, w.y + Math.random() * 6 - 3, w.pool, 'fish', t), (this.next.fish = t + 5 + Math.random() * 5);
+      if (w) (w.x += Math.random() * 14 - 7), (w.y += Math.random() * 6 - 3), this.rings.add(w.x, w.y, w.pool, 'fish', t), this.water.land(w.x, w.y, w.z, 3.5, 0.9), (this.next.fish = t + 5 + Math.random() * 5);
       else this.next.fish = t + 0.5;
     }
     for (let i = this.falling.length - 1; i >= 0; i--) {
       const d = this.falling[i], k = (t - d.start) / (d.end - d.start);
-      if (k >= 1) { this.rings.add(d.x, d.y, d.pool, 'ice', t), this.falling.splice(i, 1); continue; }
+      if (k >= 1) { this.rings.add(d.x, d.y, d.pool, 'ice', t), this.water.land(d.x, d.y, d.z, 4, 1.3), this.falling.splice(i, 1); continue; }
       out.push({ x: d.x, y: d.y - d.lift * (1 - k * k), w: 1, h: 1, c: RAIN, a: 0.9 });
     }
     for (const c of this.curtains) if (Math.max(c.a.x, c.b.x) > view.x - 30 && Math.min(c.a.x, c.b.x) < view.x + view.w + 30 && Math.max(c.a.y, c.b.y) > view.y - 10 && Math.min(c.a.y, c.b.y) < view.y + view.h + 60) out.push(...sprayOf(c, t, wind.x));

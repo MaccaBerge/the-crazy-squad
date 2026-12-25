@@ -68,7 +68,7 @@ export class Land {
     return basins;
   }
   /** How deep our own water is there. Undefined where there is none. */
-  shores(sx: number, sy: number): Uint8Array | undefined { return waterWay() === 'own' ? shoresOf(this.grid, this.box(sx, sy)) : undefined; }
+  shores(sx: number, sy: number): Uint8Array | undefined { return waterWay() !== 'codex' ? shoresOf(this.grid, this.box(sx, sy)) : undefined; }
   /** Whether a spot of the level is in a puddle. */
   wet(pos: Vec, pool: number): boolean {
     const sx = Math.floor(pos.x / TILE / SQUARE), sy = Math.floor(pos.y / TILE / SQUARE);
@@ -97,7 +97,7 @@ export class LiveLand extends Land {
   mark(sx: number, sy: number): number {
     const key = sy * 65536 + sx, had = this.whole.get(key), side = SQUARE / BLOCK;
     if (had !== undefined) return had;
-    let n = waterWay() === 'own' ? 1 : 0;
+    let n = waterWay() !== 'codex' ? 1 : 0;
     for (let y = sy * side - RING; y < (sy + 1) * side + RING; y++) for (let x = sx * side - RING; x < (sx + 1) * side + RING; x++) n = Math.imul(n ^ this.at(x, y), 16777619), (n ^= n >>> 15);
     this.whole.set(key, n);
     return n;

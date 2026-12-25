@@ -3,6 +3,7 @@ import { readCard, toFlora } from '../../library/card';
 import { TILE } from '../constants';
 import { project, STEP } from '../iso';
 import { newLevel, readLevel, writeLevel } from '../levelFile';
+import { afloat, Ripples } from './ripples';
 import { Leaves, shedOf, spotsIn, type Crown } from './leaves';
 import { nearest } from './moment';
 import { flora } from './pack';
@@ -11,7 +12,7 @@ const level = (h = 0) => { const l = newLevel('leaves', 16); for (const t of l.g
 const seeded = (n = 7) => () => (n = (n * 16807) % 2147483647) / 2147483647;
 const view = { x: -400, y: -200, w: 800, h: 700 };
 const crown = (x: number, y: number, z = 0): Crown => { const p = project(x * TILE, y * TILE, z); return { ...p, z, shed: 1, spots: [{ x: 0, y: -60, c: 3 }] }; };
-const run = (leaves: Leaves, grid: ReturnType<typeof level>, crowns: Crown[], wind: number, seconds: number, many = 1, splash?: () => void) => { for (let t = 0; t < seconds; t += 0.05) leaves.step(0.05, grid, view, crowns, () => ({ x: wind, y: 0 }), many, splash); };
+const run = (leaves: Leaves, grid: ReturnType<typeof level>, crowns: Crown[], wind: number, seconds: number, many = 1, splash?: Parameters<Leaves['step']>[6]) => { for (let t = 0; t < seconds; t += 0.05) leaves.step(0.05, grid, view, crowns, () => ({ x: wind, y: 0 }), many, splash); };
 
 test('leaves come off trees that have them, and hardly off needles, stones and dead wood', () => {
   const lib = (id: string, group: string) => toFlora(readCard({ format: 1, id, name: id, group, frame: [96, 96], foot: [48, 90], blocks: [0.5, 0.5] }).card!);
@@ -69,9 +70,34 @@ test('one that comes down on water makes a ring and is gone', () => {
   const g = level(), l = new Leaves(seeded());
   for (const t of g.tiles) (t.water = true), (t.ground = 'water');
   let rings = 0;
-  run(l, g, [crown(8, 8)], 0.2, 30, 1, () => rings++);
+  run(l, g, [crown(8, 8)], 0.2, 30, 1, () => void rings++);
   expect(rings).toBeGreaterThan(3);
   expect((l as unknown as { live: { z: number }[] }).live.every((b) => b.z > 0)).toBe(true);
+});
+
+test('on clear water it floats inside the shore, is pushed away from what lands beside it, and goes under in the end', () => {
+  const g = level(), water = new Ripples(g), l = new Leaves(seeded());
+  g.tiles.forEach((t, i) => { const x = i % g.w, y = Math.floor(i / g.w); if (x > 2 && y > 2 && x < g.w - 3 && y < g.h - 3) (t.water = true), (t.ground = 'water'); });
+  const live = (l as unknown as { live: { x: number; y: number; on: number; z: number; afloat?: object }[] }).live;
+  run(l, g, [crown(8, 8)], 0.6, 25, 4, () => water);
+  const on = live.filter((b) => b.afloat);
+  expect(on.length).toBeGreaterThan(2);
+  expect(on.every((b) => afloat(g, b.x, b.y, b.on))).toBe(true);
+  const one = on[0], was = one.x;
+  water.land(one.x - 8, one.y, 0, 5, 1.6);
+  expect(water.drift(was, one.y, 0).x).toBeGreaterThan(3);
+  run(l, g, [], 0, 40, 0, () => water);
+  expect(live.length).toBe(0);
+});
+
+test('rain makes ripples on water and nowhere else', () => {
+  const g = level(), water = new Ripples(g, [], seeded());
+  for (let y = 0; y < g.h; y++) for (let x = 0; x < 6; x++) Object.assign(g.tiles[y * g.w + x], { water: true, ground: 'water' });
+  for (let i = 0; i < 100; i++) water.step(0.1, view, 1);
+  const hits = water.take();
+  expect(hits.length).toBeGreaterThan(20);
+  expect(hits.every((h) => h.u >= 0 && h.u < 6 * 16)).toBe(true);
+  expect(water.take()).toEqual([]);
 });
 
 test('a level with its own number of leaves has format 18, and comes back the same', () => {
