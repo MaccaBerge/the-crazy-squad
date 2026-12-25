@@ -31,8 +31,8 @@ Adding a level is data, not code, so Christian can do it. The tests catch the mi
 
 1. Run `npm run dev` and open `/editor.html`.
 2. Build the level. A new one opens on Land's Random tab, with landscapes to begin from. Checks, beside Play, lists anything that would stop the squad from finishing.
-3. Choose "Save into the game". It writes `public/assets/levels/<name>.json`. A file from someone else goes in through "Open file", or straight into that folder.
-4. Levels from the Mac app: run `npm run levels`. It checks everything in the shared iCloud folder and copies it in. It leaves alone a level with uncommitted changes here.
+3. Choose "Save into the game" in Settings, This Mac. It writes `public/assets/levels/<name>.json`. A file from someone else goes in through "Open file", or straight into that folder.
+4. Levels from the Mac app come through Share, "Put in the game" ([shared project](../../docs/shared-project.md)). For those in the old shared folder (Settings, This Mac), run `npm run levels`. It checks everything in the shared iCloud folder and copies it in. It leaves alone a level with uncommitted changes here.
 5. Run `npm test`, and play it at `?map=iso&level=<name>`. It is in level select too, after the route.
 6. To give it a place on the route, add `{ id, file: '<name>', name, music? }` to `LEVELS`.
 

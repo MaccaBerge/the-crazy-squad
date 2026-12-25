@@ -5,6 +5,7 @@ import type { Access, Invite, Kept, Me, Person } from '../../server/access';
 import { asked, type Link } from '../project/link';
 import type { Shared } from '../project/sync';
 import type { Hub } from './github';
+import type { OtherPlace } from './store';
 
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const CROSS = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
@@ -32,6 +33,8 @@ export interface ProjectHooks {
   /** Opens Settings on one of the pages here. */ page(id: 'people' | 'mac'): void;
   /** The art folder: its name, or none yet. Undefined: this computer can't have one. */ folder(): { name?: string } | undefined;
   choose(): Promise<void>;
+  /** One more place this editor can put the open level. */ other?: OtherPlace;
+  saveThere(): Promise<string>;
   /** The app and its updates, in words. `act`: what the button does now. Undefined in a browser. */ app(): { text: string; act?: string } | undefined;
   update(): void;
 }
@@ -119,6 +122,7 @@ export class ProjectDialog {
       if (what === 'stop') (this.wants = false), await hub?.cancel();
       if (what === 'disconnect') await hub!.disconnect(), (this.said = 'Disconnected on this Mac.');
       if (what === 'folder') await this.on.choose();
+      if (what === 'other') this.said = await this.on.saveThere();
       if (what === 'update') this.on.update();
       if (what === 'signout') await link!.leave(), shared.signedOut(), (this.people = undefined), this.on.changed(false);
       if (what === 'notes') { this.note = v; if (!v.trim()) throw new Error('Write what to change.'); await shared.review(this.level!.id, 'changes', v.trim()); return this.root.close(); }
@@ -171,6 +175,7 @@ export class ProjectDialog {
       <div class="lines">${me ? this.line('Shared project', `Signed in as ${esc(me.name)}${me.role === 'admin' ? ', the admin' : ''}`, this.button('signout', '', 'Sign out', 'Really? Your levels stay here')) : on.joinable() && !this.code && !hub?.code && (!hub || hub.ready) ? this.line('Are you the admin?', 'Sign in with GitHub instead of a code', this.button('admin', '', 'Sign in as the admin')) : ''}
       ${hub?.ready && !hub.code ? this.line('GitHub', hub.who ? `Connected as ${esc(hub.who)}. Art and levels go into the game from here` : 'Connect once, and art and levels can go into the game from here', hub.who ? this.button('disconnect', '', 'Disconnect') : this.button('connect', '', 'Connect')) : ''}
       ${folder ? this.line('Art folder', folder.name ? `“${esc(folder.name)}”. New art in its inbox shows up by itself` : 'Choose one, and new art in its inbox shows up by itself', this.button('folder', '', folder.name ? 'Change' : 'Choose')) : ''}
+      ${on.other ? this.line(on.other.name, on.other.about, this.button('other', '', on.other.button)) : ''}
       ${app ? this.line('Crazy Squad Editor', esc(app.text), app.act ? this.button('update', '', app.act) : '') : ''}</div>`;
   }
   private peoplePage(): string {

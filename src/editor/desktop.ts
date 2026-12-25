@@ -1,9 +1,9 @@
-// The level store of the Mac app (desktop/): work in progress in the app's own files, finished levels in the shared folder.
+// The level store of the Mac app (desktop/): work in progress in the app's own files, and the shared folder.
 
 import type { Link } from '../project/link';
 import type { Packer } from '../project/packer';
 import type { Level } from '../world/levelFile';
-import { BrowserStore, levelText, slug } from './store';
+import { BrowserStore, levelText, slug, type OtherPlace } from './store';
 
 /** What desktop/preload.cjs offers the page. */
 export interface Desktop {
@@ -56,11 +56,15 @@ declare global { interface Window { desktop?: Desktop } }
 export class DesktopStore extends BrowserStore {
   constructor(private readonly app: Desktop, packer?: Packer) { super(false, app, packer); }
 
-  get deliverLabel() { return 'Save to the shared folder'; }
-
-  async deliver(l: Level) {
-    const { folder, replaced } = await this.app.share(`${slug(l.name)}.json`, levelText(l));
-    return `Saved in “${folder}”.${replaced ? ' The version before it is in “Older versions”.' : ''}`;
+  /** How levels were shared before the shared project. */
+  get other(): OtherPlace {
+    return {
+      name: 'Shared folder', about: 'The old way to share: puts the open level in the folder. It doesn\'t go to the shared project', button: 'Save to the folder',
+      save: async (l) => {
+        const { folder, replaced } = await this.app.share(`${slug(l.name)}.json`, levelText(l));
+        return `“${l.name}” is saved in “${folder}”.${replaced ? ' The version before it is in “Older versions”.' : ''}`;
+      },
+    };
   }
 
   pick = () => this.app.pick();

@@ -76,7 +76,7 @@ import { TURN, turning, TurningSky } from '../world/turning';
 import { airAt, phaseOf } from '../world/painterly/sky';
 import { check, checkPanel, checkSteps, drawCheck, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
-import { BrowserStore, GAME_LEVELS, gameLevel, sampleLevel, slug, type LevelStore } from './store';
+import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey } from './chrome';
@@ -215,12 +215,13 @@ function run(art: Art) {
     changed(entered) { if (entered) clearOut(); holdOff(), where(); }, closed: () => view.focus(),
     joinable: () => joinable, page: (id) => settings.show(id),
     folder: () => (library.canChoose ? { name: library.folder } : undefined), choose: () => library.choose(),
+    other: store.other, saveThere: () => store.other!.save(doc.whole),
     app: () => (window.desktop ? newer : undefined), update: () => $('update').click(),
   }, hub);
   const settings = new SettingsDialog($<HTMLDialogElement>('prefs'), [
     { id: 'keys', name: 'Shortcuts', box: pages.keys, icon: '<svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zM7 13h10M7 10h.1M11 10h.1M15 10h.1"/></svg>', show: () => keys.show() },
     { id: 'people', name: 'People', box: pages.people, icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg>', on: () => joinable, show: () => projectBox.page('people') },
-    { id: 'mac', name: 'This Mac', box: pages.mac, icon: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM9 20h6"/></svg>', on: () => joinable || !!window.desktop, show: () => projectBox.page('mac') },
+    { id: 'mac', name: 'This Mac', box: pages.mac, icon: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM9 20h6"/></svg>', on: () => joinable || !!window.desktop || !!store.other, show: () => projectBox.page('mac') },
   ], () => { projectBox.left(), view.focus(); });
   /** The levels a new editor starts with are in the way beside the shared ones, unless they were built on. */
   function clearOut() {
@@ -278,7 +279,7 @@ function run(art: Art) {
     if (app?.put) {
       const cards = usedIn([writeLevel(level)]).flatMap((k) => { const c = library.cardOf(k.slice(4)); return c && isAhead(c) ? [c] : []; });
       ({ number } = await app.put({ file, name, text, art: await Promise.all(cards.map(async (c) => ({ id: c.id, name: c.name, ...await library.files(c) }))) }));
-    } else await store.deliver(level);
+    } else await store.other!.save(level); // the dev server
     await shared.do('POST', `levels/${id}/sent`, { version: l.version, file, ...(number ? { number } : {}) });
     shared.news = !app?.put ? `“${name}” is in the game's folder.` : number ? `“${name}” is on GitHub, and in the game once the pull request is merged.` : `The game has this version of “${name}” already.`;
   }
@@ -1740,7 +1741,7 @@ function run(art: Art) {
   function share() {
     const t = tags[open], signed = shared.signedIn;
     $('share').innerHTML = sharePanel({
-      name: doc.whole.name, state: !signed ? 'none' : t ? 'shared' : 'alone', joinable, mayShare: !!shared.me?.access.create, at: reached(shared.listed()), word: wordFor(shared.listed()), stage: stageNow(), busy: stepping, replacing, deliver: store.deliverLabel, said,
+      name: doc.whole.name, state: !signed ? 'none' : t ? 'shared' : 'alone', joinable, mayShare: !!shared.me?.access.create, at: reached(shared.listed()), word: wordFor(shared.listed()), stage: stageNow(), busy: stepping, replacing, said,
       others: waits().flatMap((l) => { const i = tags.findIndex((k) => k?.id === l.id); return i === open ? [] : [{ i, name: l.name, text: stageOf(l, shared.me)!.text }]; }),
     });
   }
@@ -1755,13 +1756,13 @@ function run(art: Art) {
       ...(doc.whole.grid.w + doc.whole.grid.h < 2 * mostFor(doc.whole.look) ? [{ name: 'Make it bigger', off: doc.frozen, run: () => { closePops(), (o.settings = 'size'); if (indoors()) goOut(); openSide('level'); } }] : []),
       { name: 'Make a copy', run: () => { copyLevel(), pop('menu', 'lvl', true); } },
       ...(t ? [{ name: 'Older versions', run: older }] : []),
-      { name: store.deliverLabel, run: () => deliver() },
+      { name: SAVE_FILE, run: toFile },
       ...(t ? (me?.access.away && !doc.frozen ? [{ name: 'Put it away', danger: true, sure: 'Really, for everyone?', run: putAway }] : []) : levels.length > 1 ? [{ name: 'Delete it', danger: true, sure: 'Really? It can\'t be undone', run: () => { levels.splice(open, 1), tags.splice(open, 1), show(Math.max(0, open - 1)), menu(); } }] : []),
     ];
   }
   function copyLevel() { const l = readLevel(writeLevel(doc.whole)); l.name = `${l.name.slice(0, 33)} (copy)`; add(l, true); }
   function older() { closePops(), projectBox.versions({ id: tags[open]!.id, name: doc.whole.name }); }
-  async function deliver() { try { said = await store.deliver(doc.whole); } catch (err) { said = `Not saved. ${(err as Error).message}`; } if (!$('menu').hidden) menu(); if (!$('share').hidden) share(); }
+  function toFile() { said = saveFile(doc.whole); if (!$('menu').hidden) menu(); if (!$('share').hidden) share(); }
   async function putAway() { try { await shared.do('POST', `levels/${tags[open]!.id}/away`, { away: true }); } catch (err) { said = (err as Error).message; } menu(); }
   function show(i: number) {
     doc.cancel();
@@ -1799,7 +1800,7 @@ function run(art: Art) {
     if (m === 'openmore') return more.show(b, [{ name: 'A level file', run: () => (store.pick ? void openFile(() => store.pick!()) : $('file').click()) }, { name: 'The sample level', run: () => { add(sampleLevel()), menu(); } }]);
     if (m === 'people' || m === 'join') return openPrefs(m === 'join' ? 'mac' : 'people');
     if (m === 'versions') return older();
-    if (m === 'deliver') return deliver();
+    if (m === 'file') return toFile();
     said = '';
     if (m === 'open') { if (+v! !== open) show(+v!); if (box.id === 'share') return share(); }
     if (m === 'named') renaming = false;

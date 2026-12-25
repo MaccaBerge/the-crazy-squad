@@ -47,7 +47,7 @@ Nothing that runs in a frame or a stroke may go through the whole level, which c
 |---|---|
 | `/editor.html` | the editor |
 | Mac app | the same page in a window, built by `.github/workflows/mac-app.yml` |
-| `PUT /__levels/<name>.json` | dev server only (`vite.config.ts`): "Save into the game" writes the file |
+| `PUT /__levels/<name>.json` | dev server only (`vite.config.ts`): "Save into the game" in Settings, This Mac, writes the file |
 
 ## See
 

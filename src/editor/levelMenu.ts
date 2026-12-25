@@ -1,9 +1,10 @@
 // What the level menu and Share show. Only text in and text out; main.ts knows the levels and does the work.
 
+import { SAVE_FILE } from './store';
 import { PATH, STEPS, type Stage } from './review';
 
 const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const DOTS = '<svg viewBox="0 0 24 24"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg>';
+const DOTS = '<svg viewBox="0 0 24 24"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', FILE = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>', PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg>';
 
 export interface LevelRow { i: number; name: string; /** Where it is on its way, or who has it. */ word: string; shared: boolean }
 export interface MenuShows {
@@ -38,7 +39,7 @@ export interface ShareShows {
   /** There is a shared project to sign in to. */ joinable: boolean; mayShare: boolean;
   at: number; /** The word for where it is. */ word: string; stage?: Stage; /** A step is on its way. */ busy: boolean; /** Another level in the game has its place. */ replacing: boolean;
   others: { i: number; name: string; text: string }[];
-  /** What handing over the file is called. */ deliver: string; said: string;
+  said: string;
 }
 /** What the next step is for, when nothing has been said about the level yet. */
 const NEXT: Record<string, string> = { ready: 'Mark it as ready when it can be looked at.', approve: 'Approve it when it is good enough for the game.' };
@@ -47,10 +48,10 @@ export function sharePanel(s: ShareShows): string {
   const { stage } = s, steps = stage?.steps ?? [], go = steps[0] && ['ready', 'approve', 'put'].includes(steps[0]) ? steps[0] : undefined;
   const step = (k: (typeof steps)[number]) => `<button class="wide${k === go ? ' go' : ''}" data-step="${k}"${s.busy ? ' disabled' : ''}>${k === 'put' && s.replacing ? 'Really replace the one in the game?' : STEPS[k]}</button>`;
   const say = s.state === 'none' ? (s.joinable ? 'In the shared project, levels are the same on every Mac, and older versions are kept.' : 'Save it as a file, to give to someone else.') : s.state === 'alone' ? (s.mayShare ? 'Only you have this level. When it is shared, everyone in the project can see it.' : 'Only you have this level. You can\'t add levels to the shared project.') : stage?.text || NEXT[go ?? ''] || 'Everyone in the shared project can see it.';
-  const file = `<button class="wide${s.state === 'none' && !s.joinable ? ' go' : ''}" data-m="deliver">${s.deliver}</button>`;
+  const file = `<button class="wide${s.state === 'none' && !s.joinable ? ' go' : ''}" data-m="file">${SAVE_FILE}</button>`;
   return `<h2>Share ${esc(s.name)}</h2>
     ${stage ? `<div class="path">${PATH.map((n, i) => `<span class="${i < s.at ? 'done' : i === s.at ? 'now' : ''}"${i === s.at ? ' aria-current="step"' : ''}>${i === s.at && i === 3 ? esc(s.word) : n}</span>`).join('')}</div>` : ''}
     <section><p class="stage">${esc(say)}</p>${steps.map(step).join('')}${s.state === 'alone' && s.mayShare ? '<button class="wide go" data-m="sharethis">Share it</button>' : ''}${s.state === 'none' && s.joinable ? '<button class="wide go" data-m="join">Join the shared project</button>' : ''}${s.state === 'shared' ? '' : file}<p id="sharesaid" role="status">${esc(s.said)}</p></section>
     ${s.others.length ? `<section><h3>${s.others.length === 1 ? 'Another level waits for you' : 'Other levels wait for you'}</h3><div class="list">${s.others.map((l) => `<button class="lv" data-m="open" data-v="${l.i}"><span>${esc(l.name)}<small>${esc(l.text)}</small></span><i>Open</i></button>`).join('')}</div></section>` : ''}
-    ${s.state === 'none' ? '' : `<div class="list end">${s.state === 'shared' ? `<button class="lv" data-m="versions">${BACK}<span>Older versions</span></button>` : ''}<button class="lv" data-m="people">${PERSON}<span>People and access</span></button></div>`}`;
+    ${s.state === 'none' ? '' : `<div class="list end">${s.state === 'shared' ? `<button class="lv" data-m="versions">${BACK}<span>Older versions</span></button><button class="lv" data-m="file">${FILE}<span>${SAVE_FILE}</span></button>` : ''}<button class="lv" data-m="people">${PERSON}<span>People and access</span></button></div>`}`;
 }

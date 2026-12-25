@@ -32,7 +32,10 @@ export async function check(win, home, site) {
   const saved = () => { const { levels, open } = JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')); return levels[open]; };
   const inShared = () => readdirSync(shared).filter((f) => f.endsWith('.json'));
   const sharedLevel = () => JSON.parse(readFileSync(join(shared, inShared()[0]), 'utf8'));
-  const share = async () => { await click('#sharebtn'); await click('[data-m=deliver]'); await click('#sharebtn'); };
+  const share = async () => { await click('#prefsbtn'); await click('#prefs [data-page=mac]'); await click('#prefs [data-do=other]'); await click('#prefs header button'); };
+  const copies = []; // levels saved as files, without the window that asks where
+  page.session.on('will-download', (_e, file) => { const to = join(home, file.getFilename()); file.setSavePath(to); file.once('done', () => copies.push(to)); });
+  const copy = async () => { await click('#lvl'); await click('[data-m=more]'); await ask("[...document.querySelectorAll('.moremenu button')].find((b) => b.textContent.includes('as a file')).click()"); await click('#lvl'); };
   const paint = async () => {
     const [x, y] = await ask('(() => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round); })()');
     const mouse = (type, x, y) => page.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, ...(type === 'mouseMove' ? { modifiers: ['leftButtonDown'] } : {}) });
@@ -134,6 +137,8 @@ export async function check(win, home, site) {
     await click('[data-m=sharethis]');
     await until('a level is in the shared project', () => levels.length === 1 && JSON.parse(readFileSync(join(home, 'Work/levels.json'), 'utf8')).shared?.some((t) => t?.version === 1));
     await until('art approved elsewhere is here', () => readdirSync(join(home, 'Art/library/check-pine')).length === 2);
+    await click('#share [data-m=file]');
+    await until('a level in the shared project can be saved as a file too', () => copies.length === 2);
     if (await ask("window.desktop.github.who().then((w) => !w)")) return;
     // The same person as the admin, with the level approved.
     const files = putting();
@@ -149,6 +154,8 @@ export async function check(win, home, site) {
     await art();
     await share();
     await until('a level lands in the shared folder', () => inShared().length === 1 && water(sharedLevel()) >= 0);
+    await copy();
+    await until('a copy is saved as a file', () => copies.length === 1 && readFileSync(copies[0], 'utf8') === readFileSync(join(shared, inShared()[0]), 'utf8'));
     let wet = water(sharedLevel());
     await click('#lvl');
     await click('[data-tool=land]');
