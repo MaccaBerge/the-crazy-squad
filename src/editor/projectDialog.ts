@@ -50,7 +50,7 @@ export class ProjectDialog {
   private level?: { id: string; name: string };
   private kept?: Kept[];
   private people?: { people: Person[]; invites: Invite[] };
-  private made?: { name: string; link: string; until: number };
+  private made?: { name: string; link: string; until: number; person?: string };
   private said = '';
   private code = '';
   private note = ''; // what to change, as it is being written
@@ -130,16 +130,18 @@ export class ProjectDialog {
       if (what === 'other') this.said = await this.on.saveThere();
       if (what === 'signout') await link!.leave(), shared.signedOut(), (this.people = undefined), this.on.changed(false);
       if (what === 'notes') { this.note = v; if (!v.trim()) throw new Error('Write what to change.'); await shared.review(this.level!.id, 'changes', v.trim()); return this.root.close(); }
-      if (what === 'invite' && v.trim()) { const { code, until } = await shared.do<{ code: string; until: number }>('POST', 'invites', { name: v }); this.made = { name: v.trim(), link: `${await link!.address()}/join#${code}`, until }; }
+      if (what === 'invite' && v.trim()) await this.invite(v.trim());
+      if (what === 'again') await this.invite(this.people!.people.find((p) => p.id === v)!.name, v);
       if (what === 'copylink') await navigator.clipboard.writeText(this.made!.link), (this.said = 'The link is copied.');
       if (what === 'uninvite') await shared.do('DELETE', `invites/${v}`), (this.made = undefined);
       if (what === 'out') await shared.do('DELETE', `macs/${v}`);
-      if (what === 'remove') await shared.do('DELETE', `people/${v}`);
+      if (what === 'remove') await shared.do('DELETE', `people/${v}`), (this.made = undefined);
       if (what === 'may') await this.may(v, w);
       if (what === 'restore') await shared.restore(this.level!.id, +v), (this.said = 'That version is back. The one before it is in the list.');
       if (what === 'copy') { const old = await shared.older(this.level!.id, +v), k = this.kept!.find((x) => x.version === +v)!; this.on.copy(old, k.name); return this.root.close(); }
     } catch (e) { this.said = (e as Error).message; } finally { this.busy = false; }
     await this.load();
+    if (what === 'again') this.box.querySelector('.last')?.scrollIntoView({ block: 'nearest' });
   }
   private async enter(answer: ReturnType<Link['join']>) {
     const { me } = await asked<{ me: Me }>(answer);
@@ -147,6 +149,11 @@ export class ProjectDialog {
     await this.shared.now();
     this.said = `Welcome, ${me.name}.`;
     this.on.changed(true);
+  }
+  /** `person`: someone who is in the project already, and gets back in as who they were. */
+  private async invite(name: string, person?: string) {
+    const { code, until } = await this.shared.do<{ code: string; until: number }>('POST', 'invites', person ? { person } : { name });
+    this.made = { name, link: `${await this.link!.address()}/join#${code}`, until, person };
   }
   /** One switch for one person. */
   private async may(person: string, what: string) {
@@ -176,7 +183,7 @@ export class ProjectDialog {
     const { shared, hub, on } = this, { me } = shared, folder = on.folder();
     const code = hub?.code ? `<section class="last"><p>Type this code on GitHub, and approve:</p><b class="artcode">${esc(hub.code)}</b><div class="row">${this.button('code', '', 'Copy the code')}${this.button('stop', '', 'Cancel')}</div></section>` : '';
     return `${on.joinable() && !me ? `<section><h3>Join the shared project</h3><form data-form="join"><div class="row"><input id="invitecode" aria-label="Your invite link or code" value="${esc(this.code)}" placeholder="Paste your invite link" autocomplete="off" spellcheck="false"><button class="wide go">Join</button></div></form><p>Levels are then the same on every Mac, and older versions are kept.</p></section>` : ''}${code}
-      <div class="lines">${me ? this.line('Shared project', `Signed in as ${esc(me.name)}${me.role === 'admin' ? ', the admin' : ''}`, this.button('signout', '', 'Sign out', 'Really? Your levels stay here')) : on.joinable() && !this.code && !hub?.code && (!hub || hub.ready) ? this.line('Are you the admin?', 'Sign in with GitHub instead of a code', this.button('admin', '', 'Sign in as the admin')) : ''}
+      <div class="lines">${me ? this.line('Shared project', `Signed in as ${esc(me.name)}${me.role === 'admin' ? ', the admin' : ''}`, this.button('signout', '', 'Sign out', me.role === 'admin' ? 'Really? Your levels stay here' : 'Really? You need a new link to get back in')) : on.joinable() && !this.code && !hub?.code && (!hub || hub.ready) ? this.line('Are you the admin?', 'Sign in with GitHub instead of a code', this.button('admin', '', 'Sign in as the admin')) : ''}
       ${hub?.ready && !hub.code ? this.line('GitHub', hub.who ? `Connected as ${esc(hub.who)}. Art and levels go into the game from here` : 'Connect once, and art and levels can go into the game from here', hub.who ? this.button('disconnect', '', 'Disconnect') : this.button('connect', '', 'Connect')) : ''}
       ${folder ? this.line('Art folder', folder.name ? `“${esc(folder.name)}”. New art in its inbox shows up by itself` : 'Choose one, and new art in its inbox shows up by itself', this.button('folder', '', folder.name ? 'Change' : 'Choose')) : ''}
       ${on.other ? this.line(on.other.name, on.other.about, this.button('other', '', on.other.button)) : ''}</div>`;
@@ -187,17 +194,20 @@ export class ProjectDialog {
     if (me.role !== 'admin') return `<div class="lines">${this.line(esc(me.name), summary(me.access))}</div><p>The admin decides who may do what.</p>`;
     if (!this.people) return '<p>Looking them up…</p>';
     const { people, invites } = this.people, levels = this.shared.list.filter((l) => !l.away);
+    const made = this.made && `<section class="last"><p>Send this link to ${esc(this.made.name)}. It works once, until ${day.format(this.made.until)}.</p><p class="link">${esc(this.made.link)}</p>${this.button('copylink', '', 'Copy the link')}</section>`;
     return `<form data-form="invite"><div class="row"><input aria-label="Name of someone new" placeholder="Name of someone new" maxlength="40" autocomplete="off"><button class="wide">Invite</button></div></form>
-      ${this.made ? `<section class="last"><p>Send this link to ${esc(this.made.name)}. It works once, until ${day.format(this.made.until)}.</p><p class="link">${esc(this.made.link)}</p>${this.button('copylink', '', 'Copy the link')}</section>` : ''}
+      ${made && !this.made!.person ? made : ''}
       <div class="lines">${people.map((p) => {
         const admin = p.role === 'admin', on = this.unfolded.has(p.id), here = p.macs.some((m) => m.here), others = p.macs.filter((m) => !m.here), more = !admin || others.length;
-        return this.line(esc(p.name), admin ? `Admin${here ? ', on this Mac' : ''}` : summary(p.access), more ? `<button class="wide" data-do="who" data-v="${p.id}" aria-expanded="${on}">${on ? 'Close' : 'Change'}</button>` : '')
+        return this.line(esc(p.name), admin ? `Admin${here ? ', on this Mac' : ''}` : `${p.macs.length ? '' : 'Signed out. '}${summary(p.access)}`, more ? `<button class="wide" data-do="who" data-v="${p.id}" aria-expanded="${on}">${on ? 'Close' : 'Change'}</button>` : '')
           + (on && more ? `<div class="person">${admin ? '' : `${this.toggle(p.id, 'all', 'Change every level', p.access.levels === 'all')}
             ${p.access.levels === 'all' ? '' : `<div class="chosen">${levels.map((l) => this.toggle(p.id, `level:${l.id}`, l.name, (p.access.levels as string[]).includes(l.id))).join('') || '<p>There are no levels yet.</p>'}</div>`}
             ${SWITCHES.map(([k, name]) => this.toggle(p.id, k, name, p.access[k])).join('')}`}
-            ${p.macs.map((m) => this.line(esc(m.name), m.here ? 'This Mac' : `Last here ${when(m.seen)}`, m.here ? '' : this.button('out', m.id, 'Sign out', 'Really?'))).join('')}
+            ${p.macs.map((m) => this.line(esc(m.name), m.here ? 'This Mac' : `Last here ${when(m.seen)}`, m.here ? '' : this.button('out', m.id, 'Sign out', admin ? 'Really?' : 'Really? They need a new link to get back in'))).join('')}
+            ${admin ? '' : this.line(p.macs.length ? 'Another Mac' : 'Not signed in on any Mac', 'A new link signs them in, with the same access', this.button('again', p.id, 'Invite again'))}
+            ${made && this.made!.person === p.id ? made : ''}
             ${admin ? '' : `<div class="row">${this.button('remove', p.id, `Remove ${esc(p.name)}`, 'Really remove? Their levels stay')}</div>`}</div>` : '');
-      }).join('')}${invites.map((i) => this.line(esc(i.name), `Invited, until ${day.format(i.until)}`, this.button('uninvite', i.id, 'Cancel'))).join('')}</div>`;
+      }).join('')}${invites.map((i) => this.line(esc(i.name), `${i.person ? 'Invited again' : 'Invited'}, until ${day.format(i.until)}`, this.button('uninvite', i.id, 'Cancel'))).join('')}</div>`;
   }
 
   private notes = () => `<form data-form="notes"><textarea aria-label="What to change" rows="5" maxlength="1000">${esc(this.note)}</textarea><button class="wide go">Send</button></form>`;

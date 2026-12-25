@@ -32,4 +32,5 @@ export interface ArtListed { id: string; rev: number; sum: string }
 export type LevelBody = { packed: string } | { text: string };
 export interface Kept { version: number; name: string; by: string; at: number }
 export interface Person { id: string; name: string; role: Role; access: Access; macs: { id: string; name: string; seen: number; here: boolean }[] }
-export interface Invite { id: string; name: string; until: number }
+/** `person`: whom it lets back in, if they are in the project already. */
+export interface Invite { id: string; name: string; until: number; person: string | null }

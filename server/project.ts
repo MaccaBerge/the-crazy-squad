@@ -41,6 +41,8 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS sent (level TEXT PRIMARY KEY, version INTEGER NOT NULL, file TEXT NOT NULL, number INTEGER, at INTEGER NOT NULL)',
   // `turn` goes up with every change, so the highest one says whether anything is new. The picture is base64.
   'CREATE TABLE IF NOT EXISTS art (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, text TEXT NOT NULL, png TEXT NOT NULL, sum TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, turn INTEGER NOT NULL)',
+  // An invite that lets someone who is in the project already back in, as the same person.
+  'CREATE TABLE IF NOT EXISTS again (invite TEXT PRIMARY KEY, person TEXT NOT NULL)',
   // One row: all the folders, as JSON (folders.ts).
   'CREATE TABLE IF NOT EXISTS folders (id INTEGER PRIMARY KEY, text TEXT NOT NULL, turn INTEGER NOT NULL)',
 ];
@@ -105,7 +107,7 @@ export class Project {
     switch (ask) {
       case 'GET people': return this.people(me);
       case 'POST invites': return this.invite(body);
-      case 'DELETE invites/:id': return void this.db.run('DELETE FROM invites WHERE id = ?', id);
+      case 'DELETE invites/:id': return this.db.together(() => this.uninvite(id));
       case 'PUT people/:id': return this.change(id, body);
       case 'DELETE people/:id': return this.db.together(() => this.remove(id));
       case 'DELETE macs/:id': return this.signOut(id);
@@ -135,7 +137,10 @@ export class Project {
     const code = await sealed(tidyCode(body.code));
     const person = this.db.together(() => {
       const [invite] = this.db.run('DELETE FROM invites WHERE code = ? RETURNING *', code);
-      if (!invite || invite.until < this.now()) return;
+      if (!invite) return;
+      const [again] = this.db.run('DELETE FROM again WHERE invite = ? RETURNING person', invite.id);
+      if (invite.until < this.now()) return;
+      if (again) return again.person as string;
       const id = crypto.randomUUID();
       this.db.run('INSERT INTO people (id, name, role, access, joined) VALUES (?, ?, ?, ?, ?)', id, invite.name, 'builder', invite.access, this.now());
       return id;
@@ -314,15 +319,25 @@ export class Project {
     const macs = this.db.run('SELECT id, person, name, seen FROM macs ORDER BY seen DESC');
     return {
       people: this.db.run('SELECT * FROM people ORDER BY joined, id').map((p) => ({ id: p.id, name: p.name, role: p.role as Role, access: accessOf(p), macs: macs.filter((m) => m.person === p.id).map((m) => ({ id: m.id, name: m.name, seen: m.seen, here: m.id === me.mac })) })),
-      invites: this.db.run('SELECT id, name, until FROM invites WHERE until > ? ORDER BY until', this.now()) as Invite[],
+      invites: this.db.run('SELECT i.id, i.name, i.until, a.person FROM invites i LEFT JOIN again a ON a.invite = i.id WHERE i.until > ? ORDER BY i.until', this.now()) as Invite[],
     };
   }
 
+  /** `person`: someone who is in the project already. They come back as who they were, with the access they have by then. */
   private async invite(body: Row) {
     const code = newCode(), hash = await sealed(code), id = crypto.randomUUID(), until = this.now() + INVITE_LASTS;
-    this.db.run('DELETE FROM invites WHERE until <= ?', this.now());
-    this.db.run('INSERT INTO invites (id, code, name, access, until) VALUES (?, ?, ?, ?, ?)', id, hash, nameOf(body.name) || no(400, 'Who is the invite for?'), JSON.stringify(body.access === undefined ? START : readAccess(body.access)), until);
+    this.db.together(() => {
+      const p = body.person === undefined ? undefined : this.builder(String(body.person));
+      this.db.run('DELETE FROM again WHERE invite IN (SELECT id FROM invites WHERE until <= ?)', this.now());
+      this.db.run('DELETE FROM invites WHERE until <= ?', this.now());
+      this.db.run('INSERT INTO invites (id, code, name, access, until) VALUES (?, ?, ?, ?, ?)', id, hash, p?.name ?? (nameOf(body.name) || no(400, 'Who is the invite for?')), p?.access ?? JSON.stringify(body.access === undefined ? START : readAccess(body.access)), until);
+      if (p) this.db.run('INSERT INTO again (invite, person) VALUES (?, ?)', id, p.id);
+    });
     return { id, code, until };
+  }
+  private uninvite(id: string) {
+    this.db.run('DELETE FROM invites WHERE id = ?', id);
+    this.db.run('DELETE FROM again WHERE invite = ?', id);
   }
 
   private setAccess(id: string, access: Access) { this.db.run('UPDATE people SET access = ? WHERE id = ?', JSON.stringify(access), id); }
@@ -336,6 +351,7 @@ export class Project {
   private remove(id: string) {
     this.builder(id);
     for (const m of this.db.run('SELECT id FROM macs WHERE person = ?', id)) this.signOut(m.id);
+    for (const a of this.db.run('SELECT invite FROM again WHERE person = ?', id)) this.uninvite(a.invite); // or a link would bring them back
     this.db.run('DELETE FROM people WHERE id = ?', id);
   }
 }
