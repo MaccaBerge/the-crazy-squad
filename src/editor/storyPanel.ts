@@ -6,6 +6,7 @@ import { seek } from '../world/rooms';
 import { CATALOGUE } from './tools';
 import { acts, card, heading, seg } from './widgets';
 import { esc } from './html';
+import { GRIP } from './sort';
 
 /** What a click on the level will answer: what a puzzle opens, where a step looks, which gate it opens, which puzzle or group starts the scene. */
 export type Aim = { what: 'opens' } | { what: 'puzzle' } | { what: 'look' | 'gate'; step: number } | { what: 'group' }
@@ -83,7 +84,7 @@ export function storyThing(l: Level, t: Thing, aim?: Aim): string {
       wait: () => s.do === 'wait' ? seg(`secs:${i}`, s.s, WAITS.map((n) => [n, n === 1 ? '1 second' : `${n} s`]), 'How long') : '',
       shake: () => '',
     }[s.do]();
-    return `<li><div class="bar"><b>${i + 1}. ${DOES[s.do]}</b><span>${small('up', i, '<path d="m6 15 6-6 6 6"/>', 'Earlier', !i)}${small('down', i, '<path d="m6 9 6 6 6-6"/>', 'Later', i === steps.length - 1)}${small('drop', i, '<path d="m6 6 12 12M18 6 6 18"/>', 'Remove this step')}</span></div>${inside}</li>`;
+    return `<li data-sort="step:${i}" data-name="${i + 1}. ${DOES[s.do]}"><div class="bar" data-grab>${steps.length > 1 ? GRIP : ''}<b>${i + 1}. ${DOES[s.do]}</b><span>${small('up', i, '<path d="m6 15 6-6 6 6"/>', 'Earlier', !i)}${small('down', i, '<path d="m6 9 6 6 6-6"/>', 'Later', i === steps.length - 1)}${small('drop', i, '<path d="m6 6 12 12M18 6 6 18"/>', 'Remove this step')}</span></div>${inside}</li>`;
   };
   return `${head}${note}<h3>Starts when</h3><select id="start" data-act="start" aria-label="Starts when">${Object.entries(WHEN).map(([k, [name]]) => `<option value="${k}"${k === start ? ' selected' : ''}>${name}</option>`).join('')}</select>`
     + (start === 'walk' ? seg('near', size, SIZES.map((n, i) => [n, ['Close', 'Near', 'Wide'][i]]), 'How close') : '')

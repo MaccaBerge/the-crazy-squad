@@ -3,6 +3,7 @@
 // the real service (server/together.test.mjs).
 
 import type { ArtListed, LevelBody, Listed, Me, News, Review } from '../../server/access.ts';
+import { noFolders, stepped, stepsTo, type Folders, type FolderStep } from '../../server/folders.ts';
 import { bytesOf as bytes, letters } from '../../server/pack.ts';
 import { asked, Refused, type Link } from './link.ts';
 import { herePacker, type Packer } from './packer.ts';
@@ -10,10 +11,29 @@ import { herePacker, type Packer } from './packer.ts';
 /** What ties a level here to one in the shared project. A level without one is only on this Mac. */
 export interface Tag { id: string; /** The version it was made from. 0: not in the project yet. */ version: number; /** Changed here since then. */ changed?: boolean }
 
+/** The folders as this Mac has them: `base` as the project last had them, and the steps taken here since. Without a project, only steps. */
+export interface Tidied { base: Folders; turn: number; steps: FolderStep[] }
+const MANY = 300;
+export class FolderShelf {
+  private shown?: Folders;
+  constructor(public kept: Tidied = { base: noFolders(), turn: 0, steps: [] }) {}
+  get now(): Folders { return (this.shown ??= stepped(this.kept.base, this.kept.steps)); }
+  take(...steps: FolderStep[]) {
+    const { base, turn } = this.kept, all = [...this.kept.steps, ...steps];
+    this.shown = stepped(this.now, steps);
+    this.kept = { base, turn, steps: !turn && !base.list.length && !base.loose.length && all.length > MANY ? stepsTo(this.shown) : all }; // nobody to send them to: they don't pile up
+  }
+  /** The project has these now, `sent` of the steps from here among them. */
+  came(base: Folders, turn: number, sent: readonly FolderStep[] = []) { const gone = new Set(sent); this.kept = { base, turn, steps: this.kept.steps.filter((s) => !gone.has(s)) }, (this.shown = undefined); }
+}
+
 /** The levels in the editor. They are counted as the editor counts them. */
 export interface Shelf {
   /** Beside each level, its tag. The editor adds and removes both together. */
   tags: (Tag | undefined)[];
+  /** What a level that is only here is called in the folders. It keeps that name when it is shared. */
+  idOf?(i: number): string;
+  folders?: FolderShelf;
   open(): number;
   read(i: number): { name: string; text: string };
   /** The same without holding up the page: a gigantic level takes a while. Undefined when it was taken away meanwhile. */
@@ -42,7 +62,7 @@ export interface ArtShelf {
 }
 
 export type State = 'out' | 'offline' | 'on';
-const newId = () => crypto.randomUUID();
+export const newId = () => crypto.randomUUID();
 /** As the service counts it (addArt). */
 const sumOf = async (text: string, png: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${text}\n${png}`)))].map((n) => n.toString(16).padStart(2, '0')).join('');
 /** A few at a time: there can be a hundred pictures. */
@@ -65,6 +85,7 @@ export class Shared {
   arts?: Promise<void>;
   private packs = false; // the service takes packed levels
   private turn?: number;
+  private tidied?: number; // the project's number for its folders
   private artAt = ''; // the project's number for its art and whether this person may add to it, when it was last the same here
   private readonly strange = new Set<string>(); // art this editor can't read, or the project won't have
 
@@ -88,7 +109,7 @@ export class Shared {
   /** The level that is open was changed here. */
   touched() { const t = this.tag(); if (t) t.changed = true; }
   /** Puts a level that is only here in the shared project. */
-  share(i: number) { if (!this.shelf.tags[i]) this.shelf.tags[i] = { id: newId(), version: 0, changed: true }; }
+  share(i: number) { if (!this.shelf.tags[i]) this.shelf.tags[i] = { id: this.shelf.idOf?.(i) ?? newId(), version: 0, changed: true }; }
 
   /** Whether this person may add to the library. Alone, or with a service from before this, anyone may. */
   get mayArt() { return this.me?.access.art !== false; }
@@ -115,6 +136,7 @@ export class Shared {
       await this.hold(); // first, so that a level that was free is ours before its changes are sent
       for (const t of [...this.shelf.tags]) if (t?.changed) await this.send(t);
       await this.fetch();
+      await this.tidy();
       this.state = 'on';
       this.shareArt();
     } catch (e) {
@@ -129,7 +151,7 @@ export class Shared {
     const open = this.tag()?.id, take = this.taking;
     this.taking = false;
     const news = await asked<News>(this.link.ask('POST', 'sync', { open, ...(take ? { take } : {}) }));
-    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.packs = news.packs === true), (this.asked = open), (this.holds = news.yours ? open : undefined);
+    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.tidied = news.folders), (this.packs = news.packs === true), (this.asked = open), (this.holds = news.yours ? open : undefined);
   }
 
   /** A level on its way: packed, if the service takes it so. */
@@ -201,6 +223,14 @@ export class Shared {
       } catch (e) { console.warn(`“${l.name}” can't be read:`, e); unread.push(l.name); }
     }
     this.unread = unread;
+  }
+
+  /** The folders: the steps taken here go out, and what others did comes in. A service from before folders has none. */
+  private async tidy() {
+    const f = this.shelf.folders, sent = f?.kept.steps;
+    if (!f || this.tidied === undefined || (!sent!.length && this.tidied === f.kept.turn)) return;
+    const { folders, turn } = await asked<{ folders: Folders; turn: number }>(sent!.length ? this.link.ask('POST', 'folders', { steps: sent }) : this.link.ask('GET', 'folders'));
+    f.came(folders, turn, sent);
   }
 
   // ---------- approved art ----------

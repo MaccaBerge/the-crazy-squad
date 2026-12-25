@@ -19,7 +19,7 @@ test('a first visit starts with a sample and an empty level, and work is kept', 
   const s = memory(), store = new BrowserStore(false, s);
   expect(store.load().levels.map((l) => l.name)).toEqual(['My first level', 'Terrace Trail']);
   store.save([newLevel('A', 8), newLevel('B', 8)], 1, []);
-  expect(store.load()).toEqual({ levels: [newLevel('A', 8), newLevel('B', 8)], open: 1, stamps: [], tags: [undefined, undefined] });
+  expect(store.load()).toMatchObject({ levels: [newLevel('A', 8), newLevel('B', 8)], open: 1, stamps: [], tags: [undefined, undefined] });
 });
 
 test('a level that can not be read is skipped and backed up, not lost', () => {
@@ -83,4 +83,12 @@ test('levels that are not open are saved packed, and one that changes meanwhile 
   store.save([A, B], 0, []), (A.name = 'A2'), store.save([A, B], 1, []);
   wait = packed(), await wait, store.save([A, B], 1, []);
   expect(store.load().levels.map((l) => l.name)).toEqual(['A2', 'B']);
+});
+
+test('folders are saved with the levels, and a level that is only here keeps its name in them', () => {
+  const s = memory(), store = new BrowserStore(false, s), folders = { base: { list: [], loose: [] }, turn: 0, steps: [{ do: 'folder' as const, id: 'folder-f', name: 'Forest', colour: 'green' as const }] };
+  store.save([newLevel('A', 8), newLevel('B', 8)], 0, [], [undefined, { id: 'shared-b', version: 1 }], { ids: ['only-here', 'shared-b'], folders });
+  expect(store.load().tidy).toEqual({ ids: ['only-here', 'shared-b'], folders });
+  store.save([newLevel('A', 8)], 0, [], [{ id: 'shared-b', version: 1 }]); // by an editor from before folders
+  expect(store.load().tidy).toEqual({ ids: ['shared-b'], folders: undefined });
 });

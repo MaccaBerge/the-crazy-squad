@@ -291,3 +291,34 @@ test('one level that can not be unpacked does not hold up the others', async () 
   expect([c.has(), c.s.unread, c.s.state]).toEqual([{ Yard: 1 }, ['Mill'], 'on']);
   quiet.mockRestore();
 });
+
+test('folders tidied by two at once, also offline, end up the same', async () => {
+  const { FolderShelf } = await import('../src/project/sync.ts'), c = await friend(), F = 'folder-f', G = 'folder-g', all = async () => { for (const e of [c, boss, c]) await e.s.now(); };
+  for (const e of [boss, c]) e.shelf.folders = new FolderShelf();
+  await mill();
+  const [mil, yard] = boss.shelf.tags.map((t) => t.id), seen = (e) => e.shelf.folders.now.list.map((f) => [f.name, ...f.levels]);
+  boss.shelf.folders.take({ do: 'folder', id: F, name: 'Forest', colour: 'green' }, { do: 'put', level: mil, folder: F });
+  await all();
+  expect(seen(c)).toEqual([['Forest', mil]]);
+  c.online = false;
+  c.shelf.folders.take({ do: 'folder', id: G, name: 'Hills', colour: 'blue' }, { do: 'put', level: yard, folder: G }), await c.s.now();
+  boss.shelf.folders.take({ do: 'folder', id: F, name: 'Wood', colour: 'pink' }), await boss.s.now();
+  expect(seen(c)).toEqual([['Forest', mil], ['Hills', yard]]);
+  c.online = true, await all();
+  for (const e of [boss, c]) expect([seen(e), e.shelf.folders.kept.steps]).toEqual([[['Wood', mil], ['Hills', yard]], []]);
+  // Nothing new: nothing is asked for.
+  const asked = [];
+  boss.during = (method, path) => asked.push(path);
+  await boss.s.now();
+  expect(asked).toEqual(['sync']);
+});
+
+test('a level that is only here keeps its place when it is shared, and steps that go nowhere don\'t pile up', async () => {
+  const { FolderShelf } = await import('../src/project/sync.ts'), f = (boss.shelf.folders = new FolderShelf()), ID = 'my-own-level';
+  boss.shelf.idOf = () => ID;
+  f.take({ do: 'folder', id: 'folder-f', name: 'Forest', colour: 'green' });
+  for (let i = 0; i < 700; i++) f.take({ do: 'put', level: ID, folder: i % 2 ? 'folder-f' : '' });
+  expect(f.kept.steps.length).toBeLessThan(302);
+  await boss.make('Mine', 1);
+  expect([boss.shelf.tags[0].id, f.now.list[0].levels, f.kept]).toEqual([ID, [ID], { base: f.now, turn: 1, steps: [] }]);
+});

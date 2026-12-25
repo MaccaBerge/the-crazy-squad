@@ -20,7 +20,8 @@ entity: server/project.ts
 
 ## If you change this
 
-- **Hits:** `levels` and `tags` in `src/editor/main.ts` go together. Whoever adds or removes one does it to both.
+- **Hits:** `levels`, `tags` and `ids` in `src/editor/main.ts` go together. Whoever adds or removes one does it to all three.
+- **Hits:** the service and every editor, if what a step in `server/folders.ts` does changes: both take the same steps and must end up with the same folders.
 - **Hits:** a change to a level has to pass `LevelDoc` (`edited`), or it is never sent. `changed` alone only saves.
 - **Hits:** `Link` in `src/project/link.ts` must match `desktop/preload.cjs`. Apps from before it lack `desktop.project`, and the editor must work without it.
 - **Hits:** apps that are not updated yet, if the service stops answering what they ask. Add to it, and don't take away.
@@ -29,7 +30,7 @@ entity: server/project.ts
 - **Hits:** `server/*.ts` runs in Node as it is (`npm run service`, tests), so no TypeScript that needs translating, such as `constructor(private x)`.
 - **Hits:** every level that is saved or shared, if what `server/pack.ts` unpacks changes. It is a format: add a new one beside it. [How levels are packed](../../../docs/level-packing.md)
 - **Hits:** a level in the database is bytes, or text if it is from before 2026-12-25. Read it through `asText` or `asKept`.
-- **Hits:** the key is in `project.key` in the app's folder, and the tags under `shared` in `Work/levels.json`.
+- **Hits:** the key is in `project.key` in the app's folder, and the tags under `shared` in `Work/levels.json`, beside `ids` and `folders`.
 - **Hits:** an approval belongs to a version (`reviews` in `server/project.ts`). Whatever writes a level goes through `next`, which takes it away.
 - **Hits:** `put` in `desktop/github.mjs` is missing in apps up to build 665. The editor says so.
 - **Does not hit:** the game, until a pull request from "Put in the game" is merged.

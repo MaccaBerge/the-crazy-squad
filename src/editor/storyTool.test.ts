@@ -21,6 +21,15 @@ test('steps are added, written in, moved and taken out', () => {
   expect(steps()).toEqual([{ do: 'say', who: 'jonas', text: 'Hello' }]);
 });
 
+test('a step that is dragged lands beside the one it was let go on', () => {
+  const order = (from: number, by: number, after: 0 | 1) => {
+    scene.scene!.steps = [1, 2, 3, 4].map((s) => ({ do: 'wait', s }));
+    storyAct(l, scene, `sort:${from}`, `${by} ${after}`);
+    return steps().map((s) => (s.do === 'wait' ? s.s : 0)).join('');
+  };
+  expect([order(0, 2, 1), order(0, 2, 0), order(3, 0, 0), order(3, 1, 1), order(1, 0, 1), order(1, 2, 0)]).toEqual(['2314', '2134', '4123', '1243', '1234', '1234']);
+});
+
 test('a camera step asks where to look, and follows what is clicked', () => {
   const dog = place(l, 'bruiser', 9, 9) as Thing, aim = storyAct(l, scene, 'add', 'look')!;
   expect(aim).toEqual({ what: 'look', step: 0 });

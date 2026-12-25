@@ -2,6 +2,7 @@
 // since an app on someone's Mac can be changed. It knows nothing of Cloudflare: worker.ts and local.mjs give it a database.
 
 import { FULL, mayEdit, readAccess, START, type Access, type ArtListed, type Invite, type Kept, type Listed, type Me, type News, type Person, type Review, type Role, type LevelBody, type Sent } from './access.ts';
+import { noFolders, readStep, stepped, type Folders } from './folders.ts';
 import { bytesOf, letters, packedLength, unpack } from './pack.ts';
 
 type Value = string | number | null | Uint8Array;
@@ -25,7 +26,7 @@ export const HOLDS = MINUTE;
 /** Changes by one person within this time are one older version. */
 export const ONE_SITTING = 10 * MINUTE;
 /** `BIGGEST`: letters of a level that comes as text, and bytes of one that comes packed. A row can hold 2 million. */
-const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000;
+const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000, MOST_STEPS = 6000;
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, access TEXT NOT NULL, joined INTEGER NOT NULL)',
@@ -40,6 +41,8 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS sent (level TEXT PRIMARY KEY, version INTEGER NOT NULL, file TEXT NOT NULL, number INTEGER, at INTEGER NOT NULL)',
   // `turn` goes up with every change, so the highest one says whether anything is new. The picture is base64.
   'CREATE TABLE IF NOT EXISTS art (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, text TEXT NOT NULL, png TEXT NOT NULL, sum TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, turn INTEGER NOT NULL)',
+  // One row: all the folders, as JSON (folders.ts).
+  'CREATE TABLE IF NOT EXISTS folders (id INTEGER PRIMARY KEY, text TEXT NOT NULL, turn INTEGER NOT NULL)',
 ];
 
 class No extends Error { readonly status: number; readonly held: boolean; constructor(status: number, message: string, held = false) { super(message); (this.status = status), (this.held = held); } }
@@ -92,6 +95,8 @@ export class Project {
       case 'POST levels/:id/restore': return this.db.together(() => this.restore(me, id, body));
       case 'POST levels/:id/away': return this.away(me, id, body);
       case 'POST levels/:id/review': return this.db.together(() => this.review(me, id, body));
+      case 'GET folders': return this.folders();
+      case 'POST folders': return this.db.together(() => this.tidy(body));
       case 'GET art': return this.db.run('SELECT id, rev, sum FROM art ORDER BY id') as ArtListed[];
       case 'GET art/:id': return this.db.run('SELECT id, rev, text, png FROM art WHERE id = ?', id)[0] ?? no(404, 'That art is not in the shared project.');
       case 'PUT art/:id': return this.addArt(me, id, body);
@@ -189,7 +194,19 @@ export class Project {
         ...(s ? { sent: { version: s.version, file: s.file, at: s.at, ...(s.number ? { number: s.number } : {}) } satisfies Sent } : {}) };
     });
     const { mac: _, ...known } = me;
-    return { me: known, levels, yours, packs: true, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0 };
+    return { me: known, levels, yours, packs: true, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0, folders: this.db.run('SELECT turn FROM folders')[0]?.turn ?? 0 };
+  }
+
+  /** Everyone in the project may tidy: it changes no level, and nothing is lost by it. */
+  private tidy({ steps }: Row) {
+    if (!Array.isArray(steps) || steps.length > MOST_STEPS) no(400, 'The shared project didn\'t understand that.');
+    const was = this.folders(), now = { turn: was.turn + 1, folders: stepped(was.folders, (steps as unknown[]).flatMap((s) => readStep(s) ?? [])) };
+    this.db.run('INSERT OR REPLACE INTO folders (id, text, turn) VALUES (1, ?, ?)', JSON.stringify(now.folders), now.turn);
+    return now;
+  }
+  private folders(): { turn: number; folders: Folders } {
+    const [f] = this.db.run('SELECT text, turn FROM folders');
+    return f ? { turn: f.turn, folders: JSON.parse(f.text) } : { turn: 0, folders: noFolders() };
   }
   private each(table: 'reviews' | 'sent') { return new Map(this.db.run(`SELECT * FROM ${table}`).map((r) => [r.level as string, r])); }
 
