@@ -4,7 +4,15 @@
 import { isHole, tileAt, type IsoGrid } from '../iso';
 import { PASS } from './pack';
 
-const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge' || isHole(t); }; // a river runs on past the edge of the map, and of the ground
+export const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge' || isHole(t); }; // a river runs on past the edge of the map, and of the ground
+
+/** Two ways to draw water, for Marcus to compare: by our own code, as the puddles are (shores.ts), or with Codex's tiles. */
+export type WaterWay = 'own' | 'codex';
+const WAY = 'crazy-squad/water';
+let way: WaterWay | undefined;
+export const waterWay = (): WaterWay => (way ??= read());
+function read(): WaterWay { try { return (new URLSearchParams(location.search).get('water') ?? localStorage.getItem(WAY)) === 'codex' ? 'codex' : 'own'; } catch { return 'own'; } }
+export function setWaterWay(to: WaterWay) { way = to; try { localStorage.setItem(WAY, to); } catch { /* it lasts until the page closes */ } }
 
 /** At a corner: water that no bank is near, water beside one, or a corner of dry land. */
 export const DEEP = 0, SHALLOW = 1, BANK = 2;

@@ -213,7 +213,7 @@ export class Stage {
     if (!level) return true;
     if (!this.highs) return false;
     const near = squaresIn(level.grid, view, SOON);
-    return near.every(({ sx, sy }) => this.squares.get(sy * 65536 + sx)?.mark === level.mark(sx, sy) && (!pool || this.pooled.get(this.slot(sx, sy)) === `${sx},${sy},${level.mark(sx, sy)}`)) && this.known === this.nameOf(squaresIn(level.grid, view));
+    return near.every(({ sx, sy }) => this.squares.get(sy * 65536 + sx)?.mark === level.mark(sx, sy) && this.pooled.get(this.slot(sx, sy)) === this.lain(sx, sy, pool)) && this.known === this.nameOf(squaresIn(level.grid, view));
   }
   private nameOf(list: readonly { sx: number; sy: number }[]) { return list.map(({ sx, sy }) => `${sx},${sy},${this.level!.mark(sx, sy)}`).join(); }
 
@@ -233,7 +233,7 @@ export class Stage {
       squares.delete(key);
     }
     if (name !== this.known) (this.known = name), this.raise();
-    if (pool) this.puddle(list, soon);
+    this.puddle(list, soon, pool);
   }
 
   /** Puts the raised land of the squares in view together, from the back to the front. */
@@ -258,8 +258,10 @@ export class Stage {
   }
 
   private slot(sx: number, sy: number) { return ((sy % ROUND + ROUND) % ROUND) * ROUND + (sx % ROUND + ROUND) % ROUND; }
-  /** Brings the puddle map up to date. What takes too long is dry for a frame or two. */
-  private puddle(list: readonly { sx: number; sy: number }[], soon: readonly { sx: number; sy: number }[]) {
+  /** What a square of the puddle map holds when it is up to date. */
+  private lain(sx: number, sy: number, pool: number) { return `${sx},${sy},${this.level!.mark(sx, sy)},${pool ? 'wet' : 'dry'}`; }
+  /** Brings the map of puddles, lakes and rivers up to date. Puddles that take too long are dry for a frame or two. */
+  private puddle(list: readonly { sx: number; sy: number }[], soon: readonly { sx: number; sy: number }[], pool: number) {
     const { gl, pooled, level } = this, first = !this.basin, began = performance.now(), size = SQUARE * PER_TILE, { w, h } = level!.grid;
     if (!this.basin) {
       this.basin = this.texture(null, 1, 1);
@@ -269,19 +271,21 @@ export class Stage {
     // The squares beside the level are dry: at its edge the graphics card reads a little of them too.
     const beside = list.flatMap(({ sx, sy }) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1]].map(([x, y]) => ({ sx: sx + x, sy: sy + y })).filter(({ sx: x, sy: y }) => x < 0 || y < 0 || x * SQUARE >= w || y * SQUARE >= h));
     const lay = ({ sx, sy }: { sx: number; sy: number }, must: boolean) => {
-      const out = sx < 0 || sy < 0 || sx * SQUARE >= w || sy * SQUARE >= h, slot = this.slot(sx, sy), name = `${sx},${sy},${out ? 'out' : level!.mark(sx, sy)}`, is = pooled.get(slot);
+      const out = sx < 0 || sy < 0 || sx * SQUARE >= w || sy * SQUARE >= h, slot = this.slot(sx, sy), name = out ? `${sx},${sy},out` : this.lain(sx, sy, pool), is = pooled.get(slot);
       if (is === name) return;
-      const later = !out && !first && performance.now() - began > FRAME;
+      const later = !out && !first && !!pool && performance.now() - began > FRAME;
       if (later && (!must || is?.startsWith(`${sx},${sy},`))) return;
       const all = new Uint8Array(size * size);
-      if (!out && !later) { const b = level!.low(sx, sy); for (let y = 0; y < b.h; y++) all.set(b.low.subarray(y * b.w, (y + 1) * b.w), y * size); }
+      if (!out && pool && !later) { const b = level!.low(sx, sy); for (let y = 0; y < b.h; y++) all.set(b.low.subarray(y * b.w, (y + 1) * b.w), y * size); }
+      const shores = out ? undefined : level!.shores(sx, sy);
+      if (shores) { const { x0, x1 } = level!.box(sx, sy), wide = (x1 - x0) * PER_TILE; shores.forEach((v, i) => { const k = Math.floor(i / wide) * size + (i % wide); if (v > all[k]) all[k] = v; }); } // no puddle comes near them
       gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, this.basin!);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, (slot % ROUND) * size, Math.floor(slot / ROUND) * size, size, size, gl.LUMINANCE, gl.UNSIGNED_BYTE, all);
       pooled.set(slot, later ? '' : name);
     };
     for (const q of [...list, ...beside]) lay(q, true);
-    const taken = new Set([...list, ...beside].map(({ sx, sy }) => this.slot(sx, sy))), spare = soon.find(({ sx, sy }) => !taken.has(this.slot(sx, sy)) && pooled.get(this.slot(sx, sy)) !== `${sx},${sy},${level!.mark(sx, sy)}`);
+    const taken = new Set([...list, ...beside].map(({ sx, sy }) => this.slot(sx, sy))), spare = soon.find(({ sx, sy }) => !taken.has(this.slot(sx, sy)) && pooled.get(this.slot(sx, sy)) !== this.lain(sx, sy, pool));
     if (spare) lay(spare, false);
   }
 

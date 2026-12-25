@@ -25,7 +25,8 @@ function hash(a: number, b: number) {
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
 }
-function noise(x: number, y: number) {
+/** Between 0 and 1, and smooth. */
+export function noise(x: number, y: number) {
   const i = Math.floor(x), j = Math.floor(y), ease = (f: number) => f * f * (3 - 2 * f), u = ease(x - i), v = ease(y - j);
   const top = hash(i, j) * (1 - u) + hash(i + 1, j) * u, low = hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u;
   return top * (1 - v) + low * v;

@@ -8,10 +8,10 @@ import { bridgeRunsNorth, findFalls, type Fall } from '../tileLook';
 import { PASS, variation } from './pack';
 import { ledgeMark } from './ledges';
 import { groundAt } from './soil';
-import { waterAt } from './river';
+import { waterAt, waterWay } from './river';
 
 export type LandSheet = 'terrain-0' | 'terrain-1' | 'twilight-pass' | 'water';
-/** 0 a picture that stands and is lit as everything that stands, 1 ground, 2 water, 3 a waterfall. */
+/** 0 a picture that stands and is lit as everything that stands, 1 ground, 2 water (a tile of Codex's, or the ground under our own), 3 a waterfall. */
 export type Kind = 0 | 1 | 2 | 3;
 
 export interface Slab {
@@ -82,11 +82,14 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
       continue;
     }
     const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h) };
-    const ground = () => { const c = groundAt(g, x, y); out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 1, tile, ...flat }); };
+    const ground = (kind: Kind = 1) => { const c = groundAt(g, x, y); out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind, tile, ...flat }); };
     if (t.water || t.ground === 'bridge') {
-      const { sx, sy, shore, plain } = waterAt(g, x, y);
-      if (shore) ground();
-      out.push({ sheet: 'water', sx, sy, w: S, h: S / 2, x: p.x - TILE, y: p.y, flip: plain && !shore && variation(x, y) > 3, kind: 2, tile, ...flat });
+      if (waterWay() === 'own') ground(2); // the shader lays the water on it
+      else {
+        const { sx, sy, shore, plain } = waterAt(g, x, y);
+        if (shore) ground();
+        out.push({ sheet: 'water', sx, sy, w: S, h: S / 2, x: p.x - TILE, y: p.y, flip: plain && !shore && variation(x, y) > 3, kind: 2, tile, ...flat });
+      }
     } else ground();
     if (t.h) faces(t.h - 1);
     const up = blocks.get(tile) ?? 0;
