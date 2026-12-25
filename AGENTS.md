@@ -1,6 +1,6 @@
 # The Crazy Squad
 
-A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Macca') and Christian ('Wrightern'), starring a squad of four friends. This file only routes.
+A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Macca') and Christian ('Wrightern'), starring a squad of four friends. This file routes, and holds the one rule for all code.
 
 ## Where things live
 
@@ -31,6 +31,18 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | making or generating art | the `create-game-assets` skill, then [art/art-direction-brief.md](art/art-direction-brief.md) and [art/asset-manifest.json](art/asset-manifest.json) |
 | adding art for levels (trees, rocks, props, buildings), or changing how it gets in | [docs/art-library.md](docs/art-library.md) |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
+
+## Every feature is built to be fast
+
+Marcus' rule: every feature, in the game and the editor, gets the best performance we can reach, or close to it. A feature that works but is slower than it needs to be is not done.
+
+1. **Before building,** compare the ways to do it and take the fastest sound one. Say in the pull request which you chose and why.
+2. **Nothing in a frame or a brush stroke goes through the whole level.** Levels go up to 512 × 512 tiles with over 100,000 things. Take what is near first (`src/editor/nearby.ts`), draw once and keep it (`src/editor/kept.ts`), or spread long work over frames (`src/slices.ts`).
+3. **Never copy or read back the WebGL canvas in a frame,** and don't paint the level again just because the view moved.
+4. **Measure before calling it done,** before and after, on a small level and at 512 × 512. The goal is a steady 60 frames a second. In `desktop/` on a Mac: `npm run speed`, or `npx electron review/mac.mjs way|land|copy|random|game`. A computer without a graphics card can time the code but can't tell how it feels: if that is all you had, say so.
+5. **Report the numbers,** and anything still slow, in the pull request.
+
+Why, and how the editor does it: "How big a level can be" in [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md). Earlier measurements: [docs/painterly-twilight.md](docs/painterly-twilight.md).
 
 ## Commands
 
