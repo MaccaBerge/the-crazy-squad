@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { FULL, type Me } from '../../server/access';
 import { layoutFor } from './chrome';
 import { noFolders, type Folders } from '../../server/folders';
-import { ago, levelMenu, sharePanel, sorted, type MenuShows, type ShareShows } from './levelMenu';
+import { ago, inOrder, levelMenu, sharePanel, sorted, type MenuShows, type ShareShows } from './levelMenu';
 import { codeIn, summary } from './projectDialog';
 import { stageOf } from './review';
 
@@ -27,6 +27,13 @@ test('levels lie in their folders, and new ones are always seen', () => {
   expect(sorted(rows, folders)).toMatchObject({ folders: [{ rows: [{ id: 'level-bb' }] }], loose: [{ id: 'level-cc' }, { id: 'level-aa' }] });
   const shown = (m: Partial<MenuShows>) => [...levelMenu({ ...menu, folders, ...m }).matchAll(/data-m="open" data-v="(\d)"/g)].map((k) => k[1]).join('');
   expect([shown({}), shown({ shut: new Set(['folder-f']) }), shown({ shut: new Set(['folder-f']), query: 'MINE' })]).toEqual(['10', '0', '1']);
+});
+
+test('levels that are chosen but not in sight are counted, so none is removed unseen', () => {
+  const folders: Folders = { list: [{ id: 'folder-f', name: 'Forest', colour: 'green', levels: ['level-bb'] }], loose: [] }, shut = new Set(['folder-f']), s = { ...menu, folders, shut, picks: new Set(['level-aa', 'level-bb']) };
+  expect([inOrder(s), inOrder(s, true), inOrder({ ...s, query: 'mine' }, true)]).toEqual([['level-bb', 'level-aa'], ['level-aa'], ['level-bb']]);
+  expect(levelMenu(s)).toContain('2 levels chosen<small>1 not in sight</small>');
+  expect(levelMenu({ ...s, shut: new Set() })).not.toContain('not in sight');
 });
 
 test('when something was changed reads as people say it', () => {

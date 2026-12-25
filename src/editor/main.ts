@@ -84,7 +84,8 @@ import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile,
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey, type Row } from './chrome';
-import { FOLDER, INKS, levelList, levelMenu, sharePanel, sorted, type LevelRow, type MenuShows } from './levelMenu';
+import { clicked, type Choice, type Held } from './listChoice';
+import { FOLDER, inOrder, INKS, levelList, levelMenu, menuFoot, sharePanel, sorted, type LevelRow, type MenuShows } from './levelMenu';
 import { glimpse } from './miniature';
 import { sortable, sorting, type Dropped } from './sort';
 import { back, COLOURS, stepped, type FolderStep } from '../../server/folders';
@@ -1498,6 +1499,7 @@ function run(art: Art) {
     if (what === 'listen') return hear(v);
     if (what === 'settings') return v && (o.settings = v as SettingsTab), openSide('level');
     if (o.live || o.side === 'level') return settingsAct(what, v, held);
+    if (what === 'steps') return stepsAct(v);
     if (what === 'seek') return (o.query = v), panel.found(o, doc.level);
     if (what === 'goto') return typed(), goTo(+v);
     if (o.side === 'checks') return what === 'done' ? showWay(false) : what === 'show-on' ? pop('views', 'viewbtn', true) : undefined;
@@ -1777,7 +1779,28 @@ function run(art: Art) {
     if (!on && byChecks) (over = undefined), (byChecks = false);
     if (on || o.side === 'checks') openSide(on ? 'checks' : undefined); else refresh();
   }
-  sortable($('side'), { may: () => !doc.frozen, drop: (_, i, { by, after }) => { if (by !== undefined) act(`sort:${i}`, `${by} ${after ? 1 : 0}`); } });
+  /** The steps that are being chosen, in the scene that is picked now. */
+  const stepsOn = () => (picked?.scene && o.steps?.of === picked && !o.aim ? o.steps.pick.chosen! : undefined), chosenSteps = () => [...(stepsOn() ?? [])].sort((a, b) => +a - +b);
+  function chooseSteps(chosen: Iterable<string | number>, from?: string) { typed(), (o.steps = { of: picked!, pick: { ticking: true, chosen: new Set([...chosen].map(String)), from } }), refresh(); }
+  function stepsAct(what: string, to = '') {
+    const { steps } = picked!.scene!, some = chosenSteps(), n = some.length;
+    if (what === 'some') return chooseSteps([]);
+    if (what === 'every') return chooseSteps(n === steps.length ? [] : steps.keys());
+    if (what === 'done') return (o.steps = undefined), refresh();
+    if (!n || doc.frozen) return;
+    const last = +some[n - 1], was = steps.length;
+    act(`${what}:${some}`, to);
+    const now = picked!.scene!.steps;
+    if (what === 'drop') (o.steps = undefined), refresh();
+    if (what === 'twice') chooseSteps(Array.from({ length: now.length - was }, (_, k) => last + 1 + k));
+    // Where they landed: after all that stay and stood before the place they were let go.
+    if (what === 'sort') { const [by, after] = to.split(' ').map(Number), at = by + after - some.filter((k) => +k < by + after).length; chooseSteps(some.map((_, k) => at + k)); }
+  }
+  sortable($('side'), {
+    may: () => !doc.frozen, along: (_, i) => (stepsOn()?.has(i) ? chosenSteps() : undefined),
+    drop: (_, i, { by, after }) => { if (by === undefined) return; const to = `${by} ${after ? 1 : 0}`; if (stepsOn()?.has(i)) stepsAct('sort', to); else (o.steps = undefined), act(`sort:${i}`, to); },
+  });
+  const holds = (e: MouseEvent): Held => ({ shift: e.shiftKey, add: e.metaKey || e.ctrlKey });
   $('checks').onclick = () => showWay(o.side !== 'checks');
   /** Goes to where something is wrong, into the building if it is there. */
   function showFinding(f: Finding) {
@@ -1789,6 +1812,11 @@ function run(art: Art) {
     showWay(true);
   }
   $('side').addEventListener('click', (e) => {
+    const bar = (e.target as Element).closest('.steps .bar'), held = holds(e);
+    if (bar && picked?.scene && !(e.target as Element).closest('[data-act]') && (stepsOn() || held.add || held.shift)) {
+      const c = clicked([...picked.scene.steps.keys()].map(String), stepsOn() ? o.steps!.pick : { ticking: true, chosen: new Set() }, bar.parentElement!.dataset.sort!.slice('step:'.length), held);
+      return chooseSteps(c.chosen!, c.from);
+    }
     const at = (name: string) => (e.target as Element).closest<HTMLElement>(`[data-${name}]`)?.dataset, show = at('show');
     if (show) showFinding(wayNow().findings[+show.show!]);
   });
@@ -1810,18 +1838,21 @@ function run(art: Art) {
   const title = () => { $('lvlname').textContent = doc.whole.name; document.title = `${doc.whole.name} · Crazy Squad level editor`; };
   /** `naming`: the level or folder that gets a name. `sizing`: the folder a new level is for. `undoing`: takes back what was just tidied. */
   let sizing: string | undefined, naming: string | undefined, said = '', query = '', undoing: FolderStep[] | undefined;
+  let picks: Choice | undefined; // the levels that are chosen, by id, while several can be
   const unfolded = new Set<string>(), SHUT_KEY = 'crazy-squad/editor-folders', shut = new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]')); // each person folds as they like
   const rowsNow = () => levels.map((l, i): LevelRow => {
     const t = shared.signedIn && !!tags[i], on = t ? shared.listed(i) : undefined, waits = t && shared.waitsFor(i);
     return { i, id: idOf(i), name: l.name, shared: t, word: !t ? '' : waits ? `Waits for ${waits}` : on?.editing ? `${on.editing} is in it` : wordFor(on), by: on?.by, at: on?.at };
   });
   const menuNow = (): MenuShows => ({
-    rows: rowsNow(), folders: folders.now, shut, query, now: Date.now(), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, naming, sizing, said, undo: !!undoing,
+    rows: rowsNow(), folders: folders.now, shut, query, now: Date.now(), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, naming, sizing, picks: picks?.chosen, said, undo: !!undoing,
     inGame: GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)), // the others are in the list already
     away: shared.signedIn ? shared.list.filter((l) => l.away) : [], mayBring: !!shared.me?.access.away, unread: shared.unread, lost: store.lost.map((l) => ({ name: l.name, when: l.at ? new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '' })), unfolded,
   });
   function menu() {
     const box = $('menu'), top = box.querySelector('.levels')?.scrollTop, field = document.activeElement?.id === 'lfind' ? (document.activeElement as HTMLInputElement).selectionStart : undefined;
+    if (picks) { const there = new Set(levels.map((_, i) => idOf(i))); picks.chosen = new Set([...picks.chosen!].filter((id) => there.has(id))); }
+    box.classList.toggle('picking', !!picks);
     box.innerHTML = levelMenu(menuNow()) + '<input id="file" type="file" accept=".json,application/json" hidden>';
     if (top) box.querySelector('.levels')!.scrollTop = top;
     if (field !== undefined) $('lfind').focus(), $<HTMLInputElement>('lfind').setSelectionRange(field, field);
@@ -1860,42 +1891,99 @@ function run(art: Art) {
   }
   function shutNow() { localStorage.setItem(SHUT_KEY, JSON.stringify([...shut])); }
   const folderOf = (id: string) => folders.now.list.find((f) => f.id === id), nameAt = (id: string) => levels[levels.findIndex((_, i) => idOf(i) === id)]?.name ?? '';
-  /** Puts a level in a folder ('': in none), beside another one there or last. */
-  function putIn(id: string, folder: string, { by, after }: Dropped = {}) {
-    if (by && !folder) { // those in no folder have no order until someone gives them one
-      const { loose } = sorted(rowsNow(), folders.now), known = new Set(folders.now.loose);
-      if (loose.some((r) => !known.has(r.id))) folders.take(...loose.map((r): FolderStep => ({ do: 'put', level: r.id, folder: '' })));
-    }
-    const was = folders.now.list.find((f) => f.levels.includes(id))?.id ?? '', list = (folder ? folderOf(folder)!.levels : folders.now.loose).filter((l) => l !== id), before = by && list[list.indexOf(by) + (after ? 1 : 0)];
-    if (!by && was === folder) return;
+  /** What a few levels are called, and what they are. */
+  const saying = (all: readonly string[]) => (all.length === 1 ? `“${nameAt(all[0])}” is` : `${all.length} levels are`);
+  /** Those in no folder have no order until someone gives them one. With it, one that is taken out and put back stands where it stood. */
+  function orderLoose() {
+    const { loose } = sorted(rowsNow(), folders.now), known = new Set(folders.now.loose);
+    if (loose.some((r) => !known.has(r.id))) folders.take(...loose.map((r): FolderStep => ({ do: 'put', level: r.id, folder: '' })));
+  }
+  /** Puts levels in a folder ('': in none), beside another one there or last. They stay in the order they had. */
+  function putIn(all: readonly string[], folder: string, { by, after }: Dropped = {}) {
+    orderLoose();
+    const were = new Set(folder ? folderOf(folder)!.levels : folders.now.loose), go = by ? all : all.filter((id) => !were.has(id)); // let go on the folder itself, those in it stay where they are
+    if (!go.length) return;
+    const moving = new Set(go), list = (folder ? folderOf(folder)!.levels : folders.now.loose).filter((l) => !moving.has(l)), before = by && list[list.indexOf(by) + (after ? 1 : 0)];
     if (folder) shut.delete(folder), shutNow();
-    arrange(was === folder ? `“${nameAt(id)}” is moved.` : folder ? `“${nameAt(id)}” is in ${folderOf(folder)!.name}.` : `“${nameAt(id)}” is out of its folder.`, { do: 'put', level: id, folder, ...(before ? { before } : {}) });
+    arrange(`${saying(go)} ${go.every((id) => were.has(id)) ? 'moved' : folder ? `in ${folderOf(folder)!.name}` : 'in no folder now'}.`, ...go.map((level): FolderStep => ({ do: 'put', level, folder, ...(before ? { before } : {}) })));
   }
   function moveFolder(id: string, by: string, after?: boolean) {
     const list = folders.now.list.map((f) => f.id).filter((f) => f !== id), before = list[list.indexOf(by) + (after ? 1 : 0)];
     arrange(`${folderOf(id)!.name} is moved.`, { do: 'order', id, ...(before ? { before } : {}) });
   }
-  function newFolder(level?: string) {
+  function newFolder(all: readonly string[] = []) {
     const id = newId(), { list } = folders.now;
-    query = '', naming = id;
-    arrange('', { do: 'folder', id, name: 'New folder', colour: COLOURS.find((c) => !list.some((f) => f.colour === c)) ?? COLOURS[list.length % COLOURS.length] }, ...(level ? [{ do: 'put', level, folder: id } as const] : []));
+    orderLoose(), (query = ''), (naming = id);
+    arrange('', { do: 'folder', id, name: 'New folder', colour: COLOURS.find((c) => !list.some((f) => f.colour === c)) ?? COLOURS[list.length % COLOURS.length] }, ...all.map((level): FolderStep => ({ do: 'put', level, folder: id })));
   }
-  sortable($('menu'), { drop: (kind, id, to) => { if (kind === 'level') putIn(id, to.into ?? '', to); else if (to.by && folderOf(id)) moveFolder(id, to.by, to.after); } });
+  // ---------- several levels at once ----------
+  /** Those that are chosen, in the order of the menu. */
+  const allNow = () => inOrder({ rows: rowsNow(), folders: folders.now, shut, query: '' });
+  const pickedLevels = () => allNow().filter((id) => picks?.chosen!.has(id));
+  /** Only the boxes and what can be done change, not the whole menu. */
+  function chooseLevels(next: Choice | undefined) {
+    const was = picks, box = $('menu');
+    picks = next, (said = ''), (undoing = sizing = undefined);
+    if (naming || !was !== !next) return named(), menu();
+    const s = menuNow();
+    for (const b of box.querySelectorAll<HTMLElement>('[data-m=open]')) b.setAttribute('aria-pressed', String(s.picks!.has(idOf(+b.dataset.v!))));
+    box.querySelector('.foot')!.innerHTML = menuFoot(s);
+  }
+  const none = (): Choice => ({ ticking: true, chosen: new Set(), at: idOf(open) });
+  function chooseLevel(id: string, held: Held) { chooseLevels(clicked(inOrder(menuNow(), true), picks ?? none(), id, held)); }
+  function chooseAll() { const all = inOrder(menuNow(), true), now = picks?.chosen ?? new Set<string>(), whole = all.every((id) => now.has(id)); chooseLevels({ ...(picks ?? none()), chosen: new Set(whole ? [...now].filter((id) => !all.includes(id)) : [...now, ...all]) }); }
+  const indexOf = (id: string) => levels.findIndex((_, i) => idOf(i) === id);
+  function pickRows(): Row[] {
+    const all = pickedLevels(), at = all.map(indexOf), signed = shared.signedIn, alone = at.filter((i) => !signed || !tags[i]), away = signed && shared.me?.access.away ? at.filter((i) => tags[i] && mayChange(i)) : [], some = (n: number) => (n === 1 ? '1 level' : `${n} levels`);
+    return [
+      { name: `Copy ${some(all.length)}`, run: () => copyAll(all) },
+      ...(signed && shared.me?.access.create && alone.length ? [{ name: `Share ${some(alone.length)}`, run: () => { alone.forEach((i) => shared.share(i)), menu(), void shared.now(); } }] : []),
+      ...(away.length ? [{ name: `Put ${some(away.length)} away`, apart: true, danger: true, sure: 'Really, for everyone?', run: () => putAway(...away) }] : []),
+      ...(alone.length && alone.length < levels.length ? [{ name: `Delete ${some(alone.length)}`, apart: !away.length, danger: true, sure: 'Really? It can\'t be undone', run: () => deleteAll(alone.map(idOf)) }] : []),
+    ];
+  }
+  /** One in a frame, as a big level takes a while. Then the copies are the ones that are chosen. */
+  async function copyAll(all: readonly string[]) {
+    const made: string[] = [];
+    for (const id of all) {
+      const i = indexOf(id);
+      if (i < 0) continue; // someone put it away meanwhile
+      made.push(copyOf(i)), (said = `Copying ${made.length} of ${all.length}…`), (undoing = undefined);
+      if (picks) $('menu').querySelector('.foot')!.innerHTML = menuFoot(menuNow());
+      await new Promise(requestAnimationFrame);
+    }
+    if (picks) picks = { ...none(), chosen: new Set(made) };
+    said = made.length === 1 ? '1 level is copied.' : `${made.length} levels are copied.`, keep(), sendSoon(), menusSoon();
+    if (!$('menu').hidden) menu();
+  }
+  function deleteAll(all: readonly string[]) {
+    const gone = new Set(all);
+    if (gone.has(idOf(open))) show(levels.findIndex((_, i) => !gone.has(idOf(i)))); // not one that goes next
+    for (const id of gone) { const i = indexOf(id); if (i >= 0 && levels.length > 1) shelf.remove(i); }
+    picks = undefined, (undoing = undefined), (said = gone.size === 1 ? '1 level is deleted.' : `${gone.size} levels are deleted.`), keep(), menusSoon(), menu();
+  }
+  sortable($('menu'), { along: (kind, id) => (kind === 'level' && picks?.chosen!.has(id) ? pickedLevels() : undefined), drop: (kind, id, to) => { if (kind === 'level') putIn(picks?.chosen!.has(id) ? pickedLevels() : [id], to.into ?? '', to); else if (to.by && folderOf(id)) moveFolder(id, to.by, to.after); } });
+  /** Takes all in a folder, or lets them go when they were. */
+  function chooseFolder(id: string) {
+    const its = new Set(folderOf(id)!.levels), all = allNow().filter((l) => its.has(l)), now = picks?.chosen ?? new Set<string>(), whole = all.length > 0 && all.every((l) => now.has(l));
+    chooseLevels({ ...(picks ?? none()), chosen: new Set(whole ? [...now].filter((l) => !its.has(l)) : [...now, ...all]) });
+  }
   function folderRows(id: string): Row[] {
     const f = folderOf(id)!, { list } = folders.now, i = list.indexOf(f);
     return [
       { name: 'New level in here', run: () => { (sizing = id), menu(); } },
       { name: 'Rename', run: () => { (naming = id), menu(); } },
+      ...(f.levels.length ? [{ name: 'Choose its levels', run: () => chooseFolder(id) }] : []),
       ...(i ? [{ name: 'Move up', run: () => moveFolder(id, list[i - 1].id) }] : []), ...(i < list.length - 1 ? [{ name: 'Move down', run: () => moveFolder(id, list[i + 1].id, true) }] : []),
       { name: 'Colour', apart: true, inks: COLOURS.map((colour) => ({ name: colour, ink: INKS[colour], on: colour === f.colour, run: () => arrange('', { do: 'folder', id, name: f.name, colour }) })), run() {} },
       { name: 'Remove the folder', apart: true, danger: true, run: () => arrange(f.levels.length ? `${f.name} is gone. Its levels are still here.` : `${f.name} is gone.`, { do: 'drop', id }) },
     ];
   }
-  function moveRows(id: string): Row[] {
-    const { list } = folders.now, was = list.find((f) => f.levels.includes(id));
+  function moveRows(all: readonly string[]): Row[] {
+    const { list } = folders.now, inIt = list.filter((f) => all.some((id) => f.levels.includes(id))), was = inIt.find((f) => all.every((id) => f.levels.includes(id)));
     return [
-      ...list.filter((f) => f !== was).map((f) => ({ name: f.name, icon: `<span class="ink" style="--mark:${INKS[f.colour]}">${FOLDER}</span>`, run: () => putIn(id, f.id) })),
-      { name: 'A new folder', apart: list.length > (was ? 1 : 0), run: () => newFolder(id) }, ...(was ? [{ name: 'Take it out of its folder', run: () => putIn(id, '') }] : []),
+      ...list.filter((f) => f !== was).map((f) => ({ name: f.name, icon: `<span class="ink" style="--mark:${INKS[f.colour]}">${FOLDER}</span>`, run: () => putIn(all, f.id) })),
+      { name: 'A new folder', apart: list.length > (was ? 1 : 0), run: () => newFolder(all) }, ...(inIt.length ? [{ name: all.length === 1 ? 'Take it out of its folder' : 'Take them out of their folders', run: () => putIn(all, '') }] : []),
     ];
   }
   /** What was typed as a name counts, also when the menu is closed on it. */
@@ -1919,12 +2007,13 @@ function run(art: Art) {
   /** What shows of the levels is as they are now. What is being typed is left alone. */
   function drawPops() { if (!$('menu').hidden && !naming && !more.open && !sorting()) menu(); if (!$('share').hidden) share(); }
   $('menu').addEventListener('toggle', (e) => { const d = e.target as HTMLDetailsElement, { fold } = d.dataset; if (fold) d.open ? unfolded.add(fold) : unfolded.delete(fold); }, true);
+  const mayChange = (i: number) => { const on = shared.listed(i); return i === open ? !doc.frozen : !(shared.signedIn && tags[i]) || (!!on?.mayEdit && !on.editing); };
   /** Everything that can be done with a level. `button`: where the menu for it opened. */
   function levelRows(i: number, button: HTMLElement): Row[] {
-    const now = i === open, t = shared.signedIn ? tags[i] : undefined, on = shared.listed(i), me = shared.me, may = now ? !doc.frozen : !t || (!!on?.mayEdit && !on.editing);
+    const now = i === open, t = shared.signedIn ? tags[i] : undefined, me = shared.me, may = mayChange(i);
     return [
       ...(now ? [{ name: 'Save now', keys: keys.first('save'), run: saveAsked }] : []),
-      { name: 'Move to a folder…', run: () => more.show(button, moveRows(idOf(i))) },
+      { name: 'Move to a folder…', run: () => more.show(button, moveRows([idOf(i)])) },
       ...(shared.signedIn && !t && me?.access.create ? [{ name: 'Share it', run: () => { shared.share(i), menu(), void shared.now(); } }] : []),
       { name: 'Rename', off: !may, run: () => { naming = idOf(i), menu(); } },
       ...(now && doc.whole.grid.w + doc.whole.grid.h < 2 * mostFor(doc.whole.look) ? [{ name: 'Make it bigger', off: doc.frozen, run: () => { closePops(), (o.settings = 'size'); if (indoors()) goOut(); openSide('level'); } }] : []),
@@ -1934,15 +2023,18 @@ function run(art: Art) {
       ...(t ? (me?.access.away && may ? [{ name: 'Put it away', apart: true, danger: true, sure: 'Really, for everyone?', run: () => putAway(i) }] : []) : levels.length > 1 ? [{ name: 'Delete it', apart: true, danger: true, sure: 'Really? It can\'t be undone', run: () => { shelf.remove(i), keep(), menu(); } }] : []),
     ];
   }
-  /** A copy lies beside the level it was made from. */
-  function copyLevel(i = open) {
+  /** A copy lies beside the level it was made from. Says what it is called in the folders. */
+  function copyOf(i: number) {
     const l = readLevel(writeLevel(levels[i])), f = folders.now.list.find((k) => k.levels.includes(idOf(i))), next = f?.levels[f.levels.indexOf(idOf(i)) + 1];
-    l.name = `${l.name.slice(0, 33)} (copy)`, add(l, true);
-    if (f) folders.take({ do: 'put', level: idOf(open), folder: f.id, ...(next ? { before: next } : {}) });
+    l.name = `${l.name.slice(0, 33)} (copy)`;
+    const id = idOf(newLevelAt(l, true));
+    if (f) folders.take({ do: 'put', level: id, folder: f.id, ...(next ? { before: next } : {}) });
+    return id;
   }
+  function copyLevel(i = open) { copyOf(i), show(levels.length - 1); }
   function older(i = open) { closePops(), projectBox.versions({ id: tags[i]!.id, name: levels[i].name }); }
   function toFile(i = open) { said = saveFile(levels[i]), (undoing = undefined); if (!$('menu').hidden) menu(); if (!$('share').hidden) share(); }
-  async function putAway(i: number) { undoing = undefined; try { await shared.do('POST', `levels/${tags[i]!.id}/away`, { away: true }); } catch (err) { said = (err as Error).message; } menu(); }
+  async function putAway(...some: number[]) { undoing = undefined; try { for (const id of some.map((i) => tags[i]!.id)) await shared.do('POST', `levels/${id}/away`, { away: true }); } catch (err) { said = (err as Error).message; } menu(); }
   function show(i: number) {
     pics.delete(idOf(open)); // it may have changed since
     doc.cancel();
@@ -1954,10 +2046,11 @@ function run(art: Art) {
     if (shared.signedIn) void shared.now();
   }
   /** `share`: it is for the shared project too, if this person may put levels there. */
-  function add(l: Level, share = false) { levels.push(l), tags.push(undefined), ids.push(newId()); if (share && shared.me?.access.create) shared.share(levels.length - 1); show(levels.length - 1); }
+  function newLevelAt(l: Level, share = false) { const i = levels.push(l) - 1; tags.push(undefined), ids.push(newId()); if (share && shared.me?.access.create) shared.share(i); return i; }
+  function add(l: Level, share = false) { show(newLevelAt(l, share)); }
   $('menu').addEventListener('input', (e) => {
     const { id } = e.target as Element;
-    if (id === 'lfind') return (query = (e.target as HTMLInputElement).value), ($('menu').querySelector('.levels')!.innerHTML = levelList(menuNow())), pictures();
+    if (id === 'lfind') return (query = (e.target as HTMLInputElement).value), ($('menu').querySelector('.levels')!.innerHTML = levelList(menuNow())), picks && chooseLevels(picks), pictures();
     if (id !== 'lname' || naming !== idOf(open)) return;
     doc.whole.name = (e.target as HTMLInputElement).value.trim() || 'Untitled';
     title(), edited();
@@ -1977,7 +2070,15 @@ function run(art: Art) {
     if (s) return void takeStep(s.dataset.step as Step);
     const b = (e.target as Element).closest<HTMLElement>('button[data-m]');
     if (!b) return;
-    const { m, v } = b.dataset;
+    const { m, v } = b.dataset, held = holds(e);
+    if (box.id === 'menu') {
+      if (m === 'open' && (picks || held.add || held.shift)) return chooseLevel(idOf(+v!), held);
+      if (m === 'fold' && (held.add || held.shift)) return chooseFolder(v!);
+      if (m === 'several') return chooseLevels(picks ? undefined : none());
+      if (m === 'every') return chooseAll();
+      if (m === 'movepicks') return more.show(b, moveRows(pickedLevels()));
+      if (m === 'morepicks') return more.show(b, pickRows());
+    }
     if (m === 'more') return more.show(b, levelRows(+v!, b));
     if (m === 'morefolder') return more.show(b, folderRows(v!));
     if (m === 'openmore') return more.show(b, [{ name: 'A level file', run: () => (store.pick ? void openFile(() => store.pick!()) : $('file').click()) }, { name: 'The sample level', run: () => { add(sampleLevel()), menu(); } }]);
@@ -2001,7 +2102,7 @@ function run(art: Art) {
     menu();
   });
   const POPS = { menu: 'lvl', share: 'sharebtn', plays: 'morebtn', views: 'viewbtn', find: 'findbtn' } as const;
-  function closePops() { more.close(), named(); for (const [id, button] of Object.entries(POPS)) ($(id).hidden = true), $(button).setAttribute('aria-expanded', 'false'); }
+  function closePops() { more.close(), named(), (picks = undefined); for (const [id, button] of Object.entries(POPS)) ($(id).hidden = true), $(button).setAttribute('aria-expanded', 'false'); }
   const popped = () => Object.keys(POPS).some((id) => !$(id).hidden);
   function pop(id: keyof typeof POPS, button: string, stays = false) {
     const show = stays || $(id).hidden;
@@ -2155,7 +2256,7 @@ function run(art: Art) {
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
     plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : false),
-    duplicate: () => { if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: () => { if (o.group.size) groupAct('group-less'); else removePicked(); },
+    duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
@@ -2172,6 +2273,8 @@ function run(art: Art) {
       if (DO[does]() !== false) e.preventDefault();
       return;
     }
+    if (e.key === 'Escape' && !drag && (picks || (stepsOn() && !popped()))) return e.preventDefault(), picks ? chooseLevels(undefined) : stepsAct('done');
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && !drag && (!$('menu').hidden || stepsOn())) return e.preventDefault(), $('menu').hidden ? stepsAct('every') : chooseAll();
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a' && o.mode === 'select' && !o.side && !drag) return e.preventDefault(), gather(seen());
     if (e.metaKey || e.ctrlKey) return;
     // These always do the same, so there is a way out and a way round whatever was chosen.

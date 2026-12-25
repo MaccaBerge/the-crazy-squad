@@ -38,7 +38,7 @@ Nothing that runs in a frame or a stroke may go through the whole level, which c
 - **Hits:** what people read about it. A change they will notice needs a release note ([notes/AGENTS.md](../../../notes/AGENTS.md)), shown by `src/editor/news.ts` from `build.json` and `notes.json`, which `desktop/pack.mjs` writes.
 - **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. `desktop/check.mjs` tries the built app out (`npm run check` in `desktop/`): it shares, paints, saves, reopens, plays, updates and goes back from a broken update, in a folder of its own. `SQUAD_PICTURES=<folder>` keeps pictures of the game too.
 - **Hits:** the buttons `desktop/check.mjs` clicks, by their `data-` names.
-- **Hits:** a list that people can put in order uses `sortable` (`sort.ts`), and keeps its buttons for moving up and down: a finger or the keys can't always drag.
+- **Hits:** a list that people can put in order uses `sortable` (`sort.ts`), and keeps its buttons for moving up and down: a finger or the keys can't always drag. Choosing several there goes by `listChoice.ts`, and `along` in `sortable` says which go together.
 - **Hits:** chosen shortcuts live under `localStorage` key `crazy-squad/editor-keys`, by the names in `LIST` (`shortcuts.ts`), also in the Mac app. Renaming a shortcut there forgets the keys chosen for it.
 - **Hits:** the Mac app's menus (`appMenu.ts`) use the same names, and `fromMenu` in `main.ts` does what is chosen there.
 - **Hits:** a new thing to place needs a home in `homeOf` (`tools.ts`), search words in `WORDS` (`find.ts`), its kind in `chipsOf` (`palette.ts`), and a line in `hasOffset` (`src/world/offGrid.ts`) if it can stand off the grid.

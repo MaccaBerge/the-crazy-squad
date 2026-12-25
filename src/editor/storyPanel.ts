@@ -5,7 +5,7 @@ import { gateRow, isDoor, isPuzzle, isStory, JOBS, LINE, numberOf, SIZES, SPEAKE
 import { seek } from '../world/rooms';
 import { CATALOGUE } from './tools';
 import { acts, card, heading, seg } from './widgets';
-import { esc } from './html';
+import { CTRL, esc } from './html';
 import { GRIP } from './sort';
 
 /** What a click on the level will answer: what a puzzle opens, where a step looks, which gate it opens, which puzzle or group starts the scene. */
@@ -56,7 +56,9 @@ const ABOUT: Record<string, string> = {
   crossing: 'Water that freezes into a path when a puzzle or a scene opens it.',
 };
 
-export function storyThing(l: Level, t: Thing, aim?: Aim): string {
+const chosenSteps = (n: number, all: number) => `<section class="chosenbar"><div class="told"><p role="status">${n === 1 ? '1 step' : `${n} steps`} chosen</p>${button('steps', 'every', n === all ? 'Choose none' : 'Choose all').replace('wide', 'wide small')}${button('steps', 'done', 'Done').replace('wide', 'wide small')}</div><div class="row">${button('steps', 'twice', 'Copy', n && all < STEPS ? '' : ' disabled')}${button('steps', 'drop', 'Remove', n ? '' : ' disabled')}</div></section>`;
+
+export function storyThing(l: Level, t: Thing, aim?: Aim, /** The steps that are chosen, while several can be. */ chosen?: ReadonlySet<string>): string {
   const { things } = l, need = unfinished(things, t, seek(l)), say = (id?: number) => { const on = things.find((o) => o.id === id); return on && id !== undefined ? esc(nameOf(things, on)) : ''; };
   const title = `<section>${heading(esc(nameOf(things, t)))}`;
   if (aim) return `${title}<p><b>${ASK[aim.what][0]}</b><br>${ASK[aim.what][1]}</p>${aim.what === 'opens' && t.opens?.length ? `<p>Chosen: ${t.opens.map(say).join(', ')}</p>` : ''}${button('aimed', '', aim.what === 'opens' ? 'Done' : 'Cancel')}</section>`;
@@ -84,13 +86,13 @@ export function storyThing(l: Level, t: Thing, aim?: Aim): string {
       wait: () => s.do === 'wait' ? seg(`secs:${i}`, s.s, WAITS.map((n) => [n, n === 1 ? '1 second' : `${n} s`]), 'How long') : '',
       shake: () => '',
     }[s.do]();
-    return `<li data-sort="step:${i}" data-name="${i + 1}. ${DOES[s.do]}"><div class="bar" data-grab>${steps.length > 1 ? GRIP : ''}<b>${i + 1}. ${DOES[s.do]}</b><span>${small('up', i, '<path d="m6 15 6-6 6 6"/>', 'Earlier', !i)}${small('down', i, '<path d="m6 9 6 6 6-6"/>', 'Later', i === steps.length - 1)}${small('drop', i, '<path d="m6 6 12 12M18 6 6 18"/>', 'Remove this step')}</span></div>${inside}</li>`;
+    return `<li data-sort="step:${i}" data-name="${i + 1}. ${DOES[s.do]}"><div class="bar" data-grab>${steps.length > 1 ? GRIP : ''}${chosen ? `<button class="tick" aria-pressed="${chosen.has(`${i}`)}" aria-label="Choose step ${i + 1}"></button>` : ''}<b>${i + 1}. ${DOES[s.do]}</b>${chosen ? '' : `<span>${small('up', i, '<path d="m6 15 6-6 6 6"/>', 'Earlier', !i)}${small('down', i, '<path d="m6 9 6 6 6-6"/>', 'Later', i === steps.length - 1)}${small('drop', i, '<path d="m6 6 12 12M18 6 6 18"/>', 'Remove this step')}</span>`}</div>${inside}</li>`;
   };
   return `${head}${note}<h3>Starts when</h3><select id="start" data-act="start" aria-label="Starts when">${Object.entries(WHEN).map(([k, [name]]) => `<option value="${k}"${k === start ? ' selected' : ''}>${name}</option>`).join('')}</select>`
     + (start === 'walk' ? seg('near', size, SIZES.map((n, i) => [n, ['Close', 'Near', 'Wide'][i]]), 'How close') : '')
     + (start === 'solved' ? `${puzzle === undefined ? '' : `<p>${say(puzzle)}</p>`}${button('aim', 'puzzle', puzzle === undefined ? 'Choose the puzzle' : 'Change')}`
       : start === 'beaten' ? `${group === undefined ? '' : `<p>${say(group)}</p>`}${button('aim', 'group', group === undefined ? 'Choose the group' : 'Change')}` : `<p>${WHEN[start][1]}</p>`)
-    + `</section><section><h3>What happens</h3>${steps.length ? `<ol class="steps">${steps.map(row).join('')}</ol>` : ''}`
-    + (steps.length < STEPS ? `<h3>Add</h3><div class="grid">${Object.entries(DOES).map(([k, name]) => button('add', k, k === 'open' ? 'Gate' : name)).join('')}</div>` : '')
-    + `</section><section>${button('watch', '', 'Watch this scene', steps.length ? '' : ' disabled')}</section>`;
+    + `</section><section><div class="told"><h3>What happens</h3>${steps.length > 1 && !chosen ? `<button class="wide small" data-act="steps" data-v="some" title="Or hold ${CTRL} or Shift and click them">Choose several</button>` : ''}</div>${steps.length ? `<ol class="steps">${steps.map(row).join('')}</ol>` : ''}`
+    + (chosen ? '' : steps.length < STEPS ? `<h3>Add</h3><div class="grid">${Object.entries(DOES).map(([k, name]) => button('add', k, k === 'open' ? 'Gate' : name)).join('')}</div>` : '')
+    + `</section>${chosen ? chosenSteps(chosen.size, steps.length) : ''}<section>${button('watch', '', 'Watch this scene', steps.length ? '' : ' disabled')}</section>`;
 }

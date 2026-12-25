@@ -41,6 +41,7 @@ import { allOf, CHIPS, latelyOf, LONG, shown, type Chip } from './palette';
 import { CATALOGUE, inCategory, nameFor, type Category, type Mode } from './tools';
 import { acts, card, fold, folded, heading, moved, seg, tabs, toggle } from './widgets';
 import { esc } from './html';
+import type { Choice } from './listChoice';
 
 export interface Options {
   mode: Mode;
@@ -58,6 +59,7 @@ export interface Options {
   chip: Chip; // which kind of thing Build and Nature show
   query: string; // what is searched for there
   lately: string[]; // what was placed last
+  steps?: { of: Thing; pick: Choice }; // the steps of a scene that are being chosen, by their number
   mini?: 'by hand' | 'while placing'; // the panel is folded to its title
   armed: boolean; // `thing` is in the hand: clicking the level puts it down
   aim?: Aim; // Story and Enemies: a click on the level answers this
@@ -201,7 +203,7 @@ export class Panel {
 
   /** The settings of the thing that is picked, whichever tool picked it. */
   private picked(o: Options, l: Level, picked: Thing) {
-    if (isStory(picked.kind)) return storyThing(l, picked, o.aim);
+    if (isStory(picked.kind)) return storyThing(l, picked, o.aim, o.steps?.of === picked ? o.steps.pick.chosen : undefined);
     if (isEnemy(picked.kind)) return enemyThing(l, picked, o.aim);
     if (isSecret(picked.kind)) return secretThing(l, picked);
     if (isAir(picked.kind)) return airPanel(picked);

@@ -2,11 +2,12 @@
 
 import { SAVE_FILE } from './store';
 import { PATH, STEPS, type Stage } from './review';
-import { esc } from './html';
+import { CTRL, esc } from './html';
 import type { Colour, Folder, Folders } from '../../server/folders';
 
 export const FOLDER = '<svg class="mark" viewBox="0 0 24 24"><path d="M3.5 7a2 2 0 0 1 2-2h4l2 2.5h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/></svg>';
 const CHEVRON = '<svg class="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>', FIND = '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>';
+const SEVERAL = '<svg viewBox="0 0 24 24"><path d="m3.5 7 2 2 3.5-4M3.5 16l2 2 3.5-4M13 7h7.5M13 16h7.5"/></svg>';
 const DOTS = '<svg viewBox="0 0 24 24"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', FILE = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>', PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg>';
 
 export interface LevelRow {
@@ -17,6 +18,7 @@ export interface MenuShows {
   rows: LevelRow[]; folders: Folders; /** Folders that are folded in. */ shut: ReadonlySet<string>; /** What is looked for. */ query: string; now: number;
   open: number; signedIn: boolean; /** May put levels in the shared project. */ mayShare: boolean;
   /** The id of the level or folder that gets a name. */ naming?: string; /** A new level gets its size, for this folder ('': for none). */ sizing?: string;
+  /** The levels that are chosen, by id, while several can be. */ picks?: ReadonlySet<string>;
   said: string; /** What was said can be taken back. */ undo: boolean;
   /** Levels of the game that are not in the list, by file. */ inGame: string[];
   away: { id: string; name: string }[]; mayBring: boolean; unread: string[];
@@ -41,6 +43,12 @@ export function sorted<T extends { id: string }>(rows: readonly T[], f: Folders)
   return { folders, loose: [...out(f.loose), ...all.values()] };
 }
 
+/** The levels by id as they stand in the menu. Without those that are folded in or not found, if `seen`. */
+export function inOrder(s: Pick<MenuShows, 'rows' | 'folders' | 'shut' | 'query'>, seen = false): string[] {
+  const { folders, loose } = sorted(s.rows, s.folders), q = s.query.trim().toLowerCase();
+  return [...folders, { id: '', rows: loose }].flatMap((f) => f.rows.filter((r) => !seen || (q ? r.name.toLowerCase().includes(q) : !s.shut.has(f.id))).map((r) => r.id));
+}
+
 /** The part of the menu that scrolls. Typing in the search field draws only this again. */
 export function levelList(s: MenuShows): string {
   const { folders, loose } = sorted(s.rows, s.folders), q = s.query.trim().toLowerCase();
@@ -48,7 +56,7 @@ export function levelList(s: MenuShows): string {
   const row = (r: LevelRow, where = '') => {
     if (r.id === s.naming) return name(r.name, 'Level name');
     const who = r.by && r.at !== undefined && !where ? ` · ${esc(r.by)}, ${ago(r.at, s.now)}` : '', small = `${where ? `${esc(where)} · ` : ''}${r.shared ? `<b style="--dot:${DOT[r.word] ?? '#8f8e8a'}">${esc(r.word)}</b>${who}` : s.signedIn ? 'Only on this Mac' : ''}`.replace(/ · $/, '');
-    return `<div class="lev"${r.i === s.open ? ' data-now' : ''}${q ? '' : ` data-sort="level:${r.id}"`} data-name="${esc(r.name)}"><button class="lv" data-m="open" data-v="${r.i}" data-grab aria-current="${r.i === s.open}"><canvas data-pic="${r.i}" width="128" height="80"></canvas><span>${esc(r.name)}${small && `<small>${small}</small>`}</span></button><button class="tiny" data-m="more" data-v="${r.i}" aria-label="More for ${esc(r.name)}" title="More for this level" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`;
+    return `<div class="lev"${r.i === s.open ? ' data-now' : ''}${q ? '' : ` data-sort="level:${r.id}"`} data-name="${esc(r.name)}"><button class="lv" data-m="open" data-v="${r.i}" data-grab aria-current="${r.i === s.open}"${s.picks ? ` aria-pressed="${s.picks.has(r.id)}"` : ''}><i class="tick"></i><canvas data-pic="${r.i}" width="128" height="80"></canvas><span>${esc(r.name)}${small && `<small>${small}</small>`}</span></button><button class="tiny" data-m="more" data-v="${r.i}" aria-label="More for ${esc(r.name)}" title="More for this level" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`;
   };
   if (q) {
     const hits = [...folders, { name: '', rows: loose }].flatMap((f) => f.rows.filter((r) => r.name.toLowerCase().includes(q)).map((r) => row(r, f.name)));
@@ -65,12 +73,23 @@ export function levelList(s: MenuShows): string {
     ${folds ? `<div class="folds">${folds}</div>` : ''}`;
 }
 
-export function levelMenu(s: MenuShows): string {
+/** What can be done, at the foot of the menu. */
+export function menuFoot(s: MenuShows): string {
+  const told = `<div class="told"><p id="said" role="status">${esc(s.said)}</p>${s.said && s.undo ? '<button class="wide small" data-m="undo">Undo</button>' : ''}</div>`;
+  if (s.picks) {
+    const n = s.picks.size, seen = inOrder(s, true), hidden = n - seen.filter((id) => s.picks!.has(id)).length, off = n ? '' : ' disabled';
+    return `${told}<div class="told"><p role="status">${n === 1 ? '1 level' : `${n} levels`} chosen${hidden ? `<small>${hidden} not in sight</small>` : ''}</p><button class="wide small" data-m="every">${seen.length && n - hidden === seen.length ? 'Choose none' : 'Choose all'}</button><button class="wide small" data-m="several">Done</button></div>
+    <div class="row"><button class="wide" data-m="movepicks" aria-haspopup="true" aria-expanded="false"${off}>Move to…</button><button class="wide" data-m="morepicks" aria-haspopup="true" aria-expanded="false"${off}>More…</button></div>`;
+  }
   const size = s.sizing === undefined ? '' : `<section><h3>How big?${s.sizing ? ` It goes in ${esc(s.folders.list.find((f) => f.id === s.sizing)?.name ?? '')}.` : ''}</h3><div class="seg wrap" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge'], [96, 'Giant'], [128, 'Enormous'], [256, 'Gigantic'], [512, 'Colossal']].map(([n, name]) => `<button data-m="new" data-v="${n}" title="${n} × ${n} tiles">${name}</button>`).join('')}</div><p>It can be made bigger later.</p></section>`;
-  return `<div class="find">${FIND}<input id="lfind" type="search" placeholder="Find a level" aria-label="Find a level" autocomplete="off" spellcheck="false" value="${esc(s.query)}"></div>
+  return `${told}${size}
+    <div class="row"><button class="wide" data-m="sizes" aria-pressed="${s.sizing !== undefined}">New level</button><button class="wide" data-m="newfolder">New folder</button><button class="wide" data-m="openmore" aria-haspopup="true" aria-expanded="false">Open…</button></div>`;
+}
+
+export function levelMenu(s: MenuShows): string {
+  return `<div class="find">${FIND}<input id="lfind" type="search" placeholder="Find a level" aria-label="Find a level" autocomplete="off" spellcheck="false" value="${esc(s.query)}"><button class="tiny" data-m="several" aria-pressed="${!!s.picks}" aria-label="Choose several" title="Choose several. Or hold ${CTRL} or Shift and click them">${SEVERAL}</button></div>
     <div class="levels">${levelList(s)}</div>
-    <div class="foot"><div class="told"><p id="said" role="status">${esc(s.said)}</p>${s.said && s.undo ? '<button class="wide small" data-m="undo">Undo</button>' : ''}</div>${size}
-    <div class="row"><button class="wide" data-m="sizes" aria-pressed="${s.sizing !== undefined}">New level</button><button class="wide" data-m="newfolder">New folder</button><button class="wide" data-m="openmore" aria-haspopup="true" aria-expanded="false">Open…</button></div></div>`;
+    <div class="foot">${menuFoot(s)}</div>`;
 }
 
 export interface ShareShows {

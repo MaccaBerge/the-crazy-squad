@@ -30,6 +30,19 @@ test('a step that is dragged lands beside the one it was let go on', () => {
   expect([order(0, 2, 1), order(0, 2, 0), order(3, 0, 0), order(3, 1, 1), order(1, 0, 1), order(1, 2, 0)]).toEqual(['2314', '2134', '4123', '1243', '1234', '1234']);
 });
 
+test('several steps are moved, copied and removed together, in the order they had', () => {
+  const after = (what: string, v = '') => {
+    scene.scene!.steps = [1, 2, 3, 4, 5].map((s) => ({ do: 'wait', s }));
+    storyAct(l, scene, what, v);
+    return steps().map((s) => (s.do === 'wait' ? s.s : 0)).join('');
+  };
+  expect([after('sort:0,2', '4 1'), after('sort:0,2', '3 0'), after('sort:3,4', '0 0'), after('sort:0,1', '1 1')]).toEqual(['24513', '21345', '45123', '12345']);
+  expect([after('drop:0,2,4'), after('twice:0,2')]).toEqual(['24', '1231345']);
+  scene.scene!.steps = Array.from({ length: 39 }, () => ({ do: 'wait', s: 1 }));
+  storyAct(l, scene, 'twice:0,1,2', '');
+  expect(steps()).toHaveLength(40);
+});
+
 test('a camera step asks where to look, and follows what is clicked', () => {
   const dog = place(l, 'bruiser', 9, 9) as Thing, aim = storyAct(l, scene, 'add', 'look')!;
   expect(aim).toEqual({ what: 'look', step: 0 });
