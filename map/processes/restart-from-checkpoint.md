@@ -21,10 +21,10 @@ A restart rebuilds the whole level, dogs included, rather than undoing changes, 
 
 ## Steps
 
-1. Entering a Checkpoint records a `Checkpoint`: `src/scenes/LevelScene.ts:651`; its shape: `src/world/zones.ts:21`.
-2. Pause, squad down or complete calls `restartRun(data)`. By default it keeps the checkpoint and the played cutscenes: `src/scenes/LevelScene.ts:189`.
-3. `init` takes the checkpoint and played list: `src/scenes/LevelScene.ts:171`.
-4. `create` spawns at the checkpoint with its active member, revives the downed at half health, and restores run time and reached flags: `src/scenes/LevelScene.ts:259`.
+1. Entering a Checkpoint records a `Checkpoint`: `src/scenes/LevelScene.ts#checkZones`; its shape: `src/world/zones.ts#Checkpoint`.
+2. Pause, squad down or complete calls `restartRun(data)`. By default it keeps the checkpoint and the played cutscenes: `src/scenes/LevelScene.ts#restartRun`.
+3. `init` takes the checkpoint and played list: `src/scenes/LevelScene.ts#init`.
+4. `create` spawns at the checkpoint with its active member, revives the downed at half health, and restores run time and reached flags: `src/scenes/LevelScene.ts#createIso`, on the older maps `src/scenes/LevelScene.ts#createTopDown`.
 
 ## If you change this
 

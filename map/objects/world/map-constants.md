@@ -18,12 +18,12 @@ Names here must match Tiled exactly, and `src/world/maps.test.ts` fails on any m
 
 ## Shape
 
-- `TILE = 16`: `src/world/constants.ts:3`
-- `TILE_LAYERS`, `COLLISION_LAYERS`, `MAP_LAYERS`: `src/world/constants.ts:6`
-- `ENTITY_TYPES` (PlayerSpawn, Dog, CameraPoint): `src/world/constants.ts:16`
-- `ZONE_TYPES` (Checkpoint, LevelExit, Trigger): `src/world/constants.ts:20`
-- `TILESETS`: `src/world/constants.ts:24`
-- `DEPTH`: `src/world/constants.ts:26`
+- `TILE = 16`: `src/world/constants.ts#TILE`
+- `TILE_LAYERS`, `COLLISION_LAYERS`, `MAP_LAYERS`: `src/world/constants.ts#TILE_LAYERS`
+- `ENTITY_TYPES` (PlayerSpawn, Dog, CameraPoint): `src/world/constants.ts#ENTITY_TYPES`
+- `ZONE_TYPES` (Checkpoint, LevelExit, Trigger): `src/world/constants.ts#ZONE_TYPES`
+- `TILESETS`: `src/world/constants.ts#TILESETS`
+- `DEPTH`: `src/world/constants.ts#DEPTH`
 
 ## Connected to
 
@@ -31,7 +31,7 @@ Names here must match Tiled exactly, and `src/world/maps.test.ts` fails on any m
 
 ## If you change this
 
-- **Hits:** a new entity class needs a factory in the level's `spawnEntities` call (`src/scenes/LevelScene.ts:228`); a new zone kind needs handling in `checkZones`. Renaming a name breaks every map that uses it.
+- **Hits:** a new entity class needs a factory in the level's `spawnEntities` call (`src/scenes/LevelScene.ts#createTopDown`); a new zone kind needs handling in `checkZones`. Renaming a name breaks every map that uses it.
 - **Does not hit:** saved progress.
 
 ## Surfaces

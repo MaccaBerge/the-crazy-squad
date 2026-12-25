@@ -15,4 +15,4 @@ Frontmatter:
 | `entity` | the owning file, from the repo root |
 | `description` | one line, shown in the cluster index |
 
-Citations are `path:line` from the repo root, in backticks. The **See** section links the source file.
+Citations are `path#name` from the repo root, in backticks: the function, method, class, type or constant to look for, such as `src/scenes/LevelScene.ts#checkZones`. No line numbers, because they are wrong after the next change to the file. `npm test` checks that each name is still there (`scripts/map.test.mjs`). The **See** section links the source file.

@@ -37,8 +37,9 @@ The filled-in brief for the `create-game-assets` skill (`.claude/skills/create-g
 
 ## Generation rules for this project
 
-- Generator: PixelLab, run on Marcus's Mac in `/Users/marcusberge/programming/crazy-squad-art`. Since 2026-12-20 Marcus lets us use credits freely to reach the best asset: retry and make variants as needed, and record every generation and the credits used in `results.json` (tilesets cost about 15 credits, objects 5 to 6).
-- Old maps: generate from the approved seed: pass the current base tile id (meadow grass `b4f5d145-2835-4a00-98c6-d69b78c9fd28`) so new transitions match it.
+- Marcus makes new art with ChatGPT and Codex, by the rules in the art kit. Claude writes the code: it does not generate art, and tells Marcus what is missing (decided 2026-12-23).
+- Old maps and the squad's sprites were made with PixelLab; what was generated is recorded in each `results.json`.
+- Old maps: their transitions were generated from one seed, the meadow grass base tile `b4f5d145-2835-4a00-98c6-d69b78c9fd28`.
 
 ## QA, per batch
 

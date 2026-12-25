@@ -18,10 +18,10 @@ Sheets and animation lists are built by `npm run art` into `public/assets/sprite
 
 ## Shape
 
-- `preloadSprites`, `createAnims`: `src/art/sprites.ts:8`, `src/art/sprites.ts:17`
-- `snapDir` (move to the nearest of 8), `sheetDir` (row and flip): `src/art/facing.ts:9`, `src/art/facing.ts:16`
-- `FRAME = 32`, `characterTexture`, `makePlaceholderTextures`: `src/art/placeholders.ts:4`, `src/art/placeholders.ts:17`, `src/art/placeholders.ts:20`
-- used in the level: `src/scenes/LevelScene.ts:776`; in the HUD portraits: `src/scenes/HudScene.ts:73`
+- `preloadSprites`, `createAnims`: `src/art/sprites.ts#preloadSprites`, `src/art/sprites.ts#createAnims`
+- `snapDir` (move to the nearest of 8), `sheetDir` (row and flip): `src/art/facing.ts#snapDir`, `src/art/facing.ts#sheetDir`
+- `FRAME = 32`, `characterTexture`, `makePlaceholderTextures`: `src/art/placeholders.ts#FRAME`, `src/art/placeholders.ts#characterTexture`, `src/art/placeholders.ts#makePlaceholderTextures`
+- used in the level: `src/scenes/LevelScene.ts#update`; in the HUD portraits: `src/scenes/HudScene.ts#create`
 - tests: `src/art/facing.test.ts`
 
 ## Connected to

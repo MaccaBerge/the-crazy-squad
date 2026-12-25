@@ -18,8 +18,8 @@ Input waits 300 ms, so the press that opened Credits doesn't close it.
 
 ## Shape
 
-- names: `src/scenes/CreditsScene.ts:16`
-- delayed input: `src/scenes/CreditsScene.ts:20`
+- names: `src/scenes/CreditsScene.ts#create`
+- delayed input: `src/scenes/CreditsScene.ts#create`
 
 ## Connected to
 

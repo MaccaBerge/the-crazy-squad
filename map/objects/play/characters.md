@@ -18,10 +18,10 @@ A character is data, not a class, so all four share one movement, combat and par
 
 ## Shape
 
-- `CharacterDef`: `src/characters/types.ts:6`
-- `SQUAD` order: `src/characters/index.ts:7`
-- Kristian: one heavy swing: `src/characters/kristian.ts:12`
-- Christian: the fastest mover (`speed: 1.3`, walk and sprint) with the smallest sprint bar (`stamina: 1`, the others 2.5), punch, punch, kick combo, and slow-mo on E (`cooldown: 15, duration: 10`): `src/characters/christian.ts:13`, `src/characters/christian.ts:20`
+- `CharacterDef`: `src/characters/types.ts#CharacterDef`
+- `SQUAD` order: `src/characters/index.ts#SQUAD`
+- Kristian: one heavy swing: `src/characters/kristian.ts#kristian`
+- Christian: the fastest mover (`speed: 1.3`, walk and sprint) with the smallest sprint bar (`stamina: 1`, the others 2.5), punch, punch, kick combo, and slow-mo on E (`cooldown: 15, duration: 10`): `src/characters/christian.ts#christian`, `src/characters/christian.ts#christian`
 - Marcus: blade combo, dash thrust, spin slash, guard, drones on E, `hack` (`src/characters/marcus.ts`); his blade timings are `BLADE` in `src/combat/blade.ts`
 - Kristian: wrench, scrap mini-gun on E, `repair`; Jonas: ice ball, deep freeze on E, `freeze`; Christian: `speed`
 - `verb`: the puzzle action each one works, see [puzzles](puzzles.md)
@@ -34,7 +34,7 @@ A character is data, not a class, so all four share one movement, combat and par
 
 ## If you change this
 
-- **Hits:** the run starts with the first member who has an `attack` (`src/scenes/LevelScene.ts:198`), so giving Marcus an attack changes who you start as. Reordering `SQUAD` changes keys 1–4 and the HUD order. `body` must fit through one-tile gaps.
+- **Hits:** the run starts with the first member who has an `attack` (`src/scenes/LevelScene.ts#create`), so giving Marcus an attack changes who you start as. Reordering `SQUAD` changes keys 1–4 and the HUD order. `body` must fit through one-tile gaps.
 - **Does not hit:** the save; it stores no character data.
 
 ## Surfaces

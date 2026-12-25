@@ -18,11 +18,11 @@ Health only decides what a hit does; whoever lands it handles knockback and flas
 
 ## Shape
 
-- `Health.take(damage, iframes)` returns the damage taken: `src/collision/hits.ts:27`
-- `protect` (safe time after swapping in): `src/collision/hits.ts:36`
-- `rectFree`, `SolidAt`: `src/collision/cornerAssist.ts:9`, `src/collision/cornerAssist.ts:6`
-- `cornerNudge`: `src/collision/cornerAssist.ts:20`
-- the squad gets hit in `hit()`: `src/scenes/LevelScene.ts:607`; corner assist runs in `step`: `src/scenes/LevelScene.ts:419`
+- `Health.take(damage, iframes)` returns the damage taken: `src/collision/hits.ts#take`
+- `protect` (safe time after swapping in): `src/collision/hits.ts#protect`
+- `rectFree`, `SolidAt`: `src/collision/cornerAssist.ts#rectFree`, `src/collision/cornerAssist.ts#SolidAt`
+- `cornerNudge`: `src/collision/cornerAssist.ts#cornerNudge`
+- the squad gets hit in `hit()`: `src/scenes/LevelScene.ts#hit`; corner assist runs in `step`: `src/scenes/LevelScene.ts#movePlayer`
 - tests: `src/collision/hits.test.ts`, `src/collision/cornerAssist.test.ts`
 
 ## Connected to

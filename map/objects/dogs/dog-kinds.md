@@ -18,10 +18,10 @@ A map can place a dog that doesn't fight, to show off its art. Dogs that fight a
 
 ## Shape
 
-- `DOG_KINDS`: heavy-gunner, k9-cop, long-shot, bruiser, mad-bomber: `src/dogs/dogs.ts:8`
-- `preloadDogs` (sheet plus `.anims.json` per kind): `src/dogs/dogs.ts:15`
-- `Dogs.add` (static body, faces you unless given a showcase animation): `src/dogs/dogs.ts:34`
-- the level picks: `ai: true` makes a `DogAI`, else `Dogs.add` with `anim` and `dir`: `src/scenes/LevelScene.ts:233`
+- `DOG_KINDS`: heavy-gunner, k9-cop, long-shot, bruiser, mad-bomber: `src/dogs/kinds.ts#DOG_KINDS`
+- `preloadDogs` (sheet plus `.anims.json` per kind): `src/dogs/dogs.ts#preloadDogs`
+- `Dogs.add` (static body, faces you unless given a showcase animation): `src/dogs/dogs.ts#add`
+- the level picks: `ai: true` makes a `DogAI`, else `Dogs.add` with `anim` and `dir`: `src/scenes/LevelScene.ts#createTopDown`
 - tests: `src/dogs/dogs.test.ts`
 
 ## Connected to
@@ -31,7 +31,7 @@ A map can place a dog that doesn't fight, to show off its art. Dogs that fight a
 
 ## If you change this
 
-- **Hits:** a new kind needs an entry in `BREEDS` (typed `Record<DogKind, Breed>`, so the type check catches it), sheets in `public/assets/dogs/`, and an art build entry. Standing dogs are added to the dogs' path grid as obstacles (`src/scenes/LevelScene.ts:284`).
+- **Hits:** a new kind needs an entry in `BREEDS` (typed `Record<DogKind, Breed>`, so the type check catches it), sheets in `public/assets/dogs/`, and an art build entry. Standing dogs are added to the dogs' path grid as obstacles (`src/scenes/LevelScene.ts#buildNav`).
 - **Does not hit:** the squad.
 
 ## Surfaces

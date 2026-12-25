@@ -18,10 +18,10 @@ Speeds are multipliers on the squad's walk tuning, like the squad's stats, so th
 
 ## Shape
 
-- `Breed`: `src/dogs/breeds.ts:6`
-- shared `brain` and `lunge` numbers: `src/dogs/breeds.ts:21`
-- `BREEDS`: `src/dogs/breeds.ts:24`
-- `animDir` (left-facing directions are mirrored right ones): `src/dogs/breeds.ts:41`
+- `Breed`: `src/dogs/breeds.ts#Breed`
+- shared `brain` and `lunge` numbers: `src/dogs/breeds.ts#brain`
+- `BREEDS`: `src/dogs/breeds.ts#BREEDS`
+- `animDir` (left-facing directions are mirrored right ones): `src/dogs/breeds.ts#ANIM_DIR`
 - tests: `src/dogs/breeds.test.ts`
 
 ## Connected to

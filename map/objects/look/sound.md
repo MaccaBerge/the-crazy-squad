@@ -18,13 +18,13 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 
 ## Shape
 
-- `SFX`, the effect names and when each plays: `src/audio/sound.ts:7`
-- `FILES`, found by a Vite glob: `src/audio/sound.ts:22`
-- `sfx`: `src/audio/sound.ts:34`
+- `SFX`, the effect names and when each plays: `src/audio/sound.ts#SFX`
+- `FILES`, found by a Vite glob: `src/audio/sound.ts#FILES`
+- `sfx`: `src/audio/sound.ts#sfx`
 - `playMusic` (same track keeps playing; no key is silence), `fetchSound`: `src/audio/sound.ts`
 - `Ambience`: one loop of each kind, its volume and side set every frame: `src/audio/ambience.ts`
 - `Soundscape`: what is heard where, without Phaser: `src/world/levelSound.ts`
-- the title plays silence, a level plays its `music`: `src/scenes/TitleScene.ts:25`, `src/scenes/LevelScene.ts:337`
+- the title plays silence, a level plays its `music`: `src/scenes/TitleScene.ts#create`, `src/scenes/LevelScene.ts#create`
 - a level's own `sound` (isometric levels) is used unless its entry in `LEVELS` names a `music`
 - tests: `src/world/levelSound.test.ts`, `src/audio/sound.test.ts` (every file is a known effect or a level's track)
 

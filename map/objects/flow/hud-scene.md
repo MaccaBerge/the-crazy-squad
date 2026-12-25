@@ -18,10 +18,10 @@ A separate scene never zooms or shakes with the level camera, so the panel stays
 
 ## Shape
 
-- `init({ party })`: `src/scenes/HudScene.ts:59`
-- one container pinned bottom-left: `src/scenes/HudScene.ts:63`
-- ability cooldown: `src/scenes/HudScene.ts:89`; health and down state per member: `src/scenes/HudScene.ts:97`
-- slow-mo screen-edge lightning: `src/scenes/HudScene.ts:108`
+- `init({ party })`: `src/scenes/HudScene.ts#init`
+- one container pinned bottom-left: `src/scenes/HudScene.ts#create`
+- ability cooldown: `src/scenes/HudScene.ts#update`; health and down state per member: `src/scenes/HudScene.ts#update`
+- slow-mo screen-edge lightning: `src/scenes/HudScene.ts#update`
 
 ## Connected to
 
@@ -30,7 +30,7 @@ A separate scene never zooms or shakes with the level camera, so the panel stays
 
 ## If you change this
 
-- **Hits:** the cutscene letterbox moves this scene's children and draws the skip note here (`src/scenes/LevelScene.ts:687`). Every overlay that leaves the level also stops `'hud'`.
+- **Hits:** the cutscene letterbox moves this scene's children and draws the skip note here (`src/scenes/LevelScene.ts#playSteps`). Every overlay that leaves the level also stops `'hud'`.
 - **Does not hit:** the level camera.
 
 ## Surfaces

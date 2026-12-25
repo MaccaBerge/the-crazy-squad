@@ -18,9 +18,9 @@ Layers are made by name, in a fixed order, so a map may leave out layers it does
 
 ## Shape
 
-- `preloadMap`: `src/world/loadMap.ts:5`
-- `loadMap` returns `{ map, layers, colliders }`: `src/world/loadMap.ts:11`
-- the level's `solid` test from the colliders: `src/scenes/LevelScene.ts:212`
+- `preloadMap`: `src/world/loadMap.ts#preloadMap`
+- `loadMap` returns `{ map, layers, colliders }`: `src/world/loadMap.ts#loadMap`
+- the level's `solid` test from the colliders: `src/scenes/LevelScene.ts#createTopDown`
 - map rules are checked in `src/world/maps.test.ts` (layer names, zones, triggers, one PlayerSpawn, trees, weather, hanging things)
 
 ## Connected to

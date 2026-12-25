@@ -18,11 +18,11 @@ Each reader keeps its own press edges, so the level and each menu can read the s
 
 ## Shape
 
-- button indices: `src/input/gamepad.ts:6`
-- `lastDevice` (pad or keyboard, for button prompts): `src/input/gamepad.ts:10`
-- `read()`: `src/input/gamepad.ts:24`
-- stick directions count past 0.5 (menus): `src/input/gamepad.ts:35`
-- `settle()`: `src/input/gamepad.ts:47`
+- button indices: `src/input/gamepad.ts#BUTTONS`
+- `lastDevice` (pad or keyboard, for button prompts): `src/input/gamepad.ts#lastDevice`
+- `read()`: `src/input/gamepad.ts#read`
+- stick directions count past 0.5 (menus): `src/input/gamepad.ts#read`
+- `settle()`: `src/input/gamepad.ts#settle`
 
 ## Connected to
 

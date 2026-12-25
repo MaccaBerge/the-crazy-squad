@@ -18,14 +18,14 @@ Every read and write is guarded, so blocked or broken storage only means the gam
 
 ## Shape
 
-- `SaveV1`: `completed[id] = { bestTime, collectibles }`, `unlocked`, `story`, `playTime`: `src/save/storage.ts:5`
-- `SettingsV1`: `shake`, `music`, `sfx` (0–10): `src/save/storage.ts:13`
-- keys `crazy-squad/save`, `crazy-squad/save.bak`, `crazy-squad/settings`: `src/save/storage.ts:15`
-- `migrate` (only v1 so far) and `validate`: `src/save/storage.ts:39`
-- `loadSave` falls back to the backup: `src/save/storage.ts:59`
-- `completeLevel` keeps the best time and unlocks `next`: `src/save/storage.ts:67`
-- `writeSave` backs up the old save only if it was valid: `src/save/storage.ts:77`
-- `settings` loads once at start: `src/save/storage.ts:106`
+- `SaveV1`: `completed[id] = { bestTime, collectibles }`, `unlocked`, `story`, `playTime`: `src/save/storage.ts#SaveV1`
+- `SettingsV1`: `shake`, `music`, `sfx` (0–10): `src/save/storage.ts#SettingsV1`
+- keys `crazy-squad/save`, `crazy-squad/save.bak`, `crazy-squad/settings`: `src/save/storage.ts#SAVE`
+- `migrate` (only v1 so far) and `validate`: `src/save/storage.ts#migrate`
+- `loadSave` falls back to the backup: `src/save/storage.ts#loadSave`
+- `completeLevel` keeps the best time and unlocks `next`: `src/save/storage.ts#completeLevel`
+- `writeSave` backs up the old save only if it was valid: `src/save/storage.ts#writeSave`
+- `settings` loads once at start: `src/save/storage.ts#settings`
 - tests: `src/save/storage.test.ts`
 
 ## Connected to

@@ -18,9 +18,9 @@ Everything loads up front, so no later screen waits. `?map=<key>` jumps straight
 
 ## Shape
 
-- `DEV_MAP` from the URL: `src/scenes/PreloadScene.ts:12`
-- loads every level's map, the squad, dogs, trees, sounds and the title art: `src/scenes/PreloadScene.ts:27`
-- builds the font and animations, then starts `'level'` (dev map) or `'title'`: `src/scenes/PreloadScene.ts:33`
+- `DEV_MAP` from the URL: `src/scenes/PreloadScene.ts#DEV_MAP`
+- loads every level's map, the squad, dogs, trees, sounds and the title art: `src/scenes/PreloadScene.ts#preload`
+- builds the font and animations, then starts `'level'` (dev map) or `'title'`: `src/scenes/PreloadScene.ts#create`
 
 ## Connected to
 

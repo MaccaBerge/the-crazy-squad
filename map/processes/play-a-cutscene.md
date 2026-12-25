@@ -21,11 +21,11 @@ While a cutscene plays the squad stands still, can't be hurt, dogs hold still an
 
 ## Steps
 
-1. `checkZones` finds a Trigger not in `played` (a `once: false` one re-arms when you leave): `src/scenes/LevelScene.ts:651`.
-2. `playCutscene`: look up `CUTSCENES[cutscene]`, clear swing, hurt and presses, stop the follow, `letterbox`, new `Runner`: `src/scenes/LevelScene.ts:675`.
-3. During it: empty input, dogs held still, no run time: `src/scenes/LevelScene.ts:365`, `src/scenes/LevelScene.ts:396`.
-4. `tickCutscene`: skip presses, `runner.tick`; when done, mark played, close the bars, clear presses: `src/scenes/LevelScene.ts:704`.
-5. A `back` step hands the camera back to the rig: `src/scenes/LevelScene.ts:697`.
+1. `checkZones` finds a Trigger not in `played` (a `once: false` one re-arms when you leave): `src/scenes/LevelScene.ts#checkZones`.
+2. `playCutscene`: look up `CUTSCENES[cutscene]`, clear swing, hurt and presses, stop the follow, `letterbox`, new `Runner`: `src/scenes/LevelScene.ts#playCutscene`, which hands the steps to `src/scenes/LevelScene.ts#playSteps`.
+3. During it: empty input, dogs held still, no run time: `src/scenes/LevelScene.ts#step`, `src/scenes/LevelScene.ts#stepDogs`.
+4. `tickCutscene`: skip presses, `runner.tick`; when done, mark played, close the bars, clear presses: `src/scenes/LevelScene.ts#tickCutscene`.
+5. A `back` step hands the camera back to the rig: `src/scenes/LevelScene.ts#playSteps`.
 
 Isometric levels differ in where the steps come from: `startScenes` in `LevelScene.ts` starts them, see [story](../objects/world/story.md).
 

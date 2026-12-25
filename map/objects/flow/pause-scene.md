@@ -18,9 +18,9 @@ It runs on top, so the level keeps its state underneath. The controls list is he
 
 ## Shape
 
-- resume stops this scene and resumes `'level'` and `'hud'`; Esc, B or P also resume: `src/scenes/PauseScene.ts:16`
-- the menu: `src/scenes/PauseScene.ts:17`
-- the controls text, written by hand: `src/scenes/PauseScene.ts:25`
+- resume stops this scene and resumes `'level'` and `'hud'`; Esc, B or P also resume: `src/scenes/PauseScene.ts#resume`
+- the menu: `src/scenes/PauseScene.ts#create`
+- the controls text, written by hand: `src/scenes/PauseScene.ts#create`
 
 ## Connected to
 
