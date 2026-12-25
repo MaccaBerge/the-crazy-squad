@@ -1,40 +1,27 @@
-// Water in a Painterly Twilight level: which sides of a tile have a bank, and the pictures for that. Phase 5I draws one river,
-// running south with a bank to its west and east. Those pictures are used as they are. A river running east takes them
-// mirrored, and a tile with banks on two sides or more takes each part from the picture of the nearest one. No Phaser.
+// Water in a Painterly Twilight level: how deep it is at every corner of a tile, and the picture for that. Codex drew one for each
+// way four corners can be deep, shallow or bank (art/codex/twilight-water), and art/packWater.mjs lays them out. No Phaser.
 
 import { isHole, tileAt, type IsoGrid } from '../iso';
 import { PASS } from './pack';
 
-const W = 1, E = 2, N = 4, S = 8;
 const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge' || isHole(t); }; // a river runs on past the edge of the map, and of the ground
 
-/** Which sides have a bank: 1 west, 2 east, 4 north, 8 south. */
-export const banksAt = (g: IsoGrid, x: number, y: number) => (wet(g, x - 1, y) ? 0 : W) | (wet(g, x + 1, y) ? 0 : E) | (wet(g, x, y - 1) ? 0 : N) | (wet(g, x, y + 1) ? 0 : S);
-/** Does the water run east rather than south here? Towards the side where it is longer. */
-export function runsEast(g: IsoGrid, x: number, y: number): boolean {
-  const run = (dx: number, dy: number) => { let n = 0; while (n < 8 && wet(g, x + dx * (n + 1), y + dy * (n + 1))) n++; return n; };
-  return run(1, 0) + run(-1, 0) > run(0, 1) + run(0, -1);
+/** At a corner: water that no bank is near, water beside one, or a corner of dry land. */
+export const DEEP = 0, SHALLOW = 1, BANK = 2;
+/** How deep the water is at the north, east, south and west corner of a tile. */
+export function depthsAt(g: IsoGrid, x: number, y: number): readonly [number, number, number, number] {
+  let dry = 0; // the 5 × 5 tiles round it, a bit each
+  for (let j = 0; j < 5; j++) for (let i = 0; i < 5; i++) if (!wet(g, x + i - 2, y + j - 2)) dry |= 1 << (j * 5 + i);
+  // A corner touches 2 × 2 of them, and has 4 × 4 round it.
+  const corner = (i: number, j: number) => { const k = j * 5 + i; return dry & (0b1100011 << (k + 6)) ? BANK : dry & (0b1111_01111_01111_01111 << k) ? SHALLOW : DEEP; };
+  return dry ? [corner(0, 0), corner(1, 0), corner(1, 1), corner(0, 1)] : [DEEP, DEEP, DEEP, DEEP];
 }
-/** The row of the water sheet for a tile, and the step it starts on. */
-export function waterAt(g: IsoGrid, x: number, y: number) {
-  const east = runsEast(g, x, y);
-  return { row: banksAt(g, x, y) + (east ? 16 : 0), phase: Math.floor((east ? x : y) / 3) * 3 % PASS.steps };
-}
-/** Banks that Phase 5I has its own picture for. */
-export const drawnBank = (row: number) => row === 0 || row === W || row === E;
-/** Banks in one of its pictures, mirrored. */
-export const mirroredBank = (row: number) => row === 16 || (row & 15) === N || (row & 15) === S;
 
-export const WATER = { w: 32 * PASS.steps, h: 16 * 32 } as const;
-/** The water sheet: a row for every set of banks, a column for every step. `from`: the pixels of `twilight-pass`. */
-export function paintWater(from: Uint8ClampedArray): Uint8ClampedArray<ArrayBuffer> {
-  const out = new Uint32Array(WATER.w * WATER.h), src = new Uint32Array(from.buffer, from.byteOffset, from.length / 4), wide = 32 * 32;
-  for (let row = 0; row < 32; row++) for (let step = 0; step < PASS.steps; step++) for (let y = 0; y < 16; y++) for (let x = 0; x < 32; x++) {
-    const u = y + x / 2 - 7.5, v = y - x / 2 + 8; // how far the pixel is from the west and the north side, 0 to 16
-    let lane = 1, mirror = row >= 16, near = Infinity;
-    for (const [side, far, l, m] of [[W, u, 0, false], [E, 16 - u, 2, false], [N, v, 0, true], [S, 16 - v, 2, true]] as const)
-      if (row & side && far < near) (near = far), (lane = l), (mirror = m);
-    out[(row * 16 + y) * WATER.w + step * 32 + x] = src[y * wide + (3 * step + lane) * 32 + (mirror ? 31 - x : x)];
-  }
-  return new Uint8ClampedArray(out.buffer);
+/** Where the picture for a tile is in the sheet. `shore`: some of the ground shows in it. `plain`: the same at every corner. `joined`: put together from other tiles. */
+export function waterAt(g: IsoGrid, x: number, y: number): { sx: number; sy: number; shore: boolean; plain: boolean; joined: boolean } {
+  const [n, e, s, w] = depthsAt(g, x, y), bank = [n, e, s, w].map((d) => d === BANK);
+  // Where a river is one tile wide both corners of a side are bank, and still the water runs on there.
+  const through = (a: number, b: number, dx: number, dy: number) => bank[a] && bank[b] && wet(g, x + dx, y + dy);
+  const row = (through(0, 3, -1, 0) ? 1 : 0) | (through(1, 2, 1, 0) ? 2 : 0) | (through(0, 1, 0, -1) ? 4 : 0) | (through(3, 2, 0, 1) ? 8 : 0);
+  return { sx: PASS.size * (n + 3 * e + 9 * s + 27 * w), sy: (PASS.size / 2) * row, shore: bank.includes(true), plain: n === e && e === s && s === w, joined: row > 0 || !bank.includes(false) };
 }

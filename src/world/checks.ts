@@ -13,7 +13,7 @@ import { CELLS } from './painterly/lampMap';
 import { flora, floats, isFlora, isSolidFlora, isUnknown, MISSING } from './painterly/pack';
 import { placed, touched } from './painterly/place';
 import { bridgeRunsNorth, findFalls } from './tileLook';
-import { banksAt, drawnBank, runsEast } from './painterly/river';
+import { waterAt } from './painterly/river';
 import { finish, type Slices } from '../slices';
 import { feetOf, standsInTheWay, type Finding, type Spot, type Way, type Why } from './way';
 
@@ -138,12 +138,12 @@ export function* closerSteps(l: Level, way: Way, routes: DogRoute[]): Slices<Fin
   if (cabin) tell(MISSING.cabin, 'art', [spot(cabin)]);
   return out;
 }
-/** Where a Painterly level shows a picture turned round or put together, until Phase 5I has one of its own. Not a fault of the level. */
+/** Where a Painterly level shows a picture turned round or put together, until there is one of its own. Not a fault of the level. */
 export function madeDo(g: IsoGrid): { banks: number; falls: number; bridges: number; stairs: number } {
   let banks = 0, bridges = 0, stairs = 0;
   g.tiles.forEach((t, i) => {
     const x = i % g.w, y = Math.floor(i / g.w);
-    if (t.water && (runsEast(g, x, y) || !drawnBank(banksAt(g, x, y)))) banks++;
+    if (t.water && waterAt(g, x, y).joined) banks++;
     if (t.ground === 'bridge' && bridgeRunsNorth(g, x, y)) bridges++;
     if (t.ramp === 'N') stairs++;
   });

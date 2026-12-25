@@ -9,7 +9,6 @@ import { PASS, SHEETS, SQUAD_64 } from './pack';
 import { GAP, PER_TILE, waterLine } from './puddles';
 import { CELLS, LampMap } from './lampMap';
 import { SQUARE, squaresIn, type Box, type Land } from './land';
-import { paintWater, WATER } from './river';
 import type { Air } from './sky';
 import { FLAT, type LandSheet, type Slab } from './slabs';
 
@@ -28,7 +27,7 @@ export interface Dot { x: number; y: number; w: number; h: number; c: number; a:
 export interface Run { depth: number; from: number; count: number; left: number; top: number; right: number; bottom: number }
 
 const SHEET_NUMBER: Record<LandSheet, number> = { 'terrain-0': 0, 'terrain-1': 1, 'twilight-pass': 2, water: 3 };
-const SIZES: Record<LandSheet, readonly [number, number]> = { 'terrain-0': SHEETS['terrain-0'], 'terrain-1': SHEETS['terrain-1'], 'twilight-pass': SHEETS['twilight-pass'], water: [WATER.w, WATER.h] };
+const SIZES: Record<LandSheet, readonly [number, number]> = { 'terrain-0': SHEETS['terrain-0'], 'terrain-1': SHEETS['terrain-1'], 'twilight-pass': SHEETS['twilight-pass'], water: SHEETS.water };
 const FLOATS = 12, SPRITES = 512;
 /** One square of the land, as the graphics card has it. */
 interface Square { mark: number; flat?: WebGLBuffer; count: number; /** What is raised, from the back: `verts` is all of it in one, `depth` and `tile` go slab by slab. */ verts: Float32Array; slabs: Slab[]; tallest: number }
@@ -96,16 +95,12 @@ export class Stage {
   private lit = false;
   runs: Run[] = [];
 
-  constructor(readonly gl: WebGLRenderingContext | WebGL2RenderingContext, pictures: Record<'terrain-0' | 'terrain-1' | 'twilight-pass', Picture>) {
+  constructor(readonly gl: WebGLRenderingContext | WebGL2RenderingContext, pictures: Record<LandSheet, Picture>) {
     this.scene = this.compile(SCENE_VERT, SCENE_FRAG);
     this.shade = this.compile(CAST_VERT, SHADE_FRAG);
     this.mirror = this.compile(CAST_VERT, MIRROR_FRAG);
     this.last = this.compile(FINAL_VERT, FINAL_FRAG);
-    const pass = document.createElement('canvas'), [w, h] = SHEETS['twilight-pass'];
-    (pass.width = w), (pass.height = h);
-    const ctx = pass.getContext('2d', { willReadFrequently: true })!;
-    ctx.drawImage(pictures['twilight-pass'], 0, 0);
-    this.sheets = [this.texture(pictures['terrain-0']), this.texture(pictures['terrain-1']), this.texture(pictures['twilight-pass']), this.texture(paintWater(ctx.getImageData(0, 0, w, h).data), WATER.w, WATER.h)];
+    this.sheets = [this.texture(pictures['terrain-0']), this.texture(pictures['terrain-1']), this.texture(pictures['twilight-pass']), this.texture(pictures.water)];
     this.squad = this.texture(squadTable(), 1024, 32);
     [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones] = Array.from({ length: 7 }, () => gl.createBuffer()!);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.full);

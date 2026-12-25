@@ -63,7 +63,7 @@ function meanOf(img: Picture, x: number, y: number, w: number, h: number): { col
 export function coloursOf(art: Art): Colours {
   const p = art.painterly, plants = new Map<Flora, { colour: Rgb; hides: number }>(), pass = (i: number) => meanOf(p['twilight-pass'], i * PASS.size, 0, PASS.size, PASS.size).colour;
   return {
-    soil: MATERIALS.map((_, m) => { const g = groundCut(m, m, m, m, 0); return meanOf(p[g.sheet], g.x, g.y, 32, 16).colour; }), water: pass(PASS.water + PASS.steps), bridge: pass(PASS.deck),
+    soil: MATERIALS.map((_, m) => { const g = groundCut(m, m, m, m, 0); return meanOf(p[g.sheet], g.x, g.y, 32, 16).colour; }), water: meanOf(p.water, 40 * PASS.size, 0, PASS.size, PASS.size / 2).colour, bridge: pass(PASS.deck),
     plant(a) {
       let had = plants.get(a);
       if (!had) { const cut = poseCut(a.id, 0), { colour, px } = meanOf(p.poses, cut.x, cut.y, cut.w, cut.h); plants.set(a, (had = { colour, hides: Math.min(0.85, px / 256 / Math.min(6, 1 + Math.floor((a.anchor[1] - a.bounds[1]) / 16))) })); }

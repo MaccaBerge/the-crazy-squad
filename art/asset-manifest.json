@@ -1488,6 +1488,38 @@
         "technical_checks_passed": true,
         "approved_by": "Marcus Linna Berge (brief of 2026-12-23)"
       }
+    },
+    {
+      "id": "painterly-water",
+      "role": "Water: deep, shallow and bank on every corner",
+      "path": "public/assets/iso/painterly/water.png",
+      "status": "in-testing",
+      "batch": "twilight water",
+      "technical": {
+        "dimensions": "2592x256",
+        "alpha": true,
+        "anchor": "src/world/painterly/river.ts",
+        "filtering": "nearest"
+      },
+      "visual_locks": [
+        "squad 64 palette",
+        "isometric 2:1"
+      ],
+      "source": {
+        "kind": "generated",
+        "url_or_tool": "twilight-water package, made with Codex and PixelLab",
+        "creator": "Codex for Marcus Linna Berge",
+        "created_at": "2026-12-25",
+        "license": "project-owned",
+        "attribution": "",
+        "prompt_or_source_record": "art/codex/twilight-water/source"
+      },
+      "verification": {
+        "native_scale_reviewed": true,
+        "in_engine_reviewed": true,
+        "technical_checks_passed": true,
+        "approved_by": ""
+      }
     }
   ]
 }

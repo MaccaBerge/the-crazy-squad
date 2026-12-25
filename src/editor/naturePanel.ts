@@ -88,7 +88,7 @@ export function drawGround(c: HTMLCanvasElement, art: Art, kind: Material | 'wat
   (c.width = 64), (c.height = 48);
   for (let y = -1; y < 5; y++) for (let x = -1; x < 5; x++) {
     const px = 16 + 16 * (x - y), py = -8 + 8 * (x + y), g = groundCut(m, m, m, m, (x * 3 + y * 5 + 8) % 8);
-    if (kind === 'water') ctx.drawImage(art.painterly.water, ((x + y + 2) % 8) * 32, 0, 32, 16, px, py, 32, 16);
+    if (kind === 'water') ctx.drawImage(art.painterly.water, x + y < 5 ? 40 * 32 : 0, 0, 32, 16, px, py, 32, 16);
     else ctx.drawImage(art.painterly[g.sheet], g.x, g.y, 32, 16, px, py, 32, 16);
   }
 }

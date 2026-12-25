@@ -193,6 +193,14 @@ void main() {
   vec4 c = sheet();
   if (c.a < 0.004) discard;
   float kind = vIs.y;
+  bool river = false;
+  if (kind > 1.5 && kind < 2.5) { // its alpha says what a px is: art/packWater.mjs
+    float is = floor(c.a * 255.0 + 0.5);
+    river = is > 251.0;
+    // Flecks come and go in slow patches. Every tile has the same ones, so all at once they would be a grid.
+    if (river && is < 254.0 && noise(floor(vAt) * vec2(0.055, 0.11) + vec2(uTime * 0.05, uTime * 0.09)) < 0.56) c.rgb = is > 252.5 ? vec3(13.0, 16.0, 52.0) / 255.0 : vec3(19.0, 99.0, 141.0) / 255.0;
+    c.a = 1.0;
+  }
   if (kind > 4.5) c.rgb = clamp(standing(c.rgb * 255.0, kind) / 255.0, 0.0, 1.0);
   else if (kind > 0.5) {
     vec2 at = floor(vAt) + 0.5;
@@ -204,7 +212,7 @@ void main() {
     vec4 seen = vec4(0.0);
     if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
     vec2 rain = vec2(0.0);
-    if (uRain.x > 0.0 && (level || (kind > 1.5 && kind < 2.5))) rain = landing(at, under > 0.0 || kind > 1.5);
+    if (uRain.x > 0.0 && (level || river)) rain = landing(at, under > 0.0 || kind > 1.5);
     if (under > 0.0) {
       sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + 0.5);
       vec2 m = (at + vec2(sway, 0.0) - uView.xy) / uView.zw;
@@ -217,7 +225,7 @@ void main() {
       if (g.w <= 0.0) break;
       if (abs(length((at - g.xy) * vec2(1.0, 2.0)) - g.z) < 1.0) rings = max(rings, g.w);
     }
-    if (kind > 1.5 && kind < 2.5) {
+    if (river) {
       float row = floor(at.y), wave = sin(row * 0.9 + uTime * 2.3) + sin(row * 0.37 - uTime * 1.6);
       vec2 m = (at + vec2(floor(wave * 1.2 + 0.5), 0.0) - uView.xy) / uView.zw;
       vec4 r = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
@@ -275,7 +283,7 @@ void main() {
       vec4 a = lampTexel(k), b = lampTexel(k + 1.0);
       float near = 1.0 - length(vec3(at.x - a.x, 2.0 * (at.y + z - a.y), 1.5 * (z - b.w))) / a.z;
       if (near > 0.0) lit = lamplight(lit, o, b.rgb, a.w * near * near * (3.0 - 2.0 * near));
-      if (under > 0.0 || (kind > 1.5 && kind < 2.5)) {
+      if (under > 0.0 || river) {
         vec2 d = vec2(at.x + sway - a.x, at.y - (a.y - z + b.w - z));
         glint += a.w * vec4(b.rgb, 1.0) * exp(-d.x * d.x / 16.0 - d.y * d.y / 500.0);
       }
@@ -299,7 +307,7 @@ void main() {
       if (lowAt(at - vec2(0.0, 1.0), z) < uRain.y) pool = lit * 0.45; // the far bank throws a line of shade
       else if (lowAt(at + vec2(0.0, 1.0), z) < uRain.y) pool = mix(pool, uSkyPale, 0.4); // the near edge catches the sky
       lit = pool;
-    } else if (kind > 1.5) { if (kind < 2.5 && uRain.x < 0.05) lit = mix(lit, vec3(144.0, 218.0, 254.0), 0.7 * starAt(at)); if (glint.a > 0.0) lit = mix(lit, glint.rgb / glint.a * 230.0, min(0.6, glint.a * 0.8)); }
+    } else if (kind > 1.5) { if (river && uRain.x < 0.05) lit = mix(lit, vec3(144.0, 218.0, 254.0), 0.7 * starAt(at)); if (glint.a > 0.0) lit = mix(lit, glint.rgb / glint.a * 230.0, min(0.6, glint.a * 0.8)); }
     else lit = mix(lit, uSkyPale, rain.y * 0.6);
     lit += mist * uAir.z * vec3(41.0, 48.0, 58.0);
     lit = mix(lit, uLift * 2.0 + uTint * 0.42 + vec3(20.0, 26.0, 44.0), min(0.7, deep * 0.6 * uAir.z));

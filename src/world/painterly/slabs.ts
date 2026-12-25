@@ -5,7 +5,7 @@
 import { TILE } from '../constants';
 import { project, sortKey, STEP, isHole, tileAt, type IsoGrid } from '../iso';
 import { bridgeRunsNorth, findFalls, type Fall } from '../tileLook';
-import { PASS } from './pack';
+import { PASS, variation } from './pack';
 import { ledgeMark } from './ledges';
 import { groundAt } from './soil';
 import { waterAt } from './river';
@@ -40,7 +40,7 @@ export interface Slab {
 
 /** Ground at height 0 lies under everything, in the order of the list. */
 export const FLAT = -Infinity;
-/** ms a step of the water and the falls stays. */
+/** ms a step of the falls stays. */
 export const WATER_MS = 105;
 
 /**
@@ -82,13 +82,12 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
       continue;
     }
     const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h) };
+    const ground = () => { const c = groundAt(g, x, y); out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 1, tile, ...flat }); };
     if (t.water || t.ground === 'bridge') {
-      const { row, phase } = waterAt(g, x, y);
-      out.push({ sheet: 'water', sx: 0, sy: 16 * row, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 2, tile, steps: PASS.steps, phase, ...flat });
-    } else {
-      const c = groundAt(g, x, y);
-      out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 1, tile, ...flat });
-    }
+      const { sx, sy, shore, plain } = waterAt(g, x, y);
+      if (shore) ground();
+      out.push({ sheet: 'water', sx, sy, w: S, h: S / 2, x: p.x - TILE, y: p.y, flip: plain && !shore && variation(x, y) > 3, kind: 2, tile, ...flat });
+    } else ground();
     if (t.h) faces(t.h - 1);
     const up = blocks.get(tile) ?? 0;
     if (up > t.h) {
@@ -114,5 +113,5 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
   return out;
 }
 
-/** Where a slab's picture is at a step of the water. */
+/** Where a slab's picture is at a step of the falls. */
 export const stepOf = (s: Slab, tick: number) => s.sx + (s.steps ? ((tick + s.phase!) % s.steps) * S : 0);
