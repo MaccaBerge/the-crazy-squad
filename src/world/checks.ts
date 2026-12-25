@@ -46,20 +46,26 @@ export function brokenStairs(g: IsoGrid): Spot[] {
 /** Everything solid that stands in a level, as the game knows it. */
 export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).flatMap((t) => feetOf(t).map((p) => ({ ...p, z: surfaceZ(l.grid, p.x, p.y), ...(isFlora(t.kind) ? { height: flora(t.kind).height } : t.kind === 'cabin' ? { height: 48 } : {}) })));
 
-/** `path` is empty when it never gets to the squad, or when it is so far away that it doesn't try. */
+/** `path` is empty when there is no way to the squad. `far`: it stands still until the squad comes nearer. */
 export interface DogRoute { dog: Thing; path: Vec[]; far?: boolean }
 const ASLEEP = 60; // tiles
-/** The way each dog would run to the squad's start, by the game's own path finding. */
+/** The way each dog would run to the squad's start, by the game's own path finding: one search from the start finds them all. */
 export const dogRoutes = (l: Level): DogRoute[] => finish(dogRouteSteps(l));
 export function* dogRouteSteps(l: Level): Slices<DogRoute[]> {
-  const start = l.things.find((t) => t.kind === 'start'), nav = new IsoNavigation(walls(l), trunksIn(l)), mid = (t: Thing) => ({ x: (t.x + 0.5) * TILE, y: (t.y + 0.5) * TILE });
+  const start = l.things.find((t) => t.kind === 'start'), dogs = l.things.filter((t) => isDog(t.kind)), mid = (t: Thing) => ({ x: (t.x + 0.5) * TILE, y: (t.y + 0.5) * TILE });
   const out: DogRoute[] = [];
-  if (start) for (const dog of l.things.filter((t) => isDog(t.kind))) {
+  if (!start || !dogs.length) return out;
+  const nav = new IsoNavigation(walls(l), trunksIn(l)), b = mid(start), flood = nav.flood(b);
+  for (const dog of dogs) {
     yield;
-    // From very far away no dog looks for the squad's start.
-    if (Math.hypot(dog.x - start.x, dog.y - start.y) > ASLEEP) { out.push({ dog, path: [], far: true }); continue; }
-    const a = mid(dog), b = mid(start);
-    out.push({ dog, path: nav.clear(a, b) ? [a, b] : ((p) => (p.length ? [a, ...p] : []))(nav.route(a, b)) });
+    const a = mid(dog), far = Math.hypot(dog.x - start.x, dog.y - start.y) > ASLEEP;
+    let path = [a, b];
+    if (!nav.clear(a, b)) {
+      let there: boolean | undefined;
+      while ((there = nav.reached(flood, a, 1000)) === undefined) yield;
+      path = there ? [a, ...nav.wayFrom(flood, a)] : [];
+    }
+    out.push({ dog, path, ...(far ? { far } : {}) });
   }
   return out;
 }

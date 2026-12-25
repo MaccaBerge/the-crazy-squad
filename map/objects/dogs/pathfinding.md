@@ -20,7 +20,8 @@ A* is enough for a few dogs, and paths are smoothed so dogs don't zigzag cell by
 
 - `src/ai/isoNavigation.ts` supplies the isometric A* edge check, full-footprint shortcuts, sight, melee lines and per-dog route cache. See `src/ai/isoNavigation.test.ts` for the generated map pursuits.
 
-- `findPath` (limit 4000 cells): `src/ai/path.ts:15`
+- `src/ai/flood.ts`: the search in isometric levels. It spreads out from the goal, so one search does for a pack, and it can stop and go on later. `IsoNavigation.hunt` shares it between dogs that chase, `route` is for one dog alone (last seen spot, patrol), and `tick` gives the pack 1000 tiles to look over in each physics step. Tests: `src/ai/flood.test.ts`
+- `findPath` is only for the older top-down maps (limit 4000 cells): `src/ai/path.ts:15`
 - `clearLine` (can a feet box slide straight): `src/ai/path.ts:53`
 - `lineOfSight` (a thin ray every 4 px): `src/ai/path.ts:66`
 - `separation`: `src/ai/separation.ts:6`
@@ -35,6 +36,8 @@ A* is enough for a few dogs, and paths are smoothed so dogs don't zigzag cell by
 ## If you change this
 
 - **Hits:** every fighting dog's movement and sight.
+- **Hits:** the editor's "How the dogs run" and the check for dogs that can't get out (`dogRouteSteps` in `src/world/checks.ts`), which use the same search.
+- **Watch out:** a shared search is used for a second or more after the land changed, longer if it is big.
 - **Does not hit:** the squad's collision, which is Arcade physics.
 
 ## Surfaces

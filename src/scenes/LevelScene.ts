@@ -853,6 +853,7 @@ export class LevelScene extends Phaser.Scene {
 
   private stepDogs(dt: number, s: Vec) {
     const nav = this.isoNav;
+    nav?.tick(dt);
     // Those in another room can't get to you, and those far off can't be seen: they stand still. One that hunts you keeps coming.
     const here = (d: DogAI) => !this.iso || (this.iso.placeOf(d.feet) === this.iso.placeOf(s) && (HUNTING.has(d.state) || Math.hypot(d.feet.x - s.x, d.feet.y - s.y) < FAR_OFF));
     for (const d of this.brains) if (!d.out && !here(d)) d.sprite.body.setVelocity(0);

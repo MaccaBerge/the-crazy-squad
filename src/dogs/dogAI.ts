@@ -208,7 +208,7 @@ export class DogAI {
     this.strolling = !!stroll;
     const heading = state === 'chase' && target ? slot ?? target : state === 'search' ? this.lastSeen : stroll;
     if (heading) {
-      const goal = this.pursuit ? this.pursuit.steer(feet, heading, dt) : this.steer(heading, dt);
+      const goal = this.pursuit ? this.pursuit.steer(feet, heading, dt, state === 'chase' ? target : undefined) : this.steer(heading, dt);
       const gx = goal.x - feet.x, gy = goal.y - feet.y, gd = Math.hypot(gx, gy);
       if (gd > 0.5) move = { x: gx / gd, y: gy / gd };
     } else {

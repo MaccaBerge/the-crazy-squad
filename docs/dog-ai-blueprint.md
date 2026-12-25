@@ -103,6 +103,7 @@ To stop the whole pack hitting you in the same instant, the **target holds a sma
 From the world blueprint's navigation grid (walkable cells per mover kind):
 - **A\*** for one dog or a few needing a path. It's recomputed at most a few times per second, and only when the target moved more than a tile or the dog got stuck.
 - **A flow field** once there are many dogs (around 15+): one grid of "which way to the character" computed a few times per second, and every dog just reads its cell. This is how swarm games handle hundreds of enemies cheaply. Since only one squad member is on the map, one flow field covers every dog.
+- **Built for isometric levels (2026-12-25):** dogs that chase share one search that spreads out from the squad member (`src/ai/flood.ts`). It has no limit, so a pack also finds a bridge far away. All dogs together look over 1000 tiles in a physics step at most, and a long search goes on in the next steps. When the squad moves a little, dogs far away keep to the search they have. With 12 dogs in hilly test levels the worst step went from 16 to 40 ms down to 5 to 7 ms (in the cloud, not on a Mac).
 - **Path smoothing:** skip waypoints when there's a straight line, so dogs don't zigzag cell by cell.
 - **Special movement** for breeds, like a dachshund squeezing through `SmallGap` tiles, uses a different mover kind with its own walkable grid.
 

@@ -26,6 +26,8 @@ const tools = async (size, lamps, over) => {
   const grown = g.scatter(part.grid, { ...g.DEFAULT_GROVE, solids: true, density: 200 }, part.grid.tiles.keys(), { standing: [], taken, guarded: taken });
   Object.assign(l.things[0], { x: size >> 1, y: 16 });
   for (let y = 0; y < size; y += one) for (let x = 0; x < size; x += one) for (const t of grown) l.things.push({ ...t, x: t.x + x, y: t.y + y });
+  // A dog on every 1000th tile or so, up to 300 of them, where there is grass.
+  if (over === 'dogs') for (let n = 0, id = 1; n < Math.min(300, Math.ceil(size * size / 1000)); n++) { const k = Math.imul(n + 1, 2654435761) >>> 0, x = k % size, y = (k >>> 10) % size; if (m.tiles[y * size + x].ground === 'grass') l.things.push({ kind: 'bruiser', x, y, id: 1e6 + id++ }); }
   if (lamps !== undefined) {
     l.light = { ...l.light, time: 23, moves: false }, l.things = l.things.filter((t) => t.kind === 'start');
     // Evenly over the screen, where a tile is 32 px wide and 16 high. The checks count what a view of 650 × 450 px holds.

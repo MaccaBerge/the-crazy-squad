@@ -5,7 +5,7 @@
 import { IsoNavigation } from '../ai/isoNavigation';
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, STEP, surfaceZ, tileAt, type IsoTile } from '../world/iso';
+import { project, STEP, tileAt, type IsoTile } from '../world/iso';
 import { tilesIn } from '../world/near';
 import { finish, type Slices } from '../slices';
 import { closerSteps, dogRouteSteps, madeDo, trunksIn, type DogRoute } from '../world/checks';
@@ -13,6 +13,7 @@ import { walls, type Level } from '../world/levelFile';
 import { standsInTheWay, surveySteps, type Way } from '../world/way';
 import { linesIn, linesOf, partOf, type Lines } from './blockLines';
 import type { Camera } from './camera';
+import { dogLines, dogPath, type DogLines } from './dogLines';
 import type { Item } from './picture';
 import { findingsList } from './wayView';
 import { esc } from './storyPanel';
@@ -22,10 +23,10 @@ export const VIEWS = { way: 'Where the squad can walk', feet: 'What blocks', ord
 export type CheckView = keyof typeof VIEWS;
 const ABOUT: Record<CheckView, string> = {
   way: '', feet: 'Red is where nobody can put their feet. The yellow line is the edge of what is in the way.', order: 'Everything is drawn in the order of its number, from the dot at its foot. The highest is in front.',
-  height: 'How many steps up the land is. Lines show edges that need stairs.', dogs: 'How each dog would run to the start, past everything in its way.',
+  height: 'How many steps up the land is. Lines show edges that need stairs.', dogs: 'How each dog would run to the start, past everything in its way. In the game a dog sets off when it notices the squad.',
 };
 
-export interface Checked { way: Way; routes: DogRoute[]; level: Level; feet?: { nav: IsoNavigation; lines: Lines; bits: Map<number, number> } }
+export interface Checked { way: Way; routes: DogRoute[]; level: Level; dogs?: DogLines; feet?: { nav: IsoNavigation; lines: Lines; bits: Map<number, number> } }
 /** Everything that is wrong with a level: what stops the squad first. */
 export function* checkSteps(l: Level): Slices<Checked> {
   const way = yield* surveySteps(l), routes = yield* dogRouteSteps(l), more = yield* closerSteps(l, way, routes);
@@ -80,12 +81,16 @@ export function drawCheck(ctx: CanvasRenderingContext2D, c: Checked, view: Exclu
       text(String(n), x, y - 7 * dpr, 12, '#ffd75e');
     }
   }
-  if (view === 'dogs') for (const { dog, path, far } of c.routes) {
-    const line = new Path2D(), here = at((dog.x + 0.5) * TILE, (dog.y + 0.5) * TILE, tileAt(g, dog.x, dog.y)!.h * STEP);
-    path.forEach((p, i) => { const q = at(p.x, p.y, surfaceZ(g, p.x, p.y)); if (i) line.lineTo(...q); else line.moveTo(...q); });
-    ctx.lineJoin = 'round', ctx.setLineDash([7 * dpr, 5 * dpr]);
+  if (view === 'dogs') {
+    const line = dogPath((c.dogs ??= dogLines(c.routes, g)), partOf(origin, s, cam.w, cam.h), origin, s);
+    ctx.lineJoin = 'round';
+    if (s >= 0.4) ctx.setLineDash([7 * dpr, 5 * dpr]); // from far out dashes only cost time
     for (const [colour, width] of [[DARK, 5], ['#ff9d6a', 2.5]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * dpr), ctx.stroke(line);
     ctx.setLineDash([]), (ctx.lineJoin = 'miter');
-    if (!path.length) text(far ? 'Far away' : 'No way', here[0], here[1] + 16 * dpr, 13, RED);
+    for (const { dog, path } of c.routes) {
+      if (path.length) continue;
+      const here = at((dog.x + 0.5) * TILE, (dog.y + 0.5) * TILE, tileAt(g, dog.x, dog.y)!.h * STEP);
+      if (seen(here)) text('No way', here[0], here[1] + 16 * dpr, 13, RED);
+    }
   }
 }
