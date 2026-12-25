@@ -20,6 +20,7 @@ import { report, type Pixels } from '../library/picture';
 import { pictureOf } from '../library/pictures';
 import type { Art } from './art';
 import type { Hub } from './github';
+import { download } from './store';
 import { artHint, EFFECT_NAMES, shapesIn, effectsIn, esc, GROUP_LISTS, GROUP_NAMES, floorsIn, lightsIn, many, masksIn, pasting, sectionOf, sections, type Flag, type Part, type Section, type Shown } from './artForm';
 import { type MoreMenu, type Row } from './chrome';
 import { hintHtml } from './hint';
@@ -933,8 +934,4 @@ const copy = async (text: string) => {
     if (!done) throw new Error('It could not be copied.');
   }
 };
-function save(bytes: Uint8Array<ArrayBuffer>, name: string) {
-  const a = document.createElement('a');
-  (a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }))), (a.download = name), a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-}
+const save = (bytes: Uint8Array<ArrayBuffer>, name: string) => download(new Blob([bytes], { type: 'application/zip' }), name);

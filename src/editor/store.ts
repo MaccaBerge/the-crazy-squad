@@ -1,5 +1,5 @@
-// Where levels live. Everything is kept in this browser as you work; a finished level becomes a file, written straight
-// into the game when the editor runs from the dev server, downloaded otherwise. The Mac app has its own (desktop.ts).
+// Where levels live. Everything is kept in this browser as you work; a level can be saved as
+// a file from every editor. The dev server can also write it straight into the game, and the Mac app has its own (desktop.ts).
 
 import { fromIsoLevel, newPainterly, readLevel, writeLevel, type Level, type LevelFile } from '../world/levelFile';
 import { readStamp, writeStamp, type Stamp } from './area';
@@ -18,14 +18,31 @@ export function levelText(l: Level): string {
   return body.replace('"@"', things.length ? `[\n${things.map((t) => '    ' + JSON.stringify(t)).join(',\n')}\n  ]` : '[]') + '\n';
 }
 
+/** Saves the level as a file, wherever the person wants it. The same in every editor, signed in or not. */
+export const SAVE_FILE = 'Save a copy as a file';
+export function saveFile(l: Level): string {
+  const name = `${slug(l.name)}.json`;
+  download(new Blob([levelText(l)], { type: 'application/json' }), name);
+  return `The copy is called ${name}.`; // the app asks where to put it, a browser may not, and neither tells the page
+}
+export function download(file: Blob, name: string) {
+  const a = document.createElement('a');
+  (a.href = URL.createObjectURL(file)), (a.download = name), a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 60_000);
+}
+
+export interface OtherPlace {
+  name: string; about: string; button: string;
+  /** Resolves to where it went, in words. */
+  save(l: Level): Promise<string>;
+}
 export interface LevelStore {
   /** The levels being worked on, the areas saved to use again, and beside each level what ties it to the shared project. */
   onPacked?: () => void;
   load(): { levels: Level[]; open: number; stamps: Stamp[]; tags: (Tag | undefined)[] };
   save(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[]): void;
-  /** Hands over a finished level. Resolves to where it went, in words. */
-  deliver(l: Level): Promise<string>;
-  readonly deliverLabel: string;
+  /** One more place this editor can put a level, for Settings. */
+  readonly other?: OtherPlace;
   /** The text of a level file the person picks. Without it, the browser's own file chooser is used. */
   pick?(): Promise<string | undefined>;
 }
@@ -92,20 +109,13 @@ export class BrowserStore implements LevelStore {
     this.storage.setItem(KEY, `{"levels":[${all}],${JSON.stringify({ open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}), ...(tags.some(Boolean) ? { shared: levels.map((_, i) => tags[i] ?? null) } : {}) }).slice(1)}`);
   }
 
-  get deliverLabel(): string { return this.inGame ? 'Save into the game' : 'Download level file'; }
-
-  async deliver(l: Level) {
-    const name = `${slug(l.name)}.json`, text = levelText(l);
-    if (this.inGame) {
-      const res = await fetch(`/__levels/${name}`, { method: 'PUT', body: text, headers: { 'Content-Type': 'application/json' } });
-      if (!res.ok) throw new Error(await res.text() || 'The game folder could not be written.');
-      return `Saved as public/assets/levels/${name}.`;
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
-    a.download = name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
-    return `Downloaded ${name}.`;
+  get other(): OtherPlace | undefined {
+    return this.inGame ? { name: 'The game on this computer', about: 'Writes the open level into public/assets/levels', button: 'Save into the game', save: intoGame } : undefined;
   }
+}
+
+async function intoGame(l: Level) {
+  const name = `${slug(l.name)}.json`, res = await fetch(`/__levels/${name}`, { method: 'PUT', body: levelText(l), headers: { 'Content-Type': 'application/json' } });
+  if (!res.ok) throw new Error(await res.text() || 'The game folder could not be written.');
+  return `Saved as public/assets/levels/${name}.`;
 }

@@ -23,7 +23,7 @@ test('only a level that is only here can be shared, by someone who may', () => {
 });
 
 const me: Me = { id: 'admin', name: 'Marcus', role: 'admin', access: FULL }, listed = { id: 'aaaaaaaa', name: 'Mill', version: 1, by: 'Marcus', at: 0, away: false, mayEdit: true };
-const share: ShareShows = { name: 'Mill', state: 'shared', joinable: true, mayShare: true, at: 0, word: 'Building', stage: stageOf(listed, me), busy: false, replacing: false, others: [], deliver: 'Save', said: '' };
+const share: ShareShows = { name: 'Mill', state: 'shared', joinable: true, mayShare: true, at: 0, word: 'Building', stage: stageOf(listed, me), busy: false, replacing: false, others: [], said: '' };
 test('Share has one green button, or none', () => {
   const green = (s: ShareShows) => sharePanel(s).match(/class="wide go"/g)?.length ?? 0;
   expect(green(share)).toBe(1);
