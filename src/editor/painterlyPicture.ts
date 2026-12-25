@@ -237,7 +237,10 @@ export class PainterlyScreen {
   /** Paints this part of the level, one px for each px of the level. `stage.finish` puts it somewhere. */
   compose(view: View, l: Level, items: readonly Item[], key: string, s: Showing, given?: Places) {
     const { stage } = this;
-    if (this.land?.key !== key || this.land.of !== l || (given && this.land.places !== given)) (this.land = { key, of: l, places: given ?? new Places(l) }), stage.setLand(new LiveLand(l.grid));
+    if (this.land?.key !== key || this.land.of !== l || (given && this.land.places !== given)) {
+      const same = this.land?.of === l;
+      (this.land = { key, of: l, places: given ?? new Places(l) }), stage.setLand(new LiveLand(l.grid), same);
+    }
     const { places } = this.land;
     const sky = s.sky ?? skyOf(l.weather), { cloud } = sky, rain = s.lit ? sky.rain : 0, pool = s.lit && sky.pool > 0.02 ? sky.pool : 0;
     stage.look(view, pool);

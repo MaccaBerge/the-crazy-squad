@@ -1,0 +1,47 @@
+// Edges that nobody would see: land that drops away up the screen, to the north or the west, has its wall on the far side. The
+// ground looks the same at every height, so a Painterly level shows such an edge itself: a thin light rim on top, and shade on
+// the lower ground behind it. The shade doesn't follow the sun. A real shadow would fall towards the viewer, or lie hidden
+// behind the ledge at every hour of the clock. glsl.ts draws both, from the map of heights that stage.ts keeps. No Phaser.
+
+import { TILE } from '../constants';
+import { isHole, tileAt, type IsoGrid } from '../iso';
+
+/** World px that the shade reaches past what the ledge hides, along each side of a tile: the dark part, and all of it. */
+export const SHADE = { near: 10, far: 29 } as const;
+/** World px between two looks towards the viewer. */
+export const LOOK = 4;
+/** What `kind` of a slab gets more for each step (slabs.ts), so the shader leaves all other ground alone. */
+export const MARK = 0.05;
+
+/** How high the land is with a cracked wall or a false cliff on it, in levels. -1 where there is none. */
+export function landHigh(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number): number {
+  const t = tileAt(g, x, y);
+  return !t || isHole(t) ? -1 : Math.max(t.h, blocks.get(y * g.w + x) ?? 0);
+}
+
+/** True for the top of an edge that faces away: the ground up the screen from it is lower. `h`: another height than the tile's own. */
+export const isRim = (g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)) =>
+  [landHigh(g, blocks, x - 1, y), landHigh(g, blocks, x, y - 1)].some((n) => n >= 0 && n < h);
+
+/** How many steps higher the land is whose shade can reach this tile. 0 for none. */
+export function shadeOn(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)): number {
+  let most = 0;
+  // Straight towards the viewer. A step hides as much ground behind it as it is high, one tile.
+  for (let d = 0; d <= 9; d++) for (const [i, j] of [[d, d], [d + 1, d], [d, d + 1]]) {
+    const drop = landHigh(g, blocks, x + i, y + j) - h;
+    if (drop > most && d * TILE < drop * TILE + SHADE.far) most = drop;
+  }
+  return most;
+}
+
+/** The part of `kind` that says so: 0 for ground with no such edge near it. */
+export function ledgeMark(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h?: number): number {
+  const shade = shadeOn(g, blocks, x, y, h);
+  return shade || isRim(g, blocks, x, y, h) ? MARK * (shade + 1) : 0;
+}
+
+/** Where a plant would cover the edge: on its rim, and right behind it. */
+export const coversEdge = (g: IsoGrid, x: number, y: number): boolean => {
+  const h = tileAt(g, x, y)?.h ?? 0, high = (i: number, j: number) => tileAt(g, x + i, y + j)?.h ?? h;
+  return [[-1, 0], [0, -1], [-1, -1]].some(([i, j]) => high(i, j) < h) || [[1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [2, 2]].some(([i, j]) => high(i, j) > h);
+};

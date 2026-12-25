@@ -9,6 +9,7 @@ import { isSound } from '../world/levelSound';
 import { isAir } from '../world/painterly/air';
 import { DEFAULT_GROVE, type GroveLook } from '../world/painterly/groves';
 import { flora, floats, isFlora, isUnknown } from '../world/painterly/pack';
+import { coversEdge } from '../world/painterly/ledges';
 import { newSoil } from '../world/painterly/soil';
 import { isBlock } from '../world/secrets';
 import { joinUp, places } from './links';
@@ -180,7 +181,7 @@ export function* landSteps(l: Level, look: LandLook, cells?: ReadonlySet<number>
   const beside = marks.length ? (yield* spread(w, h, marks, 2)).far : undefined, thick: number[] = [], light: number[] = [], bank: number[] = [];
   for (let k = 0; k < size; k++) {
     const t = tiles[k];
-    if (!free[k] || t.water || t.ramp || t.ground === 'bridge' || isHole(t)) continue;
+    if (!free[k] || t.water || t.ramp || t.ground === 'bridge' || isHole(t) || coversEdge(grid, k % w, Math.floor(k / w))) continue; // nothing grows over an edge that is hard to see as it is
     if (glade[k] || (beside && beside[k] <= 1)) light.push(k); else if (toWater[k] <= 2) bank.push(k); else thick.push(k);
   }
   const usual: GroveLook = { ...DEFAULT_GROVE, seed: seed % 10000 }, dense = (much: number) => Math.max(10, Math.min(300, Math.round(much / 5) * 5));

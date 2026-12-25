@@ -88,6 +88,7 @@ export function* route(w: number, h: number, from: number, to: (k: number) => bo
 }
 
 const WIDE = 3; // tiles a step of a hill is wide at least, so stairs fit and the squad can fight there
+const BACK = 20; // tiles a hill takes at least to go down one step on its far side, where nobody sees the wall
 const LEAST = 16; // tiles: smaller hills and hollows are smoothed away
 
 /** Square areas grown or shrunk by `r` tiles. What lies outside counts as `edge`. */
@@ -139,6 +140,15 @@ export function* shapeLand(ask: Ask): Slices<Land> {
       // High land lies up the screen, where it hides nothing and its stairs face the viewer.
       const tilt = (0.5 - (x + y) / (w + h)) * 0.42, v = base - 0.3 + steps * clamp((flow(x, y, scale, seed, 1) - 0.34) / 0.42 + tilt, 0, 1);
       want[k] = near ? ask.height[near.whose[k]] + (v - ask.height[near.whose[k]]) * ease(Math.min(1, near.far[k] / blend)) : v;
+    }
+  }
+  // The far side of a hill goes down slowly, so hidden edges never lie close behind each other. The near side is as steep as it was.
+  for (let y = h - 1; y >= 0; y--) {
+    if (y % 32 === 31) yield;
+    for (let x = w - 1; x >= 0; x--) {
+      const k = at(x, y);
+      if (!free[k] || (near && near.far[k] <= blend)) continue;
+      for (const n of [x + 1 < w ? k + 1 : -1, y + 1 < h ? k + w : -1]) if (n >= 0 && free[n]) want[k] = Math.max(want[k], want[n] - 1 / BACK);
     }
   }
   // What has to stand level gets the height that is usual there.

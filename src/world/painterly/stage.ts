@@ -8,7 +8,7 @@ import { CAST_VERT, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, SCENE_FRAG, SCEN
 import { PASS, SHEETS, SQUAD_64 } from './pack';
 import { GAP, PER_TILE, waterLine } from './puddles';
 import { CELLS, LampMap } from './lampMap';
-import { SQUARE, squaresIn, type Land } from './land';
+import { SQUARE, squaresIn, type Box, type Land } from './land';
 import { paintWater, WATER } from './river';
 import type { Air } from './sky';
 import { FLAT, type LandSheet, type Slab } from './slabs';
@@ -36,7 +36,7 @@ interface Square { mark: number; flat?: WebGLBuffer; count: number; /** What is 
 const ROUND = 16, POOLS = ROUND * SQUARE * PER_TILE;
 const KEEP = 160; // squares the graphics card remembers
 const SOON = 256, FRAME = 5; // px outside the view that are made ready, and ms a frame that puddles may take
-const LOOSE = 6, SQUAD = 7, BASIN = 7, LIT = 8; // the land needs no colours, and the last pass no puddles
+const LOOSE = 6, SQUAD = 7, BASIN = 7, LIT = 8, HIGH = 9; // the land needs no colours, and the last pass no puddles
 
 /** Tells apart the 32 × 32 × 32 colours the last pass looks up: the nearest Squad 64 colour, green weighed most. */
 export function squadTable(): Uint8Array {
@@ -87,6 +87,8 @@ export class Stage {
   private readonly max: number | undefined;
   private shadeView: View = { x: 0, y: 0, w: 1, h: 1 };
   private readonly burning = new LampMap(); // the lamps that light this frame
+  private highTex?: WebGLTexture; // how high each tile of the level is
+  private highs = false; // it is of this level
   private lampTex?: WebGLTexture;
   private lampRows = 0; // of the texture, which only grows
   private readonly exact: number | undefined; // the texture format for numbers that are not rounded. Without it no lamp shines, and all else is as it should be
@@ -161,10 +163,23 @@ export class Stage {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, list, gl.STATIC_DRAW);
   }
 
-  /** The land of a level. `look` brings what is in view to the graphics card. */
-  setLand(land: Land) {
-    if (land.grid.w !== this.level?.grid.w || land.grid.h !== this.level.grid.h) this.seen.clear();
+  /** The land of a level. `look` brings what is in view to the graphics card. `same`: the level it was, with changes in it, so only the squares that changed go there again. */
+  setLand(land: Land, same = false) {
+    const other = land.grid.w !== this.level?.grid.w || land.grid.h !== this.level.grid.h;
+    if (other) this.seen.clear();
     this.level = land;
+    if (other || !same) this.highs = false; // brought by `look`: the game sets the land where WebGL is still Phaser's
+  }
+
+  /** Brings the heights of these tiles to the graphics card. `all`: the level may be another. */
+  private heights(b: Box, all = false) {
+    const { gl } = this, w = b.x1 - b.x0, h = b.y1 - b.y0, data = this.level!.heights(b);
+    this.highTex ??= this.texture(null, 1, 1);
+    gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, this.highTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (all) gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, data);
+    else gl.texSubImage2D(gl.TEXTURE_2D, 0, b.x0, b.y0, w, h, gl.LUMINANCE, gl.UNSIGNED_BYTE, data);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   }
 
   /** The corners of these slabs, as the shader reads them. */
@@ -175,7 +190,7 @@ export class Stage {
       const [sw, sh] = SIZES[s.sheet], sheet = SHEET_NUMBER[s.sheet];
       for (let c = 0; c < 4; c++) {
         const px = (c & 1) * s.w, py = (c >> 1) * s.h;
-        (out[n++] = s.x + px), (out[n++] = s.y + py), (out[n++] = (s.sx + (s.flip ? s.w - px : px)) / sw), (out[n++] = (s.sy + py) / sh), (out[n++] = sheet), (out[n++] = s.kind || TAKES.stands);
+        (out[n++] = s.x + px), (out[n++] = s.y + py), (out[n++] = (s.sx + (s.flip ? s.w - px : px)) / sw), (out[n++] = (s.sy + py) / sh), (out[n++] = sheet), (out[n++] = s.kind ? s.kind + (s.ledge ?? 0) : TAKES.stands);
         if (!s.kind) { (out[n++] = s.z), (out[n++] = s.y + s.h), (out[n++] = s.x + s.w / 2), (out[n++] = -1), (out[n++] = 0), (out[n++] = 0); continue; } // it stands, and any lamp may reach it
         (out[n++] = s.z + s.zx * px + s.zy * py), (out[n++] = s.lo), (out[n++] = s.hi), (out[n++] = s.steps ?? 0), (out[n++] = s.phase ?? 0), (out[n++] = PASS.size / sw);
       }
@@ -186,6 +201,7 @@ export class Stage {
   private square(sx: number, sy: number): Square {
     const { gl, squares } = this, key = sy * 65536 + sx, had = squares.get(key), mark = this.level!.mark(sx, sy);
     if (had?.mark === mark) return squares.delete(key), squares.set(key, had), had;
+    this.heights(this.level!.box(sx, sy));
     const all = this.level!.slabs(sx, sy), flat = all.filter((s) => s.depth === FLAT), slabs = all.filter((s) => s.depth !== FLAT).sort((a, b) => a.depth - b.depth);
     const made: Square = { mark, flat: had?.flat, count: flat.length, verts: this.corners(slabs), slabs, tallest: all.reduce((n, s) => Math.max(n, s.hi), 0) };
     if (flat.length) {
@@ -200,6 +216,7 @@ export class Stage {
   settled(view: View, pool: number): boolean {
     const { level } = this;
     if (!level) return true;
+    if (!this.highs) return false;
     const near = squaresIn(level.grid, view, SOON);
     return near.every(({ sx, sy }) => this.squares.get(sy * 65536 + sx)?.mark === level.mark(sx, sy) && (!pool || this.pooled.get(this.slot(sx, sy)) === `${sx},${sy},${level.mark(sx, sy)}`)) && this.known === this.nameOf(squaresIn(level.grid, view));
   }
@@ -209,6 +226,7 @@ export class Stage {
   look(view: View, pool = 0) {
     const { gl, level, squares } = this;
     if (!level) return;
+    if (!this.highs) (this.highs = true), this.heights({ x0: 0, y0: 0, x1: level.grid.w, y1: level.grid.h }, true);
     const list = squaresIn(level.grid, view), name = this.nameOf(list);
     this.near = list.map(({ sx, sy }) => this.square(sx, sy));
     const soon = squaresIn(level.grid, view, SOON), next = soon.find(({ sx, sy }) => squares.get(sy * 65536 + sx)?.mark !== level.mark(sx, sy));
@@ -376,6 +394,7 @@ export class Stage {
     gl.uniform1f(p.to('uDark'), air.dark);
     gl.uniform4f(p.to('uAir'), this.lit ? air.shade : 0, air.rays, air.fog, m.wet);
     gl.uniform1f(p.to('uSlope'), air.slope);
+    gl.uniform1i(p.to('uHigh'), HIGH), gl.uniform2f(p.to('uGrid'), this.level?.grid.w ?? 1, this.level?.grid.h ?? 1);
     const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
     gl.uniform2f(p.to('uLevel'), POOLS * GAP, POOLS * GAP);
     gl.uniform4f(p.to('uRain'), m.rain, waterLine(pool), pool, m.blow);
@@ -416,6 +435,7 @@ export class Stage {
     (['shade', 'mirror'] as const).forEach((n, i) => (gl.activeTexture(gl.TEXTURE0 + 4 + i), gl.bindTexture(gl.TEXTURE_2D, this.targets.get(n)?.tex ?? this.squad)));
     gl.activeTexture(gl.TEXTURE0 + BASIN), gl.bindTexture(gl.TEXTURE_2D, this.basin ?? this.squad);
     gl.activeTexture(gl.TEXTURE0 + LIT), gl.bindTexture(gl.TEXTURE_2D, this.lampTex ?? this.squad);
+    gl.activeTexture(gl.TEXTURE0 + HIGH), gl.bindTexture(gl.TEXTURE_2D, this.highTex ?? this.squad);
   }
   private points(buffer: WebGLBuffer, alpha: WebGLBuffer, from: number) {
     const { gl } = this, { at } = this.scene, wide = FLOATS * 4, start = from * 4 * wide;
@@ -535,7 +555,7 @@ export class Stage {
   destroy() {
     const { gl } = this;
     for (const t of this.targets.values()) gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.frame);
-    for (const t of [...this.sheets, this.squad, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : [])]) gl.deleteTexture(t);
+    for (const t of [...this.sheets, this.squad, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : []), ...(this.highTex ? [this.highTex] : [])]) gl.deleteTexture(t);
     for (const b of [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones, ...[...this.squares.values()].flatMap((q) => q.flat ?? [])]) gl.deleteBuffer(b);
     for (const p of [this.scene, this.shade, this.mirror, this.last]) gl.deleteProgram(p.program);
   }

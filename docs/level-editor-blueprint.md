@@ -376,7 +376,8 @@ Land has a Random tab in the Twilight look, so a level starts with a place inste
 - **What was placed stays**, on dry and level ground: enemies, buildings, lamps, goals, locked plants. Protected ground doesn't change at all, so it works as a lock. Round gates, ice paths, hidden paths, cracked walls and boats the land stays too. Other plants make room.
 - **Every place can be reached.** Stairs and bridges join the places with the cheapest links there are, a few more make ways round, and what can't be joined is levelled. Trees that would close a way go. `landscape.test.ts` runs every kind of land through Checks.
 - **It is ordinary land afterwards.** The file has no trace of it: tiles, and planted areas that Nature can open. The same wishes and number always give the same land, but the number is not saved.
-- **In steps:** heights wanted, then water, valleys down to it, steps at least three tiles wide, links, start and exit, open places, trails, ground, plants. High land lies up the screen, where it hides nothing.
+- **In steps:** heights wanted, then water, valleys down to it, steps at least three tiles wide, links, start and exit, open places, trails, ground, plants. High land lies up the screen where it can, but every hill has a far side.
+- **Heights stay easy to see.** The far side of a hill goes down slowly, at most one step in 20 tiles, so hidden edges never lie close behind each other. Nothing grows on them or right behind them. How they show is in [Painterly Twilight](painterly-twilight.md#edges-that-face-away).
 - **Nothing waits for it.** It works a little in every frame. Over 100 × 100 tiles the pictures show the land alone, and plants come once one is tried. On 512 × 512 a picture takes several seconds.
 
 ## Plants

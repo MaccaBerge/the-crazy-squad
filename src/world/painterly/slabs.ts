@@ -6,6 +6,7 @@ import { TILE } from '../constants';
 import { project, sortKey, STEP, isHole, tileAt, type IsoGrid } from '../iso';
 import { bridgeRunsNorth, findFalls, type Fall } from '../tileLook';
 import { PASS } from './pack';
+import { ledgeMark } from './ledges';
 import { groundAt } from './soil';
 import { waterAt } from './river';
 
@@ -23,6 +24,8 @@ export interface Slab {
   y: number;
   flip?: boolean;
   kind: Kind;
+  /** Near an edge that faces away from the viewer (ledges.ts). The shader reads it as part of `kind`. */
+  ledge?: number;
   /** The height of the ground at a px of the picture: `z + zx * px + zy * py`, kept between `lo` and `hi`. */
   z: number;
   zx: number;
@@ -78,7 +81,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
       pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
       continue;
     }
-    const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth };
+    const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h) };
     if (t.water || t.ground === 'bridge') {
       const { row, phase } = waterAt(g, x, y);
       out.push({ sheet: 'water', sx: 0, sy: 16 * row, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind: 2, tile, steps: PASS.steps, phase, ...flat });
@@ -91,7 +94,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     if (up > t.h) {
       const c = groundAt(g, x, y), on = tile + g.w * g.h, at = project(x * TILE, y * TILE, up * STEP);
       for (let k = t.h; k < up; k++) {
-        if (k === up - 1) out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: at.x - TILE, y: at.y, kind: 1, tile: on, ...level(up * STEP), depth: raised(k) });
+        if (k === up - 1) out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: at.x - TILE, y: at.y, kind: 1, tile: on, ...level(up * STEP), depth: raised(k), ledge: ledgeMark(g, blocks, x, y, up) });
         faces(k, on);
       }
     }

@@ -27,6 +27,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `lampMap.ts`: which lamps reach which cell of the ground, so a pixel looks only at those. The cells lie still in the level, or lamps would go on and off as the view moves
 - `poses.ts`: one sheet with every plant in every bend, and the library's pictures
 - `soil.ts`, `slabs.ts`, `river.ts`: the ground on tile corners, and the land as pictures in order
+- `ledges.ts`: edges that face away from the viewer, their shade and rim, and where plants would cover them
 - `land.ts`: the land and its puddles in squares of 32 × 32 tiles, made when they come into view and again when they change
 - `src/world/near.ts`: finds what is drawn in a part of the picture, for things and tiles
 - `layers.ts`: small plants under whoever walks, but over the stump or tree they grow in front of
@@ -53,11 +54,13 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** `LevelScene`, if `PainterlyView` loses something `IsoView` has.
 - **Hits:** the leaves of the first, top-down levels too, if `src/nature/leafFall.ts` changes.
 - **Hits:** the lamps, if the shader looks at ground further from a spot than its own cell: `lampMap.ts` must then put the lamps in those cells too, as it does for the smear on water (`SMEAR`).
+- **Hits:** the game's colours, if `setLand` in `stage.ts` touches WebGL: the game calls it where WebGL is still Phaser's. `look` does the uploading.
+- **Hits:** every `kind` test in `glsl.ts`, if a kind gets another fraction: near a hidden edge `kind` carries one (`MARK` in `ledges.ts`).
 - **Does not hit:** Valley, Summer and the first Twilight look.
 - **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
 - **Hits:** the squad and dogs in only one of editor and game, if `standing` in `glsl.ts` changes without `tintOn` in `moment.ts`.
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/puddles.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`
