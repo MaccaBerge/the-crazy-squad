@@ -74,7 +74,7 @@ import { heading, moved as slid } from './widgets';
 import { steadyCloud, steadyRain } from '../world/levelWeather';
 import { TURN, turning, TurningSky } from '../world/turning';
 import { airAt, phaseOf } from '../world/painterly/sky';
-import { check, checkPanel, checkSteps, drawCheck, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
+import { check, checkPanel, checkSteps, drawCheck, VIEWS, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
@@ -97,7 +97,8 @@ import { workerPacker } from '../project/packer';
 import { Library } from './library';
 import { libId } from '../library/card';
 import { setTrial, useMine } from '../library/mine';
-import { pressed, whose, type Command } from './shortcuts';
+import { COMMANDS, pressed, whose, type Command } from './shortcuts';
+import { appMenu } from './appMenu';
 import { enlarge, SIDES as EDGES, type Side as Edge } from './enlarge';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 
@@ -204,7 +205,7 @@ function run(art: Art) {
       levels.splice(i, 1), tags.splice(i, 1);
       if (i === open) show(Math.max(0, i - 1)); else if (i < open) open--;
     },
-    changed() { keep(), holdOff(), projectBox.refresh(), drawPops(); },
+    changed() { keep(), holdOff(), projectBox.refresh(), drawPops(), menusSoon(); },
   };
   const shared = new Shared(link!, shelf, {
     mine: library.mine, rev: (id) => library.cardOf(id)?.rev ?? 0, take: (id, text, png) => library.take(id, text, png),
@@ -287,7 +288,7 @@ function run(art: Art) {
 
   /** How far the level has come, or that it is saved, beside its name. It changes seldom, so the bar stands still. */
   function where() {
-    if (unsaved && troubled) return;
+    if ((unsaved && troubled) || told) return;
     const t = tags[open], l = shared.listed();
     $('saved').textContent = !shared.signedIn ? 'Saved' : !t ? 'Only here' : shared.state === 'offline' && t.changed ? 'Not sent yet' : l?.review || l?.sent ? wordFor(l) : 'Building';
     $('lvl').title = !shared.signedIn || !t ? 'Your levels. Everything is saved as you work' : shared.state === 'offline' ? 'Your levels. This one is saved here, and sent when you are online' : 'Your levels. This one is saved and shared';
@@ -324,9 +325,19 @@ function run(art: Art) {
       where();
     } catch (e) {
       console.error(e);
-      (troubled = true), $('saved').classList.add('no');
+      (troubled = true), clearTimeout(told), (told = 0), $('saved').classList.remove('yes'), $('saved').classList.add('no');
       $('saved').textContent = window.desktop ? 'Not saved: the disk may be full' : 'Not saved: the browser is out of space';
     }
+  }
+  let told = 0;
+  /** Save, when it is asked for: the same as happens by itself, but at once, and it says so. */
+  function saveAsked() {
+    typed(), (unsaved = true), saveNow(); // written even if nothing changed: a new level was never saved
+    if (troubled) return; // that is said already
+    const s = $('saved');
+    clearTimeout(told), s.classList.add('yes'), (s.textContent = 'Saved ✓');
+    if (!s.offsetWidth) $('hint').textContent = 'Saved.'; // a small window has no room for it by the name
+    told = setTimeout(() => { (told = 0), s.classList.remove('yes'), where(); }, 2000);
   }
   store.onPacked = keep;
   addEventListener('pagehide', () => { typed(); saveNow(); });
@@ -1752,6 +1763,7 @@ function run(art: Art) {
   function levelRows() {
     const t = shared.signedIn ? tags[open] : undefined, me = shared.me;
     return [
+      { name: 'Save now', keys: keys.first('save'), run: saveAsked },
       { name: 'Rename', off: doc.frozen, run: () => { renaming = true, menu(); } },
       ...(doc.whole.grid.w + doc.whole.grid.h < 2 * mostFor(doc.whole.look) ? [{ name: 'Make it bigger', off: doc.frozen, run: () => { closePops(), (o.settings = 'size'); if (indoors()) goOut(); openSide('level'); } }] : []),
       { name: 'Make a copy', run: () => { copyLevel(), pop('menu', 'lvl', true); } },
@@ -1770,7 +1782,7 @@ function run(art: Art) {
     open = i, replacing = false;
     afresh();
     (picked = undefined), delete o.copying.area, (said = ''), (sizing = renaming = false);
-    title(), holdOff(), history(), resize(), refresh(), home(), changed();
+    title(), holdOff(), history(), resize(), refresh(), home(), changed(), menusSoon();
     if (shared.signedIn) void shared.now();
   }
   /** `share`: it is for the shared project too, if this person may put levels there. */
@@ -1906,6 +1918,7 @@ function run(art: Art) {
     $('playtip').textContent = 'WASD to walk, J to attack, F to use and read on, 1 to 4 to swap';
     $('playbar').hidden = false, ($('tune').hidden = trying), ($('stop').textContent = trying ? 'Back to the library' : 'Back to building');
     document.body.classList.add('playing');
+    menusSoon();
   }
   let draft: LevelFile | undefined;
   /** While the game runs, the light, the weather and the sound can be changed as you watch. The draft gets them too, for a restart. */
@@ -1931,6 +1944,7 @@ function run(art: Art) {
     tune(false);
     $('playbar').hidden = true;
     document.body.classList.remove('playing');
+    menusSoon();
     view.focus();
     redraw();
     if (trying) (trying = false), setTrial(), artBox.back();
@@ -1966,7 +1980,7 @@ function run(art: Art) {
     plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : false),
     duplicate: () => { if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: () => { if (o.group.size) groupAct('group-less'); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
-    undo: () => travel('undo'), redo: () => travel('redo'), save: saveNow, find: seekOut,
+    undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
     'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), settings: () => openPrefs(),
   };
@@ -2002,6 +2016,51 @@ function run(art: Art) {
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
     else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), takeUp(false)), refresh();
   });
+  // ---------- the menus of the Mac app ----------
+  const bar = window.desktop?.menu, inWords = () => !!document.activeElement?.matches('input:not([type=range], [type=checkbox]), textarea');
+  let menusTimer = 0, menusWere = '';
+  /** The menus follow what is done here: ticks, keys, the levels, and what is grey. */
+  function menusSoon() { if (bar && !menusTimer) menusTimer = setTimeout(() => { menusTimer = 0; menusNow(); }, 100); }
+  function menusNow() {
+    const list = appMenu({
+      changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : 'level',
+      levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, shared: shared.signedIn && !!tags[open],
+      map: mapped, grid, light: painterly() ? !plain : dusk, snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
+    }), text = JSON.stringify(list);
+    if (text !== menusWere) (menusWere = text), bar!.show(list).catch((e: Error) => console.error('The menus could not be shown:', e));
+  }
+  /** What only the menus have. The rest are shortcuts too. */
+  const MENU: Record<string, () => unknown> = {
+    new: () => { pop('menu', 'lvl', true), (sizing = true), menu(); }, rename: () => { pop('menu', 'lvl', true), (renaming = true), menu(); },
+    'open-file': async () => { await openFile(() => store.pick!()); const why = said; if (why) pop('menu', 'lvl', true), (said = why), menu(); },
+    'copy-level': copyLevel, 'copy-file': toFile, share: () => pop('share', 'sharebtn', true), older, library: () => openArt(), keys: () => openPrefs('keys'),
+  };
+  function fromMenu(id: string) {
+    const c = COMMANDS.find((k) => k === id), [what, v] = id.split(':');
+    menusSoon();
+    if (playing) return id === 'stop' ? stop() : id === 'save' && saveAsked();
+    if ((c === 'undo' || c === 'redo') && inWords() && !(artBox.open && document.activeElement!.id !== 'artquery')) return void bar!.edit(c);
+    if (settings.open || projectBox.open) return;
+    if (artBox.open) return c && artBox.key(new KeyboardEvent('keydown', { metaKey: true }), c);
+    if (inWords()) (document.activeElement as HTMLElement).blur(); // what was typed counts first
+    if (drag) return;
+    if (c) return c === 'find' && !$('find').hidden ? undefined : DO[c]();
+    if (what === 'open') return levels[+v] && +v !== open && (closePops(), typed(), show(+v));
+    if (what === 'over') return drawOver(v === over ? undefined : (v as CheckView));
+    typed(), MENU[id]?.();
+  }
+  if (bar) {
+    bar.onPick(fromMenu);
+    for (const what of ['click', 'keyup', 'pointerup', 'input', 'focusin']) addEventListener(what, menusSoon, true);
+    // Cut, Copy and Paste are the Mac's own, for words. With no words about they are for what is chosen in the level.
+    const words = (e: Event) => inWords() || !(e.target === document || e.target === document.body); // or a mouse that marks words
+    document.addEventListener('selectstart', (e) => { if (words(e)) return; e.preventDefault(); if (!playing && !settings.open && !projectBox.open && !artBox.open && !drag) typed(), setMode('select'), gather(seen()); });
+    for (const what of ['copy', 'cut', 'paste'] as const) {
+      document.addEventListener(`before${what}`, (e) => { if (!inWords()) e.preventDefault(); }); // or the menu thinks there is nothing to copy
+      document.addEventListener(what, (e) => { if (!inWords() && getSelection()?.isCollapsed !== false) e.preventDefault(), fromMenu(what); });
+    }
+  }
+
   /** The arrow keys that are held, and the way each goes. The view glides along in every frame, instead of jumping as often as a key repeats. */
   const arrows = new Map<string, number[]>();
   let glides = 0, glided = 0; // when it began, and the last step of it
@@ -2038,6 +2097,7 @@ function run(art: Art) {
   showMap(localStorage.getItem(MAP_KEY) !== 'off');
   $('loading').remove();
   requestAnimationFrame(frame);
+  menusSoon();
   // The Mac app: an update waits here until it suits, or until the app is opened again.
   const fresh = $<HTMLButtonElement>('update');
   void (window.desktop && fetch('/build.json').then(async (r) => { if (!newer.act) newer = { text: `Build ${(await r.json()).build}. It updates by itself` }; }).catch(() => {}));

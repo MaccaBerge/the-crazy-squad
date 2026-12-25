@@ -27,7 +27,7 @@ p{margin:0;color:var(--soft)}
 .sep{width:1px;height:24px;background:var(--line);margin:0 4px;flex:none}
 .badge{background:var(--gold);color:#2b2000;font-size:13px;font-weight:600;border-radius:10px;padding:0 4px;min-width:20px;text-align:center;line-height:20px}
 #tl{left:12px;top:12px}#tr{right:12px;top:12px}
-#lvlname{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis}#saved{color:var(--soft)}#saved.no{color:#ffb3a3;font-weight:600}#lvl svg{width:16px;height:16px}
+#lvlname{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis}#saved{color:var(--soft)}#saved.yes{color:var(--go);font-weight:600}#saved.no{color:#ffb3a3;font-weight:600}#lvl svg{width:16px;height:16px}
 #tl #back,#tr #update{background:var(--raise);font-weight:600}#tl #back:hover,#tr #update:hover{background:var(--over)}
 body.indoors :is(#map,#mapbtn){display:none}
 #checks{color:#a9dd8a}#checks .no,#checks.bad .ok{display:none}#checks.bad{color:#ffcf87}#checks.bad .no{display:inline}#checks b{font-weight:600;margin-right:-4px}

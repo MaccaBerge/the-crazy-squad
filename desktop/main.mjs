@@ -9,6 +9,7 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, net, protocol, safeStorage, 
 import { doneArt, keepArt, packages, prepare, watchInbox } from './art.mjs';
 import { check, checkHome } from './check.mjs';
 import { CODE_PAGE, github, REPO } from './github.mjs';
+import { FIRST, template } from './menu.mjs';
 import { inviteIn, project } from './project.mjs';
 import { RELEASE, updates } from './updates.mjs';
 import { ICLOUD_FOLDER, readIf, shareLevel, siteFile, workFiles, writeSafely } from './files.mjs';
@@ -29,7 +30,7 @@ const PATIENCE = trial ? 10_000 : 30_000, HOUR = 3_600_000;
 const address = process.env.SQUAD_UPDATES ?? (app.isPackaged || trial ? `${RELEASE}/download/editor/update.json` : undefined);
 mkdirSync(join(app.getPath('userData'), 'Updates'), { recursive: true });
 /** A trial only pretends to reach GitHub: check.mjs puts files `online`. */
-const pretend = { online: {}, now: () => sites.site, look: () => look() };
+const pretend = { online: {}, now: () => sites.site, look: () => look(), menu: () => Menu.getApplicationMenu() };
 const pretended = async (from) => { const f = pretend.online[from.split('/').pop()]; return new Response(f, { status: f ? 200 : 404 }); };
 const sites = updates({ folder: join(app.getPath('userData'), 'Updates'), bundled, url: address, fetch: trial ? pretended : (...a) => net.fetch(...a) });
 let news = {}; // what the last look brought: { newApp } when a newer app is needed
@@ -150,21 +151,16 @@ const answer = (channel, how, work) => ipcMain[how](channel, (event, ...args) =>
   try { event.returnValue = { value: run() }; } catch (e) { event.returnValue = failed(e); }
 });
 
+/** The menus: the page says what is in them (menu.mjs). A key Electron doesn't know must not cost the whole menu. */
+let wanted = FIRST;
 function menu() {
-  // No Undo or Redo here: a menu item would take ⌘Z away from the editor.
-  Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : []),
-    { label: 'File', submenu: [
-      { label: 'Show Shared Folder', click: async () => { const f = levelFolder() ?? await chooseFolder(); if (f) shell.openPath(f); } },
-      { label: 'Change Shared Folder…', click: chooseFolder },
-      { type: 'separator' },
-      { label: 'Check for Updates…', click: lookNow },
-      { type: 'separator' }, { role: 'close' },
-    ] },
-    { label: 'Edit', submenu: [{ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
-    { label: 'View', submenu: [{ role: 'togglefullscreen' }, ...(app.isPackaged ? [] : [{ role: 'toggleDevTools' }])] },
-    { role: 'windowMenu' },
-  ]));
+  const own = { folder: async () => { const f = levelFolder() ?? await chooseFolder(); if (f) shell.openPath(f); }, 'change-folder': chooseFolder, updates: lookNow };
+  // With a window of the Mac's own in front, such as the one that asks where to save, the keys are not for the level.
+  const pick = (id) => { if (win && (trial || win.isFocused())) win.webContents.send('menu', id); };
+  const build = (keys) => Menu.buildFromTemplate([...template(wanted, { pick, own, keys }), ...(app.isPackaged ? [] : [{ label: 'Code', submenu: [{ role: 'toggleDevTools' }] }])]);
+  let made;
+  try { made = build(true); } catch (e) { console.warn(`The keys in the menu: ${e.message}`); made = build(false); }
+  Menu.setApplicationMenu(made);
 }
 
 function open() {
@@ -175,6 +171,8 @@ function open() {
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.webContents.on('will-frame-navigate', (e) => { if (!e.url.startsWith(`${ORIGIN}/`)) e.preventDefault(); });
+  // The page hears every key first, and the menu gets what it leaves. Keys without ⌘ are only shown in the menu: they are letters to type too.
+  win.webContents.on('before-input-event', (_event, { meta, control }) => win.webContents.setIgnoreMenuShortcuts(!meta && !control));
   win.on('closed', () => { win = undefined; });
   expectStart();
   win.loadURL(PAGE);
@@ -230,6 +228,9 @@ else {
     answer('github:send', 'handle', hub.send);
     answer('github:put', 'handle', hub.put);
     answer('github:show', 'handle', (number) => { if (Number.isInteger(number)) return shell.openExternal(`https://github.com/${REPO}/pull/${number}`); });
+
+    answer('menu:show', 'handle', (list) => { wanted = list; try { menu(); } catch (e) { wanted = FIRST, menu(); throw e; } });
+    answer('menu:edit', 'handle', (what) => { if (what === 'undo' || what === 'redo') win.webContents[what](); });
 
     answer('update:state', 'handle', offer);
     answer('update:use', 'handle', update);
