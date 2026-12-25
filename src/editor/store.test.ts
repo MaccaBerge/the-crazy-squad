@@ -42,3 +42,23 @@ test('saved areas are kept beside the levels, and work saved before there were a
   store.save([newLevel('A', 8)], 0, [camp]);
   expect(store.load().stamps).toEqual([readStamp(writeStamp(camp))]);
 });
+
+test('levels that are not open are saved packed, and one that changes meanwhile is not saved as it was', async () => {
+  const s = memory(), store = new BrowserStore(false, s), kept = () => JSON.parse(s.m.get('crazy-squad/editor')!).levels as object[], A = newLevel('A', 40), B = newLevel('B', 40);
+  const packed = () => new Promise<void>((go) => { store.onPacked = go; });
+  let wait = packed();
+  store.save([A, B], 1, []);
+  expect(kept().map((l) => 'packed' in l)).toEqual([false, false]); // at once, as it is
+  await wait, store.save([A, B], 1, []);
+  expect(kept().map((l) => 'packed' in l)).toEqual([true, false]);
+  expect(store.load().levels).toEqual([A, B]);
+  // What was loaded packed is not packed again, and opens like any other.
+  const next = new BrowserStore(false, s, { pack: () => { throw new Error('no need'); }, unpack: async () => '' }), { levels } = next.load();
+  next.save(levels, 1, []);
+  expect(kept().map((l) => 'packed' in l)).toEqual([true, false]);
+  // Closed, being packed, and opened and changed before that is done.
+  store.save([A, B], 0, []), store.save([A, B], 1, []);
+  store.save([A, B], 0, []), (A.name = 'A2'), store.save([A, B], 1, []);
+  wait = packed(), await wait, store.save([A, B], 1, []);
+  expect(store.load().levels.map((l) => l.name)).toEqual(['A2', 'B']);
+});

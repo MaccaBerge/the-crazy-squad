@@ -2,8 +2,10 @@
 // made from, and is sent when the project can be reached. No screen and no Level here, only text, so it is tested against
 // the real service (server/together.test.mjs).
 
-import type { ArtListed, Listed, Me, News, Review } from '../../server/access.ts';
+import type { ArtListed, LevelBody, Listed, Me, News, Review } from '../../server/access.ts';
+import { bytesOf as bytes, letters } from '../../server/pack.ts';
 import { asked, Refused, type Link } from './link.ts';
+import { herePacker, type Packer } from './packer.ts';
 
 /** What ties a level here to one in the shared project. A level without one is only on this Mac. */
 export interface Tag { id: string; /** The version it was made from. 0: not in the project yet. */ version: number; /** Changed here since then. */ changed?: boolean }
@@ -39,8 +41,6 @@ export interface ArtShelf {
 
 export type State = 'out' | 'offline' | 'on';
 const newId = () => crypto.randomUUID();
-const letters = (b: Uint8Array) => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
-const bytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 /** As the service counts it (addArt). */
 const sumOf = async (text: string, png: string) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${text}\n${png}`)))].map((n) => n.toString(16).padStart(2, '0')).join('');
 /** A few at a time: there can be a hundred pictures. */
@@ -61,11 +61,12 @@ export class Shared {
   private again = false;
   /** The art on its way, beside the levels: they don't wait for a hundred pictures. */
   arts?: Promise<void>;
+  private packs = false; // the service takes packed levels
   private turn?: number;
   private artAt = ''; // the project's number for its art and whether this person may add to it, when it was last the same here
   private readonly strange = new Set<string>(); // art this editor can't read, or the project won't have
 
-  constructor(private readonly link: Link, private readonly shelf: Shelf, private readonly art?: ArtShelf) {}
+  constructor(private readonly link: Link, private readonly shelf: Shelf, private readonly art?: ArtShelf, private readonly packer: Packer = herePacker) {}
 
   get signedIn() { return this.state !== 'out'; }
   tag(i = this.shelf.open()) { return this.shelf.tags[i]; }
@@ -123,8 +124,17 @@ export class Shared {
     const open = this.tag()?.id, take = this.taking;
     this.taking = false;
     const news = await asked<News>(this.link.ask('POST', 'sync', { open, ...(take ? { take } : {}) }));
-    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.asked = open), (this.holds = news.yours ? open : undefined);
+    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.packs = news.packs === true), (this.asked = open), (this.holds = news.yours ? open : undefined);
   }
+
+  /** A level on its way: packed, if the service takes it so. */
+  private async body(text: string): Promise<LevelBody> {
+    if (this.packs) try { return { packed: letters(await this.packer.pack(text)) }; } catch (e) { console.warn('A level was sent as it is:', e); }
+    return { text };
+  }
+  private textOf = async (l: LevelBody) => ('packed' in l ? this.packer.unpack(bytes(l.packed)) : l.text);
+  /** An older version of a level. */
+  async older(id: string, version: number) { return this.textOf(await this.get<LevelBody>(this.packs ? `levels/${id}/packed/${version}` : `levels/${id}/versions/${version}`)); }
 
   private at(t: Tag) { return this.shelf.tags.indexOf(t); }
 
@@ -133,7 +143,7 @@ export class Shared {
     if (i < 0 || (i === this.shelf.open() && this.shelf.busy())) return;
     const { name, text } = this.shelf.read(i);
     try {
-      const { version } = await asked<{ version: number }>(this.link.ask('PUT', `levels/${t.id}`, { base: Math.max(0, t.version), name, text }));
+      const { version } = await asked<{ version: number }>(this.link.ask('PUT', `levels/${t.id}`, { base: Math.max(0, t.version), name, ...await this.body(text) }));
       t.version = version;
       const j = this.at(t);
       if (j < 0) return;
@@ -170,12 +180,14 @@ export class Shared {
       if (t && (t.changed || (i === shelf.open() && shelf.busy()))) continue;
       if (l.away) { if (t) shelf.remove(i); continue; }
       if (t && t.version >= l.version) continue;
-      const got = await asked<{ version: number; text: string }>(this.link.ask('GET', `levels/${l.id}`));
+      const got = await asked<{ version: number } & LevelBody>(this.link.ask('GET', `levels/${l.id}${this.packs ? '/packed' : ''}`));
+      let text: string;
+      try { text = await this.textOf(got); } catch (e) { console.warn(`“${l.name}” can't be unpacked:`, e); unread.push(l.name); continue; }
       const now = t ? this.at(t) : -1;
       if (t && (now < 0 || t.changed || (now === shelf.open() && shelf.busy()))) continue; // something happened here meanwhile
       try {
-        if (t) shelf.write(now, got.text), (t.version = got.version);
-        else shelf.add(got.text, { id: l.id, version: got.version });
+        if (t) shelf.write(now, text), (t.version = got.version);
+        else shelf.add(text, { id: l.id, version: got.version });
       } catch (e) { console.warn(`“${l.name}” can't be read:`, e); unread.push(l.name); }
     }
     this.unread = unread;

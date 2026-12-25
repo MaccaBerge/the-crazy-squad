@@ -1,6 +1,6 @@
 // Two editors and the real service: what each of them has after building, being offline and getting in each other's way.
 
-import { beforeEach, expect, test } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { Shared } from '../src/project/sync.ts';
 import { localProject } from './local.mjs';
 import { HOLDS } from './project.ts';
@@ -233,4 +233,33 @@ test('art from a newer editor is left where it is', async () => {
   const c = await friend();
   await boss.approve('oak', 1, 99), await boss.approve('elm', 1, 1), await c.arts();
   expect(c.art).toEqual({ elm: { rev: 1, n: 1 } });
+});
+
+test('levels travel packed, and an editor and a service from different times still understand each other', async () => {
+  const c = await friend(), asked = [];
+  let old = false; // the service from before levels were packed
+  boss.during = c.during = (method, path) => { if (path.startsWith('levels/')) asked.push(`${method} ${path.split('/').slice(2).join('/')}`); };
+  await boss.make('Mill', 1), await c.s.now();
+  expect([c.has(), asked]).toEqual([{ Mill: 1 }, ['PUT ', 'GET packed']]);
+  const handle = project.handle.bind(project), seen = [];
+  project.handle = async (req) => {
+    if (req.method === 'PUT') seen.push(Object.keys(await req.clone().json()).sort().join());
+    const res = await handle(req), body = await res.json();
+    if (old) delete body.packs;
+    return Response.json(body, { status: res.status });
+  };
+  await boss.build(2), old = true, await boss.build(3), await c.s.now();
+  expect([c.has(), seen, asked.at(-1)]).toEqual([{ Mill: 3 }, ['base,name,packed', 'base,name,text'], 'GET ']);
+  old = false, now += 11 * 60_000, await boss.build(4), await c.s.now();
+  const id = boss.shelf.tags[0].id, [, before] = await boss.s.get(`levels/${id}/versions`);
+  expect([c.has(), await c.s.older(id, before.version)]).toEqual([{ Mill: 4 }, text(3)]);
+});
+
+test('one level that can not be unpacked does not hold up the others', async () => {
+  await mill();
+  const c = await friend(), quiet = vi.spyOn(console, 'warn').mockImplementation(() => {}), handle = project.handle.bind(project), id = boss.shelf.tags[0].id;
+  project.handle = async (req) => { const res = await handle(req); return req.url.endsWith(`${id}/packed`) ? Response.json({ ...await res.json(), packed: 'AAAA' }) : res; };
+  await c.s.now();
+  expect([c.has(), c.s.unread, c.s.state]).toEqual([{ Yard: 1 }, ['Mill'], 'on']);
+  quiet.mockRestore();
 });

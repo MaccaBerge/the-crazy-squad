@@ -16,7 +16,7 @@ function saveLevels(): Plugin {
         if (!origin || new URL(origin).host !== host) return answer(403, 'Only the editor on this server can save levels.');
         if (!/^[a-z0-9][a-z0-9-]*\.json$/.test(name)) return answer(400, 'That level name can\'t be used as a file name.');
         let body = '';
-        req.setEncoding('utf8').on('data', (part) => { body += part; if (body.length > 1e6) req.destroy(); });
+        req.setEncoding('utf8').on('data', (part) => { body += part; if (body.length > 12e6) req.destroy(); });
         req.on('end', async () => {
           try {
             JSON.parse(body);

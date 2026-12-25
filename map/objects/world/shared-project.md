@@ -14,7 +14,7 @@ entity: server/project.ts
 
 ## Connected to
 
-- **joins:** [level-editor](level-editor.md) (`main.ts` holds the levels, and beside each a `Tag`), [level-file](level-file.md) (levels travel as its text)
+- **joins:** [level-editor](level-editor.md) (`main.ts` holds the levels, and beside each a `Tag`), [level-file](level-file.md) (levels travel as its text, packed)
 - **joins:** the [art library](art-library.md) (`Library.mine` and `take`, through `ArtShelf` in `sync.ts`)
 - **uses:** the GitHub sign-in of the [art library](art-library.md) (`hub.token()` in `desktop/main.mjs`) for the admin
 
@@ -26,6 +26,8 @@ entity: server/project.ts
 - **Hits:** apps that are not updated yet, if the service stops answering what they ask. Add to it, and don't take away.
 - **Hits:** the data that is there, if a table changes: `CREATE TABLE IF NOT EXISTS` does not change one. Add the change in the constructor of `Project`.
 - **Hits:** `server/*.ts` runs in Node as it is (`npm run service`, tests), so no TypeScript that needs translating, such as `constructor(private x)`.
+- **Hits:** every level that is saved or shared, if what `server/pack.ts` unpacks changes. It is a format: add a new one beside it. [How levels are packed](../../../docs/level-packing.md)
+- **Hits:** a level in the database is bytes, or text if it is from before 2026-12-25. Read it through `asText` or `asKept`.
 - **Hits:** the key is in `project.key` in the app's folder, and the tags under `shared` in `Work/levels.json`.
 - **Hits:** an approval belongs to a version (`reviews` in `server/project.ts`). Whatever writes a level goes through `next`, which takes it away.
 - **Hits:** `put` in `desktop/github.mjs` is missing in apps up to build 665. The editor says so.
@@ -33,4 +35,4 @@ entity: server/project.ts
 
 ## See
 
-- Tests: `server/project.test.mjs` (the rules), `server/together.test.mjs` (two editors and the service), `src/editor/review.test.ts` (who sees what), `desktop/project.test.mjs`
+- Tests: `server/pack.test.ts` (packing), `server/project.test.mjs` (the rules), `server/together.test.mjs` (two editors and the service), `src/editor/review.test.ts` (who sees what), `desktop/project.test.mjs`

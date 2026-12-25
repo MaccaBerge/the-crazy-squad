@@ -1,6 +1,7 @@
 // The level store of the Mac app (desktop/): work in progress in the app's own files, finished levels in the shared folder.
 
 import type { Link } from '../project/link';
+import type { Packer } from '../project/packer';
 import type { Level } from '../world/levelFile';
 import { BrowserStore, levelText, slug } from './store';
 
@@ -53,7 +54,7 @@ export interface ArtFolder {
 declare global { interface Window { desktop?: Desktop } }
 
 export class DesktopStore extends BrowserStore {
-  constructor(private readonly app: Desktop) { super(false, app); }
+  constructor(private readonly app: Desktop, packer?: Packer) { super(false, app, packer); }
 
   get deliverLabel() { return 'Save to the shared folder'; }
 

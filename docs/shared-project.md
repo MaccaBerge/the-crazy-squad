@@ -27,10 +27,12 @@ An approval is for one version: a change to the level takes it away. A level wit
 |---|---|
 | `server/access.ts` | what a person may do, and what the service answers. The editor uses it too |
 | `server/project.ts` | every rule, and the database. Knows nothing of Cloudflare |
+| `server/pack.ts` | packs levels, for the service and the editor: [how levels are packed](level-packing.md) |
 | `server/worker.ts`, `wrangler.jsonc` | the service on Cloudflare: one Durable Object with the whole project in it |
 | `server/joinPage.ts` | the page an invite link opens |
 | `server/local.mjs` | the same service on this computer: `npm run service` |
 | `src/project/sync.ts` | keeps the levels and the approved art here and there the same |
+| `src/project/packer.ts` | packs levels without the page waiting |
 | `src/project/link.ts` | how the editor reaches the service |
 | `desktop/project.mjs` | the Mac app's side: it holds the key and adds it to what the page asks |
 | `src/editor/projectDialog.ts` | People and This Mac in Settings, older versions, and what to change |
@@ -42,6 +44,7 @@ An approval is for one version: a change to the level takes it away. A level wit
 ## Decisions
 
 - **Whole levels are sent, not single changes.** Changing a level at the same moment needs more: changes that can be merged, and an undo that leaves the other's work alone. Every change passes through `LevelDoc.commit`, which is the place to start.
+- **Levels are packed before they are sent**, to a twentieth of their text or less, and come back exactly the same. One can take a million bytes.
 - **The version a change was made on goes with it.** The service refuses it if someone else has written since. If only the answer was lost, the same Mac may send again.
 - **The editor asks every 15 seconds** while it is in view, instead of holding a line open. That is far below what is free.
 - **The GitHub key is used once and forgotten.** The service asks GitHub whose it is, and that it comes from our own GitHub App. It can write to the repo, so it is never stored or logged.
