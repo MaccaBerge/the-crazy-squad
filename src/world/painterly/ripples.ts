@@ -1,4 +1,5 @@
-// What hits clear water in a Painterly Twilight level: rain, the foot of a waterfall, leaves, and what the squad shoots into it.
+// What hits clear water in a Painterly Twilight level: the foot of a waterfall, fish, leaves, and what the
+// squad shoots into it. Rain only draws its small rings (glsl.ts): as waves, a shower looked like a simulation.
 // The game and the level editor both ask it. waves.ts makes ripples of it. No Phaser.
 
 import { TILE } from '../constants';
@@ -7,8 +8,6 @@ import type { Curtain } from './drops';
 import type { View } from './stage';
 import type { Hit } from './waves';
 
-const TRIES = 900; // drops in one frame at most, on land or not
-const SPARSE = 700; // px of water for each drop in a second of heavy rain
 const NUDGE = 34, LAST = 0.9; // how far a hit moves what floats, in px, and for how many seconds
 
 export class Ripples {
@@ -26,14 +25,9 @@ export class Ripples {
   }
 
   /** Lets time go by for the part of the level in view. */
-  step(dt: number, view: View, rain: number) {
-    const { grid, random } = this, wet = (u: number, v: number) => { const t = tileAt(grid, Math.floor(u / TILE), Math.floor(v / TILE)); return t?.water ? t : undefined; };
+  step(dt: number, view: View) {
+    const { random } = this;
     (this.t += dt), (this.pushes = this.pushes.filter((p) => this.t - p.t < LAST));
-    const due = Math.min(TRIES, (view.w * view.h * rain * Math.min(dt, 0.1)) / SPARSE);
-    for (let i = Math.floor(due + random()); i > 0; i--) {
-      const x = view.x + random() * view.w, y = view.y + random() * view.h, u = y + x / 2, v = y - x / 2;
-      if (wet(u, v)) this.hits.push({ u, v, r: 1.6 + random(), push: 0.35 + 0.45 * random() });
-    }
     for (const { a, b, z } of this.curtains) {
       if (Math.max(a.x, b.x) < view.x || Math.min(a.x, b.x) > view.x + view.w || Math.max(a.y, b.y) < view.y - 20 || Math.min(a.y, b.y) > view.y + view.h) continue;
       for (let i = Math.floor(Math.min(30, Math.abs(b.x - a.x) * 0.6 * Math.min(dt, 0.1)) + random()); i > 0; i--) { const k = random(); this.land(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + 2 + random() * 5, z, 2.5 + random() * 2, 0.3 + 0.4 * random()); }

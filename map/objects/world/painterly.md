@@ -29,7 +29,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `soil.ts`, `slabs.ts`: the ground on tile corners, and the land as pictures in order
 - `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
-- `ripples.ts`: what hits the water: rain, waterfalls, fish, leaves and shots. The game (`drops.ts`) and the editor both ask it, and `waves.ts` takes it in
+- `ripples.ts`: what hits the water and makes waves: waterfalls, fish, leaves and shots. The game (`drops.ts`) and the editor both ask it, and `waves.ts` takes it in
 - `river.ts`: which of the three waters is drawn (`waterWay`), and for Codex's: how deep it is at each corner, and the picture for it. The sheet comes from `art/packWater.mjs`, and its alpha tells the shader what is water, a fleck or the stone edge
 - `ledges.ts`: edges that face away from the viewer, their shade and rim, and where plants would cover them
 - `land.ts`: the land and its puddles in squares of 32 × 32 tiles, made when they come into view and again when they change

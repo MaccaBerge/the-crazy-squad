@@ -109,7 +109,7 @@ export class Drops {
   /** What there is to draw now, for the part of the level in view. */
   step(dt: number, view: View, rain: number, wind: WindVec, lamps: readonly PoolOfLight[] = []): Dot[] {
     const t = (this.t += dt), out: Dot[] = [];
-    if (waterWay() === 'clear') this.water.step(dt, view, rain);
+    if (waterWay() === 'clear') this.water.step(dt, view);
     if (t >= this.next.fish) {
       const near: { x: number; y: number; z: number; pool: number }[] = [], { grid } = this;
       tilesIn(grid, rectAt(view), (x, y) => { const o = grid.tiles[y * grid.w + x], p = o.water && project((x + 0.5) * TILE, (y + 0.5) * TILE, o.h * STEP); if (p && p.x > view.x && p.x < view.x + view.w && p.y > view.y && p.y < view.y + view.h) near.push({ ...p, z: o.h * STEP, pool: this.pools[y * grid.w + x] }); });

@@ -304,7 +304,7 @@ export class PainterlyScreen {
       // Only the falls in view: a stroke may not go through a gigantic level.
       if (now.of !== name) (now.of = name), (water.curtains = curtainsOf(l.grid, findFalls(l.grid, { x0: tile(view.y + view.x / 2, w), y0: tile(view.y - (view.x + view.w) / 2, h), x1: tile(view.y + view.h + (view.x + view.w) / 2 + 9 * STEP, w), y1: tile(view.y + view.h - view.x / 2 + 9 * STEP, h) })));
     }
-    water?.step(Math.max(0, Math.min(past, 0.3)), view, rain);
+    water?.step(Math.max(0, Math.min(past, 0.3)), view);
     if (!s.calm) this.leaves.step(past, l.grid, view, many ? this.crowns(items) : [], wind, many, (p, tile) => (water?.land(p.x, p.y, l.grid.tiles[tile].h * STEP, 3, 0.7), water)), (this.last = t);
     const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], glow: s.lit ? glowPower(l.light, phase) : 0, rings: [], hits: water?.take(), lean: ofWind(sky.wind, (w) => Math.cos((w.windDir * Math.PI) / 180)) };
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined).concat((s.calm ? [] : [...this.leaves.over(l.grid, view), ...zones.flatMap((z) => sparksAt(z, t, flies(z)))]).map((o) => stage.above(o))));
