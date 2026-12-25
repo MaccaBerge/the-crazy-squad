@@ -1,4 +1,4 @@
-// In desktop/: npx electron review/mac.mjs [way land copy random game]. Measures what short.mjs lists, with this computer's own
+// In desktop/: npx electron review/mac.mjs [open way land copy random game]. Measures what short.mjs lists, with this computer's own
 // graphics card. It starts the dev server, opens a window on top of the others and closes it by itself. The levels are made up,
 // and the window has a folder of its own that is thrown away, so nothing anyone has made is touched.
 import { app, BrowserWindow, powerMonitor, screen } from 'electron';

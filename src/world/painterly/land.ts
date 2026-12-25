@@ -72,24 +72,43 @@ export class Land {
   }
 }
 
+/** A tile's picture goes by the tiles round it too: how far a river runs, and the shade of a ledge (river.ts, ledges.ts). */
+const BLOCK = 8, RING = 2; // tiles along a side of what gets a number, and how many of those round a square count: 16 tiles, and none needs more than 10
 /** The land of a level that is being changed: which squares are other than before shows in the level itself. */
 export class LiveLand extends Land {
-  private readonly own = new Map<number, number>();
+  private readonly across: number;
+  private readonly own: Int32Array; // a number for each block, 0 until it is asked for
+  private readonly whole = new Map<number, number>();
+  private readonly bridges: Set<number>; // blocks with one: which way it runs goes by land far away
+  /** `was`: the same land before all of it in `part` could change (both ends of the part are in it). */
+  constructor(grid: IsoGrid, was?: LiveLand, part?: Box) {
+    super(grid);
+    this.across = Math.ceil(grid.w / BLOCK);
+    const go = was && part && was.grid === grid && was.across === this.across && was.own.length === this.across * Math.ceil(grid.h / BLOCK) ? was : undefined;
+    (this.own = go?.own.slice() ?? new Int32Array(this.across * Math.ceil(grid.h / BLOCK))), (this.bridges = new Set(go?.bridges));
+    if (!go || !part) return;
+    for (const k of this.bridges) this.own[k] = 0;
+    for (let y = Math.max(0, Math.floor(part.y0 / BLOCK)); y * BLOCK <= Math.min(part.y1, grid.h - 1); y++) for (let x = Math.max(0, Math.floor(part.x0 / BLOCK)); x * BLOCK <= Math.min(part.x1, grid.w - 1); x++) this.own[y * this.across + x] = 0;
+  }
   mark(sx: number, sy: number): number {
-    let n = 0; // a tile's picture also goes by the tiles round it
-    for (let y = sy - 1; y <= sy + 1; y++) for (let x = sx - 1; x <= sx + 1; x++) n = Math.imul(n ^ this.at(x, y), 16777619);
+    const key = sy * 65536 + sx, had = this.whole.get(key), side = SQUARE / BLOCK;
+    if (had !== undefined) return had;
+    let n = 0;
+    for (let y = sy * side - RING; y < (sy + 1) * side + RING; y++) for (let x = sx * side - RING; x < (sx + 1) * side + RING; x++) n = Math.imul(n ^ this.at(x, y), 16777619), (n ^= n >>> 15);
+    this.whole.set(key, n);
     return n;
   }
-  private at(sx: number, sy: number): number {
-    const { grid: g } = this, key = sy * 65536 + sx, had = this.own.get(key);
-    if (had !== undefined) return had;
+  private at(bx: number, by: number): number {
+    const { grid: g, own } = this, k = by * this.across + bx, s = g.soil;
+    if (bx < 0 || by < 0 || bx >= this.across || by * BLOCK >= g.h) return 5381;
+    if (own[k]) return own[k];
     let n = 5381;
-    if (sx >= 0 && sy >= 0) for (let y = sy * SQUARE; y < Math.min(g.h, (sy + 1) * SQUARE); y++) for (let x = sx * SQUARE; x < Math.min(g.w, (sx + 1) * SQUARE); x++) {
-      const t = g.tiles[y * g.w + x], c = y * (g.w + 1) + x, s = g.soil;
+    for (let y = by * BLOCK; y < Math.min(g.h, (by + 1) * BLOCK); y++) for (let x = bx * BLOCK; x < Math.min(g.w, (bx + 1) * BLOCK); x++) {
+      const t = g.tiles[y * g.w + x], c = y * (g.w + 1) + x;
+      if (t.ground === 'bridge') this.bridges.add(k);
       n = Math.imul(n ^ (t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? (bridgeRunsNorth(g, x, y) ? 64 : 128) : isHole(t) ? 192 : 0) + (s ? 256 * (s[c] + 6 * (s[c + 1] + 6 * (s[c + g.w + 1] + 6 * s[c + g.w + 2]))) : 0)), 16777619);
       n ^= n >>> 15;
     }
-    this.own.set(key, n);
-    return n;
+    return (own[k] = n || 1);
   }
 }

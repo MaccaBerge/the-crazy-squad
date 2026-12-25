@@ -65,7 +65,9 @@ export interface GroveFile extends Partial<GroveLook> { id: number; version: 1; 
 export function writeGrove(g: Grove, w: number): GroveFile {
   let x = Infinity, y = Infinity, right = 0, low = 0;
   for (const c of g.cells) { const i = c % w, j = Math.floor(c / w); (x = Math.min(x, i)), (y = Math.min(y, j)), (right = Math.max(right, i)), (low = Math.max(low, j)); }
-  const on = new Set(g.cells), rows = Array.from({ length: low - y + 1 }, (_, j) => { let row = ''; for (let i = x; i <= right; i++) row += on.has((y + j) * w + i) ? '#' : '.'; return row; });
+  const wide = right - x + 1, on: string[][] = Array.from({ length: Math.max(0, low - y + 1) }, () => new Array<string>(wide).fill('.'));
+  for (const c of g.cells) on[Math.floor(c / w) - y][c % w - x] = '#';
+  const rows = on.map((r) => r.join(''));
   const { preset, seed, density, cluster, solids, shrubs, details, keepClear } = g;
   return { id: g.id, version: 1, preset, seed, density, cluster, solids, shrubs, details, keepClear, x, y, rows };
 }

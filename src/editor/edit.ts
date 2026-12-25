@@ -16,7 +16,7 @@ import { layAt } from '../world/painterly/soil';
 import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
 import { dress, twin } from '../world/story';
-import { about, aboutAll, Nearby } from './nearby';
+import { about, aboutAll, Nearby, without } from './nearby';
 import { isFloor, layFloor, type Floor } from '../world/twilight';
 import { pieceNow, tileTop, type Piece } from '../world/tileLook';
 
@@ -114,10 +114,10 @@ export function fillHoles(l: Level, cells: readonly Cell[]) {
   }
 }
 
-/** Paints ground. A path is painted on tile corners when edges are automatic, and on whole tiles by hand. */
-export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
+/** Paints ground. A path is painted on tile corners when edges are automatic, and on whole tiles by hand. `beside`: what stands at these tiles, when that is known. */
+export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges, beside: readonly Thing[] = aboutAll(l.things, cells)) {
   const g = l.grid, byHand = edges !== 'auto' && !isFloor(ground);
-  const near = new Nearby(aboutAll(l.things, cells)), gone = new Set<Thing>();
+  const near = new Nearby(beside), gone = new Set<Thing>();
   if (byHand) keepLooks(g, cells);
   for (const { x, y } of cells) {
     if (ground === 'tall') {
@@ -144,28 +144,28 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges) {
     if (byHand) g.tiles[i].piece = handPiece(ground, edges);
     else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path, delete n.floor; } // what lies on all its corners
   }
-  if (gone.size) l.things = l.things.filter((o) => !gone.has(o));
+  if (gone.size) l.things = without(l.things, gone);
   tidyStairs(g, cells);
 }
 
 /** Lays a material of the Painterly Twilight on tile corners. `dry`: tiles that turn from water into land. */
-export function paintSoil(l: Level, corners: Cell[], m: Material, dry: Cell[] = []) {
+export function paintSoil(l: Level, corners: Cell[], m: Material, dry: Cell[] = [], beside?: readonly Thing[]) {
   for (const c of corners) layAt(l.grid, c.x, c.y, m);
   const wetTiles = dry.filter((c) => tileAt(l.grid, c.x, c.y)?.water);
   if (!wetTiles.length) return;
-  paint(l, wetTiles, 'grass', 'auto');
+  paint(l, wetTiles, 'grass', 'auto', beside);
   for (const { x, y } of wetTiles) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) layAt(l.grid, x + dx, y + dy, m);
 }
 /** Lays water. `banks`: the ground beside it gets wet. */
-export function paintRiver(l: Level, cells: Cell[], banks: boolean) {
-  paint(l, cells, 'water', 'auto');
+export function paintRiver(l: Level, cells: Cell[], banks: boolean, beside?: readonly Thing[]) {
+  paint(l, cells, 'water', 'auto', beside);
   if (banks) for (const { x, y } of cells) if (tileAt(l.grid, x, y)?.water) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) layAt(l.grid, x + dx, y + dy, 'wet-ground');
 }
 
 /** Sets heights, one step at a time and never under the cabin, which needs level ground. */
-export function setHeights(l: Level, cells: Cell[], height: (i: number) => number, edges: Edges) {
+export function setHeights(l: Level, cells: Cell[], height: (i: number) => number, edges: Edges, beside: readonly Thing[] = aboutAll(l.things, cells)) {
   if (edges !== 'auto') keepLooks(l.grid, cells);
-  const cabins = new Nearby(aboutAll(l.things, cells).filter((t) => t.kind === 'cabin'));
+  const cabins = new Nearby(beside.filter((t) => t.kind === 'cabin'));
   cells.forEach((c, i) => {
     if (!cabins.at(c.x, c.y).length && !isHole(tileAt(l.grid, c.x, c.y))) tileAt(l.grid, c.x, c.y)!.h = Math.max(0, Math.min(MAX_HEIGHT, height(i)));
   });
@@ -278,7 +278,7 @@ export function makesRoom(among: readonly Thing[], t: Thing): Thing[] {
 }
 function makeRoom(l: Level, t: Thing) {
   const gone = new Set(makesRoom(about(l.things, t.x, t.y), t));
-  if (gone.size) l.things = l.things.filter((o) => !gone.has(o));
+  if (gone.size) l.things = without(l.things, gone);
 }
 
 /** Puts something in the level, `off` the middle of its tile if it can be. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */

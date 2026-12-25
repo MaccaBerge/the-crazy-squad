@@ -16,6 +16,8 @@ export interface Shelf {
   tags: (Tag | undefined)[];
   open(): number;
   read(i: number): { name: string; text: string };
+  /** The same without holding up the page: a gigantic level takes a while. Undefined when it was taken away meanwhile. */
+  readSlowly?(i: number): Promise<{ name: string; text: string } | undefined>;
   /** Puts another version in place. Throws if this editor can't read it. */
   write(i: number, text: string): void;
   /** Adds one at the end. Throws if this editor can't read it. */
@@ -138,16 +140,18 @@ export class Shared {
 
   private at(t: Tag) { return this.shelf.tags.indexOf(t); }
 
+  private async read(i: number) { return this.shelf.readSlowly ? this.shelf.readSlowly(i) : this.shelf.read(i); }
   private async send(t: Tag) {
     const i = this.at(t);
     if (i < 0 || (i === this.shelf.open() && this.shelf.busy())) return;
-    const { name, text } = this.shelf.read(i);
+    const was = await this.read(i);
+    if (!was || this.at(t) < 0) return;
+    const { name, text } = was;
     try {
       const { version } = await asked<{ version: number }>(this.link.ask('PUT', `levels/${t.id}`, { base: Math.max(0, t.version), name, ...await this.body(text) }));
       t.version = version;
-      const j = this.at(t);
-      if (j < 0) return;
-      const now = this.shelf.read(j);
+      const j = this.at(t), now = j < 0 ? undefined : await this.read(j);
+      if (!now) return;
       t.changed = now.text !== text || now.name !== name || undefined; // changed again while it was on its way
       if (!t.changed) delete t.changed;
       if (!this.list.some((l) => l.id === t.id)) this.again = true; // it is in the list now

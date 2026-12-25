@@ -1,6 +1,7 @@
 // Level files from the level editor: public/assets/levels/<name>.json. Terrain is rows of characters, so a change to a
 // level reads as a map in a diff. docs/level-editor-blueprint.md describes the format. No Phaser.
 
+import { finish, type Slices } from '../slices';
 import { readTurn } from './painterly/turn';
 import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
 import { TILE } from './constants';
@@ -155,21 +156,25 @@ const writeInside = ({ grid, things, room }: Level): RoomFile => ({ ...(room!.lo
 export const writeThing = (t: Thing, grid: IsoGrid): ThingFile => ({ ...plain(t, grid), ...(t.kind === 'cabin' && t.inside ? { inside: writeInside(t.inside) } : {}) });
 export const readThing = (t: ThingFile, grid: IsoGrid): Thing => ({ ...plain(t, grid), ...(t.kind === 'cabin' && t.inside ? { inside: readInside(t.inside) } : {}) });
 
-function painterlyRows(l: Level, rows: (f: (t: IsoTile) => string) => string[]): Pick<LevelFile, 'soil' | 'keep' | 'groves'> {
-  const keep = l.grid.tiles.some((t) => t.keep) ? rows((t) => (t.keep ? '#' : '.')) : undefined, groves = l.groves?.filter((g) => g.cells.length).map((g) => writeGrove(g, l.grid.w));
-  return { soil: writeSoil(l.grid) ?? writeSoil({ ...l.grid, soil: newSoil(l.grid.w, l.grid.h) }), ...(keep ? { keep } : {}), ...(groves?.length ? { groves } : {}) };
+function* painterlyRows(l: Level, rows: (f: (t: IsoTile) => string) => Slices<string[]>): Slices<Pick<LevelFile, 'soil' | 'keep' | 'groves'>> {
+  const keep = l.grid.tiles.some((t) => t.keep) ? yield* rows((t) => (t.keep ? '#' : '.')) : undefined, groves: GroveFile[] = [];
+  for (const g of l.groves ?? []) if (g.cells.length) groves.push(writeGrove(g, l.grid.w)), yield;
+  return { soil: writeSoil(l.grid) ?? writeSoil({ ...l.grid, soil: newSoil(l.grid.w, l.grid.h) }), ...(keep ? { keep } : {}), ...(groves.length ? { groves } : {}) };
 }
 
-export function writeLevel(l: Level): LevelFile {
+export const writeLevel = (l: Level): LevelFile => finish(writeSteps(l));
+/** The same a little at a time: a gigantic level takes longer than a picture may. It must not change meanwhile. */
+export function* writeSteps(l: Level): Slices<LevelFile> {
   const { w, h, tiles } = l.grid, pieces: Record<string, Piece> = {};
-  const rows = (f: (t: IsoTile) => string | number) => Array.from({ length: h }, (_, y) => tiles.slice(y * w, (y + 1) * w).map(f).join(''));
+  const rows = function* (f: (t: IsoTile) => string | number): Slices<string[]> { const out: string[] = []; for (let y = 0; y < h; y++) { out.push(tiles.slice(y * w, (y + 1) * w).map(f).join('')); if (y % 64 === 63) yield; } return out; };
   tiles.forEach((t, i) => t.piece && (pieces[`${i % w},${Math.floor(i / w)}`] = t.piece));
   // What came after format 1. Each feature's own file says what to write, or undefined when the level doesn't use it.
   const light = writeLight(l.light), snow = writeSnow(l.grid), weather = writeWeather(l.weather), tall = writeTall(l.grid), wild = writeWild(l.wild), sound = writeSound(l.sound), floor = writeFloors(l.grid);
+  yield;
   const later = { ...(light ? { light } : {}), ...(weather ? { weather } : {}), ...(snow ? { snow } : {}) };
   const second = Object.keys(later).length > 0 || l.things.some((t) => isLight(t.kind) || isStory(t.kind));
   const third = !!weather || newLight(light) || l.things.some((t) => t.kind === 'sunbeam' || lampField(t).lamp);
-  const big = Math.max(w, h) > WRITTEN_OUT ? packPlants(l.things, h) : undefined;
+  const big = Math.max(w, h) > WRITTEN_OUT ? yield* packPlants(l.things, h) : undefined;
   const things = (big?.rest ?? l.things).map((t) => writeThing(t, l.grid));
   const fifth = things.some((t) => t.dog || t.group || t.scene?.start === 'beaten');
   const sixth = things.some((t) => isSecret(t.kind) || t.scene?.start === 'treats');
@@ -178,20 +183,22 @@ export function writeLevel(l: Level): LevelFile {
   const tenth = l.look === 'twilight' || !!floor || things.some((t) => isTwilightOnly(t.kind));
   const ninth = things.some((t) => t.inside) || things.filter((t) => t.kind === 'cabin').length > 1;
   const eighth = !!wild || things.some((t) => t.plant);
+  yield;
+  const heights = yield* rows((t) => t.h), ground = yield* rows(letter), path = yield* rows((t) => (t.path ? '#' : '.')), own = l.look === 'painterly' ? yield* painterlyRows(l, rows) : {};
   const file: LevelFile = {
     format: tiles.some(isHole) ? 21 : big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
-    heights: rows((t) => t.h), ground: rows(letter), path: rows((t) => (t.path ? '#' : '.')),
+    heights, ground, path,
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
     ...later,
     ...(tall ? { tall } : {}),
     ...(wild ? { wild } : {}),
     ...(sound ? { sound } : {}),
-    ...(l.look === 'painterly' ? painterlyRows(l, rows) : {}),
+    ...own,
     things,
   };
   if (!big) return file;
-  for (const k of ROWS) if (file[k]) file[k] = packRows(file[k]);
+  for (const k of ROWS) if (file[k]) (file[k] = packRows(file[k])), yield;
   return { ...file, ...(file.groves ? { groves: file.groves.map((g) => ({ ...g, rows: packRows(g.rows) })) } : {}), plants: big.plants };
 }
 /** What there is a row of for every row of tiles. */

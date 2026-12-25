@@ -26,6 +26,16 @@ export const isRim = (g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number
 /** How many steps higher the land is whose shade can reach this tile. 0 for none. */
 export function shadeOn(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)): number {
   let most = 0;
+  if (!blocks.size) { // the same, without a look at each of the thirty tiles for a wall on it: this is asked for every tile that is drawn anew
+    const { w, h: high, tiles } = g;
+    for (let d = 0; d <= 9; d++) for (let n = 0; n < 3; n++) {
+      const i = x + d + (n === 1 ? 1 : 0), j = y + d + (n === 2 ? 1 : 0);
+      if (i < 0 || j < 0 || i >= w || j >= high) continue;
+      const t = tiles[j * w + i], drop = t.h - h;
+      if (drop > most && d * TILE < drop * TILE + SHADE.far && !isHole(t)) most = drop;
+    }
+    return most;
+  }
   // Straight towards the viewer. A step hides as much ground behind it as it is high, one tile.
   for (let d = 0; d <= 9; d++) for (const [i, j] of [[d, d], [d + 1, d], [d, d + 1]]) {
     const drop = landHigh(g, blocks, x + i, y + j) - h;

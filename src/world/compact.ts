@@ -1,6 +1,7 @@
 // How a gigantic level fits in a file (format 20). A row that repeats itself says so once, and plants nobody changed are four
 // characters each instead of a line. Smaller levels keep the format that can be read as a map. No Phaser.
 
+import type { Slices } from '../slices';
 import type { Thing } from './levelFile';
 import { onTile } from './offGrid';
 import { isFlora } from './painterly/pack';
@@ -26,10 +27,13 @@ function isPlain(t: Thing): boolean {
   return (t.dx ?? 0) === onTile(t.dx) && (t.dy ?? 0) === onTile(t.dy) && (t.made === undefined || (Number.isInteger(t.made) && t.made >= 0));
 }
 
+const PART = 3000; // plants between two moments when the work can wait
 /** The plants of a level as rows, and what has to be written out. */
-export function packPlants(things: readonly Thing[], h: number): { plants: PlantRows; rest: Thing[] } {
+export function* packPlants(things: readonly Thing[], h: number): Slices<{ plants: PlantRows; rest: Thing[] }> {
   const rest: Thing[] = [], sets = new Map<number, Thing[][]>(), found = new Set<string>();
+  let n = 0;
   for (const t of things) {
+    if (++n % PART === 0) yield;
     if (!isPlain(t) || (!found.has(t.kind) && found.size === 512)) { rest.push(t); continue; }
     found.add(t.kind);
     const made = t.made ?? -1;
@@ -48,7 +52,13 @@ export function packPlants(things: readonly Thing[], h: number): { plants: Plant
     }
     return out;
   };
-  return { plants: { kinds, sets: [...sets].map(([made, rows]) => ({ ...(made >= 0 ? { made } : {}), rows: rows.map(row) })) }, rest };
+  const done: PlantRows['sets'] = [];
+  for (const [made, rows] of sets) {
+    const out: string[] = [];
+    for (const r of rows) { out.push(row(r)); if ((n += r.length + 20) > PART) (n = 0), yield; }
+    done.push({ ...(made >= 0 ? { made } : {}), rows: out });
+  }
+  return { plants: { kinds, sets: done }, rest };
 }
 
 /** Throws when anything in it is not as it was written. */
