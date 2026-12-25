@@ -29,7 +29,9 @@ window.review = (() => {
     await wait(50);
     const t0 = performance.now(); await act(); const first = performance.now() - t0;
     let worst = first, last = performance.now(), total = first; const stops = first > 30 ? [[0, Math.round(first)]] : [];
-    while (performance.now() - t0 < ms) { await new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); }); const now = performance.now(), d = now - last; if (d > 30) (total += d), stops.push([Math.round(last - t0), Math.round(d)]); (worst = Math.max(worst, d)), (last = now); }
+    // One channel for all of it: a new one each time leaves so much to clean up that the cleaning is what is measured.
+    const c = new MessageChannel(); let turn; c.port1.onmessage = () => turn();
+    while (performance.now() - t0 < ms) { await new Promise((r) => { turn = r; c.port2.postMessage(0); }); const now = performance.now(), d = now - last; if (d > 30) (total += d), stops.push([Math.round(last - t0), Math.round(d)]); (worst = Math.max(worst, d)), (last = now); }
     return { first: +first.toFixed(1), worst: Math.round(worst), total: Math.round(total), stops: stops.slice(0, 12).map((s) => s.join('+')).join(' ') };
   };
   const dice = (s) => () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 2 ** 32;
