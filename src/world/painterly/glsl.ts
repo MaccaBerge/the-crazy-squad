@@ -3,6 +3,7 @@
 // The very last step finds the nearest of the Squad 64 colours for every pixel, without a dither.
 
 import { CELLS } from './lampMap';
+import { LOOK, MARK, SHADE } from './ledges';
 
 export const ZONES = 24, RINGS = 12;
 
@@ -55,6 +56,8 @@ uniform vec2 uZoneIs[${ZONES}]; // kind, seed
 uniform sampler2D uLamps; // lampMap.ts: which lamps reach each cell of the ground
 uniform vec4 uLampsAt; // x, y of the first cell, and how many across and down
 uniform float uLampRows;
+uniform sampler2D uHigh; // how high each tile is: land.ts
+uniform vec2 uGrid; // tiles of the level, across and down
 uniform vec4 uRing[${RINGS}]; // x, y, radius, strength
 varying vec2 vUv;
 varying vec2 vAt;
@@ -75,6 +78,31 @@ vec2 lampsBy(vec2 at) {
   vec2 c = floor((at - uLampsAt.xy) / vec2(${CELLS.w}.0, ${CELLS.h}.0));
   if (c.x < 0.0 || c.y < 0.0 || c.x >= uLampsAt.z || c.y >= uLampsAt.w) return vec2(0.0);
   return lampTexel(c.y * uLampsAt.z + c.x).xy;
+}
+/** How high the land is at a spot of the world, in px. Below 0 where there is none. */
+float highAt(vec2 w) {
+  vec2 t = floor(w / 16.0);
+  if (t.x < 0.0 || t.y < 0.0 || t.x >= uGrid.x || t.y >= uGrid.y) return -16.0;
+  return floor(texture2D(uHigh, (t + 0.5) / uGrid).r * 255.0 + 0.5) - 16.0;
+}
+/** Light on ground at height z near an edge that faces away (ledges.ts): shade behind it, and a rim on top. drop: how many steps higher the land before it is at most. */
+vec3 atLedge(vec3 lit, vec2 at, float z, float drop) {
+  vec2 w = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
+  if (drop > 0.5) {
+    float fray = noise(at * vec2(0.2, 0.4)) - 0.5, most = drop * 16.0 + ${SHADE.far}.0 + 3.0, shade = 0.0;
+    for (int i = 1; i <= 36; i++) {
+      float far = float(i) * ${LOOK}.0 + 1.5 * fray;
+      if (far > most) break;
+      float past = far - (highAt(w + far) - z); // what the ledge hides ends where this is 0
+      if (past >= far) continue;
+      if (past < ${SHADE.near}.0 + 7.0 * fray) { shade = 0.62; break; }
+      if (past < ${SHADE.far}.0 + 6.0 * fray) shade = 0.34;
+    }
+    lit *= vec3(1.0 - shade, 1.0 - shade, 1.0 - 0.72 * shade);
+  }
+  float wide = 1.8 + 2.4 * noise(at * vec2(0.23, 0.4)), a = highAt(w - vec2(wide, 0.0)), b = highAt(w - vec2(0.0, wide));
+  if ((a >= 0.0 && a < z) || (b >= 0.0 && b < z)) lit = lit * 1.34 + vec3(8.0, 22.0, 25.0);
+  return lit;
 }
 vec4 sheet() {
   float s = vIs.x;
@@ -237,6 +265,8 @@ void main() {
     float dim = 1.0 - min(0.92, max(shade * uAir.x, leaves * 0.62));
     vec3 lit = opened(o) * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
+    float ledge = floor(fract(kind) / ${MARK.toFixed(2)} + 0.5);
+    if (ledge > 0.5 && vHigh.y == vHigh.z) lit = atLedge(lit, at, z, ledge - 1.0);
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     vec2 lamps = lampsBy(vec2(at.x, at.y + z));
     for (int i = 0; i < ${CELLS.most}; i++) {

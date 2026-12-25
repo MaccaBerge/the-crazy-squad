@@ -4,6 +4,7 @@ import { tileAt } from '../world/iso';
 import { newPainterly, readLevel, writeLevel, type Level, type Thing } from '../world/levelFile';
 import { closerLook, dogRoutes } from '../world/checks';
 import { surveyWay } from '../world/way';
+import { coversEdge } from '../world/painterly/ledges';
 import { LevelDoc } from './document';
 import { LAND_KINDS, landscape, LEAST, lookFor, roomIn } from './landscape';
 import { bareSteps, enough, IDEAS, ideaSteps, landAct, landFor, lookOf, startLand, wishes } from './landTool';
@@ -36,6 +37,15 @@ describe('a landscape that makes itself', () => {
     expect(count({ hills: 0 }).high).toBe(0);
     expect(count({ hills: 100 }).high).toBeGreaterThan(2);
     expect(count({ trees: 0 }).plants).toBe(2);
+  });
+  it('keeps heights easy to see: hidden edges lie apart, and nothing grows over them', () => {
+    let close = 0, all = 0;
+    for (const seed of [1, 2, 3]) {
+      const { grid: g, things } = landscape(newPainterly('A', 96), lookFor('Highlands', seed, true, true));
+      for (let y = 6; y < g.h; y++) for (let x = 6; x < g.w; x++) all++, (close += tileAt(g, x, y)!.h - tileAt(g, x - 6, y - 6)!.h >= 2 ? 1 : 0);
+      expect(things.filter((t) => t.made && coversEdge(g, t.x, t.y))).toEqual([]);
+    }
+    expect(close / all).toBeLessThan(0.012); // it was 0.05 when both sides of a hill were as steep
   });
   it('leaves what was placed, on dry and level ground, and protected ground as it was', () => {
     for (const seed of [1, 2, 3, 4]) {

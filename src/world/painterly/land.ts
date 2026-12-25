@@ -5,6 +5,7 @@ import { TILE } from '../constants';
 import { isHole, STEP, type IsoGrid } from '../iso';
 import { bridgeRunsNorth, findFalls } from '../tileLook';
 import { basinsOf, inPuddle, type Basins } from './puddles';
+import { landHigh } from './ledges';
 import { landOf, type Slab } from './slabs';
 import type { Vec } from '../../movement';
 
@@ -45,8 +46,16 @@ export class Land {
     for (let y = Math.floor(ty / SQUARE) - 1; y <= Math.floor(ty / SQUARE) + 1; y++) for (let x = Math.floor(tx / SQUARE) - 1; x <= Math.floor(tx / SQUARE) + 1; x++) this.marks.set(y * 65536 + x, this.mark(x, y) + 1);
   }
 
-  private box(sx: number, sy: number): Box { return { x0: sx * SQUARE, y0: sy * SQUARE, x1: Math.min(this.grid.w, (sx + 1) * SQUARE), y1: Math.min(this.grid.h, (sy + 1) * SQUARE) }; }
+  box(sx: number, sy: number): Box { return { x0: sx * SQUARE, y0: sy * SQUARE, x1: Math.min(this.grid.w, (sx + 1) * SQUARE), y1: Math.min(this.grid.h, (sy + 1) * SQUARE) }; }
   slabs(sx: number, sy: number): Slab[] { const box = this.box(sx, sy); return landOf(this.grid, findFalls(this.grid, box), this.blocks, box); }
+  /** The heights of these tiles for the shader: 0 where there is no land, and 16 more for each step from 16 up. */
+  heights({ x0, y0, x1, y1 }: Box): Uint8Array {
+    const out = new Uint8Array((x1 - x0) * (y1 - y0)), { tiles, w } = this.grid;
+    // The whole of a gigantic level goes through here when it opens, so nothing is looked up twice.
+    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1); return out; }
+    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1);
+    return out;
+  }
   /** How low the ground lies there, for puddles. */
   low(sx: number, sy: number): Basins {
     const key = sy * 65536 + sx, mark = this.mark(sx, sy), had = this.lows.get(key);

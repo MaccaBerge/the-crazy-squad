@@ -65,6 +65,17 @@ Until 2026-12-24 the hour only fell on the ground, as Phase 5 had it, so plants,
 - **Cost,** headless and without a graphics card, 960 × 540: day the same as before (40 ms a frame), night 50 against 42 with the same lamps, and 4 to 5 more for each lamp in view, until lamps were sorted by where they reach (next point).
 - **Every lamp in view is lit** (Marcus, 2026-12-24; before, only the 16 nearest the middle). The ground is divided in cells of 32 × 16 px that lie still in the level, and a pixel only looks at the lamps that reach its cell (`lampMap.ts`), so no lamp goes on or off as the view moves. Where more than 48 meet in one cell the weakest are left out. Checks warns of that, and from 400 lamps in 650 × 450 px.
 
+## Edges that face away
+
+Land that drops away up the screen, to the north or the west, has its wall on the far side. The ground looks the same at every height, so five heights in one view could look like one flat field (Marcus, 2026-12-24).
+
+- **Every such edge has a thin light rim on top and shade on the lower ground behind it,** at every hour, in the editor and the game. The rim is the ground's own colour, lighter. The shade has two steps.
+- **The shade doesn't follow the sun.** The game's sun throws shadows towards the viewer, where a hidden edge gets none. Turned round it doesn't help either: a shadow has to be longer than 2 to show past the ledge, and the longest of the day is 1.8.
+- **Tried and left out:** a colour for each height, which looked like another kind of ground.
+- **Stairs climb north or west only, so a hidden edge never has any.** It always stops the squad, which is why it has to show.
+- **Water behind a bank gets the shade too.** Cliffs, stairs and bridges keep their look.
+- **Cost,** headless and without a graphics card, 960 × 540: 1 to 16% more time a frame, 7% on average. On a Mac (2026-12-25, MacBook with M1, 128 × 128 tiles, flat and hilly, two runs each) 60 frames a second at every zoom, as before. One run froze once for 0.2 s at 4×; it didn't come back in three more, and the cause is unknown. The game itself is not measured there. Only ground near such an edge looks for it.
+
 ## Rain and puddles
 
 - **The rain follows the weather.** A drizzle has few, short, slow drops and small puddles. Rain has long drops at three depths and full puddles. Wind slants the drops, and strong wind drives them in sheets. Drops near a lamp catch its light.
