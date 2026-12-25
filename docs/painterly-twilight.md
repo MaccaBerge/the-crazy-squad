@@ -74,7 +74,7 @@ Land that drops away up the screen, to the north or the west, has its wall on th
 - **Tried and left out:** a colour for each height, which looked like another kind of ground.
 - **Stairs climb north or west only, so a hidden edge never has any.** It always stops the squad, which is why it has to show.
 - **Water behind a bank gets the shade too.** Cliffs, stairs and bridges keep their look.
-- **Cost,** headless and without a graphics card, 960 × 540: 1 to 16% more time a frame, 7% on average. Only ground near such an edge looks for it.
+- **Cost,** headless and without a graphics card, 960 × 540: 1 to 16% more time a frame, 7% on average. On a Mac (2026-12-25, MacBook with M1, 128 × 128 tiles, flat and hilly, two runs each) 60 frames a second at every zoom, as before. One run froze once for 0.2 s at 4×; it didn't come back in three more, and the cause is unknown. The game itself is not measured there. Only ground near such an edge looks for it.
 
 ## Rain and puddles
 
