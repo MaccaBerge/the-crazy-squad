@@ -20,6 +20,10 @@ it('puts them where they are on the picture, also when it is flipped', () => {
   expect(effectsOn(toFlora(all), at)[0]).toMatchObject({ x: 105, y: 176, ground: 24 });
   expect(effectsOn(toFlora(all), at, true)[0]).toMatchObject({ x: 95, y: 176 });
 });
+it('goes on as it was while it is dragged on the picture', () => {
+  const spots = [[25, 10], [31, 4]].map((at) => effectsOn(toFlora(made({ effects: [{ kind: 'smoke', at }] })), { x: 100, y: 200, z: 0 })[0]), [a, b] = spots.map((e) => effectDots(e, 5, 0, 1).map((d) => [d.x - e.x, d.y - e.y, d.a]));
+  expect(b).toEqual(a);
+});
 it('keeps every effect near where it starts, and the same at the same time', () => {
   for (const e of effectsOn(toFlora(all), { x: 0, y: 0, z: 0 })) {
     let seen = 0;

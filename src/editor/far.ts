@@ -6,10 +6,10 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, STEP } from '../world/iso';
-import { MAX_HEIGHT, type Level } from '../world/levelFile';
+import { MAX_HEIGHT, type Level, type Thing } from '../world/levelFile';
 import { rectAt, type Rect } from '../world/near';
 import type { Program, Stage, View } from '../world/painterly/stage';
-import { numberOf, type Places } from './places';
+import { lookOf, numberOf, type Places } from './places';
 import { smallOf, type Colours } from './small';
 
 const SIDE = 512, WIDE = 2 ** 20; // px of the level: a square. A power of two, so it can be made smaller by the graphics card
@@ -57,22 +57,24 @@ export class FarPicture {
 
   /**
    * Draws the level on a canvas of this size. `key`: the version of the level, `light`: what else it is painted by, `moving`:
-   * the view is moving, so little time goes to new squares. True while there is more to paint.
+   * the view is moving, so little time goes to new squares, `hand`: light or air that is held, and how far it reaches. True while
+   * there is more to paint.
    */
-  draw(size: { width: number; height: number }, l: Level, places: Places, key: string, light: string, origin: Vec, scale: number, colours: () => Colours, gain: readonly number[], moving: boolean): boolean {
+  draw(size: { width: number; height: number }, l: Level, places: Places, key: string, light: string, origin: Vec, scale: number, colours: () => Colours, gain: readonly number[], moving: boolean, hand?: { t: Thing; x: number; y: number; reach: number }): boolean {
     const { gl, squares } = this, { w, h } = l.grid, began = performance.now(), view: View = { x: -origin.x / scale, y: -origin.y / scale, w: size.width / scale, h: size.height / scale };
     if (this.under && (this.under.w !== w || this.under.h !== h)) this.forget();
     this.count++;
     const lit = numberOf(light), shown = shownIn(view, w, h);
+    const markOf = (r: Rect) => Math.imul(places.mark(r) ^ lit, 16777619) ^ (hand && hand.x + hand.reach > r.left && hand.x - hand.reach < r.right && hand.y + hand.reach > r.top && hand.y - hand.reach < r.bottom ? lookOf(hand.t) : 0);
     let k = 1;
     while (k / 2 >= scale && k > 1 / 32) k /= 2;
     // Another landscape altogether, not a change here and there: the old squares would only mislead.
-    const old = shown.flatMap(({ i, j, r }) => { const q = squares.get(j * WIDE + i); return q && q.light === lit && q.mark !== markOf(places, r, lit) ? [j * WIDE + i] : []; });
+    const old = shown.flatMap(({ i, j, r }) => { const q = squares.get(j * WIDE + i); return q && q.light === lit && q.mark !== markOf(r) ? [j * WIDE + i] : []; });
     const replaced = old.length > 12 && old.length * 2 > shown.length;
     if (replaced) for (const key of old) gl.deleteTexture(squares.get(key)!.tex), squares.delete(key);
     const todo: { i: number; j: number; mark: number; far: number }[] = [];
     for (const { i, j, r } of shown) {
-      const mark = markOf(places, r, lit), had = squares.get(j * WIDE + i);
+      const mark = markOf(r), had = squares.get(j * WIDE + i);
       if (had) had.used = this.count;
       if (!had || had.mark !== mark || had.k < k) todo.push({ i, j, mark, far: (had && had.mark !== mark ? 0 : had ? 2e9 : 1e9) + Math.hypot(r.left + SIDE / 2 - view.x - view.w / 2, r.top + SIDE / 2 - view.y - view.h / 2) });
     }
@@ -171,7 +173,6 @@ export class FarPicture {
   }
 }
 
-const markOf = (places: Places, r: Rect, lit: number) => Math.imul(places.mark(r) ^ lit, 16777619);
 /** The squares in this view. */
 function shownIn(view: View, w: number, h: number) {
   const out: { i: number; j: number; r: Rect }[] = [];

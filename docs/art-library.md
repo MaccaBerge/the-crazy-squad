@@ -80,7 +80,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 - **The editor's shortcuts work here too**, with the keys chosen in Settings: undo, redo, save (Save changes), find, remove (leave it out, or put it away), copy and paste (its settings), flip and play (Try it in the game).
 - **Everything that changes an asset can be undone**, and undo leads to where it was done. The steps are the window's own, apart from the level's. Undoing "Add to library" puts the asset away and back in the inbox, as nothing is ever deleted. What came in, what was sent to GitHub and what was copied are no steps.
 
-- **Two ways to look at it.** "Picture" shows it alone on a plain background with the tiles under it, and it stays put while things are set on it. "In a level" shows it as the game does. Both are zoomed and moved as the level is: two fingers or the wheel, a pinch, Space and drag, and the editor's zoom keys. The choice is kept on this computer.
+- **Two ways to look at it.** "Picture" shows it alone on a plain background with the tiles under it, and it stays put while things are set on it. Lights and effects play in it while they are worked on, a little stronger than in the game and in still air. "In a level" shows it as the game does. Both are zoomed and moved as the level is: two fingers or the wheel, a pinch, Space and drag, and the editor's zoom keys. The choice is kept on this computer.
 - **The pointer only takes what the section is about.** In Blocking that is the shapes, never the picture. Where there is nothing to take, a drag moves the view. The cursor says which it is.
 
 | Section | What it holds |

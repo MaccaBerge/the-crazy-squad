@@ -10,7 +10,7 @@ import { leavesIn } from '../world/levelWeather';
 import { skyOf, type Sky } from '../world/turning';
 import { spotOf } from '../world/offGrid';
 import { isLight, type Lamp, type LightKind } from '../world/lighting';
-import { isAir, readAir, type AirKind } from '../world/painterly/air';
+import { isAir, readAir, type AirKind, type AirSpot } from '../world/painterly/air';
 import { effectDots, effectsOn } from '../world/painterly/effects';
 import { haloOf, lampsOn, shines } from '../world/painterly/glow';
 import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf, sparksAt } from '../world/painterly/moment';
@@ -19,7 +19,7 @@ import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painter
 import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
 import { casts, put } from '../world/painterly/parts';
 import { loopStep, poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
-import { airAt, phaseOf } from '../world/painterly/sky';
+import { airAt, phaseOf, type Air } from '../world/painterly/sky';
 import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
 import { groundAt } from '../world/painterly/soil';
 import { squaresIn } from '../world/painterly/land';
@@ -176,11 +176,19 @@ export function viewOf(size: { width: number; height: number }, { w, h }: { w: n
 }
 
 /** What the picture is drawn with at one moment. */
-export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean; /** One picture that stays: no leaves in the air. */ calm?: boolean; /** The weather while it turns. Left out, it is the level's. */ sky?: Sky }
+export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean; /** What is in the hand: its light, air and effects show before it is put down. */ hand?: Thing; /** What is being set. Light and air in the hand or picked can be seen at any hour. */ picked?: Thing; /** One picture that stays: no leaves in the air. */ calm?: boolean; /** The weather while it turns. Left out, it is the level's. */ sky?: Sky }
 
 const moves = (a: Flora) => a.wind || (a.card?.frames ?? 1) > 1;
 /** The same part of the plant in another pose. */
 const bent = (i: Item, pose: number): Cut => { const c = poseCut(i.plant!.id, pose, i.layer); return { img: i.cut.img, x: c.x + (i.from ?? 0), y: c.y, w: i.cut.w, h: c.h }; };
+
+const CLEAR = { fog: 0.7, rays: 0.6, flies: 0.8 }; // about as at dusk
+/** Light and air that is worked on, as strong as at dusk when the hour or the weather gives it less. The rest of the level stays as it is. */
+export function plainly<T extends AirSpot & { out: boolean }>(air: Air, all: readonly T[]): { air: Air; zones: readonly T[] } {
+  if (!all.some((z) => z.out)) return { air, zones: all };
+  const now = { ...air, fog: Math.max(air.fog, 0.01), rays: Math.max(air.rays, 0.01) }; // never none, so that it can be made up for
+  return { air: now, zones: all.map((z) => { const by = z.kind === 'air-mist' || z.kind === 'air-depth' ? 'fog' : z.kind === 'air-beam' || z.kind === 'air-moon' ? 'rays' : undefined; return z.out && by ? { ...z, power: z.power * Math.max(1, CLEAR[by] / now[by]) } : z; }) };
+}
 
 /** The editor's own Painterly canvas. */
 export class PainterlyScreen {
@@ -281,9 +289,11 @@ export class PainterlyScreen {
       const { x, y } = spotOf(o), z = surfaceZ(l.grid, x, y);
       lamp({ ...project(x, y, z), z, kind: o.kind as LightKind, look: o.lamp }, count++);
     }
-    const effects = places.effects.flatMap((o) => { const a = flora(o.kind as FloraId), at = put(l.grid, a, o); return at.x > view.x - 300 && at.x < view.x + view.w + 300 && at.y > view.y - 300 && at.y < view.y + view.h + 400 ? effectsOn(a, at, o.flip, o.turn) : []; }), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
-    const zones = places.airs.map((o) => airSpot(l.grid, { kind: o.kind as AirKind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind as AirKind, o.air))).filter((z) => Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius);
-    const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
+    const effects = (s.hand && isFlora(s.hand.kind) ? [...places.effects, s.hand] : places.effects).flatMap((o) => { const a = flora(o.kind as FloraId), at = put(l.grid, a, o); return at.x > view.x - 300 && at.x < view.x + view.w + 300 && at.y > view.y - 300 && at.y < view.y + view.h + 400 ? effectsOn(a, at, o.flip, o.turn) : []; }), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
+    const spots = (s.hand && isAir(s.hand.kind) ? [...places.airs, s.hand] : places.airs).map((o) => ({ ...airSpot(l.grid, { kind: o.kind as AirKind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind as AirKind, o.air)), out: o === s.hand || o === s.picked })).filter((z) => Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius);
+    const now = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
+    const { air, zones } = s.lit ? plainly(now, spots) : { air: now, zones: spots };
+    const flies = (z: { out: boolean }) => (z.out ? Math.max(air.flies, CLEAR.flies) : air.flies);
     // Clear water takes in what falls on it, and leaves blow between the plants, each at its own depth.
     const many = s.calm ? 0 : leavesIn(l.weather), past = t - this.last;
     let water: Ripples | undefined;
@@ -297,7 +307,7 @@ export class PainterlyScreen {
     water?.step(Math.max(0, Math.min(past, 0.3)), view, rain);
     if (!s.calm) this.leaves.step(past, l.grid, view, many ? this.crowns(items) : [], wind, many, (p, tile) => (water?.land(p.x, p.y, l.grid.tiles[tile].h * STEP, 3, 0.7), water)), (this.last = t);
     const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], glow: s.lit ? glowPower(l.light, phase) : 0, rings: [], hits: water?.take(), lean: ofWind(sky.wind, (w) => Math.cos((w.windDir * Math.PI) / 180)) };
-    stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined).concat((s.calm ? [] : [...this.leaves.over(l.grid, view), ...zones.flatMap((z) => sparksAt(z, t, air.flies))]).map((o) => stage.above(o))));
+    stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined).concat((s.calm ? [] : [...this.leaves.over(l.grid, view), ...zones.flatMap((z) => sparksAt(z, t, flies(z)))]).map((o) => stage.above(o))));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
     const all: Quad[] = [], keys: number[] = [];
@@ -307,7 +317,7 @@ export class PainterlyScreen {
     seen.forEach((i, n) => { until(i.depth), all.push(quads[n]), keys.push(i.depth); });
     until(Infinity);
     stage.drawSorted(view, all, keys);
-    stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, air.flies)), ...moment.lamps.flatMap((p, i) => (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260 ? haloOf(lamps[i], p) : []))].map((d) => stage.dot(d)));
+    stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, flies(z))), ...moment.lamps.flatMap((p, i) => (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260 ? haloOf(lamps[i], p) : []))].map((d) => stage.dot(d)));
   }
 }
 
