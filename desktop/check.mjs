@@ -50,7 +50,8 @@ export async function check(win, home, site) {
     const publish = (n, change) => {
       const made = join(home, 'Made'), file = `site-${n}.bin`;
       cpSync(site.now(), made, { recursive: true });
-      writeFileSync(join(made, 'build.json'), JSON.stringify({ build: n }));
+      writeFileSync(join(made, 'build.json'), JSON.stringify({ build: n, date: new Date().toISOString(), news: n }));
+      writeFileSync(join(made, 'notes.json'), JSON.stringify([{ build: n, date: new Date().toISOString(), in: 'editor', kind: 'new', title: `Note ${n}`, text: 'Something.' }, ...JSON.parse(readFileSync(join(made, 'notes.json'), 'utf8'))]));
       change?.(made);
       const packed = pack(made);
       rmSync(made, { recursive: true });
@@ -62,6 +63,12 @@ export async function check(win, home, site) {
     await until('an update is offered', shown);
     await click('#update');
     await until('the app turns to the update', settled);
+    const told = () => ask("!document.getElementById('news').hidden");
+    await until('it says that something is new', told);
+    await click('#news');
+    await until('what is new since last time stands first, alone', () => ask(`[...document.querySelectorAll('#prefs .fresh li b')].map((b) => b.textContent).join() === 'Note ${next}'`));
+    if (await told()) throw new Error('What was read is still new.');
+    await click('#prefs header button');
     await publish(next + 1, (made) => writeFileSync(join(made, 'editor.html'), '<p>Broken'));
     await until('a broken update is offered', shown);
     await click('#update');

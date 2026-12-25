@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['src/**', 'server/*.ts', 'public/**', '*.html', 'package*.json', 'tsconfig.json', 'vite.config.*', 'desktop/pack.mjs', 'desktop/updates.mjs', 'desktop/files.mjs', '.github/workflows/editor-update.yml']
+    paths: ['src/**', 'server/*.ts', 'public/**', '*.html', 'package*.json', 'tsconfig.json', 'vite.config.*', 'desktop/pack.mjs', 'desktop/updates.mjs', 'desktop/files.mjs', 'notes/**', 'scripts/notes.mjs', '.github/workflows/editor-update.yml']
 
 permissions:
   contents: write

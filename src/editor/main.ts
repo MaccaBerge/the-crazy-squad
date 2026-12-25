@@ -76,6 +76,7 @@ import { TURN, turning, TurningSky } from '../world/turning';
 import { airAt, phaseOf } from '../world/painterly/sky';
 import { check, checkPanel, checkSteps, drawCheck, VIEWS, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
+import { News, type AppNow } from './news';
 import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
@@ -131,7 +132,7 @@ function run(art: Art) {
     rail();
     if (o.mode === (dusk ? 'snow' : 'random')) setMode('ground');
   }
-  const pages = { keys: document.createElement('div'), people: document.createElement('div'), mac: document.createElement('div') }, more = new MoreMenu();
+  const pages = { keys: document.createElement('div'), people: document.createElement('div'), mac: document.createElement('div'), news: document.createElement('div') }, more = new MoreMenu();
   const keys = new KeysDialog(pages.keys, $<HTMLDialogElement>('press'), localStorage, nameKeys), hub = window.desktop?.github && new Hub(window.desktop.github);
   // ---------- the art library ----------
   const library = new Library(() => { newArt(), artBox.refresh(); }, window.desktop?.art);
@@ -196,7 +197,7 @@ function run(art: Art) {
   // ---------- the shared project ----------
   const link: Link | undefined = window.desktop ? window.desktop.project : import.meta.env.DEV ? devLink : undefined;
   let joinable = false; // there is a shared project to be in
-  let newer: { text: string; act?: string } = { text: 'It updates by itself' }; // the app, in Settings
+  let newer: AppNow = {}; // what there is to say about the app, in Settings
   const shelf: Shelf = {
     tags, open: () => open, busy: () => !!drag || !!playing || doc.busy,
     read: (i) => ({ name: levels[i].name, text: JSON.stringify(writeLevel(levels[i])) }),
@@ -219,12 +220,13 @@ function run(art: Art) {
     joinable: () => joinable, page: (id) => settings.show(id),
     folder: () => (library.canChoose ? { name: library.folder } : undefined), choose: () => library.choose(),
     other: store.other, saveThere: () => store.other!.save(doc.whole),
-    app: () => (window.desktop ? newer : undefined), update: () => $('update').click(),
   }, hub);
+  const news = new News(pages.news, localStorage, { app: () => (window.desktop ? newer : undefined), update: () => $('update').click(), changed: () => { $('news').hidden = !news.unread; } });
   const settings = new SettingsDialog($<HTMLDialogElement>('prefs'), [
     { id: 'keys', name: 'Shortcuts', box: pages.keys, icon: '<svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zM7 13h10M7 10h.1M11 10h.1M15 10h.1"/></svg>', show: () => keys.show() },
     { id: 'people', name: 'People', box: pages.people, icon: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg>', on: () => joinable, show: () => projectBox.page('people') },
     { id: 'mac', name: 'This Mac', box: pages.mac, icon: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM9 20h6"/></svg>', on: () => joinable || !!window.desktop || !!store.other, show: () => projectBox.page('mac') },
+    { id: 'news', name: "What's new", box: pages.news, icon: $('news').querySelector('svg')!.outerHTML, on: () => !!news.now || !!window.desktop, show: () => news.show() },
   ], () => { projectBox.left(), view.focus(); });
   /** The levels a new editor starts with are in the way beside the shared ones, unless they were built on. */
   function clearOut() {
@@ -1854,6 +1856,7 @@ function run(art: Art) {
   $('barmore').onclick = () => more.show($('barmore'), leftOut().map((b) => ({ name: b.querySelector('.lab')?.textContent ?? b.getAttribute('aria-label')!, icon: b.querySelector('svg')!.outerHTML, keys: b.dataset.keys && keys.first(b.dataset.keys as Command), off: b.disabled, run: () => b.click() })));
   $('lvl').onclick = () => pop('menu', 'lvl');
   $('prefsbtn').onclick = () => openPrefs();
+  $('news').onclick = () => openPrefs('news');
   function openPrefs(page?: PageId) { if (drag) cancel(); typed(), closePops(), settings.show(page); }
   $('viewbtn').onclick = () => pop('views', 'viewbtn');
   $('morebtn').onclick = () => pop('plays', 'morebtn');
@@ -2045,7 +2048,7 @@ function run(art: Art) {
   const MENU: Record<string, () => unknown> = {
     new: () => { pop('menu', 'lvl', true), (sizing = true), menu(); }, rename: () => { pop('menu', 'lvl', true), (renaming = true), menu(); },
     'open-file': async () => { await openFile(() => store.pick!()); const why = said; if (why) pop('menu', 'lvl', true), (said = why), menu(); },
-    'copy-level': copyLevel, 'copy-file': toFile, share: () => pop('share', 'sharebtn', true), older, library: () => openArt(), keys: () => openPrefs('keys'),
+    'copy-level': copyLevel, 'copy-file': toFile, share: () => pop('share', 'sharebtn', true), older, library: () => openArt(), keys: () => openPrefs('keys'), news: () => openPrefs('news'),
   };
   function fromMenu(id: string) {
     const c = COMMANDS.find((k) => k === id), [what, v] = id.split(':');
@@ -2112,12 +2115,12 @@ function run(art: Art) {
   menusSoon();
   // The Mac app: an update waits here until it suits, or until the app is opened again.
   const fresh = $<HTMLButtonElement>('update');
-  void (window.desktop && fetch('/build.json').then(async (r) => { if (!newer.act) newer = { text: `Build ${(await r.json()).build}. It updates by itself` }; }).catch(() => {}));
+  void news.start();
   void window.desktop?.onUpdate?.(({ ready, newApp }) => {
     fresh.hidden = !ready && !newApp;
     fresh.querySelector('span')!.textContent = ready ? 'Update' : 'Get the new app';
     if (!fresh.hidden) newer = { text: ready ? 'A new version is here. Your work is kept' : 'The next version needs a new app', act: ready ? 'Update' : 'Get the new app' };
-    projectBox.refresh();
+    if (settings.showing('news')) news.draw();
     fresh.title = ready ? 'A new version is here. Your work is kept.' : 'The next version needs a new app.';
   });
   fresh.onclick = () => { saveNow(); if (!unsaved) void window.desktop!.update!(); };

@@ -9,7 +9,7 @@ import { CATALOGUE, homeOf, nameFor, nameIn, offered, placeables, toolOf, type C
 
 export type SettingsTab = 'sky' | 'weather' | 'sound' | 'size' | 'look';
 /** Where the search leads. */
-export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; editor?: 'keys' | 'people' | 'mac'; art?: true; share?: true; snap?: true }
+export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; editor?: 'keys' | 'people' | 'mac' | 'news'; art?: true; share?: true; snap?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
 
 /** The general words for each kind, on top of its name. */
@@ -73,7 +73,8 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Look of the level', 'art style valley summer twilight', { settings: 'look' }, 'old'],
   ['Shortcuts', 'keyboard keys hotkeys controls change editor settings', { editor: 'keys' }],
   ['People and access', 'invite christian friend permission admin who may shared project account', { editor: 'people' }],
-  ['This Mac', 'github sign in out connect account art shared folder icloud inbox update version shared project computer editor settings', { editor: 'mac' }],
+  ['This Mac', 'github sign in out connect account art shared folder icloud inbox shared project computer editor settings', { editor: 'mac' }],
+  ["What's new", 'release notes news changes changed update version build history latest editor settings', { editor: 'news' }],
   ['Share this level', 'save file copy backup download approve ready send game older versions history publish review', { share: true }],
   ['Art library', 'assets new art inbox pictures submit import add chatgpt codex sprites', { art: true }],
   ['Snap to grid', 'line up align magnet free placing off exact tiles straight', { snap: true }],

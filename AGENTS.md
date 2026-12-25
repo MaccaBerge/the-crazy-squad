@@ -1,6 +1,6 @@
 # The Crazy Squad
 
-A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Macca') and Christian ('Wrightern'), starring a squad of four friends. This file routes, and holds the one rule for all code.
+A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Macca') and Christian ('Wrightern'), starring a squad of four friends. This file routes, and holds the two rules for all code.
 
 ## Where things live
 
@@ -10,6 +10,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | `docs/` | design blueprints: what each part should do and why |
 | `map/` | the system map: one note per piece of code, what it touches and what a change hits |
 | `public/assets/` | what the game loads: maps (`maps/*.tmj`), sprites, trees |
+| `notes/` | release notes: what each change means for the people who use the editor and the game |
 | `art/` | art build scripts and PixelLab source sprites |
 | `tiled/` | the Tiled project for editing maps |
 | `desktop/` | the level editor as a Mac app |
@@ -30,6 +31,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | changing how levels are packed for saving and sharing | [docs/level-packing.md](docs/level-packing.md) |
 | making or generating art | the `create-game-assets` skill, then [art/art-direction-brief.md](art/art-direction-brief.md) and [art/asset-manifest.json](art/asset-manifest.json) |
 | adding art for levels (trees, rocks, props, buildings), or changing how it gets in | [docs/art-library.md](docs/art-library.md) |
+| finishing any change to the editor or the game | [notes/AGENTS.md](notes/AGENTS.md): its release note |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
 
 ## Every feature is built to be fast
@@ -43,6 +45,10 @@ Marcus' rule: every feature, in the game and the editor, gets the best performan
 5. **Report the numbers,** and anything still slow, in the pull request.
 
 Why, and how the editor does it: "How big a level can be" in [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md). Earlier measurements: [docs/painterly-twilight.md](docs/painterly-twilight.md).
+
+## Every change people notice has a release note
+
+Add one file in `notes/` in the same pull request, in plain words for Christian, who is not technical: [notes/AGENTS.md](notes/AGENTS.md). GitHub checks for it. If nobody will notice the change, write `No release note: <why>` on a line of its own in the pull request.
 
 ## Commands
 
