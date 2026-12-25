@@ -6,8 +6,8 @@ import { asked, type Link } from '../project/link';
 import type { Shared } from '../project/sync';
 import type { Hub } from './github';
 import type { OtherPlace } from './store';
+import { esc } from './html';
 
-const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const CROSS = '<svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>';
 /** The switches for a person. Which levels they may change comes before them. */
 const SWITCHES: [Exclude<keyof Access, 'levels'>, string][] = [['create', 'Make new levels'], ['restore', 'Go back to older versions'], ['away', 'Put levels away'], ['approve', 'Approve levels'], ['art', 'Approve new art']];

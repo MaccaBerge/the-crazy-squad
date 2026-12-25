@@ -110,7 +110,7 @@ test('one at a time holds a level, until they are gone or it is taken over', asy
   expect((await c('POST', 'sync', { open: ID })).yours).toBe(true);
   const seen = await boss('POST', 'sync', { open: ID });
   expect([seen.yours, seen.levels[0].editing]).toEqual([false, 'Christian']);
-  expect((await put(boss, ID, 1, 2)).status).toBe(409);
+  expect(await put(boss, ID, 1, 2)).toMatchObject({ status: 409, held: true });
   expect((await boss('POST', 'sync', { open: ID, take: true })).yours).toBe(true);
   expect((await c('POST', 'sync', { open: ID })).yours).toBe(false);
   now += HOLDS + 1;

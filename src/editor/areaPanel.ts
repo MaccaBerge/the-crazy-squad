@@ -4,8 +4,9 @@ import { isEnemy } from '../world/enemies';
 import { isPlant, type Level, type Thing } from '../world/levelFile';
 import { sizeOf, thingsIn, type Area, type Stamp } from './area';
 import { ONLY_ONE } from './edit';
-import { button, esc } from './storyPanel';
+import { button } from './storyPanel';
 import { heading, toggle } from './widgets';
+import { esc } from './html';
 
 /** An area of the level that is picked, or a copy of one. */
 export interface Copying {

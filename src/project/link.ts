@@ -17,12 +17,12 @@ export interface Link {
 }
 
 /** What the service said no to. `status` 0: it could not be reached. */
-export class Refused extends Error { constructor(readonly status: number, message: string) { super(message); } }
+export class Refused extends Error { constructor(readonly status: number, message: string, /** Only because someone else has the level open. */ readonly held = false) { super(message); } }
 
 export async function asked<T>(answer: Promise<Answer>): Promise<T> {
   const a = await answer;
   if ('offline' in a) throw new Refused(0, 'The shared project can\'t be reached. Check that you are online.');
-  if (a.status >= 400) throw new Refused(a.status, a.body?.error ?? 'The shared project had a problem.');
+  if (a.status >= 400) throw new Refused(a.status, a.body?.error ?? 'The shared project had a problem.', a.body?.held === true);
   return a.body as T;
 }
 

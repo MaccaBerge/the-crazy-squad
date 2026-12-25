@@ -28,6 +28,7 @@ Nothing that runs in a frame or a stroke may go through the whole level, which c
 ## If you change this
 
 - **Hits:** levels being worked on live in the browser under `localStorage` key `crazy-squad/editor`. Renaming it loses them.
+- **Hits:** what can't be read goes to `crazy-squad/editor/backup`, a list that only grows, shown in the level menu under "Could not be opened". The Mac app takes these two keys and no others (`desktop/files.mjs`), so a third needs a new app.
 - **Hits:** areas people saved are under the same key as `stamps`, read with `readLevel`. A format change must keep reading them too.
 - **Hits:** a new field on a thing that names another thing or a tile needs a line in `relink` (`src/world/story.ts`), or a copied area points at the original, and a level that is made bigger points at the wrong tile.
 - **Hits:** something new that is kept per tile outside `IsoTile` (such as `soil` and `groves`) needs a line in `enlarge.ts`.

@@ -5,7 +5,8 @@ import { headCount, MOST, MOST_IN_ALL, SEES, STOPS, USUAL_SIGHT } from '../world
 import type { Level, Thing } from '../world/levelFile';
 import { SIZES } from '../world/story';
 import { needs, sight } from './enemyTool';
-import { ASK, button, esc, nameOf, type Aim } from './storyPanel';
+import { ASK, button, nameOf, type Aim } from './storyPanel';
+import { esc } from './html';
 import { CATALOGUE } from './tools';
 import { acts, card, heading, seg, slider } from './widgets';
 

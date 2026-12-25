@@ -37,9 +37,22 @@ export interface OtherPlace {
   /** Resolves to where it went, in words. */
   save(l: Level): Promise<string>;
 }
+/** A saved level or area that this editor could not read, as it was saved. `at`: when, or not known for a backup from before they had a date. */
+export interface Lost { name: string; at?: string; text: string }
+/** Saves one as a file, unpacked if that is possible. */
+export function saveLost({ name, text }: Lost): string {
+  try { const f = JSON.parse(text); if (typeof f?.packed === 'string') text = unpack(bytesOf(f.packed)); } catch { /* as it is, then */ }
+  const file = `${slug(name)}.json`;
+  download(new Blob([text], { type: 'application/json' }), file);
+  return `The backup is called ${file}.`;
+}
 export interface LevelStore {
-  /** The levels being worked on, the areas saved to use again, and beside each level what ties it to the shared project. */
   onPacked?: () => void;
+  /** Names of what `load` could not read just now. */
+  readonly skipped: string[];
+  /** All that could not be read, now and before. */
+  readonly lost: Lost[];
+  /** The levels being worked on, the areas saved to use again, and beside each level what ties it to the shared project. */
   load(): { levels: Level[]; open: number; stamps: Stamp[]; tags: (Tag | undefined)[] };
   save(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[]): void;
   /** The same a little at a time. Nothing is kept until the last of it, and the levels must not change meanwhile. */
@@ -58,12 +71,23 @@ export const gameLevel = async (file: string): Promise<Level> => {
   return readLevel(await files[`/public/assets/levels/${file}.json`]());
 };
 
-const KEY = 'crazy-squad/editor';
+const KEY = 'crazy-squad/editor', BACKUP = `${KEY}/backup`; // the Mac app knows these two names and no others (desktop/files.mjs)
 /** A level that isn't open is kept packed. The open one is written as it is, so its last change is safe at once. */
 interface PackedFile { packed: string }
 const SHORT = 4000; // letters: below this there is little to win
 
 export const sampleLevel = () => { const l = isoTestLevel(); return fromIsoLevel(l, isoRun(l.grid)); };
+
+function nameIn(f: unknown): string {
+  try { const { packed, name } = f as { packed?: string; name?: unknown }, n = packed ? JSON.parse(unpack(bytesOf(packed))).name : name; if (typeof n === 'string' && n.trim()) return n.trim().slice(0, 40); } catch { /* below */ }
+  return 'Without a name';
+}
+/** A backup from before they had dates is everything that was saved then, and stays one piece. */
+function readBackup(text: string | null): Lost[] {
+  if (!text) return [];
+  try { const { lost } = JSON.parse(text); if (Array.isArray(lost)) return lost; } catch { /* below */ }
+  return [{ name: 'An earlier backup', text }];
+}
 
 export class BrowserStore implements LevelStore {
   pick?: LevelStore['pick'];
@@ -72,13 +96,21 @@ export class BrowserStore implements LevelStore {
 
   constructor(private readonly inGame: boolean, private readonly storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage, private readonly packer: Packer = herePacker) {}
 
+  skipped: string[] = [];
+  private backup?: Lost[];
+  /** Read when it is first asked for: it is seldom there, and can be big. */
+  get lost(): Lost[] { return (this.backup ??= readBackup(this.storage.getItem(BACKUP))); }
+
   load() {
     const saved = this.storage.getItem(KEY);
     if (saved) {
       const data = JSON.parse(saved) as { levels: (LevelFile | PackedFile)[]; open: number; stamps?: LevelFile[]; shared?: (Tag | null)[] };
-      const read = <F, T>(files: F[], how: (f: F) => T) => files.flatMap((f) => { try { return [how(f)]; } catch (e) { console.error('Skipped something saved:', e); return []; } });
+      const lost: Lost[] = [], at = new Date().toISOString();
+      const read = <F, T>(files: F[], how: (f: F) => T) => files.flatMap((f) => { try { return [how(f)]; } catch (e) { console.error('Skipped something saved:', e), lost.push({ name: nameIn(f), at, text: JSON.stringify(f) }); return []; } });
       const both = read(data.levels, (f) => ({ level: this.opened(f), tag: data.shared?.[data.levels.indexOf(f)] ?? undefined })), levels = both.map((b) => b.level), stamps = read(data.stamps ?? [], readStamp);
-      if (levels.length < data.levels.length || stamps.length < (data.stamps?.length ?? 0)) this.storage.setItem(`${KEY}/backup`, saved); // never lose what couldn't be read
+      this.skipped = lost.map((l) => l.name);
+      const fresh = lost.filter((l) => !this.lost.some((k) => k.text === l.text)); // opened again before anything was saved, it is there already
+      if (fresh.length) (this.backup = [...this.lost, ...fresh]), this.storage.setItem(BACKUP, JSON.stringify({ lost: this.backup })); // beside those from before, never over them
       if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)), stamps, tags: both.map((b) => b.tag) };
     }
     return { levels: [newPainterly('My first level'), sampleLevel()], open: 0, stamps: [], tags: [undefined, undefined] };

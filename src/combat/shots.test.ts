@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bounceMove, fire, ICE, iceBall, meet, SHOT, sendBack } from './shots';
+import { defaultStamina, Stamina } from '../party/stamina';
+import { bounceMove, fire, ICE, iceBall, meet, onGuard, SHOT, sendBack } from './shots';
 
 describe('shots', () => {
   const down = { x: 0, y: 1 };
@@ -22,6 +23,32 @@ describe('shots', () => {
   it('gets through a guard from behind or the side', () => {
     expect(meet(fire({ x: 0, y: -100 }, { x: 0, y: 0 }), down, 1)).toBe('hit');
     expect(meet(fire({ x: 100, y: 0 }, { x: 0, y: 0 }), down, 1)).toBe('hit');
+  });
+
+  it('costs stamina to block a shot, and more to block a bite', () => {
+    const shot = new Stamina(defaultStamina), bite = new Stamina(defaultStamina);
+    expect(onGuard(fromFront(), down, 1, shot, SHOT.blockShot)).toBe('block');
+    expect(shot.value).toBeCloseTo(0.88);
+    expect(onGuard({ vel: { x: 0, y: -60 } }, down, Infinity, bite, SHOT.blockBite)).toBe('block'); // as LevelScene.hit asks
+    expect(bite.value).toBeCloseTo(0.8);
+  });
+
+  it('is free to deflect, and to be hit', () => {
+    const s = new Stamina(defaultStamina);
+    expect(onGuard(fromFront(), down, 0.05, s, SHOT.blockShot)).toBe('deflect');
+    expect(onGuard(fromFront(), down, undefined, s, SHOT.blockShot)).toBe('hit');
+    expect(onGuard(fire({ x: 0, y: -100 }, { x: 0, y: 0 }), down, 1, s, SHOT.blockShot)).toBe('hit');
+    expect(s.value).toBe(1);
+  });
+
+  it('runs dry after five blocked bites on a bar of the usual size, and the guard waits until 40% is back', () => {
+    const s = new Stamina(defaultStamina), bite = { vel: { x: 0, y: -60 } };
+    for (let i = 0; i < 4; i++) onGuard(bite, down, Infinity, s, SHOT.blockBite);
+    expect(s.winded).toBe(false);
+    onGuard(bite, down, Infinity, s, SHOT.blockBite), onGuard(bite, down, Infinity, s, SHOT.blockBite);
+    expect(s.winded).toBe(true);
+    while (s.winded) s.tick(0.05, false);
+    expect(s.value).toBeGreaterThanOrEqual(defaultStamina.recoverAt);
   });
 
   it('goes back at the dog that fired it, faster, now hurting dogs', () => {

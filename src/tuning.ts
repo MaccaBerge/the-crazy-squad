@@ -29,7 +29,7 @@ export function tuningPanel<T extends Record<string, number>>(
   panel.append(reset);
   document.body.append(panel);
 
-  addEventListener('keydown', (e) => {
+  if (import.meta.env.DEV) addEventListener('keydown', (e) => {
     if (e.code === 'KeyT') panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
   });
   return { panel, sync: () => rows.forEach((sync) => sync()) };

@@ -5,12 +5,12 @@ import { gateRow, isDoor, isPuzzle, isStory, JOBS, LINE, numberOf, SIZES, SPEAKE
 import { seek } from '../world/rooms';
 import { CATALOGUE } from './tools';
 import { acts, card, heading, seg } from './widgets';
+import { esc } from './html';
 
 /** What a click on the level will answer: what a puzzle opens, where a step looks, which gate it opens, which puzzle or group starts the scene. */
 export type Aim = { what: 'opens' } | { what: 'puzzle' } | { what: 'look' | 'gate'; step: number } | { what: 'group' }
   | { what: 'walk' | 'from' | 'after' }; // the Enemies tool's (enemyTool.ts)
 
-export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const nameOf = (things: Thing[], t: Thing) => (isStory(t.kind) || t.kind === 'group' ? `${CATALOGUE[t.kind].name} ${numberOf(things, t)}` : CATALOGUE[t.kind].name);
 
 export const ASK: Record<Aim['what'], [string, string]> = {

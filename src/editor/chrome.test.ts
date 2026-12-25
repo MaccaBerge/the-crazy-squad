@@ -13,7 +13,7 @@ test('the layout follows the window, and the smallest app window is no phone', (
   expect(on(390, 780)).toEqual(['phone', 'narrow']);
 });
 
-const menu: MenuShows = { rows: [{ i: 0, name: 'Mill <1>', word: 'Ready', shared: true }, { i: 1, name: 'Mine', word: '', shared: false }], open: 0, signedIn: true, mayShare: true, renaming: false, sizing: false, said: '', inGame: [], away: [], mayBring: false, unread: [], unfolded: new Set() };
+const menu: MenuShows = { rows: [{ i: 0, name: 'Mill <1>', word: 'Ready', shared: true }, { i: 1, name: 'Mine', word: '', shared: false }], open: 0, signedIn: true, mayShare: true, renaming: false, sizing: false, said: '', inGame: [], away: [], mayBring: false, unread: [], lost: [{ name: 'Old <b>', when: '25 Dec' }], unfolded: new Set() };
 test('only a level that is only here can be shared, by someone who may', () => {
   const shares = (m: MenuShows) => [...levelMenu(m).matchAll(/data-m="share" data-v="(\d)"/g)].map((k) => k[1]);
   expect(shares(menu)).toEqual(['1']);

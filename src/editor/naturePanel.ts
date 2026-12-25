@@ -9,9 +9,9 @@ import type { Art } from './art';
 import type { LevelDoc } from './document';
 import { stand } from './edit';
 import { dropGrove, growAll, letGo, plantGrove, type NatureOptions } from './nature';
-import { esc } from './storyPanel';
 import { CATALOGUE, homeOf, lower } from './tools';
 import { acts, fold, heading, seg, slider, toggle } from './widgets';
+import { esc } from './html';
 
 export const MATERIAL_NAMES: Record<Material, string> = { 'forest-grass': 'Forest grass', 'deep-floor': 'Deep forest', 'packed-earth': 'Packed earth', trail: 'Trail', 'rocky-ground': 'Rocky ground', 'wet-ground': 'Wet ground' };
 const LAYERS = { solids: 'Trees and boulders', shrubs: 'Bushes', details: 'Small plants', keepClear: 'Keep trails clear' } as const;

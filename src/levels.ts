@@ -13,9 +13,10 @@ export type LevelDef = {
 );
 
 export const LEVELS: LevelDef[] = [
-  { id: 'test', map: 'test', name: 'Test Yard' },
+  { id: 'twilight-crossing', file: 'twilight-crossing', name: 'Twilight Crossing' }, // New game starts here
   { id: 'backyard', map: 'backyard', name: 'The Backyard' },
   { id: 'logging-yard', map: 'logging-yard', name: 'Logging Yard' },
+  { id: 'test', map: 'test', name: 'Test Yard' }, // last, not gone: taking an id away drops it from saves
 ];
 
 const files = Object.fromEntries(

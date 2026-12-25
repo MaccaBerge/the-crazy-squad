@@ -42,7 +42,7 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS art (id TEXT PRIMARY KEY, rev INTEGER NOT NULL, text TEXT NOT NULL, png TEXT NOT NULL, sum TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, turn INTEGER NOT NULL)',
 ];
 
-class No extends Error { readonly status: number; constructor(status: number, message: string) { super(message); this.status = status; } }
+class No extends Error { readonly status: number; readonly held: boolean; constructor(status: number, message: string, held = false) { super(message); (this.status = status), (this.held = held); } }
 const no = (status: number, message: string): never => { throw new No(status, message); };
 
 const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b as ArrayBuffer)].map((n) => n.toString(16).padStart(2, '0')).join('');
@@ -70,7 +70,7 @@ export class Project {
     try {
       return Response.json(await this.answer(req) ?? {}, { headers: { 'Cache-Control': 'no-store' } });
     } catch (e) {
-      if (e instanceof No) return Response.json({ error: e.message }, { status: e.status });
+      if (e instanceof No) return Response.json({ error: e.message, ...(e.held ? { held: true } : {}) }, { status: e.status });
       console.error(e);
       return Response.json({ error: 'The shared project had a problem.' }, { status: 500 });
     }
@@ -214,7 +214,7 @@ export class Project {
     if (l.away) no(409, 'This level is put away.');
     // An answer can get lost on the way: what this same Mac wrote last is not someone else's change.
     if (base !== l.version && !(l.mac === me.mac && base >= l.since && base < l.version)) no(409, 'Someone else has changed this level.');
-    if (this.editing(l, me.mac)) no(409, 'Someone else is changing this level.');
+    if (this.editing(l, me.mac)) throw new No(409, 'Someone else has this level open.', true); // nothing is changed there: the editor keeps the change, and sends it later
     return this.next(l, name, text, me.name, me.mac);
   }
 

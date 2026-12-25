@@ -78,7 +78,7 @@ import { airAt, phaseOf } from '../world/painterly/sky';
 import { check, checkPanel, checkSteps, drawCheck, VIEWS, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { News, type AppNow } from './news';
-import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, slug, type LevelStore } from './store';
+import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, saveLost, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey } from './chrome';
@@ -105,6 +105,7 @@ import { COMMANDS, pressed, whose, type Command } from './shortcuts';
 import { appMenu } from './appMenu';
 import { enlarge, SIDES as EDGES, type Side as Edge } from './enlarge';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
+import { esc } from './html';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -113,7 +114,7 @@ const LANDING = 260; // ms a placed thing takes to settle
 function run(art: Art) {
   const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), packer = workerPacker(() => new Worker(new URL('../project/packWorker.ts', import.meta.url), { type: 'module' })), store: LevelStore = window.desktop ? new DesktopStore(window.desktop, packer) : new BrowserStore(import.meta.env.DEV, localStorage, packer);
   const saved = store.load(), levels = saved.levels, { tags } = saved;
-  let open = saved.open;
+  let open = saved.open, skipped = store.skipped.length ? `${store.skipped.map((n) => `“${n}”`).join(', ')} could not be opened. Nothing is lost: a backup is in the level menu, under “Could not be opened”.` : ''; // until it is read
   const doc = new LevelDoc(levels[open], edited, refused);
   const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, eraser: startEraser(), fill: false, pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
@@ -254,11 +255,11 @@ function run(art: Art) {
   function afresh() { far?.forget(); const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next); }
   /** Whether the open level can be changed now, and what the bar over it says. */
   function holdOff() {
-    const { closed, news } = shared, was = doc.frozen, stage = stageNow(), asks = !news && !!stage?.bar && stage.steps[0] === 'ready'; // someone wrote what to change
+    const { closed } = shared, news = skipped || shared.news, was = doc.frozen, stage = stageNow(), asks = !news && !!stage?.bar && stage.steps[0] === 'ready'; // someone wrote what to change
     doc.frozen = !!closed;
     if (was !== doc.frozen) history();
     $('held').hidden = !closed && !news && !asks;
-    $('held').querySelector('span')!.textContent = [asks && stage!.text, news || (closed && (closed.who ? `${closed.who} ${asks ? 'has it open' : 'is changing this level'}.` : 'You can look at this level, but not change it.'))].filter(Boolean).join(' ');
+    $('held').querySelector('span')!.textContent = [asks && stage!.text, news || (closed && (closed.who ? `${closed.who} has ${asks ? 'it' : 'this level'} open.${shared.waitsFor() ? ' What you changed is kept here, and sent when they are out of it.' : ''}` : 'You can look at this level, but not change it.'))].filter(Boolean).join(' ');
     $('take').hidden = !closed?.who || !!news, $('mycopy').hidden = !closed || asks || !!news, $('heard').hidden = !news, $('ready').hidden = !asks;
     const n = waits().length;
     badge('sharebtn', n, n === 1 ? '1 level waits for you' : `${n} levels wait for you`), where(), drawPops();
@@ -305,13 +306,13 @@ function run(art: Art) {
   function where() {
     if ((unsaved && troubled) || told) return;
     const t = tags[open], l = shared.listed();
-    $('saved').textContent = !shared.signedIn ? 'Saved' : !t ? 'Only here' : shared.state === 'offline' && t.changed ? 'Not sent yet' : l?.review || l?.sent ? wordFor(l) : 'Building';
+    $('saved').textContent = !shared.signedIn ? 'Saved' : !t ? 'Only here' : (shared.state === 'offline' && t.changed) || shared.waitsFor() ? 'Not sent yet' : l?.review || l?.sent ? wordFor(l) : 'Building';
     $('lvl').title = !shared.signedIn || !t ? 'Your levels. Everything is saved as you work' : shared.state === 'offline' ? 'Your levels. This one is saved here, and sent when you are online' : 'Your levels. This one is saved and shared';
   }
   function refused() { levels[open] = doc.whole, (picked = undefined), (o.armed = false); $('held').animate?.([{ transform: 'translateX(-50%)' }, { transform: 'translateX(-50%) scale(1.05)' }, { transform: 'translateX(-50%)' }], 250); refresh(); }
   $('take').onclick = () => { void shared.take(); };
   $('mycopy').onclick = () => copyLevel();
-  $('heard').onclick = () => { shared.news = ''; holdOff(); };
+  $('heard').onclick = () => { if (skipped) skipped = ''; else shared.news = ''; holdOff(); };
   async function startSharing() {
     if (!link) return;
     const { ready, signedIn } = await link.state();
@@ -1790,16 +1791,15 @@ function run(art: Art) {
   $('mapbtn').onclick = () => { showMap(!mapped); localStorage.setItem(MAP_KEY, mapped ? 'on' : 'off'); };
 
   // ---------- levels ----------
-  const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   const title = () => { $('lvlname').textContent = doc.whole.name; document.title = `${doc.whole.name} · Crazy Squad level editor`; };
   let sizing = false, renaming = false, said = '';
   const unfolded = new Set<string>();
   function menu() {
-    const box = $('menu'), word = (i: number) => (!shared.signedIn || !tags[i] ? '' : shared.listed(i)?.editing ? `${shared.listed(i)!.editing} is in it` : wordFor(shared.listed(i))), away = shared.signedIn ? shared.list.filter((l) => l.away) : [];
+    const box = $('menu'), word = (i: number) => (!shared.signedIn || !tags[i] ? '' : shared.waitsFor(i) ? `Waits for ${shared.waitsFor(i)}` : shared.listed(i)?.editing ? `${shared.listed(i)!.editing} is in it` : wordFor(shared.listed(i))), away = shared.signedIn ? shared.list.filter((l) => l.away) : [];
     box.innerHTML = levelMenu({
       rows: levels.map((l, i) => ({ i, name: l.name, word: word(i), shared: shared.signedIn && !!tags[i] })), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, renaming, sizing, said,
       inGame: GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)), // the others are in the list already
-      away, mayBring: !!shared.me?.access.away, unread: shared.unread, unfolded,
+      away, mayBring: !!shared.me?.access.away, unread: shared.unread, lost: store.lost.map((l) => ({ name: l.name, when: l.at ? new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '' })), unfolded,
     }) + '<input id="file" type="file" accept=".json,application/json" hidden>';
     if (renaming) box.querySelector<HTMLInputElement>('#lname')!.select();
   }
@@ -1867,6 +1867,7 @@ function run(art: Art) {
     if (m === 'people' || m === 'join') return openPrefs(m === 'join' ? 'mac' : 'people');
     if (m === 'versions') return older();
     if (m === 'file') return toFile();
+    if (m === 'lost') said = saveLost(store.lost[+v!]);
     said = '';
     if (m === 'open') { if (+v! !== open) show(+v!); if (box.id === 'share') return share(); }
     if (m === 'named') renaming = false;
@@ -2170,6 +2171,7 @@ function run(art: Art) {
   // Drawn at once: a covered window gets no animation frames, and the app would take that for an editor that never started.
   render(performance.now());
   void window.desktop?.started?.();
+  holdOff();
   void startSharing().catch((e: Error) => console.error('The shared project could not start:', e));
   void library.start().catch((e: Error) => console.error('The art library could not start:', e));
   if (import.meta.env.DEV) Object.assign(window, { editor: { doc, cam, options: o } }); // for poking at it from the console

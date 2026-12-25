@@ -24,6 +24,7 @@ entity: server/project.ts
 - **Hits:** a change to a level has to pass `LevelDoc` (`edited`), or it is never sent. `changed` alone only saves.
 - **Hits:** `Link` in `src/project/link.ts` must match `desktop/preload.cjs`. Apps from before it lack `desktop.project`, and the editor must work without it.
 - **Hits:** apps that are not updated yet, if the service stops answering what they ask. Add to it, and don't take away.
+- **Hits:** `held` in the answer to a refused change is what tells "someone has it open" from "someone changed it" (`Refused.held` in `src/project/link.ts`). Without it the editor makes a copy.
 - **Hits:** the data that is there, if a table changes: `CREATE TABLE IF NOT EXISTS` does not change one. Add the change in the constructor of `Project`.
 - **Hits:** `server/*.ts` runs in Node as it is (`npm run service`, tests), so no TypeScript that needs translating, such as `constructor(private x)`.
 - **Hits:** every level that is saved or shared, if what `server/pack.ts` unpacks changes. It is a format: add a new one beside it. [How levels are packed](../../../docs/level-packing.md)

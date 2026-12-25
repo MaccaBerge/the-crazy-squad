@@ -121,7 +121,7 @@ export function valleyWeather(scene:Phaser.Scene, scenery:Image[], falls:Image[]
     for(const layer of ground) layer.setVisible(enabled).setAlpha(s.shade*(moonlit?.5:1)).setTint(lightTint);
   }
   const keys=scene.input.keyboard!;
-  keys.on('keydown',(e:KeyboardEvent)=>{
+  if(import.meta.env.DEV) keys.on('keydown',(e:KeyboardEvent)=>{
     if(e.repeat) return;
     if (/^Digit[5-8]$/.test(e.code)) clock.select(Number(e.code.slice(-1))-5);
     else if(e.code==='KeyC') clock.running=!clock.running;

@@ -1,8 +1,9 @@
 // The editor's frame: how the bars give way in a small window, the "…" menus, and the tips on buttons. Nothing is ever drawn smaller
 // and nothing goes away: words go first, then the least needed buttons move into the "…" menu, then the layout changes.
 
+import { esc } from './html';
+
 const $ = (id: string) => document.getElementById(id)!;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /** What gives way in the top bar, one at a time until it fits. editor.css says how, by `b1` to `b10`. */
 const GIVES = 10;

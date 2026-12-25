@@ -45,4 +45,4 @@ A sum of the whole text goes with it, so a damaged level is refused.
 - Levels that are in the project as text stay so until somebody changes them. Everyone can open both.
 - An editor from before gets the text from the service, which unpacks it.
 - The editor only sends packed levels once the service says that it takes them (`packs`).
-- If the Mac app goes back to an editor from before this, that one can't read the packed levels saved on the Mac. Shared ones come back from the project. The others are in `levels-backup.json` beside `levels.json`, and open again with the newer editor.
+- If the Mac app goes back to an editor from before this, that one can't read the packed levels saved on the Mac. Shared ones come back from the project. The others are in `levels-backup.json` beside `levels.json` (since 2026-12-25 a list that only grows, also in the level menu under "Could not be opened"), and open again with the newer editor.
