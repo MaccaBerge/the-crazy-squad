@@ -4,6 +4,7 @@
 
 import { CELLS } from './lampMap';
 import { LOOK, MARK, SHADE } from './ledges';
+import { DEEPEST, DRY } from './shores';
 
 export const ZONES = 24, RINGS = 12;
 
@@ -171,6 +172,12 @@ float lowAt(vec2 at, float z) {
   if (low < uRain.y - 0.126) return low;
   return low + (noise(at * vec2(0.21, 0.42)) - 0.5) * 0.07;
 }
+/** px of our own lakes and rivers from the shore (shores.ts), with a frayed edge. Below 0 on the bank. */
+float deepAt(vec2 at, float z) {
+  vec2 p = clamp(vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5), vec2(2.0), uGrid * 16.0 - 2.0) / uLevel;
+  float deep = texture2D(uBasin, p).r * ${DEEPEST + DRY}.0 - ${DRY}.0 - 1.6;
+  return abs(deep) > 8.0 ? deep : deep + (noise(at * vec2(0.21, 0.42)) - 0.5) * 2.0 * (1.0 - abs(deep) / 8.0);
+}
 /** Where raindrops land now. x: a ring that widens on water, y: the drop that leaps from the ground. Dry ground shows no rings, so there it stops as soon as the drop is gone. */
 vec2 landing(vec2 at, bool water) {
   vec2 land = vec2(0.0);
@@ -194,6 +201,8 @@ void main() {
   if (c.a < 0.004) discard;
   float kind = vIs.y;
   bool river = false;
+  bool lake = kind > 1.5 && kind < 2.5 && vIs.x < 1.5; // our own water: this is its bed, or its bank
+  if (lake) kind -= 1.0;
   if (kind > 1.5 && kind < 2.5) { // its alpha says what a px is: art/packWater.mjs
     float is = floor(c.a * 255.0 + 0.5);
     river = is > 251.0;
@@ -208,13 +217,16 @@ void main() {
     vec3 o = c.rgb * 255.0;
     // Puddles lie on level ground only: never on a cliff, stairs or a bridge.
     bool level = kind < 1.5 && vHigh.y == vHigh.z;
-    float under = -1.0, sway = 0.0;
+    float under = -1.0, sway = 0.0, depth = 0.0, swell = 0.0;
     vec4 seen = vec4(0.0);
-    if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
+    if (lake) {
+      depth = deepAt(at, z), under = depth * 0.02;
+      if (depth > 0.0) swell = noise(at * vec2(0.045, 0.17) + vec2(uTime * 0.11, uTime * 0.2)) + 0.6 * noise(at * vec2(0.09, 0.31) - vec2(uTime * 0.16, uTime * 0.13)); // 0 to 1.6, slow
+    } else if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
     vec2 rain = vec2(0.0);
     if (uRain.x > 0.0 && (level || river)) rain = landing(at, under > 0.0 || kind > 1.5);
     if (under > 0.0) {
-      sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + 0.5);
+      sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + (lake ? (swell - 0.8) * (4.0 + 5.0 * uRain.w) : 0.0) + 0.5);
       vec2 m = (at + vec2(sway, 0.0) - uView.xy) / uView.zw;
       seen = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
       if (abs(seen.a * 255.0 - 1.0 - z) > 1.5) seen = vec4(0.0);
@@ -288,23 +300,35 @@ void main() {
         glint += a.w * vec4(b.rgb, 1.0) * exp(-d.x * d.x / 16.0 - d.y * d.y / 500.0);
       }
     }
-    if (uRain.z > 0.0 && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
+    if ((lake || uRain.z > 0.0) && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
     if (under > 0.0) {
       float far = smoothstep(0.0, 0.1, under);
       vec3 sky = mix(uSkyDeep, uSkyPale, 0.42 * smoothstep(0.5, 0.6, noise((at + vec2(uTime * 2.0 + sway * 2.0, 0.0)) * vec2(0.022, 0.05))));
       vec3 pool = mix(lit * 0.55, sky, 0.6 + 0.32 * far);
+      if (lake) { // the bed shows close to the shore, and red goes first
+        vec3 body = opened(mix(vec3(14.0, 108.0, 150.0), vec3(10.0, 42.0, 112.0), smoothstep(2.0, 24.0, depth))) * uGain * vec3(0.5, 1.0, 1.06) + uLift * 0.4, through = exp(-depth / vec3(4.0, 8.0, 12.0));
+        body *= 1.0 - 0.3 * smoothstep(20.0, 44.0, depth);
+        pool = lit * vec3(0.55, 0.8, 0.95) * through + mix(body, sky, 0.3) * (1.0 - through);
+        pool *= 0.86 + 0.34 * smoothstep(0.78, 0.98, swell);
+      }
       if (seen.a > 0.0) pool = mix(pool, opened(seen.rgb * 255.0) / 255.0 * uStand.rgb * vec3(110.0, 145.0, 185.0), 0.8);
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.9, glint.a * 1.3));
       // In dry weather a few thin lines of light grow and fade slowly, each on its own clock. In rain the rings are enough.
       float calm = 1.0 - smoothstep(0.0, 0.2, uRain.x);
-      if (calm > 0.0) {
+      if (calm > 0.0 && !lake) {
         float row = floor(at.y / 3.0), wide = at.x + 4096.0 + floor(hash(vec2(row, 5.0)) * 48.0), spot = floor(wide / 48.0), own = hash(vec2(spot, row));
         float t = uTime * 0.13 + own * 9.0, turn = mod(floor(t), 89.0), bright = calm * sin(fract(t) * 3.14159) * step(hash(vec2(spot + turn, row + 11.0)), 0.16);
         if (mod(floor(at.y), 3.0) < 0.5 && abs(mod(wide, 48.0) - 24.0) < 11.0 * bright * (0.5 + own * 0.5)) pool = mix(pool, uSkyPale, 0.45 * bright * far);
       }
-      pool = mix(pool, uSkyPale * 0.6 + vec3(80.0, 96.0, 102.0), max(rain.x * 0.8, rings));
+      pool = mix(pool, uSkyPale * 0.6 + vec3(80.0, 96.0, 102.0), max(rain.x * (lake ? 0.5 : 0.8), rings));
       if (seen.a <= 0.0 && uRain.x < 0.05) pool = mix(pool, vec3(226.0, 240.0, 255.0), 0.85 * far * starAt(at));
-      if (lowAt(at - vec2(0.0, 1.0), z) < uRain.y) pool = lit * 0.45; // the far bank throws a line of shade
+      if (lake) {
+        // A small wave comes in and goes out.
+        if (depth < 6.0 && abs(depth - 3.5 - 1.8 * sin(uTime * 0.55 + 6.0 * noise(at * vec2(0.02, 0.04)))) < 0.5) pool = mix(pool, uSkyPale, 0.28);
+        if (depth < 3.0 && deepAt(at - vec2(0.0, 1.0), z) < 0.0) pool = lit * 0.45;
+        else if (depth < 1.1) pool = mix(pool, uSkyPale, 0.45);
+        pool *= mix(1.0, dim, 0.35);
+      } else if (lowAt(at - vec2(0.0, 1.0), z) < uRain.y) pool = lit * 0.45; // the far bank throws a line of shade
       else if (lowAt(at + vec2(0.0, 1.0), z) < uRain.y) pool = mix(pool, uSkyPale, 0.4); // the near edge catches the sky
       lit = pool;
     } else if (kind > 1.5) { if (river && uRain.x < 0.05) lit = mix(lit, vec3(144.0, 218.0, 254.0), 0.7 * starAt(at)); if (glint.a > 0.0) lit = mix(lit, glint.rgb / glint.a * 230.0, min(0.6, glint.a * 0.8)); }

@@ -78,7 +78,20 @@ Land that drops away up the screen, to the north or the west, has its wall on th
 
 ## Water
 
-Marcus wants to compare two ways of making water: with art from Codex, and made by our own code. This is the first (2026-12-25). It takes the place of Phase 5I's river, which was hard to tell from grass.
+Marcus wants more realistic water in the same palette, and to compare ways of making it (2026-12-25). There are two, and **View > Water from Codex** in the editor switches between them, for the game on that computer too (`waterWay` in `river.ts`, or `?water=codex`). Levels don't store which. He may want to try a third.
+
+### Our own, from the puddles (what shows unless it is switched)
+
+- **Lakes and rivers go through the puddles' part of the shader** (`glsl.ts`): the sky with its clouds, everything that stands near upside down, rings, stars and lamps.
+- **`shores.ts` says how far each spot is from the shore,** softened so that shores bend instead of following the tiles. The numbers lie in the puddles' map: no puddle comes near a river, so they never meet. Water one tile wide keeps nearly its whole tile.
+- **Close to the shore the bed shows through,** the ground painted under the water. Further out it turns turquoise and then deep blue.
+- **What moves is slow:** a swell that drifts and bends the reflections, more in wind, and a small wave along the shore. No glints, which looked restless on puddles.
+- **It doesn't flow** down a river yet. Cliffs and bridges are not mirrored.
+- **Cost,** headless and without a graphics card, 960 × 540 over the most water of a River valley, two runs each, against Codex's tiles: 45 to 48 frames a second and 45 to 48 at 40 × 40, 38 to 48 and 38 to 46 at 512 × 512. The shores of a square of land take 2 to 3 ms, once, when it comes into view or its land changes. Not measured on a Mac.
+
+### With Codex's tiles
+
+They took the place of Phase 5I's river, which was hard to tell from grass.
 
 - **The art** is in `art/codex/twilight-water/`: 81 tiles, one for each way the four corners of a tile can be deep, shallow or bank. `node art/packWater.mjs` packs it into `public/assets/iso/painterly/water.png`.
 - **Depth comes by itself.** A corner that touches land is bank, the next ones out are shallow, the rest are deep (`river.ts`). So water has to be four tiles wide to be deep in the middle. Nothing is stored in the level, and every older level gets it.
