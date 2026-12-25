@@ -22,7 +22,7 @@ export class Overview {
   private readonly land = document.createElement('canvas');
   private frame?: Frame;
   private drawn = -1; // the version of the level that is on it
-  private marked: Thing[] = []; // what has a dot on it
+  private marked: { at: Vec; colour: string; rank: number }[] = []; // its dots. Places, not things: until it is drawn again the level may be another one
   private waits = -1;
   private since = 0;
   private seen = '';
@@ -54,7 +54,9 @@ export class Overview {
     if (stale && (!this.frame || view.width !== w || now - this.since >= (l.grid.w * l.grid.h > 4 * BIG ? CALM : REST))) {
       this.frame = l.look === 'painterly' && l.grid.w * l.grid.h > BIG ? this.plain(l, colours(), w, h) : miniature(this.land, l, this.art, w, h, items());
       this.drawn = version;
-      this.marked = l.things.filter(markOf);
+      // The squad's start and the exit last, so nothing lies over them.
+      const rank = (t: Thing) => (t.kind === 'start' ? 2 : t.kind === 'exit' ? 1 : 0);
+      this.marked = l.things.flatMap((t) => { const colour = markOf(t); return colour ? [{ at: project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(l.grid, t.x, t.y)!.h * STEP), colour, rank: rank(t) }] : []; }).sort((a, b) => a.rank - b.rank);
       (stale = false), (this.seen = '');
     }
     const f = this.frame!, key = [cam.x, cam.y, cam.scale, cam.w, cam.h, version].join();
@@ -64,12 +66,10 @@ export class Overview {
     const ctx = view.getContext('2d')!, at = (p: Vec) => ({ x: f.x + p.x * f.scale, y: f.y + p.y * f.scale });
     ctx.clearRect(0, 0, w, h);
     ctx.drawImage(this.land, 0, 0);
-    // The squad's start and the exit last, so nothing lies over them.
-    const rank = (t: Thing) => (t.kind === 'start' ? 2 : t.kind === 'exit' ? 1 : 0);
-    for (const t of this.marked.sort((a, b) => rank(a) - rank(b))) {
-      const p = at(project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(l.grid, t.x, t.y)!.h * STEP));
-      ctx.beginPath(), ctx.arc(p.x, p.y, (rank(t) ? 3.5 : 2.5) * dpr, 0, 7);
-      (ctx.fillStyle = markOf(t)!), (ctx.strokeStyle = '#241520'), (ctx.lineWidth = 2 * dpr);
+    for (const { at: spot, colour, rank } of this.marked) {
+      const p = at(spot);
+      ctx.beginPath(), ctx.arc(p.x, p.y, (rank ? 3.5 : 2.5) * dpr, 0, 7);
+      (ctx.fillStyle = colour), (ctx.strokeStyle = '#241520'), (ctx.lineWidth = 2 * dpr);
       ctx.stroke(), ctx.fill();
     }
     const a = at(cam.toLevel({ x: 0, y: 0 })), b = at(cam.toLevel({ x: cam.w / dpr, y: cam.h / dpr }));

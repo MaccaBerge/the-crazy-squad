@@ -253,7 +253,11 @@ function run(art: Art) {
   function sendSoon() { if (shared.signedIn && !sendTimer) sendTimer = setTimeout(() => { sendTimer = 0; void shared.now(); }, 4000); }
   /** The open level came from the project anew: undo starts over. */
   function reopen() { const at = doc.home; afresh(), (picked = undefined); if (at) { const h = doc.whole.things.find((t) => t.kind === 'cabin' && t.x === at.x && t.y === at.y && t.inside); if (h) doc.enter(h); } title(), history(), refresh(), lookOver(); }
-  function afresh() { far?.forget(); const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next); }
+  function afresh() {
+    // What was chosen in the level before may lie outside this one.
+    letGo(o.nature), letLandGo(o.land), delete o.copying.area, (o.aim = hover = ghost = undefined);
+    far?.forget(); const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next);
+  }
   /** Whether the open level can be changed now, and what the bar over it says. */
   function holdOff() {
     const { closed } = shared, news = skipped || shared.news, was = doc.frozen, stage = stageNow(), asks = !news && !!stage?.bar && stage.steps[0] === 'ready'; // someone wrote what to change
@@ -1837,7 +1841,7 @@ function run(art: Art) {
     saveNow(); // what is closed now is kept as it was last saved while it was open
     open = i, replacing = false;
     afresh();
-    (picked = undefined), delete o.copying.area, (said = ''), (sizing = renaming = false);
+    (picked = undefined), (said = ''), (sizing = renaming = false);
     title(), holdOff(), history(), resize(), refresh(), home(), changed(), menusSoon();
     if (shared.signedIn) void shared.now();
   }
@@ -2135,6 +2139,7 @@ function run(art: Art) {
 
   // ---------- go ----------
   function frame(now: number) {
+    requestAnimationFrame(frame); // first, so that something that can't be drawn once doesn't stop the editor for good
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
     onward(now);
@@ -2142,7 +2147,6 @@ function run(art: Art) {
     if (!playing && !artBox.open && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
     if (!playing && !artBox.open) weather.draw(view, cam.dpr, falls, () => hasSnow(doc.level.grid), sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
-    requestAnimationFrame(frame);
   }
   title();
   history();
