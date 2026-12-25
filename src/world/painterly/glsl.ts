@@ -182,10 +182,11 @@ float deepAt(vec2 at, float z) {
   return abs(deep) > 8.0 ? deep : deep + (noise(at * vec2(0.21, 0.42)) - 0.5) * 2.0 * (1.0 - abs(deep) / 8.0);
 }
 /** Where raindrops land now. x: a ring that widens on water, y: the drop that leaps from the ground. Dry ground shows no rings, so there it stops as soon as the drop is gone. */
-vec2 landing(vec2 at, bool water) {
+vec2 landing(vec2 at, bool water, float layers) {
   vec2 land = vec2(0.0);
   for (int j = 0; j < 2; j++) {
     float n = float(j);
+    if (n >= layers) break;
     vec2 cell = vec2(15.0, 8.0) + n * vec2(6.0, 3.0), p = at + 4096.0;
     p.x += floor(hash(vec2(floor(p.y / cell.y), n + 2.0)) * 40.0); // every row starts elsewhere, or the rings would stand in a grid
     vec2 id = floor(p / cell);
@@ -203,7 +204,7 @@ vec2 landing(vec2 at, bool water) {
 float soft(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }
 /** How clear water slopes at a spot of the world, along both its sides. x, y: all of it, z: how much of that is ripples. */
 vec3 slopeAt(vec2 w, float depth) {
-  float t = uTime, gust = soft(w * 0.011 - vec2(uWaves.z, -uWaves.z) * t * 0.22), wind = 0.2 + uRain.w * (0.7 + 2.6 * smoothstep(0.35, 0.8, gust));
+  float t = uTime, wind = 0.2 + 0.6 * uRain.w;
   // A slow swell, and small waves that run before the wind. What bends them is noise, so that they never lie in rows.
   float bend = 7.0 * soft(w * 0.024 + t * 0.03), fine = 7.0 * soft(w * 0.05 - t * 0.07);
   vec2 way = vec2(0.42 * uWaves.z + 0.75, 0.75 - 0.42 * uWaves.z), side = vec2(-way.y, way.x);
@@ -212,6 +213,7 @@ vec3 slopeAt(vec2 w, float depth) {
   s *= 0.35 + 0.65 * smoothstep(0.0, 14.0, depth);
   if (uWaves.y < 1.0) return vec3(s, 0.0);
   vec2 own = texture2D(uSheet, w / uWaves.y).ba;
+  own *= 0.14 / (0.14 + length(own)); // however hard it is hit, a ring stays a faint line
   return vec3(s + own, length(own));
 }
 /** The bed of clear water at a spot of the screen: sand in soft waves, with stones in it where it isn't too deep to see them. In the colours of dusk, as all the art. */
@@ -268,7 +270,7 @@ void main() {
       } else if (depth > 0.0) swell = noise(at * vec2(0.045, 0.17) + vec2(uTime * 0.11, uTime * 0.2)) + 0.6 * noise(at * vec2(0.09, 0.31) - vec2(uTime * 0.16, uTime * 0.13)); // 0 to 1.6, slow
     } else if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
     vec2 rain = vec2(0.0);
-    if (uRain.x > 0.0 && (level || river) && (!clear || depth <= 0.0 || uWaves.y < 1.0)) rain = landing(at, under > 0.0 || kind > 1.5);
+    if (uRain.x > 0.0 && (level || river)) rain = landing(at, under > 0.0 || kind > 1.5, clear && depth > 0.0 ? 1.0 : 2.0);
     if (under > 0.0) {
       sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + (lake ? (swell - 0.8) * (4.0 + 5.0 * uRain.w) : 0.0) + 0.5);
       if (clear) sway = floor(tilt.x + 0.5);
@@ -351,8 +353,10 @@ void main() {
       float edge = smoothstep(5.0, 1.0, depth), sunny = uWaves.w * (1.0 - shade), still = 1.0 - 0.6 * uRain.x;
       vec3 sand = mix(bedAt(bed, depth), o, edge * 0.55), low = opened(sand) * gain + uLift;
       // Light that the waves gather on the bed: a slow net, and what the ripples throw.
-      float net = 1.0 - abs(soft(bed * vec2(0.075, 0.15) + vec2(uTime * 0.12, 0.0) + tilt * 0.05) - soft(bed * vec2(0.085, 0.17) - vec2(uTime * 0.1, 4.0))) * 5.5;
-      low *= 1.0 + (0.3 + 0.6 * sunny) * still * smoothstep(0.45, 0.95, net);
+      if (depth < 30.0) {
+        float net = 1.0 - abs(soft(bed * vec2(0.075, 0.15) + vec2(uTime * 0.12, 0.0) + tilt * 0.05) - soft(bed * vec2(0.085, 0.17) - vec2(uTime * 0.1, 4.0))) * 5.5;
+        low *= 1.0 + (0.3 + 0.6 * sunny) * still * smoothstep(30.0, 20.0, depth) * smoothstep(0.45, 0.95, net);
+      }
       low *= dim;
       // Lamps shine down to the bed.
       low += max(vec3(0.0), lit - (opened(o) * gain + uLift)) * 0.6;
@@ -372,12 +376,16 @@ void main() {
       if (seen.a <= 0.0 && uRain.x < 0.05) pool = mix(pool, vec3(226.0, 240.0, 255.0), 0.85 * smoothstep(2.0, 10.0, depth) * starAt(at + floor(tilt * 0.4)));
       // The side of a wave that is turned to the sky is pale, the other shows the deep.
       float side = slope.x * 0.35 + slope.y; 
-      pool *= 1.0 + 1.5 * clamp(side, -0.3, 0.3);
-      pool += (uSkyPale * 0.55 + 14.0) * smoothstep(0.1, 0.5, side) * 0.6;
-      pool *= 1.0 - 0.38 * smoothstep(0.08, 0.36, -side);
+      pool *= 1.0 + 1.3 * clamp(side, -0.12, 0.2);
+      // Where a gust passes, it draws a few thin strokes on the water, one line in six at most.
+      float row = floor(at.y / 6.0), line = hash(vec2(row, 31.0));
+      if (floor(mod(at.y, 6.0)) == floor(line * 6.0) && soft(vec2((at.x - uWaves.z * uTime * (6.0 + 5.0 * line)) * 0.07 + line * 90.0, row * 7.0 + 0.5)) > 0.66) {
+        float gust = uRain.w * smoothstep(0.45, 0.75, soft(vec2(at.x - uWaves.z * uTime * 16.0, at.y * 2.0) * 0.012));
+        pool = mix(pool, uSkyPale, 0.5 * min(1.0, gust * 1.6) * smoothstep(4.0, 12.0, depth));
+      }
       // At night the water glows where it is moved, and small lights drift in it at any hour.
-      float moved = smoothstep(0.05, 0.3, slope.z);
-      pool += vec3(20.0, 150.0, 150.0) * moved * uDark * 0.75;
+      float moved = smoothstep(0.045, 0.1, slope.z);
+      pool += (vec3(20.0, 150.0, 150.0) * uDark * 0.26 + uSkyPale * 0.16) * moved;
       vec2 q = at + 4096.0 + vec2(uTime * 1.3 * uWaves.z, 2.0 * sin(uTime * 0.21)), cell = floor(q / vec2(46.0, 27.0));
       float own = hash(cell + 21.0);
       if (own < 0.4) {
@@ -389,7 +397,7 @@ void main() {
       if (depth < 5.0 && abs(depth - 2.6 - 1.5 * sin(uTime * 0.6 + 6.0 * soft(at * vec2(0.02, 0.04)))) < 0.5) pool = mix(pool, uSkyPale, 0.3);
       if (depth < 3.0 && deepAt(at - vec2(0.0, 1.0), z) < 0.0) pool = lit * 0.45; // the far bank throws a line of shade
       else if (depth < 1.0) pool = mix(pool, uSkyPale, 0.42);
-      if (rain.x > 0.0) pool = mix(pool, uSkyPale * 0.6 + vec3(80.0, 96.0, 102.0), rain.x * 0.5);
+      if (rain.x > 0.0) pool = mix(pool, uSkyPale * 0.5 + vec3(40.0, 120.0, 130.0), rain.x * 0.4);
       lit = pool;
     } else if (under > 0.0) {
       float far = smoothstep(0.0, 0.1, under);

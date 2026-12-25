@@ -3,6 +3,7 @@ import { readCard, toFlora } from '../../library/card';
 import { TILE } from '../constants';
 import { project, STEP } from '../iso';
 import { newLevel, readLevel, writeLevel } from '../levelFile';
+import type { Curtain } from './drops';
 import { afloat, Ripples } from './ripples';
 import { Leaves, shedOf, spotsIn, type Crown } from './leaves';
 import { nearest } from './moment';
@@ -90,13 +91,12 @@ test('on clear water it floats inside the shore, is pushed away from what lands 
   expect(live.length).toBe(0);
 });
 
-test('rain makes ripples on water and nowhere else', () => {
-  const g = level(), water = new Ripples(g, [], seeded());
-  for (let y = 0; y < g.h; y++) for (let x = 0; x < 6; x++) Object.assign(g.tiles[y * g.w + x], { water: true, ground: 'water' });
-  for (let i = 0; i < 100; i++) water.step(0.1, view, 1);
-  const hits = water.take();
-  expect(hits.length).toBeGreaterThan(20);
-  expect(hits.every((h) => h.u >= 0 && h.u < 6 * 16)).toBe(true);
+test('a waterfall makes ripples where it is in view, and each is handed on once', () => {
+  const water = new Ripples(level(), [{ a: { x: 0, y: 50 }, b: { x: 40, y: 70 }, z: 0 } as Curtain], seeded());
+  for (let i = 0; i < 100; i++) water.step(0.1, { ...view, x: 5000 });
+  expect(water.take()).toEqual([]);
+  for (let i = 0; i < 100; i++) water.step(0.1, view);
+  expect(water.take().length).toBeGreaterThan(20);
   expect(water.take()).toEqual([]);
 });
 

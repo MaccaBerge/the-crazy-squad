@@ -85,14 +85,15 @@ Marcus wants realistic water in the same palette, and to compare ways of making 
 He asked for "clear, clean water, with a magical feel, reflections and realistic ripples" that adapts to the weather, and where leaves and other things can land.
 
 - **Ripples are real waves** (`waves.ts`). The graphics card keeps a sheet with a number for each 2 px of the water in view: how high it stands. Thirty times a second every number follows its neighbours. So rings cross each other, slow down where it is shallow and turn back from the shore, without a rule for any of it. Only pieces of 8 × 8 tiles with water in them and near the view are moved, and nothing is ever read back.
-- **What makes them** (`ripples.ts`): raindrops, the foot of a waterfall, fish, leaves, and ice that is shot into the water. Anything new calls `land`.
+- **It must look painted, not simulated.** Marcus' verdict on the first version was "nice work", but "too much like a simulation"; he picked a picture of it on a still evening as the look he wants (2026-12-25). So however hard the water is hit, a ring stays a thin faint line that soon fades, waves have no bright crests or dark sides, and colours lie in flat patches. Check new things against a still evening.
+- **What makes them** (`ripples.ts`): the foot of a waterfall, fish, leaves, and ice that is shot into the water. Anything new calls `land`.
 - **The bed shows through:** sand and stones, drawn by the shader. Red goes first, so it turns turquoise and then deep blue. Waves bend the bed and what is mirrored, and gather sunlight on the bed in a slow net.
 - **It mirrors** the sky, what stands near, stars, lamps, lit windows, fireflies and leaves in the air.
 - **The magic is quiet:** at night the water glows where it is moved, and at any hour a few small lights drift in it. Nothing jumps or flickers.
-- **Weather:** rain makes rings and dulls the reflections, wind sends waves in patches and in its own direction, clouds take the net of sunlight away, and the sky's colour is that of the hour.
+- **Weather:** rain draws small rings, as on the puddles, and dulls the reflections, wind draws a few thin strokes where a gust passes, clouds take the net of sunlight away, and the sky's colour is that of the hour.
 - **Leaves float** (`leaves.ts`): they drift before the wind, are pushed away by what lands beside them, come to rest at the shore and go under after 22 s.
 - **Not there yet:** rivers don't flow, cliffs and bridges are not mirrored, and nobody wades in it. Without half-float textures there are no real ripples, and rain has the puddles' rings.
-- **Cost,** headless and without a graphics card, 960 × 540 over the most water of a River valley, against the puddles' water, still and moving: 41 and 40 frames a second against 43 and 44 at 40 × 40, 25 and 31 against 35 and 42 at 512 × 512, where water fills the view. The script's share is about 0.2 ms a frame. Not measured on a Mac.
+- **Cost,** headless and without a graphics card, 960 × 540 over the most water of a River valley, against the puddles' water, still and moving: 41 and 40 frames a second against 43 and 44 at 40 × 40, 25 and 31 against 35 and 42 at 512 × 512, where water fills the view. The script's share is about 0.2 ms a frame. The calmer version draws as fast as that first one did: 27 against 27 frames a second in the game in clear weather, 21 against 21 in heavy rain, and 39 and 26 for the puddles' water. The sheet rests when nothing has hit it for 8 s. Not measured on a Mac.
 
 ### As the puddles are
 

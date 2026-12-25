@@ -25,6 +25,7 @@ export function wetIn(g: IsoGrid, { x0, y0, x1, y1 }: Box): Wet[] {
 
 const CELL = 2, RATE = 30; // px of the level to a number, and steps a second
 const MOST = 4, HITS = 600; // steps and hits in one frame
+const REST = 8; // s after the last hit when the water lies still, and costs nothing
 const EDGE = 48; // px outside the view where the water comes to rest
 
 const MOVE_VERT = `
@@ -56,7 +57,7 @@ void main() {
     if (deep(w - e.yx) < 0.0) t = was.r;
     if (deep(w + e.yx) < 0.0) b = was.r;
   }
-  float speed = mix(0.09, 0.2, smoothstep(0.0, 18.0, here)), keep = mix(0.93, 0.975, smoothstep(0.0, 10.0, here)) * smoothstep(uAround.z, uAround.z - 32.0, out_);
+  float speed = mix(0.09, 0.2, smoothstep(0.0, 18.0, here)), keep = mix(0.92, 0.955, smoothstep(0.0, 10.0, here)) * smoothstep(uAround.z, uAround.z - 32.0, out_);
   float next = (was.r + (was.r - was.g) * keep + speed * (l + r + t + b - 4.0 * was.r)) * 0.997;
   gl_FragColor = vec4(clamp(next, -4.0, 4.0), was.r, r - l, b - t);
 }`;
@@ -91,6 +92,7 @@ export class Waves {
   private sheets: Sheet[] = [];
   private size = 0; // px of the level across the sheet
   private last = 0;
+  private stirred = -Infinity; // when something last hit it
   private moving = new Map<number, string>(); // place on the sheet → the piece of the level that is there now
   private readonly quads = new Float32Array(256 * 12);
   private had?: readonly Hit[]; // a game that stands still shows the same moment again
@@ -127,6 +129,8 @@ export class Waves {
     }
     for (const k of this.moving.keys()) if (!now.has(k)) this.still(k % across, Math.floor(k / across)); // nothing reads what is left behind
     this.moving = now;
+    if (fresh) this.stirred = time;
+    if (time - this.stirred > REST || time < this.stirred) { this.last = time; return; }
     const past = time - this.last, steps = past < 0 || past > 1 ? 1 : Math.min(MOST, Math.floor(past * RATE));
     if (!steps) { if (fresh) this.hit(hits); return; }
     this.last = past < 0 || past * RATE > MOST ? time : this.last + steps / RATE;
