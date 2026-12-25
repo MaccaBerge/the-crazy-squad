@@ -83,8 +83,11 @@ import { News, type AppNow } from './news';
 import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, saveLost, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
-import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey } from './chrome';
-import { levelMenu, sharePanel } from './levelMenu';
+import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey, type Row } from './chrome';
+import { FOLDER, INKS, levelList, levelMenu, sharePanel, sorted, type LevelRow, type MenuShows } from './levelMenu';
+import { glimpse } from './miniature';
+import { sortable, sorting, type Dropped } from './sort';
+import { back, COLOURS, stepped, type FolderStep } from '../../server/folders';
 import { Heights } from './heights';
 import { Kept } from './kept';
 import { Chosen, footRings, strokeRings } from './chosen';
@@ -98,7 +101,7 @@ import { KeysDialog } from './keysDialog';
 import { ArtDialog } from './artDialog';
 import { ProjectDialog } from './projectDialog';
 import { devLink, type Link } from '../project/link';
-import { Shared, type Shelf } from '../project/sync';
+import { FolderShelf, newId, Shared, type Shelf } from '../project/sync';
 import { inParts, workerPacker } from '../project/packer';
 import { Library } from './library';
 import { libId } from '../library/card';
@@ -116,6 +119,8 @@ const LANDING = 260; // ms a placed thing takes to settle
 function run(art: Art) {
   const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), packer = workerPacker(() => new Worker(new URL('../project/packWorker.ts', import.meta.url), { type: 'module' })), store: LevelStore = window.desktop ? new DesktopStore(window.desktop, packer) : new BrowserStore(import.meta.env.DEV, localStorage, packer);
   const saved = store.load(), levels = saved.levels, { tags } = saved;
+  /** `ids`: beside each level, what it is called in the folders. */
+  const { ids } = saved.tidy, folders = new FolderShelf(saved.tidy.folders), idOf = (i: number) => tags[i]?.id ?? ids[i], tidy = () => ({ ids: levels.map((_, i) => idOf(i)), folders: folders.kept });
   let open = saved.open, skipped = store.skipped.length ? `${store.skipped.map((n) => `“${n}”`).join(', ')} could not be opened. Nothing is lost: a backup is in the level menu, under “Could not be opened”.` : ''; // until it is read
   const doc = new LevelDoc(levels[open], edited, refused);
   const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, eraser: startEraser(), fill: false, pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), soak: true };
@@ -203,7 +208,7 @@ function run(art: Art) {
   let joinable = false; // there is a shared project to be in
   let newer: AppNow = {}; // what there is to say about the app, in Settings
   const shelf: Shelf = {
-    tags, open: () => open, busy: () => !!drag || !!playing || doc.busy,
+    tags, idOf, folders, open: () => open, busy: () => !!drag || sorting() || !!playing || doc.busy,
     read: (i) => ({ name: levels[i].name, text: JSON.stringify(writeLevel(levels[i])) }),
     async readSlowly(i) {
       const l = levels[i], big = l.grid.w * l.grid.h > AT_ONCE;
@@ -216,10 +221,10 @@ function run(art: Art) {
       }
     },
     write(i, text) { levels[i] = readLevel(JSON.parse(text)); if (i === open) reopen(); },
-    add(text, tag, name) { const l = readLevel(JSON.parse(text)); if (name) l.name = name; levels.push(l), tags.push(tag); },
+    add(text, tag, name) { const l = readLevel(JSON.parse(text)); if (name) l.name = name; levels.push(l), tags.push(tag), ids.push(tag?.id ?? newId()); },
     remove(i) {
-      if (levels.length === 1) levels.push(newPainterly('My first level')), tags.push(undefined);
-      levels.splice(i, 1), tags.splice(i, 1);
+      if (levels.length === 1) levels.push(newPainterly('My first level')), tags.push(undefined), ids.push(newId());
+      levels.splice(i, 1), tags.splice(i, 1), ids.splice(i, 1);
       if (i === open) show(Math.max(0, i - 1)); else if (i < open) open--;
     },
     changed() { keep(), holdOff(), projectBox.refresh(), drawPops(), menusSoon(); },
@@ -343,7 +348,7 @@ function run(art: Art) {
   /** A gigantic level is written a little in every frame, so nothing stops meanwhile. When it changes before it is done, it starts over. */
   let saving: Slices<void> | undefined;
   function saveSlowly() {
-    const work = (saving = store.saving(levels, open, o.stamps, tags)), { version } = doc;
+    const work = (saving = store.saving(levels, open, o.stamps, tags, tidy())), { version } = doc;
     const go = () => {
       if (saving !== work) return;
       if (drag || doc.version !== version) return keep();
@@ -353,7 +358,7 @@ function run(art: Art) {
     go();
   }
   /** `write`: true once all of it is written. */
-  function saveNow(write = () => (store.save(levels, open, o.stamps, tags), true)) {
+  function saveNow(write = () => (store.save(levels, open, o.stamps, tags, tidy()), true)) {
     if (!unsaved) return;
     try {
       if (!write()) return;
@@ -1772,6 +1777,7 @@ function run(art: Art) {
     if (!on && byChecks) (over = undefined), (byChecks = false);
     if (on || o.side === 'checks') openSide(on ? 'checks' : undefined); else refresh();
   }
+  sortable($('side'), { may: () => !doc.frozen, drop: (_, i, { by, after }) => { if (by !== undefined) act(`sort:${i}`, `${by} ${after ? 1 : 0}`); } });
   $('checks').onclick = () => showWay(o.side !== 'checks');
   /** Goes to where something is wrong, into the building if it is there. */
   function showFinding(f: Finding) {
@@ -1802,16 +1808,106 @@ function run(art: Art) {
 
   // ---------- levels ----------
   const title = () => { $('lvlname').textContent = doc.whole.name; document.title = `${doc.whole.name} · Crazy Squad level editor`; };
-  let sizing = false, renaming = false, said = '';
-  const unfolded = new Set<string>();
+  /** `naming`: the level or folder that gets a name. `sizing`: the folder a new level is for. `undoing`: takes back what was just tidied. */
+  let sizing: string | undefined, naming: string | undefined, said = '', query = '', undoing: FolderStep[] | undefined;
+  const unfolded = new Set<string>(), SHUT_KEY = 'crazy-squad/editor-folders', shut = new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]')); // each person folds as they like
+  const rowsNow = () => levels.map((l, i): LevelRow => {
+    const t = shared.signedIn && !!tags[i], on = t ? shared.listed(i) : undefined, waits = t && shared.waitsFor(i);
+    return { i, id: idOf(i), name: l.name, shared: t, word: !t ? '' : waits ? `Waits for ${waits}` : on?.editing ? `${on.editing} is in it` : wordFor(on), by: on?.by, at: on?.at };
+  });
+  const menuNow = (): MenuShows => ({
+    rows: rowsNow(), folders: folders.now, shut, query, now: Date.now(), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, naming, sizing, said, undo: !!undoing,
+    inGame: GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)), // the others are in the list already
+    away: shared.signedIn ? shared.list.filter((l) => l.away) : [], mayBring: !!shared.me?.access.away, unread: shared.unread, lost: store.lost.map((l) => ({ name: l.name, when: l.at ? new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '' })), unfolded,
+  });
   function menu() {
-    const box = $('menu'), word = (i: number) => (!shared.signedIn || !tags[i] ? '' : shared.waitsFor(i) ? `Waits for ${shared.waitsFor(i)}` : shared.listed(i)?.editing ? `${shared.listed(i)!.editing} is in it` : wordFor(shared.listed(i))), away = shared.signedIn ? shared.list.filter((l) => l.away) : [];
-    box.innerHTML = levelMenu({
-      rows: levels.map((l, i) => ({ i, name: l.name, word: word(i), shared: shared.signedIn && !!tags[i] })), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, renaming, sizing, said,
-      inGame: GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)), // the others are in the list already
-      away, mayBring: !!shared.me?.access.away, unread: shared.unread, lost: store.lost.map((l) => ({ name: l.name, when: l.at ? new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '' })), unfolded,
-    }) + '<input id="file" type="file" accept=".json,application/json" hidden>';
-    if (renaming) box.querySelector<HTMLInputElement>('#lname')!.select();
+    const box = $('menu'), top = box.querySelector('.levels')?.scrollTop, field = document.activeElement?.id === 'lfind' ? (document.activeElement as HTMLInputElement).selectionStart : undefined;
+    box.innerHTML = levelMenu(menuNow()) + '<input id="file" type="file" accept=".json,application/json" hidden>';
+    if (top) box.querySelector('.levels')!.scrollTop = top;
+    if (field !== undefined) $('lfind').focus(), $<HTMLInputElement>('lfind').setSelectionRange(field, field);
+    if (naming) { const n = box.querySelector<HTMLInputElement>('#lname'); n?.scrollIntoView({ block: 'nearest' }), n?.select(); }
+    pictures();
+  }
+
+  /** The small pictures of the levels, kept until the level changes. The open one is known by its version, the others by what they are. */
+  const pics = new Map<string, { level: Level; version?: number; c: HTMLCanvasElement }>();
+  let painting = 0;
+  function pictures() {
+    cancelAnimationFrame(painting);
+    const wait: [HTMLCanvasElement, number][] = [], put = (c: HTMLCanvasElement, i: number) => c.getContext('2d')!.drawImage(pics.get(idOf(i))!.c, 0, 0);
+    for (const c of $('menu').querySelectorAll<HTMLCanvasElement>('[data-pic]')) {
+      const i = +c.dataset.pic!, p = pics.get(idOf(i));
+      if (p) put(c, i); // an old one until the new one is there
+      if (p?.level !== levels[i] || (i === open && p.version !== doc.version)) wait.push([c, i]);
+    }
+    const next = () => { // one in a frame, so the menu is there at once
+      const [c, i] = wait.shift() ?? [];
+      if (!c || i === undefined || !c.isConnected || $('menu').hidden) return;
+      const fresh = document.createElement('canvas');
+      (fresh.width = c.width), (fresh.height = c.height), glimpse(fresh, levels[i], art), pics.set(idOf(i), { level: levels[i], version: i === open ? doc.version : undefined, c: fresh });
+      c.getContext('2d')!.clearRect(0, 0, c.width, c.height), put(c, i), (painting = requestAnimationFrame(next));
+    };
+    painting = requestAnimationFrame(next);
+  }
+
+  // ---------- folders ----------
+  /** Takes steps in the folders, and can take them back. */
+  function arrange(text: string, ...steps: FolderStep[]) {
+    let at = folders.now;
+    const undo: FolderStep[] = [];
+    for (const s of steps) undo.unshift(...back(at, s)), (at = stepped(at, [s]));
+    folders.take(...steps), (said = text), (undoing = undo), keep(), sendSoon(), menu();
+  }
+  function shutNow() { localStorage.setItem(SHUT_KEY, JSON.stringify([...shut])); }
+  const folderOf = (id: string) => folders.now.list.find((f) => f.id === id), nameAt = (id: string) => levels[levels.findIndex((_, i) => idOf(i) === id)]?.name ?? '';
+  /** Puts a level in a folder ('': in none), beside another one there or last. */
+  function putIn(id: string, folder: string, { by, after }: Dropped = {}) {
+    if (by && !folder) { // those in no folder have no order until someone gives them one
+      const { loose } = sorted(rowsNow(), folders.now), known = new Set(folders.now.loose);
+      if (loose.some((r) => !known.has(r.id))) folders.take(...loose.map((r): FolderStep => ({ do: 'put', level: r.id, folder: '' })));
+    }
+    const was = folders.now.list.find((f) => f.levels.includes(id))?.id ?? '', list = (folder ? folderOf(folder)!.levels : folders.now.loose).filter((l) => l !== id), before = by && list[list.indexOf(by) + (after ? 1 : 0)];
+    if (!by && was === folder) return;
+    if (folder) shut.delete(folder), shutNow();
+    arrange(was === folder ? `“${nameAt(id)}” is moved.` : folder ? `“${nameAt(id)}” is in ${folderOf(folder)!.name}.` : `“${nameAt(id)}” is out of its folder.`, { do: 'put', level: id, folder, ...(before ? { before } : {}) });
+  }
+  function moveFolder(id: string, by: string, after?: boolean) {
+    const list = folders.now.list.map((f) => f.id).filter((f) => f !== id), before = list[list.indexOf(by) + (after ? 1 : 0)];
+    arrange(`${folderOf(id)!.name} is moved.`, { do: 'order', id, ...(before ? { before } : {}) });
+  }
+  function newFolder(level?: string) {
+    const id = newId(), { list } = folders.now;
+    query = '', naming = id;
+    arrange('', { do: 'folder', id, name: 'New folder', colour: COLOURS.find((c) => !list.some((f) => f.colour === c)) ?? COLOURS[list.length % COLOURS.length] }, ...(level ? [{ do: 'put', level, folder: id } as const] : []));
+  }
+  sortable($('menu'), { drop: (kind, id, to) => { if (kind === 'level') putIn(id, to.into ?? '', to); else if (to.by && folderOf(id)) moveFolder(id, to.by, to.after); } });
+  function folderRows(id: string): Row[] {
+    const f = folderOf(id)!, { list } = folders.now, i = list.indexOf(f);
+    return [
+      { name: 'New level in here', run: () => { (sizing = id), menu(); } },
+      { name: 'Rename', run: () => { (naming = id), menu(); } },
+      ...(i ? [{ name: 'Move up', run: () => moveFolder(id, list[i - 1].id) }] : []), ...(i < list.length - 1 ? [{ name: 'Move down', run: () => moveFolder(id, list[i + 1].id, true) }] : []),
+      { name: 'Colour', apart: true, inks: COLOURS.map((colour) => ({ name: colour, ink: INKS[colour], on: colour === f.colour, run: () => arrange('', { do: 'folder', id, name: f.name, colour }) })), run() {} },
+      { name: 'Remove the folder', apart: true, danger: true, run: () => arrange(f.levels.length ? `${f.name} is gone. Its levels are still here.` : `${f.name} is gone.`, { do: 'drop', id }) },
+    ];
+  }
+  function moveRows(id: string): Row[] {
+    const { list } = folders.now, was = list.find((f) => f.levels.includes(id));
+    return [
+      ...list.filter((f) => f !== was).map((f) => ({ name: f.name, icon: `<span class="ink" style="--mark:${INKS[f.colour]}">${FOLDER}</span>`, run: () => putIn(id, f.id) })),
+      { name: 'A new folder', apart: list.length > (was ? 1 : 0), run: () => newFolder(id) }, ...(was ? [{ name: 'Take it out of its folder', run: () => putIn(id, '') }] : []),
+    ];
+  }
+  /** What was typed as a name counts, also when the menu is closed on it. */
+  function named() {
+    const id = naming, v = $('menu').querySelector<HTMLInputElement>('#lname')?.value.trim(), f = id && folderOf(id), i = levels.findIndex((_, k) => idOf(k) === id);
+    naming = undefined;
+    if (!id || !v) return;
+    if (f) { if (f.name !== v) arrange('', { do: 'folder', id, name: v, colour: f.colour }); } else if (i >= 0 && i !== open && levels[i].name !== v) {
+      levels[i] = { ...levels[i], name: v }; // another object: what was packed of the old one is not saved again
+      if (tags[i]) tags[i]!.changed = true;
+      keep(), sendSoon(), menusSoon();
+    }
   }
   function share() {
     const t = tags[open], signed = shared.signedIn;
@@ -1821,42 +1917,52 @@ function run(art: Art) {
     });
   }
   /** What shows of the levels is as they are now. What is being typed is left alone. */
-  function drawPops() { if (!$('menu').hidden && !renaming && !more.open) menu(); if (!$('share').hidden) share(); }
+  function drawPops() { if (!$('menu').hidden && !naming && !more.open && !sorting()) menu(); if (!$('share').hidden) share(); }
   $('menu').addEventListener('toggle', (e) => { const d = e.target as HTMLDetailsElement, { fold } = d.dataset; if (fold) d.open ? unfolded.add(fold) : unfolded.delete(fold); }, true);
-  /** Everything that can be done with the level that is open. */
-  function levelRows() {
-    const t = shared.signedIn ? tags[open] : undefined, me = shared.me;
+  /** Everything that can be done with a level. `button`: where the menu for it opened. */
+  function levelRows(i: number, button: HTMLElement): Row[] {
+    const now = i === open, t = shared.signedIn ? tags[i] : undefined, on = shared.listed(i), me = shared.me, may = now ? !doc.frozen : !t || (!!on?.mayEdit && !on.editing);
     return [
-      { name: 'Save now', keys: keys.first('save'), run: saveAsked },
-      { name: 'Rename', off: doc.frozen, run: () => { renaming = true, menu(); } },
-      ...(doc.whole.grid.w + doc.whole.grid.h < 2 * mostFor(doc.whole.look) ? [{ name: 'Make it bigger', off: doc.frozen, run: () => { closePops(), (o.settings = 'size'); if (indoors()) goOut(); openSide('level'); } }] : []),
-      { name: 'Make a copy', run: () => { copyLevel(), pop('menu', 'lvl', true); } },
-      ...(t ? [{ name: 'Older versions', run: older }] : []),
-      { name: SAVE_FILE, run: toFile },
-      ...(t ? (me?.access.away && !doc.frozen ? [{ name: 'Put it away', danger: true, sure: 'Really, for everyone?', run: putAway }] : []) : levels.length > 1 ? [{ name: 'Delete it', danger: true, sure: 'Really? It can\'t be undone', run: () => { levels.splice(open, 1), tags.splice(open, 1), show(Math.max(0, open - 1)), menu(); } }] : []),
+      ...(now ? [{ name: 'Save now', keys: keys.first('save'), run: saveAsked }] : []),
+      { name: 'Move to a folder…', run: () => more.show(button, moveRows(idOf(i))) },
+      ...(shared.signedIn && !t && me?.access.create ? [{ name: 'Share it', run: () => { shared.share(i), menu(), void shared.now(); } }] : []),
+      { name: 'Rename', off: !may, run: () => { naming = idOf(i), menu(); } },
+      ...(now && doc.whole.grid.w + doc.whole.grid.h < 2 * mostFor(doc.whole.look) ? [{ name: 'Make it bigger', off: doc.frozen, run: () => { closePops(), (o.settings = 'size'); if (indoors()) goOut(); openSide('level'); } }] : []),
+      { name: 'Make a copy', run: () => { copyLevel(i), pop('menu', 'lvl', true); } },
+      ...(t ? [{ name: 'Older versions', run: () => older(i) }] : []),
+      { name: SAVE_FILE, run: () => toFile(i) },
+      ...(t ? (me?.access.away && may ? [{ name: 'Put it away', apart: true, danger: true, sure: 'Really, for everyone?', run: () => putAway(i) }] : []) : levels.length > 1 ? [{ name: 'Delete it', apart: true, danger: true, sure: 'Really? It can\'t be undone', run: () => { shelf.remove(i), keep(), menu(); } }] : []),
     ];
   }
-  function copyLevel() { const l = readLevel(writeLevel(doc.whole)); l.name = `${l.name.slice(0, 33)} (copy)`; add(l, true); }
-  function older() { closePops(), projectBox.versions({ id: tags[open]!.id, name: doc.whole.name }); }
-  function toFile() { said = saveFile(doc.whole); if (!$('menu').hidden) menu(); if (!$('share').hidden) share(); }
-  async function putAway() { try { await shared.do('POST', `levels/${tags[open]!.id}/away`, { away: true }); } catch (err) { said = (err as Error).message; } menu(); }
+  /** A copy lies beside the level it was made from. */
+  function copyLevel(i = open) {
+    const l = readLevel(writeLevel(levels[i])), f = folders.now.list.find((k) => k.levels.includes(idOf(i))), next = f?.levels[f.levels.indexOf(idOf(i)) + 1];
+    l.name = `${l.name.slice(0, 33)} (copy)`, add(l, true);
+    if (f) folders.take({ do: 'put', level: idOf(open), folder: f.id, ...(next ? { before: next } : {}) });
+  }
+  function older(i = open) { closePops(), projectBox.versions({ id: tags[i]!.id, name: levels[i].name }); }
+  function toFile(i = open) { said = saveFile(levels[i]), (undoing = undefined); if (!$('menu').hidden) menu(); if (!$('share').hidden) share(); }
+  async function putAway(i: number) { undoing = undefined; try { await shared.do('POST', `levels/${tags[i]!.id}/away`, { away: true }); } catch (err) { said = (err as Error).message; } menu(); }
   function show(i: number) {
+    pics.delete(idOf(open)); // it may have changed since
     doc.cancel();
     saveNow(); // what is closed now is kept as it was last saved while it was open
     open = i, replacing = false;
     afresh();
-    (picked = undefined), (said = ''), (sizing = renaming = false);
+    (picked = undefined), (said = ''), (sizing = naming = undefined);
     title(), holdOff(), history(), resize(), refresh(), home(), changed(), menusSoon();
     if (shared.signedIn) void shared.now();
   }
   /** `share`: it is for the shared project too, if this person may put levels there. */
-  function add(l: Level, share = false) { levels.push(l), tags.push(undefined); if (share && shared.me?.access.create) shared.share(levels.length - 1); show(levels.length - 1); }
+  function add(l: Level, share = false) { levels.push(l), tags.push(undefined), ids.push(newId()); if (share && shared.me?.access.create) shared.share(levels.length - 1); show(levels.length - 1); }
   $('menu').addEventListener('input', (e) => {
-    if ((e.target as Element).id !== 'lname') return;
+    const { id } = e.target as Element;
+    if (id === 'lfind') return (query = (e.target as HTMLInputElement).value), ($('menu').querySelector('.levels')!.innerHTML = levelList(menuNow())), pictures();
+    if (id !== 'lname' || naming !== idOf(open)) return;
     doc.whole.name = (e.target as HTMLInputElement).value.trim() || 'Untitled';
     title(), edited();
   });
-  $('menu').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as Element).id === 'lname') e.preventDefault(), (renaming = false), menu(); });
+  $('menu').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.target as Element).id === 'lname') e.preventDefault(), named(), menu(); });
   $('menu').addEventListener('change', (e) => {
     const file = (e.target as HTMLInputElement).files?.[0];
     if (!file) return;
@@ -1872,32 +1978,37 @@ function run(art: Art) {
     const b = (e.target as Element).closest<HTMLElement>('button[data-m]');
     if (!b) return;
     const { m, v } = b.dataset;
-    if (m === 'more') return more.show(b, levelRows());
+    if (m === 'more') return more.show(b, levelRows(+v!, b));
+    if (m === 'morefolder') return more.show(b, folderRows(v!));
     if (m === 'openmore') return more.show(b, [{ name: 'A level file', run: () => (store.pick ? void openFile(() => store.pick!()) : $('file').click()) }, { name: 'The sample level', run: () => { add(sampleLevel()), menu(); } }]);
     if (m === 'people' || m === 'join') return openPrefs(m === 'join' ? 'mac' : 'people');
     if (m === 'versions') return older();
     if (m === 'file') return toFile();
     if (m === 'lost') said = saveLost(store.lost[+v!]);
-    said = '';
+    const taken = m === 'undo' && undoing;
+    if (naming) named();
+    (said = ''), (undoing = undefined);
+    if (taken) folders.take(...taken), keep(), sendSoon();
+    if (m === 'fold') shut.delete(v!) || shut.add(v!), shutNow();
+    if (m === 'newfolder') return newFolder();
     if (m === 'open') { if (+v! !== open) show(+v!); if (box.id === 'share') return share(); }
-    if (m === 'named') renaming = false;
     if (m === 'share' || m === 'sharethis') return shared.share(v ? +v : open), box.id === 'menu' ? menu() : share(), void shared.now();
     if (m === 'shareall') levels.forEach((_, i) => shared.share(i)), void shared.now();
     if (m === 'bring') try { await shared.do('POST', `levels/${v}/away`, { away: false }); } catch (err) { said = (err as Error).message; }
-    if (m === 'sizes') sizing = !sizing;
-    if (m === 'new') add(newPainterly(`Level ${levels.length + 1}`, +v!), true), setMode('random'); // an empty level starts with ideas for its land
+    if (m === 'sizes') sizing = sizing === undefined ? '' : undefined;
+    if (m === 'new') { const into = sizing; add(newPainterly(`Level ${levels.length + 1}`, +v!), true), setMode('random'); if (into && folderOf(into)) folders.take({ do: 'put', level: idOf(open), folder: into }); } // an empty level starts with ideas for its land
     if (m === 'game') try { add(await gameLevel(v!), true); } catch (err) { said = (err as Error).message; }
     menu();
   });
   const POPS = { menu: 'lvl', share: 'sharebtn', plays: 'morebtn', views: 'viewbtn', find: 'findbtn' } as const;
-  function closePops() { more.close(), (renaming = false); for (const [id, button] of Object.entries(POPS)) ($(id).hidden = true), $(button).setAttribute('aria-expanded', 'false'); }
+  function closePops() { more.close(), named(); for (const [id, button] of Object.entries(POPS)) ($(id).hidden = true), $(button).setAttribute('aria-expanded', 'false'); }
   const popped = () => Object.keys(POPS).some((id) => !$(id).hidden);
   function pop(id: keyof typeof POPS, button: string, stays = false) {
     const show = stays || $(id).hidden;
     closePops();
     if (!show) return;
-    (said = ''), (sizing = false);
-    if (id === 'menu') menu();
+    (said = query = ''), (undoing = sizing = undefined);
+    if (id === 'menu') menu(), $('menu').querySelector('[data-now]')?.scrollIntoView({ block: 'nearest' });
     if (id === 'share') share();
     if (id === 'views') views();
     $(id).hidden = false;
@@ -2097,9 +2208,9 @@ function run(art: Art) {
   }
   /** What only the menus have. The rest are shortcuts too. */
   const MENU: Record<string, () => unknown> = {
-    new: () => { pop('menu', 'lvl', true), (sizing = true), menu(); }, rename: () => { pop('menu', 'lvl', true), (renaming = true), menu(); },
+    new: () => { pop('menu', 'lvl', true), (sizing = ''), menu(); }, rename: () => { pop('menu', 'lvl', true), (naming = idOf(open)), menu(); },
     'open-file': async () => { await openFile(() => store.pick!()); const why = said; if (why) pop('menu', 'lvl', true), (said = why), menu(); },
-    'copy-level': copyLevel, 'copy-file': toFile, share: () => pop('share', 'sharebtn', true), older, library: () => openArt(), keys: () => openPrefs('keys'), news: () => openPrefs('news'),
+    'copy-level': () => copyLevel(), 'copy-file': () => toFile(), share: () => pop('share', 'sharebtn', true), older: () => older(), library: () => openArt(), keys: () => openPrefs('keys'), news: () => openPrefs('news'),
   };
   function fromMenu(id: string) {
     const c = COMMANDS.find((k) => k === id), [what, v] = id.split(':');

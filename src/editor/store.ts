@@ -5,7 +5,8 @@ import { fromIsoLevel, newPainterly, readLevel, writeLevel, writeSteps, type Lev
 import { readStamp, writeStamp, type Stamp } from './area';
 import { isoRun } from '../world/isoRun';
 import { finish, type Slices } from '../slices';
-import type { Tag } from '../project/sync';
+import { newId, type Tag, type Tidied } from '../project/sync';
+import { readFolders, readStep } from '../../server/folders.ts';
 import { herePacker, type Packer } from '../project/packer';
 import { bytesOf, letters, unpack } from '../../server/pack.ts';
 import { isoTestLevel } from '../world/isoTestLevel';
@@ -46,6 +47,8 @@ export function saveLost({ name, text }: Lost): string {
   download(new Blob([text], { type: 'application/json' }), file);
   return `The backup is called ${file}.`;
 }
+/** What each level is called in the folders (beside `levels`), and the folders. */
+export interface Tidy { ids: string[]; folders?: Tidied }
 export interface LevelStore {
   onPacked?: () => void;
   /** Names of what `load` could not read just now. */
@@ -53,10 +56,10 @@ export interface LevelStore {
   /** All that could not be read, now and before. */
   readonly lost: Lost[];
   /** The levels being worked on, the areas saved to use again, and beside each level what ties it to the shared project. */
-  load(): { levels: Level[]; open: number; stamps: Stamp[]; tags: (Tag | undefined)[] };
-  save(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[]): void;
+  load(): { levels: Level[]; open: number; stamps: Stamp[]; tags: (Tag | undefined)[]; tidy: Tidy };
+  save(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[], tidy?: Tidy): void;
   /** The same a little at a time. Nothing is kept until the last of it, and the levels must not change meanwhile. */
-  saving(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[]): Slices<void>;
+  saving(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[], tidy?: Tidy): Slices<void>;
   /** One more place this editor can put a level, for Settings. */
   readonly other?: OtherPlace;
   /** The text of a level file the person picks. Without it, the browser's own file chooser is used. */
@@ -89,6 +92,8 @@ function readBackup(text: string | null): Lost[] {
   return [{ name: 'An earlier backup', text }];
 }
 
+const readTidied = (t?: Tidied): Tidied | undefined => (t && typeof t === 'object' ? { base: readFolders(t.base), turn: Number(t.turn) || 0, steps: Array.isArray(t.steps) ? t.steps.flatMap((s) => readStep(s) ?? []) : [] } : undefined);
+
 export class BrowserStore implements LevelStore {
   pick?: LevelStore['pick'];
   /** A level was packed: saving once more takes less room. */
@@ -104,16 +109,16 @@ export class BrowserStore implements LevelStore {
   load() {
     const saved = this.storage.getItem(KEY);
     if (saved) {
-      const data = JSON.parse(saved) as { levels: (LevelFile | PackedFile)[]; open: number; stamps?: LevelFile[]; shared?: (Tag | null)[] };
+      const data = JSON.parse(saved) as { levels: (LevelFile | PackedFile)[]; open: number; stamps?: LevelFile[]; shared?: (Tag | null)[]; ids?: string[]; folders?: Tidied };
       const lost: Lost[] = [], at = new Date().toISOString();
       const read = <F, T>(files: F[], how: (f: F) => T) => files.flatMap((f) => { try { return [how(f)]; } catch (e) { console.error('Skipped something saved:', e), lost.push({ name: nameIn(f), at, text: JSON.stringify(f) }); return []; } });
-      const both = read(data.levels, (f) => ({ level: this.opened(f), tag: data.shared?.[data.levels.indexOf(f)] ?? undefined })), levels = both.map((b) => b.level), stamps = read(data.stamps ?? [], readStamp);
+      const both = read(data.levels, (f) => ({ level: this.opened(f), tag: data.shared?.[data.levels.indexOf(f)] ?? undefined, id: data.shared?.[data.levels.indexOf(f)]?.id ?? data.ids?.[data.levels.indexOf(f)] ?? newId() })), levels = both.map((b) => b.level), stamps = read(data.stamps ?? [], readStamp);
       this.skipped = lost.map((l) => l.name);
       const fresh = lost.filter((l) => !this.lost.some((k) => k.text === l.text)); // opened again before anything was saved, it is there already
       if (fresh.length) (this.backup = [...this.lost, ...fresh]), this.storage.setItem(BACKUP, JSON.stringify({ lost: this.backup })); // beside those from before, never over them
-      if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)), stamps, tags: both.map((b) => b.tag) };
+      if (levels.length) return { levels, open: Math.max(0, Math.min(levels.length - 1, data.open | 0)), stamps, tags: both.map((b) => b.tag), tidy: { ids: both.map((b) => b.id), folders: readTidied(data.folders) } };
     }
-    return { levels: [newPainterly('My first level'), sampleLevel()], open: 0, stamps: [], tags: [undefined, undefined] };
+    return { levels: [newPainterly('My first level'), sampleLevel()], open: 0, stamps: [], tags: [undefined, undefined], tidy: { ids: [newId(), newId()] } };
   }
 
   /** Reads a saved level, and remembers its packed form: it need not be packed again until it changes. */
@@ -139,12 +144,12 @@ export class BrowserStore implements LevelStore {
     } catch (e) { console.warn('A level is saved as it is:', e); }
   }
 
-  save(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = []) { finish(this.saving(levels, open, stamps, tags)); }
-  *saving(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = []): Slices<void> {
+  save(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = [], tidy?: Tidy) { finish(this.saving(levels, open, stamps, tags, tidy)); }
+  *saving(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = [], tidy?: Tidy): Slices<void> {
     const texts: string[] = [];
     for (const [i, l] of levels.entries()) texts.push(yield* this.textOf(l, i === open)), yield;
     const all = texts.join();
-    this.storage.setItem(KEY, `{"levels":[${all}],${JSON.stringify({ open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}), ...(tags.some(Boolean) ? { shared: levels.map((_, i) => tags[i] ?? null) } : {}) }).slice(1)}`);
+    this.storage.setItem(KEY, `{"levels":[${all}],${JSON.stringify({ open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}), ...(tags.some(Boolean) ? { shared: levels.map((_, i) => tags[i] ?? null) } : {}), ...tidy }).slice(1)}`);
   }
 
   get other(): OtherPlace | undefined {

@@ -39,7 +39,7 @@ export function keepFitting() {
 /** The buttons that have left the top bar, for its "…" menu. */
 export const leftOut = () => [...$('tl').querySelectorAll<HTMLButtonElement>('button:not(#barmore,#back)')].filter((b) => !b.offsetWidth);
 
-export interface Row { name: string; icon?: string; keys?: string; danger?: boolean; off?: boolean; /** Asked for once more: what the button says then. */ sure?: string; run(): unknown }
+export interface Row { name: string; icon?: string; keys?: string; danger?: boolean; off?: boolean; /** Asked for once more: what the button says then. */ sure?: string; /** A line above it. */ apart?: boolean; /** Colours to choose from, in place of a button. */ inks?: { name: string; ink: string; on: boolean; run(): unknown }[]; run(): unknown }
 /** The small menu behind a "…" button. One is open at a time. */
 export class MoreMenu {
   private box?: HTMLElement;
@@ -65,13 +65,13 @@ export class MoreMenu {
     const box = (this.box = document.createElement('div')), asked = new Set<Row>();
     box.className = 'box pop moremenu';
     box.setAttribute('role', 'menu');
-    box.innerHTML = rows.map((r, i) => `<button class="lv${r.danger ? ' danger' : ''}" role="menuitem" data-row="${i}"${r.off ? ' disabled' : ''}>${r.icon ?? ''}<span>${esc(r.name)}</span>${r.keys ? `<i>${esc(r.keys)}</i>` : ''}</button>`).join('');
+    box.innerHTML = rows.map((r, i) => (r.apart ? '<hr>' : '') + (r.inks ? `<h3>${esc(r.name)}</h3><div class="inks">${r.inks.map((k, n) => `<button role="menuitemradio" data-row="${i}" data-ink="${n}" style="--mark:${k.ink}" aria-label="${esc(k.name)}" aria-checked="${k.on}"></button>`).join('')}</div>` : `<button class="lv${r.danger ? ' danger' : ''}" role="menuitem" data-row="${i}"${r.off ? ' disabled' : ''}>${r.icon ?? ''}<span>${esc(r.name)}</span>${r.keys ? `<i>${esc(r.keys)}</i>` : ''}</button>`)).join('');
     box.onclick = (e) => {
       const b = (e.target as Element).closest<HTMLElement>('[data-row]'), r = b && rows[+b.dataset.row!];
       e.stopPropagation(); // what is behind it stays as it is
       if (!r) return;
       if (r.sure && !asked.has(r)) return asked.add(r), void (b.querySelector('span')!.textContent = r.sure);
-      this.close(), r.run();
+      this.close(), b.dataset.ink ? r.inks![+b.dataset.ink].run() : r.run();
     };
     (from.closest('dialog') ?? document.body).append(box);
     const at = from.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = box;

@@ -16,7 +16,7 @@ export default async ({ go, level, ev, log, profile, args }) => {
       await ev(() => review.click('checks'));
       await one('play (editor side)', () => review.settle(() => review.click('play'), 400));
       await ev(() => review.click('stop'));
-      await one('copy the level', async () => { review.click('lvl'); [...document.querySelectorAll('#menu [data-m=more]')][0].click(); await review.wait(100); const b = [...document.querySelectorAll('button')].find((b) => /Make a copy/.test(b.textContent)); return review.settle(() => b.click()); });
+      await one('copy the level', async () => { review.click('lvl'); [...document.querySelectorAll('#menu [data-now] [data-m=more]')][0].click(); await review.wait(100); const b = [...document.querySelectorAll('button')].find((b) => /Make a copy/.test(b.textContent)); return review.settle(() => b.click()); });
     },
     async move() {
       await fresh();

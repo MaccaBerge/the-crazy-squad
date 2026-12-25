@@ -35,7 +35,7 @@ export async function check(win, home, site) {
   const share = async () => { await click('#prefsbtn'); await click('#prefs [data-page=mac]'); await click('#prefs [data-do=other]'); await click('#prefs header button'); };
   const copies = []; // levels saved as files, without the window that asks where
   page.session.on('will-download', (_e, file) => { const to = join(home, file.getFilename()); file.setSavePath(to); file.once('done', () => copies.push(to)); });
-  const copy = async () => { await click('#lvl'); await click('[data-m=more]'); await ask("[...document.querySelectorAll('.moremenu button')].find((b) => b.textContent.includes('as a file')).click()"); await click('#lvl'); };
+  const copy = async () => { await click('#lvl'); await click('[data-now] [data-m=more]'); await ask("[...document.querySelectorAll('.moremenu button')].find((b) => b.textContent.includes('as a file')).click()"); await click('#lvl'); };
   const paint = async () => {
     const [x, y] = await ask('(() => { const r = document.querySelector("canvas").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2].map(Math.round); })()');
     const mouse = (type, x, y) => page.sendInputEvent({ type, x, y, button: 'left', clickCount: 1, ...(type === 'mouseMove' ? { modifiers: ['leftButtonDown'] } : {}) });

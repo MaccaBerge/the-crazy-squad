@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { FULL, type Me } from '../../server/access';
 import { layoutFor } from './chrome';
-import { levelMenu, sharePanel, type MenuShows, type ShareShows } from './levelMenu';
+import { noFolders, type Folders } from '../../server/folders';
+import { ago, levelMenu, sharePanel, sorted, type MenuShows, type ShareShows } from './levelMenu';
 import { codeIn, summary } from './projectDialog';
 import { stageOf } from './review';
 
@@ -13,13 +14,24 @@ test('the layout follows the window, and the smallest app window is no phone', (
   expect(on(390, 780)).toEqual(['phone', 'narrow']);
 });
 
-const menu: MenuShows = { rows: [{ i: 0, name: 'Mill <1>', word: 'Ready', shared: true }, { i: 1, name: 'Mine', word: '', shared: false }], open: 0, signedIn: true, mayShare: true, renaming: false, sizing: false, said: '', inGame: [], away: [], mayBring: false, unread: [], lost: [{ name: 'Old <b>', when: '25 Dec' }], unfolded: new Set() };
-test('only a level that is only here can be shared, by someone who may', () => {
-  const shares = (m: MenuShows) => [...levelMenu(m).matchAll(/data-m="share" data-v="(\d)"/g)].map((k) => k[1]);
-  expect(shares(menu)).toEqual(['1']);
-  expect(shares({ ...menu, mayShare: false })).toEqual([]);
-  expect(shares({ ...menu, signedIn: false })).toEqual([]);
+const menu: MenuShows = { rows: [{ i: 0, id: 'level-aa', name: 'Mill <1>', word: 'Ready', shared: true }, { i: 1, id: 'level-bb', name: 'Mine', word: '', shared: false }], open: 0, signedIn: true, mayShare: true, folders: noFolders(), shut: new Set(), query: '', now: 0, said: '', undo: false, inGame: [], away: [], mayBring: false, unread: [], lost: [{ name: 'Old <b>', when: '25 Dec' }], unfolded: new Set() };
+test('only levels that are only here can be shared, by someone who may', () => {
+  const shares = (m: MenuShows) => levelMenu(m).includes('data-m="shareall"');
+  expect(shares(menu)).toBe(true);
+  for (const m of [{ mayShare: false }, { signedIn: false }, { rows: menu.rows.slice(0, 1) }]) expect(shares({ ...menu, ...m })).toBe(false);
   expect(levelMenu(menu)).toContain('Mill &#60;1&#62;');
+});
+
+test('levels lie in their folders, and new ones are always seen', () => {
+  const folders: Folders = { list: [{ id: 'folder-f', name: 'Forest', colour: 'green', levels: ['put-away', 'level-bb'] }], loose: ['level-cc'] }, rows = ['aa', 'bb', 'cc'].map((k) => ({ id: `level-${k}` }));
+  expect(sorted(rows, folders)).toMatchObject({ folders: [{ rows: [{ id: 'level-bb' }] }], loose: [{ id: 'level-cc' }, { id: 'level-aa' }] });
+  const shown = (m: Partial<MenuShows>) => [...levelMenu({ ...menu, folders, ...m }).matchAll(/data-m="open" data-v="(\d)"/g)].map((k) => k[1]).join('');
+  expect([shown({}), shown({ shut: new Set(['folder-f']) }), shown({ shut: new Set(['folder-f']), query: 'MINE' })]).toEqual(['10', '0', '1']);
+});
+
+test('when something was changed reads as people say it', () => {
+  const now = Date.UTC(2026, 11, 25, 12), H = 3_600_000;
+  expect([0, 61_000, 2 * H, 30 * H, 72 * H, 30 * 24 * H].map((n) => ago(now - n, now))).toEqual(['just now', '1 minute ago', '2 hours ago', 'yesterday', '3 days ago', '25 Nov']);
 });
 
 const me: Me = { id: 'admin', name: 'Marcus', role: 'admin', access: FULL }, listed = { id: 'aaaaaaaa', name: 'Mill', version: 1, by: 'Marcus', at: 0, away: false, mayEdit: true };

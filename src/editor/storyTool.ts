@@ -3,6 +3,7 @@
 
 import type { Level, Thing } from '../world/levelFile';
 import { gateRow, idOf, isDoor, isPuzzle, type Start, type Step } from '../world/story';
+import { landsAt } from './sort';
 import type { Cell } from './edit';
 import type { Aim } from './storyPanel';
 
@@ -34,6 +35,7 @@ export function storyAct(l: Level, t: Thing, what: string, v: string): Aim | und
     if (step.do === 'open' && !step.gate && l.things.some((o) => isDoor(o.kind))) return { what: 'gate', step: steps.length - 1 };
   }
   if (act === 'drop') steps.splice(i, 1);
+  if (act === 'sort') { const [by, after] = v.split(' ').map(Number), to = landsAt(i, by, !!after); if (steps[i] && steps[by]) steps.splice(to, 0, ...steps.splice(i, 1)); }
   if (act === 'up' && i > 0) steps.splice(i - 1, 0, ...steps.splice(i, 1));
   if (act === 'down' && i < steps.length - 1) steps.splice(i + 1, 0, ...steps.splice(i, 1));
   const s = steps[i];
