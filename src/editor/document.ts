@@ -4,9 +4,16 @@ import { tidyStory } from '../world/story';
 import type { Level, Thing } from '../world/levelFile';
 import { newRoom } from '../world/rooms';
 import type { Cell } from './edit';
-import { inverse, Memory, type Change } from './steps';
+import type { Slices } from '../slices';
+import { inverse, Memory, memorySteps, type Change } from './steps';
 
-const STEPS = 100;
+const STEPS = 100, LAST = 500; // versions
+
+/** Tiles and corners from the first to the last, both along. */
+export interface Part { x0: number; y0: number; x1: number; y1: number }
+const NOWHERE: Part = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+export const joined = (a: Part, b: Part): Part => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+export const landAt = (cells: Iterable<Cell>): Part => { let { x0, y0, x1, y1 } = NOWHERE; for (const { x, y } of cells) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y)); return { x0, y0, x1, y1 }; };
 
 /** What was changed, one after the other, and the place it was made in, so undoing it shows it. */
 interface Step { changes: Change[]; at?: Cell }
@@ -25,6 +32,8 @@ export class LevelDoc {
   frozen = false;
   /** Counts every change, so the picture knows when to redraw from scratch. */
   version = 0;
+  private readonly parts = new Map<number, Part>(); // what each of the last versions changed, of those that said so
+  private known = -1; // the version the memory is of
 
   constructor(public whole: Level, private readonly changed: () => void = () => {}, private readonly refused: () => void = () => {}) {}
 
@@ -41,7 +50,23 @@ export class LevelDoc {
   leave() { (this.at = undefined), this.version++; }
 
   /** What has changed in the level since the last step or the start of this gesture. */
-  private news(): Change | undefined { if (this.memory) return this.memory.take(this.whole); this.memory = new Memory(this.whole); }
+  private news(part?: Part): Change | undefined { this.known = this.version; if (this.memory) return this.memory.take(this.whole, part); this.memory = new Memory(this.whole); }
+  /** Where this gesture changed the land. Undefined when it did more than that, or never said that it did anything. */
+  private stroke() { return this.version === this.known ? undefined : this.since(this.known); }
+  /** The copy that undo compares with, made in small pieces before it is needed: in a gigantic level it takes a while. */
+  *ready(): Slices<void> {
+    const { whole, version } = this;
+    if (this.memory) return;
+    const made = yield* memorySteps(whole);
+    if (!this.memory && this.whole === whole && this.version === version) (this.memory = made), (this.known = version);
+  }
+  /** Everything that changed after this version lies in here. Undefined: it may be anywhere, or something else than the land. */
+  since(version: number): Part | undefined {
+    if (this.version - version > LAST || version < 0) return;
+    let all = NOWHERE;
+    for (let v = version + 1; v <= this.version; v++) { const p = this.parts.get(v); if (!p) return; all = joined(all, p); }
+    return all;
+  }
   private back(changes: readonly Change[]) { for (let i = changes.length - 1; i >= 0; i--) this.memory!.apply(this.whole, inverse(changes[i])); }
 
   get canUndo() { return !this.frozen && this.past.length > 0; }
@@ -50,33 +75,38 @@ export class LevelDoc {
 
   begin() {
     if (this.before) return;
-    const loose = this.news(); // changed without a gesture, such as its name: it goes with the step before
+    const loose = this.news(this.since(this.known)); // changed without a gesture, such as its name: it goes with the step before
     if (loose) this.past.at(-1)?.changes.push(loose);
     this.before = { at: this.at };
   }
-  touch() { this.version++; }
+  /** Something changed. `part`: no more than the land there, with things on it taken away. Then little is worked out again. */
+  touch(part?: Part) {
+    this.version++;
+    // Stairs beside it may go too, and a tile is drawn from the corners round it.
+    if (part) this.parts.set(this.version, { x0: part.x0 - 1, y0: part.y0 - 1, x1: part.x1 + 2, y1: part.y1 + 2 }), this.parts.delete(this.version - LAST);
+  }
 
   /** Ends the gesture. If nothing changed, there is nothing to undo. */
   commit() {
     if (this.before === undefined) return;
     tidyStory(this.level.things);
-    const { at } = this.before, change = this.news();
+    const { at } = this.before, part = this.stroke(), change = this.news(part);
     this.before = undefined;
     if (!change) return;
     if (this.frozen) return this.back([change]), (this.at = at), this.version++, this.refused();
     this.past.push({ changes: [change], at });
     if (this.past.length > STEPS) this.past.shift();
     this.future = [];
-    this.touch();
+    this.touch(part && NOWHERE), (this.known = this.version); // after a stroke the picture is up to date already
     this.changed();
   }
 
   /** Back to how it was when the gesture began, which goes on. */
   rewind() {
     if (!this.before) return;
-    const change = this.news();
+    const part = this.stroke(), change = this.news(part);
     if (change) this.back([change]);
-    (this.at = this.before.at), this.version++;
+    (this.at = this.before.at), this.touch(part && !change?.things ? part : undefined), (this.known = this.version);
   }
   cancel() { this.rewind(); this.before = undefined; }
 
@@ -97,5 +127,5 @@ export class LevelDoc {
     this.past.push(step), this.shown(step);
   }
   private next(from: Step[]) { return this.busy || this.frozen ? undefined : from.pop(); }
-  private shown({ at }: Step) { (this.at = at), this.version++, this.changed(); }
+  private shown({ at }: Step) { (this.at = at), this.version++, (this.known = this.version), this.changed(); }
 }

@@ -7,6 +7,15 @@ export default async ({ go, level, ev, log, args }) => {
   const one = async (name, f, ...a) => { try { tell(name, await ev(f, ...a)); } catch (e) { log(`  ${name}: ${String(e.message).split('\n')[0]}`); } };
   const pan = (ms) => review.run(ms, (n) => review.view().dispatchEvent(new WheelEvent('wheel', { clientX: 700, clientY: 400, deltaX: Math.floor(n / 60) % 2 ? -14 : 14, deltaY: 7, bubbles: true, cancelable: true })));
 
+  // The first moments after a level opens, picture by picture, and what the graphics card still has to do after each.
+  if (wants('open')) for (const how of [hills(512), forest(512)]) for (const z of [1, 0.5]) for (const wait of [0, 1]) {
+    await go('/editor.html', 400), await level(how), await go('/editor.html', 1200);
+    log(`  ${how.kind ?? 'Deep forest'} ${how.size}, just opened, moving, ${z}×${wait ? ', waiting for the graphics card' : ''}: ${await ev(async ([z, wait]) => {
+      review.ready(), review.centre(); const gl = document.getElementById('screen').getContext('webgl'), out = []; await review.zoomTo(z);
+      let last = performance.now(); const r = await review.run(2500, () => { const now = performance.now(); if (wait) gl.finish(); out.push(`${Math.round(now - last)}${wait ? `/${Math.round(performance.now() - now)}` : ''}`), (last = now); review.E().cam.x += 3; review.ev('pointermove', 600, 400); });
+      return `${r.fps} fps, work ${r.work} / ${r.workSlow}; ${out.slice(0, 60).join(' ')}`;
+    }, z, wait)}`);
+  }
   if (wants('way')) for (const how of [hills(128), forest(128), hills(512)]) {
     await open(how);
     await one('nothing drawn over it, 0.5×', async () => { await review.zoomTo(0.5); return review.run(900, () => { review.E().cam.x += 3; review.ev('pointermove', 600, 400); }); });

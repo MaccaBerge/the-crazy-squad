@@ -9,6 +9,8 @@ import type { Grove } from '../world/painterly/groves';
 import type { IsoGrid, IsoTile } from '../world/iso';
 import type { Piece } from '../world/tileLook';
 import type { SnowDepth } from '../world/snow';
+import type { Slices } from '../slices';
+import type { Part } from './document';
 
 // ---------- tiles ----------
 const words: string[] = ['', 'grass', 'water', 'bridge', 'stairs'], numbers = new Map(words.map((s, i) => [s, i]));
@@ -70,25 +72,30 @@ export class Memory {
   private notes: Note[];
   private groves: Grove[];
   private rest: string;
+  private things: Thing[]; // what each note is of
 
-  constructor(l: Level) {
-    (this.land = landOf(l.grid)), (this.notes = l.things.map((t) => noteOf(t, l.grid))), (this.groves = (l.groves ?? []).map((g) => ({ ...g }))), (this.rest = restOf(l));
+  constructor(l: Level, notes = l.things.map((t) => noteOf(t, l.grid)), land = landOf(l.grid)) {
+    (this.land = land), (this.notes = notes), (this.things = l.things.slice()), (this.groves = (l.groves ?? []).map((g) => ({ ...g }))), (this.rest = restOf(l));
   }
 
-  /** What changed since last time, or undefined. The copy is up to date after it. */
-  take(l: Level): Change | undefined {
+  /** What changed since last time, or undefined. The copy is up to date after it. `part`: all that can have changed is the land there, and things that are gone. */
+  take(l: Level, part?: Part): Change | undefined {
     const c: Change = {}, { grid: g, things } = l, { land, notes } = this;
     if (g.w !== land.w || g.h !== land.h || !g.soil !== !land.soil) (this.land = landOf(g)), (c.land = { was: land, now: this.land });
     else {
       const tiles: Spots = { at: [], was: [], now: [] }, soil: Spots = { at: [], was: [], now: [] };
-      for (let i = 0; i < g.tiles.length; i++) { const n = codeOf(g.tiles[i]); if (n !== land.tiles[i]) tiles.at.push(i), tiles.was.push(land.tiles[i]), tiles.now.push(n), (land.tiles[i] = n); }
-      if (land.soil) for (let i = 0; i < land.soil.length; i++) { const n = g.soil![i]; if (n !== land.soil[i]) soil.at.push(i), soil.was.push(land.soil[i]), soil.now.push(n), (land.soil[i] = n); }
+      const tile = (i: number) => { const n = codeOf(g.tiles[i]); if (n !== land.tiles[i]) tiles.at.push(i), tiles.was.push(land.tiles[i]), tiles.now.push(n), (land.tiles[i] = n); };
+      const corner = (i: number) => { const n = g.soil![i]; if (n !== land.soil![i]) soil.at.push(i), soil.was.push(land.soil![i]), soil.now.push(n), (land.soil![i] = n); };
+      const every = (w: number, h: number, look: (i: number) => void) => { for (let y = Math.max(0, part ? part.y0 : 0); y < Math.min(h, part ? part.y1 + 1 : h); y++) for (let x = Math.max(0, part ? part.x0 : 0); x < Math.min(w, part ? part.x1 + 1 : w); x++) look(y * w + x); };
+      every(g.w, g.h, tile);
+      if (land.soil) every(g.w + 1, g.h + 1, corner);
       if (tiles.at.length) c.tiles = tiles;
       if (soil.at.length) c.soil = soil;
     }
     let from = 0, end = things.length, old = notes.length;
-    while (from < end && from < old && same(things[from], notes[from], g)) from++;
-    while (end > from && old > from && same(things[end - 1], notes[old - 1], g)) end--, old--;
+    const kept = part ? (i: number, n: number) => things[i] === this.things[n] : (i: number, n: number) => same(things[i], notes[n], g);
+    while (from < end && from < old && kept(from, from)) from++;
+    while (end > from && old > from && kept(end - 1, old - 1)) end--, old--;
     if (end > from || old > from) {
       // One that only moved up or down in the list keeps its note, so a long list of steps stays small.
       const was = notes.slice(from, old), here = new Map<string, Note>();
@@ -96,6 +103,7 @@ export class Memory {
       const now = things.slice(from, end).map((t) => { const n = here.get(`${t.x},${t.y},${t.kind}`); return n && same(t, n, g) ? n : noteOf(t, g); });
       (c.things = { from, was, now }), (this.notes = notes.slice(0, from).concat(now, notes.slice(old)));
     }
+    if (!part || c.things) this.things = things.slice();
     const groves = (l.groves ?? []).map((p) => ({ ...p }));
     if (!sameGroves(groves, this.groves)) c.groves = { was: this.groves, now: groves };
     this.groves = groves;
@@ -116,7 +124,7 @@ export class Memory {
       const { from, was, now } = c.things, end = from + was.length, stay = new Map<Note, Thing>();
       for (let i = from; i < end; i++) stay.set(this.notes[i], l.things[i]);
       const put = now.map((n) => { const t = stay.get(n); return t && stay.delete(n) ? t : thingOf(n, l.grid); });
-      (l.things = l.things.slice(0, from).concat(put, l.things.slice(end))), (this.notes = this.notes.slice(0, from).concat(now, this.notes.slice(end)));
+      (l.things = l.things.slice(0, from).concat(put, l.things.slice(end))), (this.notes = this.notes.slice(0, from).concat(now, this.notes.slice(end))), (this.things = l.things.slice());
     }
     if (c.groves) {
       if (c.groves.now.length) l.groves = c.groves.now.map((g) => ({ ...g })); else delete l.groves;
@@ -124,4 +132,14 @@ export class Memory {
     }
     if (c.rest) Object.assign(l, JSON.parse(c.rest.now)), (this.rest = c.rest.now);
   }
+}
+
+/** `new Memory`, a little at a time. */
+export function* memorySteps(l: Level): Slices<Memory> {
+  const { things, grid } = l, notes: Note[] = [];
+  for (let i = 0; i < things.length; i++) { if (i % 2000 === 1999) yield; notes.push(noteOf(things[i], grid)); }
+  yield;
+  const land = landOf(grid);
+  yield;
+  return new Memory(l, notes, land);
 }

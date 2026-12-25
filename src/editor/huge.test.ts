@@ -10,7 +10,8 @@ import { Near, tilesIn, type Rect } from '../world/near';
 import { project, STEP } from '../world/iso';
 import { TILE } from '../world/constants';
 import { plantGrove } from './nature';
-import { LevelDoc } from './document';
+import { LevelDoc, landAt } from './document';
+import { aboutAll } from './nearby';
 import { Places } from './places';
 import { check, checkSteps } from './checkView';
 import { goOn } from '../slices';
@@ -43,8 +44,11 @@ test('the squares of the land are together all of it', () => {
 
 test('a square is only made again when something in or beside it changed', () => {
   const l = wild(128, 0), marks = () => { const land = new LiveLand(l.grid); return [0, 1, 2, 3].map((n) => land.mark(n, 0)); }, was = marks();
-  l.grid.tiles[5].h += 1;
+  l.grid.tiles[20].h += 1;
   expect(marks().map((m, i) => m === was[i])).toEqual([false, false, true, true]);
+  const now = marks();
+  l.grid.tiles[5].h += 1; // too far from the second square to show in it
+  expect(marks().map((m, i) => m === now[i])).toEqual([false, true, true, true]);
 });
 
 test('the squares in view are all that show there', () => {
@@ -169,4 +173,52 @@ test('a big level is looked over in small pieces, with the same result', () => {
   while (!done) goes++, (done = goOn(work, 0));
   expect(goes).toBeGreaterThan(2);
   expect(done.value.way.findings).toEqual(check(l).way.findings);
+});
+
+test('a stroke that says where it was is taken in as if everything was looked at again', () => {
+  const l = wild(90, 1500), roll = dice(6), any = (n: number) => Math.floor(roll() * n), d = new LevelDoc(l), first = key(writeLevel(l));
+  let was = new Places(l), of = d.version, plants = l.things.length;
+  d.begin();
+  for (let n = 0; n < 60; n++) {
+    const x = any(80), y = any(80), cells = [0, 1, 2, 3].flatMap((j) => [0, 1, 2, 3].map((i) => ({ x: x + i, y: y + j }))), beside = was.about(x, y, x + 3, y + 3);
+    expect(new Set(beside)).toEqual(new Set(aboutAll(l.things, cells)));
+    if (n % 3 === 0) paint(l, cells, 'water', 'auto', beside); else if (n % 3 === 1) paintSoil(l, cells, 'trail'); else setHeights(l, cells, () => any(5), 'auto', beside);
+    d.touch(landAt(cells));
+    const now = new Places(l, was, d.since(of)), fresh = new Places(l);
+    for (let i = 0; i < 4; i++) { const r = { left: any(2400) - 1400, top: any(1200), right: 0, bottom: 0 }; (r.right = r.left + 256), (r.bottom = r.top + 256), expect([now.mark(r), now.near(r)]).toEqual([fresh.mark(r), fresh.near(r)]); }
+    for (let sy = 0; sy < 3; sy++) for (let sx = 0; sx < 3; sx++) expect(now.land.mark(sx, sy)).toBe(fresh.land.mark(sx, sy));
+    expect([now.lamps, now.signs, now.others]).toEqual([fresh.lamps, fresh.signs, fresh.others]);
+    (was = now), (of = d.version);
+    if (n % 20 === 19) d.commit(), d.begin();
+  }
+  d.commit();
+  expect(l.things.length).toBeLessThan(plants);
+  const last = key(writeLevel(l));
+  for (let i = 0; i < 3; i++) d.undo();
+  expect([key(writeLevel(l)) === first, d.canUndo]).toEqual([true, false]);
+  for (let i = 0; i < 3; i++) d.redo();
+  expect(key(writeLevel(l)) === last).toBe(true);
+});
+
+test('a change that nobody spoke of is still a step', () => {
+  const d = new LevelDoc(wild(20, 9));
+  d.edit((l) => { l.things[2].x = 4; });
+  d.begin(), (d.whole.things[2].x = 7), d.commit();
+  d.undo();
+  expect(d.whole.things[2].x).toBe(4);
+});
+
+test('two squares with the same number are drawn the same', () => {
+  const l = wild(96, 0), roll = dice(8), any = (n: number) => Math.floor(roll() * n);
+  let was = new LiveLand(l.grid), same = 0;
+  const slabs = (land: LiveLand) => [0, 1, 2].flatMap((y) => [0, 1, 2].map((x) => (land.mark(x, y), key(land.slabs(x, y))))); // the number is worked out when it is asked for, so before the land changes
+  let old = slabs(was);
+  for (let n = 0; n < 40; n++) {
+    const cells = [{ x: any(94), y: any(94) }, { x: any(94), y: any(94) }];
+    if (n % 3 === 0) paint(l, cells, 'water', 'auto'); else if (n % 3 === 1) setHeights(l, cells, () => any(8), 'auto'); else paintSoil(l, cells, 'trail');
+    const land = new LiveLand(l.grid), now = slabs(land);
+    for (let i = 0; i < 9; i++) if (land.mark(i % 3, Math.floor(i / 3)) === was.mark(i % 3, Math.floor(i / 3))) same++, expect(now[i] === old[i]).toBe(true);
+    (was = land), (old = now);
+  }
+  expect(same).toBeGreaterThan(100);
 });

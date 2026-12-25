@@ -222,14 +222,14 @@ export class Stage {
   }
   private nameOf(list: readonly { sx: number; sy: number }[]) { return list.map(({ sx, sy }) => `${sx},${sy},${this.level!.mark(sx, sy)}`).join(); }
 
-  /** Makes the land in this view ready to be drawn, and a little of what lies outside it. Call it before `prepare`. */
-  look(view: View, pool = 0) {
+  /** Makes the land in this view ready to be drawn, and a little of what lies outside it, unless `ahead` is off. Call it before `prepare`. */
+  look(view: View, pool = 0, ahead = true) {
     const { gl, level, squares } = this;
     if (!level) return;
     if (!this.highs) (this.highs = true), this.heights({ x0: 0, y0: 0, x1: level.grid.w, y1: level.grid.h }, true);
     const list = squaresIn(level.grid, view), name = this.nameOf(list);
     this.near = list.map(({ sx, sy }) => this.square(sx, sy));
-    const soon = squaresIn(level.grid, view, SOON), next = soon.find(({ sx, sy }) => squares.get(sy * 65536 + sx)?.mark !== level.mark(sx, sy));
+    const soon = squaresIn(level.grid, view, SOON), next = ahead && soon.find(({ sx, sy }) => squares.get(sy * 65536 + sx)?.mark !== level.mark(sx, sy));
     if (next) this.square(next.sx, next.sy);
     if (squares.size > KEEP + this.near.length) for (const [key, s] of squares) {
       if (squares.size <= KEEP) break;

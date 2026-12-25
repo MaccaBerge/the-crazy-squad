@@ -12,7 +12,7 @@ import { TILE } from '../world/constants';
 import { isHole, project, STEP, surfaceZ, tileAt } from '../world/iso';
 import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
 import { drawRoomLight } from './roomArt';
-import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
+import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, writeSteps, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
 import { partOf, trace } from './blockLines';
@@ -21,7 +21,8 @@ import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, t
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
 import { Overview } from './overview';
-import { LevelDoc } from './document';
+import { joined, LevelDoc, landAt, type Part } from './document';
+import { aboutAll } from './nearby';
 import { blendIn, blocked, brush, canErase, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText } from './brushSize';
 import { builtOn, choose, edgeOf, kindOf, kindsIn, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
@@ -36,7 +37,7 @@ import { TURNING } from './shapeTool';
 import { drawIdea } from './landPanel';
 import { bareSteps, enough, IDEAS, ideaSteps, landAct, landCells, landFor, landHint, letLandGo, startLand, wishes } from './landTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
-import { flora, headOf, isFlora, isMaterial, isSolidFlora, looksOf } from '../world/painterly/pack';
+import { flora, headOf, isFlora, isMaterial, isSolidFlora, looksOf, type Material } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
 import { painterlyCopy } from '../world/painterly/convert';
@@ -96,7 +97,7 @@ import { ArtDialog } from './artDialog';
 import { ProjectDialog } from './projectDialog';
 import { devLink, type Link } from '../project/link';
 import { Shared, type Shelf } from '../project/sync';
-import { workerPacker } from '../project/packer';
+import { inParts, workerPacker } from '../project/packer';
 import { Library } from './library';
 import { libId } from '../library/card';
 import { setTrial, useMine } from '../library/mine';
@@ -201,6 +202,16 @@ function run(art: Art) {
   const shelf: Shelf = {
     tags, open: () => open, busy: () => !!drag || !!playing || doc.busy,
     read: (i) => ({ name: levels[i].name, text: JSON.stringify(writeLevel(levels[i])) }),
+    async readSlowly(i) {
+      const l = levels[i], big = l.grid.w * l.grid.h > AT_ONCE;
+      if (!big) return shelf.read(i);
+      for (;;) {
+        const { version } = doc, k = levels.indexOf(l);
+        if (k < 0) return;
+        const file = await inParts(writeSteps(l));
+        if (doc.version === version && levels.includes(l)) return { name: l.name, text: JSON.stringify(file) }; // changed meanwhile, it is a mix of both
+      }
+    },
     write(i, text) { levels[i] = readLevel(JSON.parse(text)); if (i === open) reopen(); },
     add(text, tag, name) { const l = readLevel(JSON.parse(text)); if (name) l.name = name; levels.push(l), tags.push(tag); },
     remove(i) {
@@ -320,16 +331,30 @@ function run(art: Art) {
     levels[open] = doc.whole;
     keep(), history(), lookOver();
   }
-  function keep() { unsaved = true, clearTimeout(saveTimer), (saveTimer = setTimeout(() => (drag ? keep() : saveNow()), doc.whole.grid.w * doc.whole.grid.h > AT_ONCE ? 1500 : 400)); } // a gigantic level takes longer to write
-  function saveNow() {
+  function keep() { (unsaved = true), (saving = undefined), clearTimeout(saveTimer), (saveTimer = setTimeout(() => (drag ? keep() : big() ? saveSlowly() : saveNow()), big() ? 1500 : 400)); }
+  const big = () => doc.whole.grid.w * doc.whole.grid.h > AT_ONCE;
+  /** A gigantic level is written a little in every frame, so nothing stops meanwhile. When it changes before it is done, it starts over. */
+  let saving: Slices<void> | undefined;
+  function saveSlowly() {
+    const work = (saving = store.saving(levels, open, o.stamps, tags)), { version } = doc;
+    const go = () => {
+      if (saving !== work) return;
+      if (drag || doc.version !== version) return keep();
+      saveNow(() => !!goOn(work, 5));
+      if (saving) setTimeout(go, 8); // not with the frames: a hidden window has none
+    };
+    go();
+  }
+  /** `write`: true once all of it is written. */
+  function saveNow(write = () => (store.save(levels, open, o.stamps, tags), true)) {
     if (!unsaved) return;
     try {
-      store.save(levels, open, o.stamps, tags);
-      (unsaved = troubled = false), $('saved').classList.remove('no');
+      if (!write()) return;
+      (saving = undefined), (unsaved = troubled = false), $('saved').classList.remove('no');
       where();
     } catch (e) {
       console.error(e);
-      (troubled = true), clearTimeout(told), (told = 0), $('saved').classList.remove('yes'), $('saved').classList.add('no');
+      (saving = undefined), (troubled = true), clearTimeout(told), (told = 0), $('saved').classList.remove('yes'), $('saved').classList.add('no');
       $('saved').textContent = window.desktop ? 'Not saved: the disk may be full' : 'Not saved: the browser is out of space';
     }
   }
@@ -372,7 +397,7 @@ function run(art: Art) {
   const copying = () => o.mode === 'select' && !!(o.copying.stamp || o.copying.area);
   /** Why the click that a question asked for can't be here. */
   const cant = (at: Cell) => { const t = picked, aim = o.aim; return !t || !aim ? undefined : isEnemy(t.kind) ? wrongSpot(doc.level, t, aim, at, aimed()) : wrongAim(aim, aimed()); };
-  let items: Item[] = [], drawn = '', arts = 0, scened: { name: string; scene: Scene } | undefined, colours: Colours | undefined, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
+  let items: Item[] = [], drawn = '', arts = 0, scened: { name: string; version: number; arts: number; scene: Scene } | undefined, colours: Colours | undefined, dirty = true, landed = new WeakMap<Thing, number>(), landing = 0;
   const redraw = () => { dirty = true; };
   const settle = (t: Thing) => { if (!calm.matches) (landed.set(t, performance.now()), (landing = performance.now() + LANDING)); };
   const squash = (now: number) => (t: Thing) => {
@@ -383,8 +408,8 @@ function run(art: Art) {
   const nameNow = () => `${doc.version}.${arts}`;
   /** Every picture of the level. In Painterly Twilight `scene` does the same for a part of it, which is much quicker in a big level. */
   const list = () => { if (drawn !== nameNow()) (items = picture(doc.level, art)), (drawn = nameNow()); return items; };
-  const sceneOf = (l: Level) => new Scene(l, art, (t) => thingItems(l, art, t), scened?.scene.places);
-  const scene = () => { if (scened?.name !== nameNow() || scened.scene.level !== doc.level) scened = { name: nameNow(), scene: sceneOf(doc.level) }; return scened.scene; };
+  const sceneOf = (l: Level, part?: Part) => new Scene(l, art, (t) => thingItems(l, art, t), scened?.scene, part);
+  const scene = () => { if (scened?.name !== nameNow() || scened.scene.level !== doc.level) scened = { name: nameNow(), version: doc.version, arts, scene: sceneOf(doc.level, scened?.arts === arts && scened.scene.level === doc.level ? doc.since(scened.version) : undefined) }; return scened.scene; };
   /** The pictures of one thing. */
   const partsOf = (t: Thing) => () => (painterly() ? (doc.level.things.includes(t) ? thingItems(doc.level, art, t) : []) : list());
   function repaint() { arts++, (colours = undefined), far?.forget(); }
@@ -514,7 +539,14 @@ function run(art: Art) {
   const checksPanel = () => (checked ? checkPanel(checked, doc.home ? [] : wrong) : `${heading('Checks')}<p class="fine">Looking the level over…</p>`);
   /** The number on the Checks button follows a moment after the last change, so it never holds up a stroke. */
   function lookOver() { clearTimeout(glance); glance = setTimeout(() => { if (drag || playing || moving()) return lookOver(); wayNow(), warm(); }, 700); }
-  const warm = () => { if (painterly() && !doc.home) far?.warm(doc.whole, scene().places, nameNow(), () => (colours ??= coloursOf(art))); };
+  /** What undo needs is made a little at a time once the level rests, so the first press of the mouse needn't wait for it. */
+  let readying: Slices<void> | undefined;
+  function readied() {
+    readying = doc.ready();
+    const go = () => { if (readying && !goOn(readying, 5)) requestAnimationFrame(go); else readying = undefined; };
+    requestAnimationFrame(go);
+  }
+  const warm = () => { readied(); if (painterly() && !doc.home) far?.warm(doc.whole, scene().places, nameNow(), () => (colours ??= coloursOf(art))); };
 
   // The Painterly Twilight has a canvas of its own, drawn by the game's shaders. Without WebGL it falls back to plain pictures.
   let screen: PainterlyScreen | undefined, plain = false;
@@ -990,7 +1022,7 @@ function run(art: Art) {
   }
   function erase(spots: Vec[]) {
     const v = spots.length ? going(spots) : undefined;
-    if (v && takeOut(doc.level, v)) doc.touch();
+    if (v && takeOut(doc.level, v)) doc.touch(painterly() ? landAt([...v.things, ...v.built, ...v.ground]) : undefined);
   }
   /** A click with ⌥: from now on it takes only what is under the pointer. */
   function onlyThis(at: Vec, h: Hover) {
@@ -1112,11 +1144,17 @@ function run(art: Art) {
     }
   }
   /** Ground that was taken away comes back where any ground is painted. */
-  function dab(h: Hover) {
-    if (o.mode === 'ground' && !indoors()) { const { grid: g } = doc.level; fillHoles(doc.level, o.fill ? (isHole(tileAt(g, h.x, h.y)) ? sameGround(g, h) : []) : brush(g, h, o.size)); }
-    lay(h);
+  function dab(h: Hover, part?: Part): Part {
+    const holes = o.mode === 'ground' && !indoors() ? (o.fill ? (isHole(tileAt(doc.level.grid, h.x, h.y)) ? sameGround(doc.level.grid, h) : []) : brush(doc.level.grid, h, o.size)) : [], cells = reach(h), here = joined(landAt(holes), landAt(cells));
+    fillHoles(doc.level, holes), lay(h, cells);
+    return part ? joined(part, here) : here;
   }
-  const lay = (h: Hover) => random() ? reach(h).forEach((c) => { const k = c.y * doc.level.grid.w + c.x; if (o.land.how === 'less') o.land.cells.delete(k); else o.land.cells.add(k); }) : nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? paintSoil(doc.level, reach(h), o.ground, dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []) : paintRiver(doc.level, reach(h), o.soak)) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, reach(h)) : planting!.add(reach(h), o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, reach(h), o.snow) : indoors() ? paintFloor(doc.level, reach(h), o.floor) : paint(doc.level, reach(h), o.ground, edges()));
+  /** Whether a stroke of this tool changes land and takes away what is in its way, and no more. */
+  const landOnly = () => painterly() && (nature() || random() || o.mode === 'ground' || o.mode === 'height');
+  /** What stands at these tiles. In a gigantic level it takes long to ask every thing. */
+  const among = (cells: readonly Cell[]) => { if (!painterly() || !cells.length) return aboutAll(doc.level.things, cells); const { x0, y0, x1, y1 } = landAt(cells); return scene().places.about(x0, y0, x1, y1); };
+  const lay = (h: Hover, cells = reach(h)) => random() ? cells.forEach((c) => { const k = c.y * doc.level.grid.w + c.x; if (o.land.how === 'less') o.land.cells.delete(k); else o.land.cells.add(k); }) : nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? laySoil(h, cells, o.ground) : paintRiver(doc.level, cells, o.soak, among(cells))) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, cells) : planting!.add(cells, o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, cells, o.snow) : indoors() ? paintFloor(doc.level, cells, o.floor) : paint(doc.level, cells, o.ground, edges()));
+  const laySoil = (h: Hover, cells: Cell[], m: Material) => { const dry = dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []; paintSoil(doc.level, cells, m, dry, among(dry)); };
   // ---------- several things at once ----------
   let choosing = false; // ⌘ or Ctrl is held in Select: the pointer chooses
   const slip = { x: 0, y: 0 }; // how far the pointer has run ahead of what it drags, with ⌥ held
@@ -1201,31 +1239,33 @@ function run(art: Art) {
     if (picked) (picked = undefined), refresh();
     doc.begin();
     dries = !!tileAt(doc.level.grid, h.x, h.y)!.water;
+    let part: Part | undefined;
     if (nature()) {
       if (o.nature.show === 'plant') o.nature.past.push([...o.nature.cells]);
-      dab(h);
+      part = dab(h);
       drag = o.nature.how === 'fill' ? { kind: 'done' } : { kind: 'paint', last: at, height };
     } else if (o.mode === 'plants') {
       planting = o.plants.how === 'clear' ? undefined : new Planting(doc.level);
       dab(h);
       drag = o.plants.how === 'fill' ? { kind: 'done' } : { kind: 'paint', last: at, height };
     } else if (o.mode === 'ground' || o.mode === 'snow') {
-      dab(h);
+      part = dab(h);
       drag = filling() ? { kind: 'done' } : { kind: 'paint', last: at, height };
     } else if (o.mode === 'height') {
       const cells = reach(h);
+      part = landAt(cells);
       if (o.pull) drag = { kind: 'pull', cells, from: cells.map((c) => tileAt(doc.level.grid, c.x, c.y)!.h), y: e.clientY, steps: 0, moved: false, lower: e.shiftKey };
-      else (drag = { kind: 'level', last: at, height }), setHeights(doc.level, cells, () => height, edges());
+      else (drag = { kind: 'level', last: at, height }), setHeights(doc.level, cells, () => height, edges(), among(cells));
     } else if (placing()) (drag = { kind: 'place', last: at, height }), put(h);
-    else (drag = { kind: 'erase', last: at, height }), erase([spotAt(h)]);
-    doc.touch();
+    else return (drag = { kind: 'erase', last: at, height }), erase([spotAt(h)]);
+    doc.touch(landOnly() ? part : undefined);
   }
   function pull(steps: number) {
     if (drag?.kind !== 'pull') return;
     const { cells, from } = drag;
     doc.rewind();
-    setHeights(doc.level, cells, (i) => from[i] + steps, edges());
-    doc.touch();
+    setHeights(doc.level, cells, (i) => from[i] + steps, edges(), among(cells));
+    doc.touch(landOnly() ? landAt(cells) : undefined);
   }
   function moveTo(at: Vec, y: number) {
     if (!drag) return;
@@ -1246,20 +1286,20 @@ function run(art: Art) {
     } else if ('last' in drag && drag.kind !== 'pan') {
       // Fast strokes skip tiles between two events, so walk the line in between.
       const { last } = drag, apart = drag.kind === 'erase' ? Math.max(5, (o.eraser.size * TILE) / 6) : 5, n = Math.max(1, Math.ceil(Math.hypot(at.x - last.x, at.y - last.y) * cam.dpr / (apart * cam.scale))), rubbed: Vec[] = [];
-      let seen = '';
+      let seen = '', part: Part | undefined;
       for (let i = 1; i <= n; i++) {
         const h = pick({ x: last.x + (at.x - last.x) * i / n, y: last.y + (at.y - last.y) * i / n });
         if (h && drag.kind === 'erase') { rubbed.push(spotAt(h)); continue; }
         const spot = h && (cornered() ? h.corner : h), key = `${spot?.x},${spot?.y}`;
         if (!h || key === seen) continue;
         seen = key;
-        if (drag.kind === 'paint') dab(h);
-        else if (drag.kind === 'level') { const { height } = drag; setHeights(doc.level, reach(h), () => height, edges()); }
+        if (drag.kind === 'paint') part = dab(h, part);
+        else if (drag.kind === 'level') { const { height } = drag; const cells = reach(h); setHeights(doc.level, cells, () => height, edges(), among(cells)), (part = joined(part ?? landAt(cells), landAt(cells))); }
         else if (drag.kind === 'place' && (o.thing === 'bridge' || o.thing === 'hidden' || o.thing === 'wall' || isDoor(o.thing))) put(h);
       }
       if (drag.kind === 'erase') erase(rubbed);
       drag.last = at;
-      doc.touch();
+      if (drag.kind === 'paint' || drag.kind === 'level') { if (seen) doc.touch(landOnly() ? part : undefined); }
     }
   }
   function release() {

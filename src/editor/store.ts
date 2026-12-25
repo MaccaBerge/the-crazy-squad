@@ -1,9 +1,10 @@
 // Where levels live. Everything is kept in this browser as you work; a level can be saved as
 // a file from every editor. The dev server can also write it straight into the game, and the Mac app has its own (desktop.ts).
 
-import { fromIsoLevel, newPainterly, readLevel, writeLevel, type Level, type LevelFile } from '../world/levelFile';
+import { fromIsoLevel, newPainterly, readLevel, writeLevel, writeSteps, type Level, type LevelFile } from '../world/levelFile';
 import { readStamp, writeStamp, type Stamp } from './area';
 import { isoRun } from '../world/isoRun';
+import { finish, type Slices } from '../slices';
 import type { Tag } from '../project/sync';
 import { herePacker, type Packer } from '../project/packer';
 import { bytesOf, letters, unpack } from '../../server/pack.ts';
@@ -41,6 +42,8 @@ export interface LevelStore {
   onPacked?: () => void;
   load(): { levels: Level[]; open: number; stamps: Stamp[]; tags: (Tag | undefined)[] };
   save(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[]): void;
+  /** The same a little at a time. Nothing is kept until the last of it, and the levels must not change meanwhile. */
+  saving(levels: Level[], open: number, stamps: Stamp[], tags?: (Tag | undefined)[]): Slices<void>;
   /** One more place this editor can put a level, for Settings. */
   readonly other?: OtherPlace;
   /** The text of a level file the person picks. Without it, the browser's own file chooser is used. */
@@ -91,8 +94,8 @@ export class BrowserStore implements LevelStore {
 
   private readonly texts = new WeakMap<Level, string>();
   /** Only the open level changes, so the others keep the text they had. */
-  private textOf(l: Level, open: boolean): string {
-    const text = (open ? undefined : this.texts.get(l)) ?? JSON.stringify(writeLevel(l));
+  private *textOf(l: Level, open: boolean): Slices<string> {
+    const text = (open ? undefined : this.texts.get(l)) ?? JSON.stringify(yield* writeSteps(l));
     if (open) this.texts.delete(l); else if (!this.texts.has(l)) this.texts.set(l, text), void this.shrink(l, text);
     return text;
   }
@@ -104,8 +107,11 @@ export class BrowserStore implements LevelStore {
     } catch (e) { console.warn('A level is saved as it is:', e); }
   }
 
-  save(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = []) {
-    const all = levels.map((l, i) => this.textOf(l, i === open)).join();
+  save(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = []) { finish(this.saving(levels, open, stamps, tags)); }
+  *saving(levels: Level[], open: number, stamps: Stamp[], tags: (Tag | undefined)[] = []): Slices<void> {
+    const texts: string[] = [];
+    for (const [i, l] of levels.entries()) texts.push(yield* this.textOf(l, i === open)), yield;
+    const all = texts.join();
     this.storage.setItem(KEY, `{"levels":[${all}],${JSON.stringify({ open, ...(stamps.length ? { stamps: stamps.map(writeStamp) } : {}), ...(tags.some(Boolean) ? { shared: levels.map((_, i) => tags[i] ?? null) } : {}) }).slice(1)}`);
   }
 

@@ -22,9 +22,11 @@ import { loopStep, poseCut, POSE_PAD, windPose } from '../world/painterly/poses'
 import { airAt, phaseOf } from '../world/painterly/sky';
 import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
 import { groundAt } from '../world/painterly/soil';
-import { LiveLand, squaresIn } from '../world/painterly/land';
+import { squaresIn } from '../world/painterly/land';
 import { rectAt, type Rect } from '../world/near';
+import { REACH } from './nearby';
 import { Places } from './places';
+import type { Part } from './document';
 import { Stage, type Moment, type Quad, type View } from '../world/painterly/stage';
 import { disguise, riseOf } from '../world/secrets';
 import { ofWind, windFrame } from '../nature/wind';
@@ -99,31 +101,50 @@ const AROUND = 256; // px: how far outside the view its pictures are ready
 /** The pictures of a level near where one looks. One is made for every version of the level, and it works out no more than it is asked for. */
 export class Scene {
   readonly places: Places;
-  private readonly land: LiveLand;
+  private readonly made: Map<Thing, Item[]>; // what each plant that was looked at is drawn with
   private readonly squares = new Map<number, Slab[]>();
   private box?: Rect;
   private kept: Item[] = [];
+  private last?: { box: Rect; all: Item[]; kept: Item[] }; // the last list there was, also of the version before
 
-  /** `itemsOf`: everything drawn for one thing. */
-  constructor(readonly level: Level, private readonly art: Art, private readonly itemsOf: (t: Thing) => Item[], was?: Places) { (this.places = new Places(level, was)), (this.land = new LiveLand(level.grid)); }
+  /** `itemsOf`: everything drawn for one thing. `was`: the one before the last change, `part`: all of the land that the change touched. */
+  constructor(readonly level: Level, private readonly art: Art, private readonly itemsOf: (t: Thing) => Item[], was?: Scene, part?: Part) {
+    this.places = new Places(level, was?.places, part);
+    if (!was || !part || was.level !== level || was.art !== art) { this.made = new Map(); return; }
+    // What stands away from the change is drawn as it was.
+    (this.made = was.made), (this.last = was.last);
+    for (const t of this.made.keys()) if (t.x >= part.x0 - REACH && t.x <= part.x1 + REACH && t.y >= part.y0 - REACH && t.y <= part.y1 + REACH) this.made.delete(t);
+  }
+  private readonly drawn = (t: Thing): Item[] => {
+    if (!isFlora(t.kind)) return this.itemsOf(t);
+    let had = this.made.get(t);
+    if (!had) this.made.set(t, (had = this.itemsOf(t)));
+    return had;
+  };
 
   /** The things that can be drawn in this view, back to front, without the land. The same list as long as the view keeps near. */
   items(v: View): Item[] {
     const b = this.box;
-    if (!b || v.x < b.left || v.y < b.top || v.x + v.w > b.right || v.y + v.h > b.bottom) (this.box = rectAt(v, AROUND)), (this.kept = this.near(this.box));
+    if (!b || v.x < b.left || v.y < b.top || v.x + v.w > b.right || v.y + v.h > b.bottom) this.list(v);
     return this.kept;
   }
-  near(r: Rect): Item[] { return inOrder(this.places.near(r).flatMap(this.itemsOf)); }
+  private list(v: View) {
+    const { last } = this, box = (this.box = last && v.x >= last.box.left && v.y >= last.box.top && v.x + v.w <= last.box.right && v.y + v.h <= last.box.bottom ? last.box : rectAt(v, AROUND)), all = this.places.near(box).flatMap(this.drawn);
+    // Putting them in order is most of the work, and a stroke often leaves every plant as it was.
+    this.kept = last && last.box === box && last.all.length === all.length && all.every((i, n) => i === last.all[n]) ? last.kept : inOrder(all);
+    this.last = { box, all, kept: this.kept };
+  }
+  near(r: Rect): Item[] { return inOrder(this.places.near(r).flatMap(this.drawn)); }
 
   /** What is drawn at one spot, land too, back to front. */
   at(p: Vec): Item[] {
     const land = squaresIn(this.level.grid, { ...p, w: 1, h: 1 }).flatMap(({ sx, sy }) => {
       const key = sy * 65536 + sx;
       let had = this.squares.get(key);
-      if (!had) this.squares.set(key, (had = this.land.slabs(sx, sy)));
+      if (!had) this.squares.set(key, (had = this.places.land.slabs(sx, sy)));
       return had.filter((s) => p.x > s.x - 4 && p.x < s.x + s.w + 4 && p.y > s.y - 4 && p.y < s.y + s.h + 4).map((s) => slabItem(s, this.art));
     });
-    return inOrder([...land, ...this.places.near({ left: p.x, right: p.x, top: p.y, bottom: p.y }).flatMap(this.itemsOf)]);
+    return inOrder([...land, ...this.places.near({ left: p.x, right: p.x, top: p.y, bottom: p.y }).flatMap(this.drawn)]);
   }
   /** The signs of light in the air in this view. */
   signs(r: Rect): Item[] { return this.places.airs.flatMap(this.itemsOf).filter((i) => i.x > r.left - 40 && i.x < r.right + 40 && i.y > r.top - 40 && i.y < r.bottom + 40); }
@@ -239,11 +260,11 @@ export class PainterlyScreen {
     const { stage } = this;
     if (this.land?.key !== key || this.land.of !== l || (given && this.land.places !== given)) {
       const same = this.land?.of === l;
-      (this.land = { key, of: l, places: given ?? new Places(l) }), stage.setLand(new LiveLand(l.grid), same);
+      (this.land = { key, of: l, places: given ?? new Places(l) }), stage.setLand(this.land.places.land, same);
     }
     const { places } = this.land;
     const sky = s.sky ?? skyOf(l.weather), { cloud } = sky, rain = s.lit ? sky.rain : 0, pool = s.lit && sky.pool > 0.02 ? sky.pool : 0;
-    stage.look(view, pool);
+    stage.look(view, pool, !s.calm);
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), wind = windFrame(t, sky.wind);
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + (i.turn ? 260 : 140) > view.x && i.x - (i.turn ? 260 : 140) < view.x + view.w && i.y + (i.turn ? 260 : 130) > view.y && i.y - 260 < view.y + view.h);
     const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));

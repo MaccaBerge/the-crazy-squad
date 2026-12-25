@@ -12,6 +12,7 @@ import { headOf, isFlora } from '../world/painterly/pack';
 import { hasFloor } from '../world/rooms';
 import { isTree } from '../world/valleyNature';
 import { canErase, clearBuilt, clearGround, paintFloor, type Cell, type Placeable } from './edit';
+import { without } from './nearby';
 import { CATALOGUE, type Category } from './tools';
 
 export interface Eraser {
@@ -72,7 +73,7 @@ export function takenBy(l: Level, e: Eraser, spots: readonly Vec[], among: reado
 }
 /** Takes it out of the level. False when there was nothing. */
 export function takeOut(l: Level, { things, built, ground }: Taken): boolean {
-  if (things.length) { const gone = new Set(things); l.things = l.things.filter((t) => !gone.has(t)); }
+  if (things.length) l.things = without(l.things, new Set(things));
   for (const c of built) clearBuilt(l, c.x, c.y);
   if (ground.length) { if (l.room) paintFloor(l, ground, false); else clearGround(l, ground); }
   return things.length + built.length + ground.length > 0;
