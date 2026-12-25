@@ -566,7 +566,7 @@ export class PainterlyView {
 
   /** Who is on screen, in which order, and between which of Phaser's own sprites the land has to be drawn. */
   private compose() {
-    const start = probe.enabled ? performance.now() : 0, { scene, origin, layers } = this, v = this.seen(80), list: Quad[] = [], keys: number[] = [], extra: { q: Quad; key: number }[] = [];
+    const start = probe.enabled ? performance.now() : 0, { scene, origin, layers } = this, v = this.seen(80), list: Quad[] = [], keys: number[] = [], extra: { q: Quad; key: number }[] = [], bodies: typeof extra = [];
     (this.casting = []), (this.mirrored = []), (this.ready = false);
     if (!this.stage.settled(v, this.moment.pool)) this.outside(() => this.stage.look(v, this.moment.pool));
     const lamps = new Near<PoolOfLight>(); // by the ground they light
@@ -578,7 +578,7 @@ export class PainterlyView {
       const f = body.frame, tex = f.source.glTexture?.webGLTexture, x = Math.round(body.x - origin.x), y = Math.round(body.y - origin.y);
       if (!tex || x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h) continue;
       const q: Quad = { tex, u0: f.u0, v0: f.v0, u1: f.u1, v1: f.v1, w: f.width, h: f.height, ox: f.width * body.originX, oy: f.height * body.originY, x, y, z, scale: body.scaleX, sy: body.scaleY / body.scaleX, flip: body.flipX };
-      this.casting.push(q), this.mirrored.push(q);
+      this.casting.push(q), bodies.push({ q, key: keyOfDepth(body.depth) });
       if (body.type === 'Sprite') extra.push({ q: { tex: this.contact, u0: 0, v0: 0, u1: 1, v1: 1, w: 18, h: 6, ox: 9, oy: 3, x, y: y - 2, z, alpha: 0.4 }, key: keyOfDepth(body.depth) - 0.1 });
     }
     for (const { spot: s, stage } of this.walls.values()) for (let k = this.grid.tiles[s.ty * this.grid.w + s.tx].h; k < this.blocks.get(s.ty * this.grid.w + s.tx)!; k++) {
@@ -586,15 +586,17 @@ export class PainterlyView {
       extra.push({ q: { tex: this.cracks, u0: stage * n, v0: 0, u1: (stage + 1) * n, v1: 1, w: 32, h: 32, ox: 16, oy: 0, x: p.x, y: p.y, z: 0, takes: 'stands' }, key: sortKey((s.tx + 0.5) * TILE, (s.ty + 0.5) * TILE, k * STEP) + 0.04 });
     }
     for (const { dot, key } of this.blown) extra.push({ q: this.stage.dot(dot, 'stands'), key });
-    extra.sort((a, b) => a.key - b.key);
-    let e = 0;
+    extra.sort((a, b) => a.key - b.key), bodies.sort((a, b) => a.key - b.key);
+    let e = 0, m = 0;
     for (const s of this.sprigs.in(rectAt(v)).sort(behind)) {
       while (e < extra.length && extra[e].key < s.key) list.push(extra[e].q), keys.push(extra[e++].key);
       list.push(s.quad), keys.push(s.key);
       if (casts(s.a) && s.layer !== 'under') this.casting.push(s.quad);
+      while (m < bodies.length && bodies[m].key < s.key) this.mirrored.push(bodies[m++].q); // the water shows them in the same order
       if (s.a.layer !== 'ground' && s.layer !== 'under') this.mirrored.push(s.quad);
     }
     while (e < extra.length) list.push(extra[e].q), keys.push(extra[e++].key);
+    while (m < bodies.length) this.mirrored.push(bodies[m++].q);
     this.standing = { list, keys };
     // Phaser's own pictures, by how deep they are. Between two of them one layer is enough.
     const cam = scene.cameras.main.worldView, own = new Set<unknown>([this.over, ...layers.map((l) => l.extern)]), splits: number[] = [];
