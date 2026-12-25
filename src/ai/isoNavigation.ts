@@ -2,9 +2,14 @@ import type { Vec } from '../movement';
 import { hit } from '../world/blocks';
 import { TILE } from '../world/constants';
 import { fitsFeet, reachable, surfaceZ, trunksNear, type IsoGrid, type Trunk } from '../world/iso';
-import { cellFeet, findPath, type Cell } from './path';
+import { Flood, Sheet } from './flood';
+import { cellFeet, type Cell } from './path';
 
 export const DOG_FEET = { w: 12, h: 6 };
+const ALONE = 4000; // tiles one dog looks over by itself
+const A_STEP = 1000; // tiles all dogs together look over in one physics step
+const KEPT = 1; // s a shared search is used, and longer if it is big
+const HUNTS = 3; // shared searches at once
 const point = { w: 0.1, h: 0.1 };
 const cell = (p: Vec) => ({ x: Math.floor(p.x / TILE), y: Math.floor((p.y - DOG_FEET.h / 2) / TILE) });
 const middle = (c: Cell) => cellFeet(c, DOG_FEET.h);
@@ -49,7 +54,8 @@ export class IsoNavigation {
     return true;
   }
 
-  route(a: Vec, b: Vec) {
+  /** The search that spreads out from a place. */
+  flood(b: Vec, toward?: Cell) {
     const blocked = (x: number, y: number) => !this.fits(middle({ x, y }));
     const goal = cell(b);
     // The player can stand at the edge of a trunk tile. Approach from a
@@ -62,34 +68,86 @@ export class IsoNavigation {
         if (!blocked(x, y) && Math.hypot(p.x - b.x, p.y - b.y) <= 22 && this.melee(p, b)) goals.push({ x, y });
       }
     }
-    for (const to of goals) {
-      const path = findPath(blocked, cell(a), to, 4000, (u, v) => reachable(this.grid, u.x, u.y, v.x, v.y));
-      if (path) return path.map(middle);
+    return new Flood(this.grid, blocked, goals, toward, this.sheets.pop());
+  }
+
+  /** The way for one dog alone, or none if there is no way or it would take too long to find. */
+  route(a: Vec, b: Vec, most = ALONE) {
+    const from = cell(a), f = this.flood(b, from), there = f.reach(from, most);
+    this.left -= f.spent;
+    const path = there ? f.path(from).map(middle) : [];
+    this.done(f);
+    return path;
+  }
+  private sheets: Sheet[] = [];
+  private done(f: Flood) { f.sheet.clean(), this.sheets.push(f.sheet); }
+
+  /** The way a search found from here. */
+  wayFrom(f: Flood, a: Vec) { return f.path(cell(a)).map(middle); }
+  reached(f: Flood, a: Vec, most?: number) { return f.reach(cell(a), most); }
+
+  private left = Infinity; // for those who never call `tick`
+  private clock = 0;
+  private hunts: { flood: Flood; goal: Cell; born: number; asked: number }[] = [];
+
+  /** Once every physics step: the pack may look over some more tiles. */
+  tick(dt: number) {
+    (this.left = A_STEP), (this.clock += dt);
+    // The land can change under a search, as when a gate opens. A big one took longer to make, so it is kept longer.
+    if (this.hunts.length) this.hunts = this.hunts.filter((h) => this.clock - h.born < KEPT + (4 * h.flood.spent) / (A_STEP * 60) || this.done(h.flood));
+  }
+  /** Whether there is time in this step for a search of one dog's own. */
+  get hasTime() { return this.left > 0; }
+
+  /** The way to the one the whole pack is after, from a search they share. None: there is no way. Undefined: ask again in the next step. */
+  hunt(a: Vec, b: Vec): Vec[] | undefined {
+    const goal = cell(b), from = cell(a);
+    for (const h of this.hunts) {
+      const moved = Math.max(Math.abs(h.goal.x - goal.x), Math.abs(h.goal.y - goal.y));
+      // From far away it makes no difference that the squad has moved a little since.
+      if (moved > Math.min(h.flood.length(from), h.flood.radius) / 8) continue;
+      h.asked = this.clock;
+      return this.go(h.flood, from);
     }
-    return [];
+    if (!this.hasTime) return;
+    if (this.hunts.length >= HUNTS) this.hunts.splice(this.hunts.reduce((old, h, i) => (h.asked < this.hunts[old].asked ? i : old), 0), 1).forEach((h) => this.done(h.flood));
+    const flood = this.flood(b);
+    this.hunts.unshift({ flood, goal, born: this.clock, asked: this.clock });
+    return this.go(flood, from);
+  }
+  private go(f: Flood, from: Cell) {
+    const was = f.spent, there = f.reach(from, Math.max(0, this.left));
+    this.left -= f.spent - was;
+    return there === undefined ? undefined : there ? f.path(from).map(middle) : [];
   }
 }
 
-/** Each dog keeps its own route. Failed searches are throttled too. */
+/** Each dog keeps its own route. Failed searches are throttled too, more and more. */
 export class IsoPursuit {
   path: Vec[] = [];
   private retry = 0;
+  private failed = 0;
   constructor(readonly nav: IsoNavigation) {}
 
   reset() {
     this.path = [];
-    this.retry = 0;
+    this.retry = this.failed = 0;
   }
 
-  steer(from: Vec, target: Vec, dt: number) {
+  /** `prey`: who the whole pack is after, when `target` is a spot beside them. */
+  steer(from: Vec, target: Vec, dt: number, prey?: Vec) {
     if (this.nav.clear(from, target)) {
       if (this.retry || this.path.length) this.reset();
       return target;
     }
     this.retry -= dt;
     if (this.retry <= 0) {
-      this.path = this.nav.route(from, target);
-      this.retry = 0.3;
+      const path = prey ? this.nav.hunt(from, prey) : this.nav.hasTime ? this.nav.route(from, target) : undefined;
+      if (path) {
+        this.path = path;
+        this.failed = path.length || prey ? 0 : Math.min(3, this.failed + 1);
+        this.retry = 0.3 * 2 ** Math.max(0, this.failed - 1);
+      }
     }
     while (this.path.length > 1 && this.nav.clear(from, this.path[1])) this.path.shift();
     const next = this.path[0];
