@@ -92,6 +92,7 @@ export class Places {
       for (const n of index.wide) away[n] = 1;
     }
     if (on && now?.same) { (this.lamps = on.lamps), (this.effects = on.effects), (this.airs = on.airs), (this.signs = on.signs), (this.others = on.others); return; }
+    sorts.clear(); // an asset may have been given a light or an effect since
     const lamps: Thing[] = [], effects: Thing[] = [], airs: Thing[] = [], signs: Thing[] = [], others: Thing[] = [];
     for (const t of this.things) {
       const s = sortNow(t.kind);
@@ -190,7 +191,7 @@ export class Places {
 
 const names = new Map<ThingKind, number>();
 /** A number for how a thing looks and where it is. */
-function lookOf(t: Thing): number {
+export function lookOf(t: Thing): number {
   let name = names.get(t.kind);
   if (name === undefined) names.set(t.kind, (name = numberOf(t.kind) * 4 + (isFlora(t.kind) ? 2 : 0)));
   let n = mix(5381, t.y * 65536 + t.x);

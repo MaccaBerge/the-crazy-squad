@@ -663,6 +663,7 @@ export class ArtDialog {
       const [left, top, right] = this.scene!.shows, foot = this.scene!.stands, all = effectsIn(d), kind = v as EffectKind;
       this.pick = all.length;
       await this.change({ effects: [...all, { kind, at: onto([(left + right) / 2, kind === 'smoke' || kind === 'drips' ? top + 2 : (top + foot[1]) / 2], frame), amount: 100 }] });
+      if (kind === 'smoke' || kind === 'sparks') this.scene!.clear(effectsIn(this.now ?? {})[this.pick].at);
       if (kind === 'flies' && this.scene!.hour === 'day') (this.scene!.hour = 'evening'), this.scene!.build();
     }
     if (what === 'less' && this.flat) return this.change({ mask: masksIn(d).length > 1 ? but(masksIn(d)) : undefined });

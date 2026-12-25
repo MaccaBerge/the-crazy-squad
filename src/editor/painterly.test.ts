@@ -10,6 +10,12 @@ import { DEFAULT_GROVE } from '../world/painterly/groves';
 import { soilAt } from '../world/painterly/soil';
 import { check } from './checkView';
 import { paintRiver, paintSoil, place } from './edit';
+import { plainly } from './painterlyPicture';
+import { Places } from './places';
+import { usualAir } from '../world/painterly/air';
+import { PLAIN_AIR } from '../world/painterly/moment';
+import { FLORA, shelve } from '../world/painterly/pack';
+import { readCard } from '../library/card';
 import { dropGrove, guardsOf, plantGrove } from './nature';
 
 const again = (l: Level) => readLevel(JSON.parse(JSON.stringify(writeLevel(l))));
@@ -84,4 +90,22 @@ test('Twilight Crossing is saved as it was opened, has nothing to fix, and every
   const routes = dogRoutes(l);
   expect(routes).toHaveLength(5);
   expect(routes.every((r) => r.path.length > 1)).toBe(true);
+});
+
+test('shows light and air that is worked on by day too, and leaves the rest as it is', () => {
+  const spot = (kind: 'air-mist' | 'air-moon', out: boolean) => ({ ...usualAir(kind), kind, x: 0, y: 0, z: 0, out }), none = { ...PLAIN_AIR, rays: 1 };
+  const all = [spot('air-mist', true), spot('air-mist', false), spot('air-moon', true)], { air, zones } = plainly(none, all);
+  expect(zones[0].power * air.fog).toBeGreaterThan(50);
+  expect(zones[1].power * air.fog).toBeLessThan(2);
+  expect(zones[2].power).toBe(all[2].power); // strong enough as it was
+  expect(plainly(none, all.slice(1, 2)).air).toBe(none);
+});
+
+test('an effect that an asset gets later shows in the level', () => {
+  const l = newPainterly('E', 8), card = readCard({ format: 1, id: 'late', name: 'Late', group: 'prop', frame: [40, 40], foot: [20, 34], blocks: [0.9, 0.9] }).card!, { id } = shelve(card);
+  l.things.push({ kind: id as ThingKind, x: 3, y: 3 });
+  expect(new Places(l).effects).toHaveLength(0);
+  shelve({ ...card, effects: [{ kind: 'smoke', at: [20, 5], amount: 100 }] });
+  expect(new Places(l).effects).toHaveLength(1);
+  FLORA.delete(id);
 });

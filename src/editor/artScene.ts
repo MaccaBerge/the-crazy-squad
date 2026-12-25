@@ -4,7 +4,8 @@
 
 import { project } from '../world/iso';
 import { makeTile, newPainterly, type Level } from '../world/levelFile';
-import { FLORA, MATERIALS, shelve, type Material } from '../world/painterly/pack';
+import { effectDots, effectsOn } from '../world/painterly/effects';
+import { FLORA, flora, MATERIALS, shelve, SQUAD_64, type Material } from '../world/painterly/pack';
 import { libId, type Card } from '../library/card';
 import { around, shapesOf } from '../library/extras';
 import { isDrawn, outlineOf, turnOf, type Drawn, type Solid } from '../library/shapes';
@@ -147,6 +148,8 @@ export class ArtScene {
     const { width: w, height: h } = this.marks, side = this.flip ? -1 : 1;
     if (outlineOf(o).some(([a, b]) => { const flat = this.part === 'mask', x = this.foot.x + (flat ? a - this.stood[0] : (a - b) * TILE) * this.scale * side, y = this.foot.y + (flat ? b - this.stood[1] : (a + b) * TILE / 2) * this.scale; return x < 0 || y < 0 || x > w || y > h; })) this.fit();
   }
+  /** Shows all of it if what rises from here on the picture would leave the view. */
+  clear([, v]: readonly [number, number]) { if (this.foot.y + (v - RISE - this.stood[1]) * this.scale < 0) this.fit(); }
   /** Between the picture alone and a level. */
   turn(plain: boolean) { if (this.plain !== plain) (this.plain = plain), this.fit(), this.build(); }
 
@@ -207,12 +210,12 @@ export class ArtScene {
     page.hidden = !c || lit;
     if (!c || !w || !h || (!this.plain && !l)) return;
     if (!page.hidden && (page.width !== w || page.height !== h)) (page.width = w), (page.height = h);
-    const [left, top, right, bottom] = c.shows ?? [0, 0, ...c.frame], [bx, by] = this.wide(c), roomy = this.plain ? 12 : 24, still = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : t;
-    const wide = Math.max(right - c.foot[0], c.foot[0] - left, (bx + by) * 8 + roomy) * 2 + roomy, up = Math.max(c.foot[1] - top, ...(c.effects ?? []).filter((e) => e.kind === 'smoke' && !this.plain).map((e) => c.foot[1] - e.at[1] + 40)), down = Math.max(bottom - c.foot[1], (bx + by) * 4) + roomy - 4;
-    const room = this.plain ? Math.min(w / (right - left + 24), h / (Math.max(bottom, c.foot[1] + (bx + by) * 4) - top + 24), w / ((bx + by) * 16 + 24)) : Math.min(5 * dpr, w / wide, h / (up + down + 24));
+    const [left, top, right, bottom] = c.shows ?? [0, 0, ...c.frame], [bx, by] = this.wide(c), roomy = this.plain ? 12 : 24, rise = Math.max(0, ...(c.effects ?? []).filter((e) => e.kind === 'smoke' || e.kind === 'sparks').map((e) => top - e.at[1] + RISE)), still = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : t;
+    const wide = Math.max(right - c.foot[0], c.foot[0] - left, (bx + by) * 8 + roomy) * 2 + roomy, up = Math.max(c.foot[1] - top, c.foot[1] - top + rise), down = Math.max(bottom - c.foot[1], (bx + by) * 4) + roomy - 4;
+    const room = this.plain ? Math.min(w / (right - left + 24), h / (Math.max(bottom, c.foot[1] + (bx + by) * 4) - top + rise + 24), w / ((bx + by) * 16 + 24)) : Math.min(5 * dpr, w / wide, h / (up + down + 24));
     const now = this.fixed ?? this.cam, s = (this.scale = now?.s ?? (ZOOMS.filter((z) => z <= Math.min(room, 16 * dpr)).at(-1) || 1)), mid = project((MID + 0.5) * 16, (MID + 0.5) * 16, 0), side = this.flip ? -1 : 1;
     // Plain, the origin is the middle of what is drawn, so the picture stays put when its foot moves. In a level it is that of the level.
-    const heart = [(left + right) / 2, (top + bottom) / 2], origin = now?.origin ?? (this.plain ? { x: Math.round(w / 2), y: Math.round(h / 2) } : { x: Math.round(w / 2 - mid.x * s), y: Math.round((h + (up - down) * s) / 2 - mid.y * s) });
+    const heart = [(left + right) / 2, (top + bottom) / 2], origin = now?.origin ?? (this.plain ? { x: Math.round(w / 2), y: Math.round((h + rise * s) / 2) } : { x: Math.round(w / 2 - mid.x * s), y: Math.round((h + (up - down) * s) / 2 - mid.y * s) });
     this.placed = { s, origin };
     if (this.plain && !now) this.cam = this.placed; // what is set on it doesn't move the view
     const [x, y] = this.plain ? [Math.round(origin.x + (c.foot[0] - heart[0]) * s * side), Math.round(origin.y + (c.foot[1] - heart[1]) * s)] : [origin.x + mid.x * s, origin.y + mid.y * s];
@@ -299,11 +302,19 @@ export class ArtScene {
       const [fx, fy] = on(c.foot), shown = !!c.floor && !this.sketch && (this.part === 'mask' || this.part === 'floor');
       this.walker.draw(p, this.art, shown ? c : undefined, this.img, i, draw, (dx, dy) => [fx + dx * s * side, fy + dy * s], s);
     }
-    if (this.part === 'lights') for (const g of c.lights ?? []) {
+    // What it gives shows while that is worked on, not while shapes are drawn.
+    if (this.part !== 'lights' && this.part !== 'effects' && !this.group.size) return;
+    for (const g of c.lights ?? []) {
       const [x, y] = on(g.at), r = g.reach * s, rgb = LAMP_COLOURS[g.colour].air, glow = p.createRadialGradient(x, y, 0, x, y, r), air = (a: number) => `rgba(${rgb >> 16},${(rgb >> 8) & 255},${rgb & 255},${a})`;
       glow.addColorStop(0, air(Math.min(0.6, 0.4 * g.bright / 100))), glow.addColorStop(1, air(0)), (p.fillStyle = glow), p.fillRect(x - r, y - r, 2 * r, 2 * r);
     }
+    // The effects as in a level, in still air, and stronger, as smoke hardly shows on a dark background. Fireflies are out whatever the hour.
+    const [x, y] = on(c.foot);
+    for (const e of effectsOn(flora(libId(TRYING)), { x: 0, y: 0, z: 0 }, this.flip)) for (const d of effectDots(e, t, 0, 1)) (p.globalAlpha = Math.min(1, 1.8 * d.a)), (p.fillStyle = SQUAD_64[d.c]), p.fillRect(x + d.x * s, y + d.y * s, d.w * s, d.h * s);
+    p.globalAlpha = 1;
   }
 }
 const FAR_TILES = 6;
+/** How far up smoke and sparks get, in px. */
+const RISE = 42;
 const canvasOf = ({ w, h, px }: Pixels) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0); return c; };
