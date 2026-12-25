@@ -18,13 +18,13 @@ The state machine is pure, so it ticks off the map too. The `id` names which eff
 
 ## Shape
 
-- `AbilityDef` (`id`, `cooldown`, `duration`, `freeSprint`): `src/abilities/ability.ts:2`
-- `Ability`: `start`, `end` (swapped out), `tick`: `src/abilities/ability.ts:14`
-- `SLOWMO` colours and zoom: `src/abilities/slowmo.ts:8`
-- lightning: `src/abilities/slowmo.ts:33`
-- `SpeedFx`: `src/abilities/speedFx.ts:16`
-- the effect itself: E starts it (`src/scenes/LevelScene.ts:373`), `startSlowmo` and `endSlowmo` (`src/scenes/LevelScene.ts:517`, `src/scenes/LevelScene.ts:534`) slow dogs via `timeScale`
-- `MINIGUN`, `Minigun`, `scrapShot`: `src/abilities/minigun.ts`; in the scene `fireMinigun`, `drawMinigun` (`src/scenes/LevelScene.ts:785`, `:799`)
+- `AbilityDef` (`id`, `cooldown`, `duration`, `freeSprint`): `src/abilities/ability.ts#AbilityDef`
+- `Ability`: `start`, `end` (swapped out), `tick`: `src/abilities/ability.ts#Ability`
+- `SLOWMO` colours and zoom: `src/abilities/slowmo.ts#SLOWMO`
+- lightning: `src/abilities/slowmo.ts#lightning`
+- `SpeedFx`: `src/abilities/speedFx.ts#SpeedFx`
+- the effect itself: E starts it (`src/scenes/LevelScene.ts#step`), `startSlowmo` and `endSlowmo` (`src/scenes/LevelScene.ts#startSlowmo`, `src/scenes/LevelScene.ts#endSlowmo`) slow dogs via `timeScale`
+- `MINIGUN`, `Minigun`, `scrapShot`: `src/abilities/minigun.ts`; in the scene `fireMinigun`, `drawMinigun` (`src/scenes/LevelScene.ts#fireMinigun`, `src/scenes/LevelScene.ts#drawMinigun`)
 - tests: `src/abilities/ability.test.ts`, `src/abilities/slowmo.test.ts`, `src/abilities/drone.test.ts`, `src/abilities/minigun.test.ts`
 
 ## Connected to

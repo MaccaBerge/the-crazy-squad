@@ -21,9 +21,9 @@ Adding a level is data, not code, so Christian can do it. The tests catch the mi
 
 ## Steps
 
-1. Make the map in Tiled with the project in `tiled/`: 16 px tiles, embedded tilesets, names from `src/world/constants.ts:6`.
+1. Make the map in Tiled with the project in `tiled/`: 16 px tiles, embedded tilesets, names from `src/world/constants.ts#TILE_LAYERS`.
 2. Save it as `public/assets/maps/<map>.tmj`.
-3. Add `{ id, map, name, music? }` to `LEVELS` in route order: `src/levels.ts:10`.
+3. Add `{ id, map, name, music? }` to `LEVELS` in route order: `src/levels.ts#LEVELS`.
 4. Run `npm test`: `src/world/maps.test.ts` checks the map, `src/levels.test.ts` checks every level has a map and ids are unique.
 5. Try it with `?map=<map>`, or from level select.
 

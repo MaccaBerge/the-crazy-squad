@@ -20,11 +20,11 @@ Art drawn at another size than its own gets stretched pixels when the camera sta
 
 ## Shape
 
-- deadzone 16 × 12 px: `src/camera/cameraRig.ts:14`
-- `follow`: `src/camera/cameraRig.ts:17`
-- `update` each frame: `src/camera/cameraRig.ts:22`
+- deadzone 16 × 12 px: `src/camera/cameraRig.ts#constructor`
+- `follow`: `src/camera/cameraRig.ts#follow`
+- `update` each frame: `src/camera/cameraRig.ts#update`
 - `src/camera/wholePixels.ts`: the camera is drawn at whole px and keeps its exact place for the next frame; dev zoom steps through whole sizes
-- the level follows the new member after a swap: `src/scenes/LevelScene.ts:595`
+- the level follows the new member after a swap: `src/scenes/LevelScene.ts#swapIn`
 
 ## Connected to
 

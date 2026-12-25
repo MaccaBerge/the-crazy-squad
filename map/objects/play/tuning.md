@@ -18,9 +18,9 @@ Game feel is tuned by playing, so every feel number lives in one object the pane
 
 ## Shape
 
-- `tuning` values (movement, stamina, camera, swap, hit freeze, dog pack, slow-mo, effects, aim, weather): `src/scenes/LevelScene.ts:61`
-- the panel: `src/tuning.ts:2`
-- ranges, one per key: `src/main.ts:37`
+- `tuning` values (movement, stamina, camera, swap, hit freeze, dog pack, slow-mo, effects, aim, weather): `src/scenes/LevelScene.ts#tuning`
+- the panel: `src/tuning.ts#tuningPanel`
+- ranges, one per key: `src/main.ts#panel`
 
 ## Connected to
 

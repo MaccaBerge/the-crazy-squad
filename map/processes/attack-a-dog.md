@@ -21,12 +21,12 @@ Aim help exists because 8-direction facing misses dogs at odd angles. Facing is 
 
 ## Steps
 
-1. Press, then `comboStep` picks the next step if within `COMBO_WINDOW`: `src/scenes/LevelScene.ts:444`, `src/combat/swing.ts:45`.
-2. `aim`: keep the combo's dog if it's still in front, else `pickTarget`; turn to it and set the pull: `src/scenes/LevelScene.ts:477`.
-3. Windup: pull in toward the dog. Active part: the swing's own lunge: `src/scenes/LevelScene.ts:427`.
-4. Active part: `inArc` and seen, then `DogAI.takeHit`: `src/scenes/LevelScene.ts:462`, `src/dogs/dogAI.ts:89`.
-5. On a hit: sound, hit freeze, sparks, shake on a finisher: `src/scenes/LevelScene.ts:466`.
-6. The dog's poise decides a stagger: `src/ai/dogBrain.ts:41`.
+1. Press, then `comboStep` picks the next step if within `COMBO_WINDOW`: `src/scenes/LevelScene.ts#attack`, `src/combat/swing.ts#comboStep`.
+2. `aim`: keep the combo's dog if it's still in front, else `pickTarget`; turn to it and set the pull: `src/scenes/LevelScene.ts#aim`.
+3. Windup: pull in toward the dog. Active part: the swing's own lunge: `src/scenes/LevelScene.ts#movePlayer`.
+4. Active part: `inArc` and seen, then `DogAI.takeHit`: `src/scenes/LevelScene.ts#attack`, `src/dogs/dogAI.ts#takeHit`.
+5. On a hit: sound, hit freeze, sparks, shake on a finisher: `src/scenes/LevelScene.ts#attack`.
+6. The dog's poise decides a stagger: `src/ai/dogBrain.ts#staggers`.
 
 ## If you change this
 

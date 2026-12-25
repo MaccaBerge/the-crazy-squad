@@ -18,12 +18,12 @@ Pure logic, tested without Phaser; the level scene moves the sprites when a swap
 
 ## Shape
 
-- per member `stamina`, `health`, `abilities`: `src/party/party.ts:19`
-- `tick(dt, sprinting)` returns whether the active member sprints; notices a free-sprint ability ending and empties stamina: `src/party/party.ts:49`
-- `targetFor`: keys 1–4, or LB/RB to the next one standing: `src/party/party.ts:64`
-- `trySwap` returns `'ok' | 'cooldown' | 'same' | 'no-room' | 'downed'`: `src/party/party.ts:79`
-- `forceSwap` when the active one goes down; false means the squad is down: `src/party/party.ts:92`
-- swapping in gives `swapSafe` seconds of protection: `src/party/party.ts:102`
+- per member `stamina`, `health`, `abilities`: `src/party/party.ts#stamina`
+- `tick(dt, sprinting)` returns whether the active member sprints; notices a free-sprint ability ending and empties stamina: `src/party/party.ts#tick`
+- `targetFor`: keys 1–4, or LB/RB to the next one standing: `src/party/party.ts#targetFor`
+- `trySwap` returns `'ok' | 'cooldown' | 'same' | 'no-room' | 'downed'`: `src/party/party.ts#trySwap`
+- `forceSwap` when the active one goes down; false means the squad is down: `src/party/party.ts#forceSwap`
+- swapping in gives `swapSafe` seconds of protection: `src/party/party.ts#enter`
 - tests: `src/party/party.test.ts`
 
 ## Connected to

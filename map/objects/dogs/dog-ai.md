@@ -23,17 +23,17 @@ The brain is pure and tested; this class is the Phaser body around it. It walks 
 - On `?map=iso`, the physics sprite stays hidden. `feet` reads its body, `IsoPursuit` steers it, and `IsoView.projectFeet` positions the visible dog and its tells. B shows HP, state and detours.
 
 - `patrol` (`src/ai/patrol.ts`): where it walks while idle, and where it goes back to after a chase. `arrive`: a dog of a [group](../world/enemies.md) that came for you
-- `nav` and `sight` grids, set by the level: `src/dogs/dogAI.ts:46`
-- `timeScale`: `src/dogs/dogAI.ts:61`
-- `takeHit` (damage, stagger, knockback): `src/dogs/dogAI.ts:89`
-- `step`: senses, `think`, aim locks at windup, lunge hit: `src/dogs/dogAI.ts:112`
-- barks on entering alert: `src/dogs/dogAI.ts:133`
-- `steer` (straight or along a path): `src/dogs/dogAI.ts:161`
-- knocked out: dizzy stars, then a poof: `src/dogs/dogAI.ts:218`
-- the level gives it pack spacing, a ring spot and warnings from packmates: `src/scenes/LevelScene.ts:382`
-- `N` spawns a dog for testing: `src/scenes/LevelScene.ts:330`
+- `nav` and `sight` grids, set by the level: `src/dogs/dogAI.ts#nav`
+- `timeScale`: `src/dogs/dogAI.ts#timeScale`
+- `takeHit` (damage, stagger, knockback): `src/dogs/dogAI.ts#takeHit`
+- `step`: senses, `think`, aim locks at windup, lunge hit: `src/dogs/dogAI.ts#step`
+- barks on entering alert: `src/dogs/dogAI.ts#step`
+- `steer` (straight or along a path): `src/dogs/dogAI.ts#steer`
+- knocked out: dizzy stars, then a poof: `src/dogs/dogAI.ts#knockedOut`
+- the level gives it pack spacing, a ring spot and warnings from packmates: `src/scenes/LevelScene.ts#stepDogs`
+- `N` spawns a dog for testing: `src/scenes/LevelScene.ts#spawnDog`
 
-The class comment says "sight through walls is allowed". That's out of date: the level sets a `sight` grid (`src/scenes/LevelScene.ts:285`), so walls block sight.
+The level sets a `sight` grid (`src/scenes/LevelScene.ts#createTopDown`), so walls block sight.
 
 ## Connected to
 

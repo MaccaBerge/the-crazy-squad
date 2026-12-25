@@ -18,18 +18,18 @@ The screen that opened it pauses and resumes on Back (`data.from`). Left and rig
 
 ## Shape
 
-- shake cycles full / reduced / off: `src/scenes/SettingsScene.ts:17`
-- volumes 0–10: `src/scenes/SettingsScene.ts:24`
+- shake cycles full / reduced / off: `src/scenes/SettingsScene.ts#shake`
+- volumes 0–10: `src/scenes/SettingsScene.ts#volume`
 - Back resumes `data.from`: `src/scenes/SettingsScene.ts`
 - a window resize lays it out again (restarts with the cursor where it was, `data.at`); the title under it waits for Back to lay itself out
 
 ## Connected to
 
-- **joins:** [save](save.md) (`settings`, `writeSettings`), [sound](../look/sound.md) (volumes), [title-scene](title-scene.md) and [pause-scene](pause-scene.md) (open it; over the title's sharp view it lays out with `uiView`, `src/scenes/SettingsScene.ts:15`), [ui](../look/ui.md)
+- **joins:** [save](save.md) (`settings`, `writeSettings`), [sound](../look/sound.md) (volumes), [title-scene](title-scene.md) and [pause-scene](pause-scene.md) (open it; over the title's sharp view it lays out with `uiView`, `src/scenes/SettingsScene.ts#create`), [ui](../look/ui.md)
 
 ## If you change this
 
-- **Hits:** a new setting needs its field, default and validation in [save](save.md) `SettingsV1` and `loadSettings`. Screen shake is read in [level-scene](level-scene.md) (`src/scenes/LevelScene.ts:355`).
+- **Hits:** a new setting needs its field, default and validation in [save](save.md) `SettingsV1` and `loadSettings`. Screen shake is read in [level-scene](level-scene.md) (`src/scenes/LevelScene.ts#shake`).
 - **Does not hit:** progress; settings are stored under their own key.
 
 ## Surfaces

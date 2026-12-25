@@ -18,14 +18,14 @@ Filters are registered once per game. Without WebGL (the Canvas fallback) `regis
 
 ## Shape
 
-- `registerFilters`: `src/fx/filters.ts:11`
-- `Shockwave`, and `shockwaveAt` (ring size and push over its life): `src/fx/shockwave.ts:10`, `src/fx/shockwave.ts:4`
-- `Shimmer`: `src/fx/shimmer.ts:4`
-- `Wind`: `src/fx/wind.ts:8`, on the title's cut-outs in `SquadTitle.layers` (`src/scenes/title/squadTitle.ts`)
-- `Reflect`: `src/fx/reflect.ts:8`, on the title's world layer (everything under depth 4.5); a Layer's filter copies the camera's zoom but not its origin, so the title sets that itself
-- `Edges`: `src/fx/edges.ts:10`, lights the lines in an image's own picture (its outline and the lines inside it) in one colour; on the title, each of the four's lines while they're in focus (`lineLight` in `src/scenes/title/squadTitle.ts` sets how bright, in their own flicker)
+- `registerFilters`: `src/fx/filters.ts#registerFilters`
+- `Shockwave`, and `shockwaveAt` (ring size and push over its life): `src/fx/shockwave.ts#Shockwave`, `src/fx/shockwave.ts#shockwaveAt`
+- `Shimmer`: `src/fx/shimmer.ts#Shimmer`
+- `Wind`: `src/fx/wind.ts#Wind`, on the title's cut-outs in `SquadTitle.layers` (`src/scenes/title/squadTitle.ts`)
+- `Reflect`: `src/fx/reflect.ts#Reflect`, on the title's world layer (everything under depth 4.5); a Layer's filter copies the camera's zoom but not its origin, so the title sets that itself
+- `Edges`: `src/fx/edges.ts#Edges`, lights the lines in an image's own picture (its outline and the lines inside it) in one colour; on the title, each of the four's lines while they're in focus (`lineLight` in `src/scenes/title/squadTitle.ts` sets how bright, in their own flicker)
 - `wholeTextures`: `src/fx/wholeTextures.ts`, not an effect but a repair of Phaser 4.2's texture shader, which dropped blocks of swaying trees. Delete it when Phaser goes to 4.3
-- added to the level camera: `src/scenes/LevelScene.ts:364`
+- added to the level camera: `src/scenes/LevelScene.ts#create`
 - tests: `src/fx/shockwave.test.ts`
 
 ## Connected to

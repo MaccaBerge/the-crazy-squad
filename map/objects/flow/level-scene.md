@@ -18,15 +18,15 @@ One scene owns a whole run, and the logic it calls (party, swing, dog brain, run
 
 ## Shape
 
-- `init(data)`: `level` (from [levels](levels.md)) or a bare `map`, plus `checkpoint` and `played`: `src/scenes/LevelScene.ts:171`
-- `inLevel` (false on a `?map=` dev map), `hasCheckpoint`: `src/scenes/LevelScene.ts:180`
-- `restartRun(data)`: stops the HUD and restarts; default is back to the checkpoint: `src/scenes/LevelScene.ts:189`
-- `create()`: party, map, spawns, zones, camera rig, launches `'hud'`: `src/scenes/LevelScene.ts:194`, `src/scenes/LevelScene.ts:336`
-- pause launches `'pause'`: `src/scenes/LevelScene.ts:346`
-- all four down: after 800 ms launches `'down'`: `src/scenes/LevelScene.ts:607`
-- `checkZones()`: exit completes, trigger plays a cutscene, checkpoint records position, hp and time: `src/scenes/LevelScene.ts:651`
-- `complete()`: saves best time and unlocks the next level, launches `'complete'`: `src/scenes/LevelScene.ts:726`
-- `tuning` (export) is the dev-panel values: `src/scenes/LevelScene.ts:61`
+- `init(data)`: `level` (from [levels](levels.md)) or a bare `map`, plus `checkpoint` and `played`: `src/scenes/LevelScene.ts#init`
+- `inLevel` (false on a `?map=` dev map), `hasCheckpoint`: `src/scenes/LevelScene.ts#inLevel`
+- `restartRun(data)`: stops the HUD and restarts; default is back to the checkpoint: `src/scenes/LevelScene.ts#restartRun`
+- `create()`: party, map, spawns, zones, camera rig, launches `'hud'`: `src/scenes/LevelScene.ts#create`, `src/scenes/LevelScene.ts#create`
+- pause launches `'pause'`: `src/scenes/LevelScene.ts#openPause`
+- all four down: after 800 ms launches `'down'`: `src/scenes/LevelScene.ts#hit`
+- `checkZones()`: exit completes, trigger plays a cutscene, checkpoint records position, hp and time: `src/scenes/LevelScene.ts#checkZones`
+- `complete()`: saves best time and unlocks the next level, launches `'complete'`: `src/scenes/LevelScene.ts#complete`
+- `tuning` (export) is the dev-panel values: `src/scenes/LevelScene.ts#tuning`
 
 ## Connected to
 

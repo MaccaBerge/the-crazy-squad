@@ -18,13 +18,13 @@ Gameplay checks actions, never keys, so a dog AI or a network player could produ
 
 ## Shape
 
-- `ACTIONS`: `src/input/actions.ts:2`
-- `Intent`: `src/input/intent.ts:4`
-- key and pad bindings: `src/input/bindings.ts:16`, `src/input/bindings.ts:31`
-- `getIntent`: polls the pad; keys beat the d-pad, which beats the analog stick: `src/input/localController.ts:39`
-- pad sprint only counts with the stick pushed past 0.7: `src/input/localController.ts:52`
-- `clearPresses` (also settles the pad), `consume`: `src/input/localController.ts:58`
-- `attach` listens on the window; releases everything on blur: `src/input/localController.ts:69`
+- `ACTIONS`: `src/input/actions.ts#ACTIONS`
+- `Intent`: `src/input/intent.ts#Intent`
+- key and pad bindings: `src/input/bindings.ts#ACTION_KEYS`, `src/input/bindings.ts#PAD_ACTIONS`
+- `getIntent`: polls the pad; keys beat the d-pad, which beats the analog stick: `src/input/localController.ts#getIntent`
+- pad sprint only counts with the stick pushed past 0.7: `src/input/localController.ts#getIntent`
+- `clearPresses` (also settles the pad), `consume`: `src/input/localController.ts#clearPresses`
+- `attach` listens on the window; releases everything on blur: `src/input/localController.ts#attach`
 - tests: `src/input/localController.test.ts`
 
 ## Connected to

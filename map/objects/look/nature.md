@@ -19,13 +19,13 @@ One deterministic wind field drives everything that sways, so grass, leaves and 
 ## Shape
 
 - wind field: `src/nature/wind.ts`
-- weather presets (wind plus `light`), one per level, set by the map's `weather` property: `src/nature/weather.ts:20`, read at `src/scenes/LevelScene.ts:210`
-- grass from the map's Grass layer: `src/nature/grass.ts`, built at `src/scenes/LevelScene.ts:218`
-- trees from the Trees layer: `src/nature/trees.ts`, types in `src/nature/treeTypes.ts:31`, built at `src/scenes/LevelScene.ts:268`
-- falling leaves: `src/nature/leaves.ts:38`, motion in `src/nature/leafFall.ts`
-- signs, flags, washing lines from the Hanging layer: `src/nature/hanging.ts:24`, drawings in `src/nature/hangingShapes.ts`
-- weather light over the level: `src/nature/weatherLook.ts:11`
-- `footForce`: `src/nature/forces.ts:12`
+- weather presets (wind plus `light`), one per level, set by the map's `weather` property: `src/nature/weather.ts#WEATHER`, read at `src/scenes/LevelScene.ts#createTopDown`
+- grass from the map's Grass layer: `src/nature/grass.ts`, built at `src/scenes/LevelScene.ts#createTopDown`
+- trees from the Trees layer: `src/nature/trees.ts`, types in `src/nature/treeTypes.ts#TREE_TYPES`, built at `src/scenes/LevelScene.ts#createTopDown`
+- falling leaves: `src/nature/leaves.ts#FallingLeaves`, motion in `src/nature/leafFall.ts`
+- signs, flags, washing lines from the Hanging layer: `src/nature/hanging.ts#Hanging`, drawings in `src/nature/hangingShapes.ts`
+- weather light over the level: `src/nature/weatherLook.ts#WeatherLook`
+- `footForce`: `src/nature/forces.ts#footForce`
 - tests: `grass`, `wind`, `weather`, `leafFall`, `treeTypes`, `hangingShapes` (`.test.ts`), and palette checks in `bladeShapes.palette.test.mjs`, `trees.palette.test.mjs`, `leafClumps.test.mjs`
 
 ## Connected to

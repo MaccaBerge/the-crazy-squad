@@ -18,11 +18,11 @@ Rectangles checked against one character's feet are all the game needs now; poly
 
 ## Shape
 
-- `Zone`: `src/world/zones.ts:8`
-- `readZones` (unknown classes skipped): `src/world/zones.ts:12`
-- `Checkpoint` (position, active member, hp, run time, reached): `src/world/zones.ts:21`
-- `reviveHp` (anyone down comes back at half): `src/world/zones.ts:24`
-- what each kind does: `checkZones`, `src/scenes/LevelScene.ts:651`
+- `Zone`: `src/world/zones.ts#Zone`
+- `readZones` (unknown classes skipped): `src/world/zones.ts#readZones`
+- `Checkpoint` (position, active member, hp, run time, reached): `src/world/zones.ts#Checkpoint`
+- `reviveHp` (anyone down comes back at half): `src/world/zones.ts#reviveHp`
+- what each kind does: `checkZones`, `src/scenes/LevelScene.ts#checkZones`
 - tests: `src/world/zones.test.ts`, `src/world/maps.test.ts`
 
 ## Connected to

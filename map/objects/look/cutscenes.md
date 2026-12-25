@@ -21,8 +21,8 @@ On a Tiled map a Trigger zone names a cutscene by id. Steps play on the level's 
 - `CutsceneStep`, where a `pan` step's `to` names a property on the Trigger and a `look` step holds a place: `src/story/runner.ts`
 - `Runner` (`tick`, `next`, `skip`, `done`): `src/story/runner.ts`
 - `SpeechBox`, `showTitle`, `wrap`: `src/story/words.ts`
-- `CUTSCENES` (only `reveal` so far): `src/story/cutscenes.ts:4`
-- `letterbox` (slides the HUD down, hides the dev key list): `src/story/letterbox.ts:10`
+- `CUTSCENES` (only `reveal` so far): `src/story/cutscenes.ts#CUTSCENES`
+- `letterbox` (slides the HUD down, hides the dev key list): `src/story/letterbox.ts#letterbox`
 - in the level: `playCutscene` (from a Trigger), `startScenes` (from the level file; more than one waits in `queue`), `playSteps` (stops the camera follow, opens bars), `tickCutscene` (reads on, or two calm presses skip), all in `src/scenes/LevelScene.ts`
 - tests: `src/story/runner.test.ts`, and `src/world/maps.test.ts` (every Trigger names a cutscene that exists, and the objects it looks at)
 

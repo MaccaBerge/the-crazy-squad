@@ -18,8 +18,8 @@ It runs over the paused level so the moment stays on screen. Level select is hid
 
 ## Shape
 
-- menu with the restart label from `hasCheckpoint`: `src/scenes/DownScene.ts:18`
-- Level select only when `inLevel`: `src/scenes/DownScene.ts:20`
+- menu with the restart label from `hasCheckpoint`: `src/scenes/DownScene.ts#create`
+- Level select only when `inLevel`: `src/scenes/DownScene.ts#create`
 
 ## Connected to
 

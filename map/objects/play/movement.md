@@ -18,15 +18,15 @@ Tight and precise: about 0.04 s to top speed and 0.05 s to stop. Keyboard diagon
 
 ## Shape
 
-- `MoveParams`, `defaultMove`: `src/movement.ts:3`, `src/movement.ts:10`
-- `stepVelocity`: `src/movement.ts:16`
-- per-character params (walk or sprint speed × `stats.speed`): `src/scenes/LevelScene.ts:359`
+- `MoveParams`, `defaultMove`: `src/movement.ts#MoveParams`, `src/movement.ts#defaultMove`
+- `stepVelocity`: `src/movement.ts#stepVelocity`
+- per-character params (walk or sprint speed × `stats.speed`): `src/scenes/LevelScene.ts#moveParams`
 - tests: `src/movement.test.ts`
 
 ## Connected to
 
 - **joins:** [characters](characters.md) (`stats`), [stamina](stamina.md) (sprint), [tuning](tuning.md) (`walkSpeed`, `sprintSpeed`, `accel`, `decel`)
-- **owned-by:** [level-scene](../flow/level-scene.md) (`step`, `src/scenes/LevelScene.ts:414`)
+- **owned-by:** [level-scene](../flow/level-scene.md) (`step`, `src/scenes/LevelScene.ts#movePlayer`)
 - **looks-like-but-is-not:** dog movement, which has its own speeds in [breeds](../dogs/breeds.md).
 
 ## If you change this

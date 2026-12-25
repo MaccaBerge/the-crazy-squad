@@ -21,11 +21,11 @@ The party decides and the scene moves the sprites, so the rules are tested witho
 
 ## Steps
 
-1. A swap action in the `Intent`: `src/scenes/LevelScene.ts:369`.
-2. `trySwap`: `party.targetFor`, then `party.trySwap` with a room check: `src/scenes/LevelScene.ts:561`, `src/party/party.ts:79`.
-3. Failure: a red flash for no room or downed; a press on cooldown is kept: `src/scenes/LevelScene.ts:565`.
-4. `swapIn`: cancel the swing, end slow-mo, move the new sprite in with the old velocity, camera follows: `src/scenes/LevelScene.ts:585`.
-5. The new member is protected for `swapSafe`: `src/party/party.ts:102`.
+1. A swap action in the `Intent`: `src/scenes/LevelScene.ts#step`.
+2. `trySwap`: `party.targetFor`, then `party.trySwap` with a room check: `src/scenes/LevelScene.ts#trySwap`, `src/party/party.ts#trySwap`.
+3. Failure: a red flash for no room or downed; a press on cooldown is kept: `src/scenes/LevelScene.ts#trySwap`.
+4. `swapIn`: cancel the swing, end slow-mo, move the new sprite in with the old velocity, camera follows: `src/scenes/LevelScene.ts#swapIn`.
+5. The new member is protected for `swapSafe`: `src/party/party.ts#enter`.
 
 ## If you change this
 

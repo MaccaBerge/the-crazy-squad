@@ -18,8 +18,8 @@ Two one-liners on `TILE`, so nothing else divides by 16 by hand.
 
 ## Shape
 
-- `toTile`: `src/world/grid.ts:4`
-- `tileCenter`: `src/world/grid.ts:7`
+- `toTile`: `src/world/grid.ts#toTile`
+- `tileCenter`: `src/world/grid.ts#tileCenter`
 
 ## Connected to
 

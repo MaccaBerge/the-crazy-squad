@@ -21,11 +21,11 @@ A hit during invincibility frames does nothing at all, push included, so a crowd
 
 ## Steps
 
-1. A dog's attack hits within its lunge circle and calls `onHit`: `src/dogs/dogAI.ts:155`.
-2. `hit()`: `Health.take` with `iframes`; nothing happens if it returns 0: `src/scenes/LevelScene.ts:607`, `src/collision/hits.ts:27`.
-3. Hit freeze, the swing and combo are cancelled, knockback and a red flash: `src/scenes/LevelScene.ts:611`.
-4. If down: `party.forceSwap()` brings in the next one standing: `src/party/party.ts:92`.
-5. If nobody is standing: after 800 ms, pause the level and HUD and launch `'down'`: `src/scenes/LevelScene.ts:624`.
+1. A dog's attack hits within its lunge circle and calls `onHit`: `src/dogs/dogAI.ts#step`.
+2. `hit()`: `Health.take` with `iframes`; nothing happens if it returns 0: `src/scenes/LevelScene.ts#hit`, `src/collision/hits.ts#take`.
+3. Hit freeze, the swing and combo are cancelled, knockback and a red flash: `src/scenes/LevelScene.ts#hit`.
+4. If down: `party.forceSwap()` brings in the next one standing: `src/party/party.ts#forceSwap`.
+5. If nobody is standing: after 800 ms, pause the level and HUD and launch `'down'`: `src/scenes/LevelScene.ts#hit`.
 
 ## If you change this
 

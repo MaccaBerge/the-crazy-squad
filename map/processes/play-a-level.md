@@ -21,12 +21,12 @@ The level scene is reused, not recreated, on every restart, so all per-run state
 
 ## Steps
 
-1. A menu starts `'level'` with `{ level: id }`: New game `src/scenes/TitleScene.ts:70`, level select `src/scenes/LevelSelectScene.ts:32`, Next level `src/scenes/CompleteScene.ts:29`.
-2. `init` picks the `LevelDef` and its map: `src/scenes/LevelScene.ts:171`.
-3. `create` resets the run, loads the map and its weather, spawns entities and the squad, reads zones, applies a checkpoint if there is one, builds the dogs' path and sight grids, then launches the HUD and the level's music: `src/scenes/LevelScene.ts:194`.
-4. Every physics step: input, party tick, swaps, ability, dogs, attack, movement: `step`, `src/scenes/LevelScene.ts:363`.
-5. Every frame: cutscene or pause, run time, `checkZones`: `src/scenes/LevelScene.ts:747`.
-6. A LevelExit calls `complete()`: load or start a save, `completeLevel`, `writeSave`, pause, launch `'complete'` with the result: `src/scenes/LevelScene.ts:726`.
+1. A menu starts `'level'` with `{ level: id }`: New game `src/scenes/TitleScene.ts#newGame`, level select `src/scenes/LevelSelectScene.ts#create`, Next level `src/scenes/CompleteScene.ts#create`.
+2. `init` picks the `LevelDef` and its map: `src/scenes/LevelScene.ts#init`.
+3. `create` resets the run, loads the map and its weather, spawns entities and the squad, reads zones, applies a checkpoint if there is one, builds the dogs' path and sight grids, then launches the HUD and the level's music: `src/scenes/LevelScene.ts#create`, with `src/scenes/LevelScene.ts#createIso` or, for the older maps, `src/scenes/LevelScene.ts#createTopDown`.
+4. Every physics step: input, party tick, swaps, ability, dogs, attack, movement: `step`, `src/scenes/LevelScene.ts#step`.
+5. Every frame: cutscene or pause, run time, `checkZones`: `src/scenes/LevelScene.ts#update`.
+6. A LevelExit calls `complete()`: load or start a save, `completeLevel`, `writeSave`, pause, launch `'complete'` with the result: `src/scenes/LevelScene.ts#complete`.
 
 ## If you change this
 

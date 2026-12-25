@@ -20,12 +20,12 @@ idle → alert ("!") → chase → windup → attack → recover; losing sight l
 
 - `canBite` prevents windup across blocked ground. A committed lunge plays out, but `biteHits` requires fresh clearance to deal damage.
 
-- `DOG_STATES`, `HUNTING`: `src/ai/dogBrain.ts:4`, `src/ai/dogBrain.ts:8`
-- `BrainDef` (distances in px, times in s): `src/ai/dogBrain.ts:11`
-- `Sense`: `src/ai/dogBrain.ts:30`
-- `staggers`, `hurt`: `src/ai/dogBrain.ts:41`, `src/ai/dogBrain.ts:49`
-- `think` returns the state it just entered, so effects start once: `src/ai/dogBrain.ts:55`
-- `decide`: `src/ai/dogBrain.ts:64`
+- `DOG_STATES`, `HUNTING`: `src/ai/dogBrain.ts#DOG_STATES`, `src/ai/dogBrain.ts#HUNTING`
+- `BrainDef` (distances in px, times in s): `src/ai/dogBrain.ts#BrainDef`
+- `Sense`: `src/ai/dogBrain.ts#Sense`
+- `staggers`, `hurt`: `src/ai/dogBrain.ts#staggers`, `src/ai/dogBrain.ts#hurt`
+- `think` returns the state it just entered, so effects start once: `src/ai/dogBrain.ts#think`
+- `decide`: `src/ai/dogBrain.ts#decide`
 - tests: `src/ai/dogBrain.test.ts`
 
 ## Connected to

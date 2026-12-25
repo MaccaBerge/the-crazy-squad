@@ -18,12 +18,12 @@ A swing is data with windup, active and recovery parts; the arc only hits during
 
 ## Shape
 
-- `Swing`: `src/combat/swing.ts:5`
-- `swingPhase`: `src/combat/swing.ts:23`
-- `inArc` (reach counts to the body's edge): `src/combat/swing.ts:33`
-- `comboStep`: `src/combat/swing.ts:45`
-- `pickTarget`, `BODY_PAD`: `src/combat/aim.ts:13`, `src/combat/aim.ts:5`
-- in the scene: `attack` (`src/scenes/LevelScene.ts:444`), `aim` (`src/scenes/LevelScene.ts:477`)
+- `Swing`: `src/combat/swing.ts#Swing`
+- `swingPhase`: `src/combat/swing.ts#swingPhase`
+- `inArc` (reach counts to the body's edge): `src/combat/swing.ts#inArc`
+- `comboStep`: `src/combat/swing.ts#comboStep`
+- `pickTarget`, `BODY_PAD`: `src/combat/aim.ts#pickTarget`, `src/combat/aim.ts#BODY_PAD`
+- in the scene: `attack` (`src/scenes/LevelScene.ts#attack`), `aim` (`src/scenes/LevelScene.ts#aim`)
 - Marcus' blade timing: `BLADE`, `Guard` (a deflect window only after the guard rested `BLADE.rearm` s, so mashing L only blocks), `Cooldown` (spin, dash thrust): `src/combat/blade.ts`
 - tests: `src/combat/swing.test.ts`, `src/combat/aim.test.ts`, `src/combat/blade.test.ts`, `src/combat/shots.test.ts` (trunk bounces)
 

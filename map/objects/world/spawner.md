@@ -18,9 +18,9 @@ The level passes one factory per class, so adding a kind of thing to maps is one
 
 ## Shape
 
-- `props` (Tiled's property list to an object): `src/world/spawner.ts:9`
-- `spawnEntities`: `src/world/spawner.ts:13`
-- the level's factories (PlayerSpawn, CameraPoint, Dog): `src/scenes/LevelScene.ts:228`
+- `props` (Tiled's property list to an object): `src/world/spawner.ts#props`
+- `spawnEntities`: `src/world/spawner.ts#spawnEntities`
+- the level's factories (PlayerSpawn, CameraPoint, Dog): `src/scenes/LevelScene.ts#createTopDown`
 
 ## Connected to
 

@@ -20,6 +20,7 @@ The local play branch carries testing shortcuts (short ability cooldown, respawn
 
 ## Keeping it true
 
+- Point at code by name, `path#name`, never by line number. If you rename or move something a card points at, `npm test` says which card to put right.
 - After adding or changing cards: `python3 -I map/_tools/index.py map/objects/flow map/objects/play map/objects/dogs map/objects/world map/objects/look map/processes`
 - Before committing: `python3 -I map/_tools/links.py map` must pass.
 - Never edit an `_index.md` by hand.
