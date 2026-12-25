@@ -111,6 +111,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/group.ts` | several things at once: which a square goes round, moving and copying them |
 | `src/world/way.ts` | where the squad can walk, and what is in its way: the check behind Checks, and on levels that ship |
 | `src/editor/wayView.ts` | the way, drawn over the level |
+| `src/editor/kept.ts` | the squares in which such views are kept, drawn again only where something changed |
+| `src/editor/nearby.ts` | what stands near a place, for rules that ask what is in the way |
 | `src/editor/overview.ts`, `miniature.ts` | the level map in the corner, and a level drawn small |
 | `src/editor/widgets.ts` | the buttons and switches every panel is made of |
 | `src/world/plants.ts` | a plant's size and colour, and how much grows by itself |
@@ -340,12 +342,12 @@ A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: thos
 - **Treats someone has found** are known by their tile. Land added up to the left or up to the right moves every tile, so in a level that is in the game already they count as new. Add land down to the left or right there.
 - **Places past the 64th tile** have numbers of their own (`placeId`), so those in older levels keep theirs.
 - There is no way to make a level smaller, other than Undo.
-- **Work follows what is in view and what changes, never the whole level.** The land is made in squares of 32 × 32 tiles (`src/world/painterly/land.ts`), things are looked up by where they are drawn (`src/world/near.ts`, `src/editor/places.ts`), and Undo keeps only what a step changed (`src/editor/steps.ts`). New code that runs in a frame or a stroke must keep to this.
+- **Work follows what is in view and what changes, never the whole level.** The land is made in squares of 32 × 32 tiles (`src/world/painterly/land.ts`), things are looked up by where they are drawn (`src/world/near.ts`, `src/editor/places.ts`), and Undo keeps only what a step changed (`src/editor/steps.ts`). New code that runs in a frame or a stroke must keep to this. A rule that asks what is in the way takes what is near first (`src/editor/nearby.ts`): one look at where each thing is costs a few ms in the largest level, working out what each one covers costs seconds.
 - **Moving the view paints nothing new.** The canvas is a sixth of the window larger on each side than what shows. While what shows is still on it, the browser only moves the finished picture (`place` in `painterlyPicture.ts`). Leaves and water wait until the view stands still.
 - **Getting around close up:** a swipe goes a little further than the fingers do above 2× (`swipe` in `camera.ts`), and a held arrow key glides, slowly at first (`glide`).
 - **From far away** (more than 2.6 million px of the level in view, `LIVE` in `main.ts`) the level is put together from finished squares, one in every frame while the view moves and up to four while it rests (`src/editor/far.ts`). Until a square is ready, plain colours show there. Nothing moves in that view.
 - **The squares stay on the graphics card.** Nothing may copy the WebGL canvas to another canvas in a frame. It is slow on every computer, and worst on a Retina screen.
-- **Measure on a Mac.** `npm run speed` in `desktop/` opens a window, moves and zooms by itself and says what each frame took. A computer without a graphics card can't tell how the editor feels.
+- **Measure on a Mac.** `npm run speed` in `desktop/` opens a window, moves and zooms by itself and says what each frame took. A computer without a graphics card can't tell how the editor feels. `npx electron review/mac.mjs way|land|copy|random|game` there does the same for the views, strokes, copying and the game.
 - **Checks** on a level above 100 × 100 are worked out a little in every frame (`src/slices.ts`), so the number follows a moment later.
 - **The file:** a level above 128 × 128 is format 20. Its rows and plants are packed (`src/world/compact.ts`), or it would be many times longer and slow to save. Up to 128 × 128 nothing changed: a row of the file is still a row of the map.
 - **Why 512:** as text it is about 900 KB when full of plants, and the browser keeps about five million letters in all, with the open level as it is. The shared project has room for far more, since levels are [packed](level-packing.md) there. The number is `MAX_SIZE` in `levelFile.ts`.
@@ -363,7 +365,7 @@ W, or the Checks button, lists what is wrong. The button always shows how many p
 
 It goes by whole tiles, so it can call a gap closed that the thinnest of the squad just fits through.
 
-View, at the bottom right, draws one thing over the level at a time: where the squad can walk, what blocks, what is drawn in front of what, heights, or how each dog runs to the squad. It stays until it is switched off, and View is yellow meanwhile. Heights are drawn once, in squares that are kept, and moving only lays those down (`src/editor/heights.ts`). The dogs' ways are shown for every dog, however far away: one search from the start finds them all, and where they meet one line is drawn (`src/editor/dogLines.ts`). In the game a dog only sets off when it notices the squad, and stands still while they are more than 60 tiles apart unless it is already hunting.
+View, at the bottom right, draws one thing over the level at a time: where the squad can walk, what blocks, what is drawn in front of what, heights, or how each dog runs to the squad. It stays until it is switched off, and View is yellow meanwhile. Heights, where the squad can walk and what blocks are drawn once, in squares that are kept, and moving only lays those down (`src/editor/kept.ts`). The dogs' ways are shown for every dog, however far away: one search from the start finds them all, and where they meet one line is drawn (`src/editor/dogLines.ts`). In the game a dog only sets off when it notices the squad, and stands still while they are more than 60 tiles apart unless it is already hunting.
 
 Checks also finds bridges and stairs that lead nowhere, dogs that can't get out, places nobody reaches, and plants that stand in the way. In a Painterly level it tells which art is turned round because its own is missing.
 

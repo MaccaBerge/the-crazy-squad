@@ -29,16 +29,26 @@ export function dice(x: number, y: number, seed: number, what = 0): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 const ease = (t: number) => t * t * (3 - 2 * t), clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-/** The same, flowing from place to place over `wide` tiles, with some finer shapes in it. About 0.15 to 0.85. */
-export function flow(x: number, y: number, wide: number, seed: number, what: number): number {
-  let sum = 0;
-  for (const [k, much] of [[1, 0.7], [2.3, 0.3]]) {
-    const u = (x * k) / wide, v = (y * k) / wide, a = Math.floor(u), b = Math.floor(v), s = ease(u - a), t = ease(v - b), at = (i: number, j: number) => dice(a + i, b + j, seed, what + k * 50);
-    const top = at(0, 0) + (at(1, 0) - at(0, 0)) * s, low = at(0, 1) + (at(1, 1) - at(0, 1)) * s;
-    sum += much * (top + (low - top) * t);
-  }
-  return sum;
+const FINE = [[1, 0.7], [2.3, 0.3]] as const;
+/** The same, flowing from place to place over `wide` tiles, with some finer shapes in it. About 0.15 to 0.85. For a great many places: every corner is thrown for once. */
+export function flowing(wide: number, seed: number, what: number): (x: number, y: number) => number {
+  const known: number[][][] = [[], []], last = [NaN, NaN, 0, 0, 0, 0, NaN, NaN, 0, 0, 0, 0]; // the square that was asked for last, for each of the two
+  return (x, y) => {
+    let sum = 0;
+    for (let i = 0; i < 2; i++) {
+      const [k, much] = FINE[i], u = (x * k) / wide, v = (y * k) / wide, a = Math.floor(u), b = Math.floor(v), s = ease(u - a), t = ease(v - b), n = i * 6;
+      if (last[n] !== a || last[n + 1] !== b) {
+        const at = (a: number, b: number) => { return ((known[i][b] ??= [])[a] ??= dice(a, b, seed, what + k * 50)); };
+        (last[n] = a), (last[n + 1] = b), (last[n + 2] = at(a, b)), (last[n + 3] = at(a + 1, b)), (last[n + 4] = at(a, b + 1)), (last[n + 5] = at(a + 1, b + 1));
+      }
+      const top = last[n + 2] + (last[n + 3] - last[n + 2]) * s, low = last[n + 4] + (last[n + 5] - last[n + 4]) * s;
+      sum += much * (top + (low - top) * t);
+    }
+    return sum;
+  };
 }
+/** The same for one place. */
+export const flow = (x: number, y: number, wide: number, seed: number, what: number) => flowing(wide, seed, what)(x, y);
 
 const PART = 6000; // tiles between two moments when the work can wait
 export const FOUR = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
@@ -132,13 +142,14 @@ export function* shapeLand(ask: Ask): Slices<Land> {
   const blend = Math.max(2, Math.min(9, deepest * 0.7));
   const rim = near ? fixed.filter((k) => { const x = k % w, y = (k - x) / w; return !ask.water[k] && FOUR.some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h && free[at(x + dx, y + dy)]); }).map((k) => ask.height[k]).sort((a, b) => a - b) : [];
   const base = rim.length * 4 > w + h ? rim[rim.length >> 1] : 0; // an area lies as high as the land round it; a whole level begins at the bottom
+  const high = flowing(scale, seed, 1);
   for (let y = 0; y < h; y++) {
     if (y % 32 === 31) yield;
     for (let x = 0; x < w; x++) {
       const k = at(x, y);
       if (!free[k]) { want[k] = ask.height[k]; continue; }
       // High land lies up the screen, where it hides nothing and its stairs face the viewer.
-      const tilt = (0.5 - (x + y) / (w + h)) * 0.42, v = base - 0.3 + steps * clamp((flow(x, y, scale, seed, 1) - 0.34) / 0.42 + tilt, 0, 1);
+      const tilt = (0.5 - (x + y) / (w + h)) * 0.42, v = base - 0.3 + steps * clamp((high(x, y) - 0.34) / 0.42 + tilt, 0, 1);
       want[k] = near ? ask.height[near.whose[k]] + (v - ask.height[near.whose[k]]) * ease(Math.min(1, near.far[k] / blend)) : v;
     }
   }
@@ -162,13 +173,14 @@ export function* shapeLand(ask: Ask): Slices<Land> {
   // ---------- water ----------
   const water = new Uint8Array(size), level = new Float32Array(size), river: River[] = [], half = 1 + relief.water / 50; // 3 to 7 tiles wide
   for (let k = 0; k < size; k++) if (ask.water[k] && !free[k]) (water[k] = 1), (level[k] = ask.height[k]);
-  const wild = (k: number, what: number) => flow(k % w, Math.floor(k / w), 7, seed, what);
+  const wilds = new Map<number, ReturnType<typeof flowing>>(), wild = (k: number, what: number) => { let f = wilds.get(what); if (!f) wilds.set(what, (f = flowing(7, seed, what))); return f(k % w, Math.floor(k / w)); };
   /** Closed to water: what stays, and room round what stands there. */
   const shut = (k: number, room: number) => !free[k] || (!!near && near.far[k] <= Math.min(room, blend)) || (!!byPad && byPad[k] <= room);
   const taken: number[] = [];
   function* run(from: number, to: (k: number) => boolean, half: number, begin: number, end?: number): Slices<boolean> {
     const beside = taken.length ? (yield* spread(w, h, taken, 12)).far : undefined, ends = new Set([from]);
-    const way = yield* route(w, h, from, to, (k) => (to(k) ? 1 : !free[k] || (byPad && byPad[k] <= half + 1) ? -1 : 1 + 9 * wild(k, 4) ** 2 + 0.8 * Math.max(0, want[k]) + (beside && beside[k] < 12 ? 40 : 0) + (near && near.far[k] <= half + 1 && !ends.has(k) ? 6 : 0)));
+    const costs = new Float64Array(size), costOf = (k: number) => (to(k) ? 1 : !free[k] || (byPad && byPad[k] <= half + 1) ? -1 : 1 + 9 * wild(k, 4) ** 2 + 0.8 * Math.max(0, want[k]) + (beside && beside[k] < 12 ? 40 : 0) + (near && near.far[k] <= half + 1 && !ends.has(k) ? 6 : 0));
+    const way = yield* route(w, h, from, to, (k) => (costs[k] ||= costOf(k))); // asked for from every side
     if (way.length < 6) return false;
     // It never climbs. A fall faces the viewer: down the screen, to the south or the east, on a straight stretch.
     const levels: number[] = [], straight = (i: number) => { const d = way[i + 1] - way[i]; if (d !== w && d !== 1) return false; for (let n = -3; n < 4; n++) if (way[i + n + 1] - way[i + n] !== d) return false; return true; };
@@ -243,9 +255,10 @@ export function* shapeLand(ask: Ask): Slices<Land> {
   const wet: number[] = [];
   for (let k = 0; k < size; k++) if (water[k]) wet.push(k);
   const { far: shore, whose } = wet.length ? yield* spread(w, h, wet) : { far: new Uint8Array(size).fill(255), whose: new Int32Array(size) };
+  const banks = flowing(6, seed, 16);
   if (wet.length) for (let k = 0; k < size; k++) {
     if (!free[k] || pads[k] || shore[k] > 40) continue;
-    const of = level[whose[k]], d = shore[k] - 2 - 1.6 * flow(k % w, Math.floor(k / w), 6, seed, 16);
+    const of = level[whose[k]], d = shore[k] - 2 - 1.6 * banks(k % w, Math.floor(k / w));
     want[k] = d <= 0 ? of : Math.max(Math.min(want[k], of + 0.45 + d / 3.4), shore[k] < 6 ? of : 0);
   }
 

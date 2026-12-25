@@ -39,7 +39,7 @@ Nothing that runs in a frame or a stroke may go through the whole level, which c
 - **Hits:** chosen shortcuts live under `localStorage` key `crazy-squad/editor-keys`, by the names in `LIST` (`shortcuts.ts`), also in the Mac app. Renaming a shortcut there forgets the keys chosen for it.
 - **Hits:** the Mac app's menus (`appMenu.ts`) use the same names, and `fromMenu` in `main.ts` does what is chosen there.
 - **Hits:** a new thing to place needs a home in `homeOf` (`tools.ts`), search words in `WORDS` (`find.ts`), its kind in `chipsOf` (`palette.ts`), and a line in `hasOffset` (`src/world/offGrid.ts`) if it can stand off the grid.
-- **Hits:** speed on big levels, if something new loops over all of `things` or `tiles` in `render` or a stroke. Use `scene().places` or `tilesIn` (`src/world/near.ts`). Try it with `npm run speed` in `desktop/`, on a Mac. Measured in [painterly-twilight.md](../../../docs/painterly-twilight.md).
+- **Hits:** speed on big levels, if something new loops over all of `things` or `tiles` in `render` or a stroke. Use `scene().places`, `src/editor/nearby.ts` or `tilesIn` (`src/world/near.ts`), and `src/editor/kept.ts` for what is drawn over the level. Try it with `npm run speed` in `desktop/`, on a Mac. Measured in [painterly-twilight.md](../../../docs/painterly-twilight.md).
 - **Does not hit:** the game. It never loads anything from `src/editor/`.
 
 ## Surfaces

@@ -8,9 +8,10 @@ import { writePlant } from '../world/plants';
 import { relink } from '../world/story';
 import { isAir } from '../world/painterly/air';
 import { isFlora } from '../world/painterly/pack';
+import { about, Nearby } from './nearby';
 import type { Piece } from '../world/tileLook';
 import { offOf } from '../world/offGrid';
-import { blocked, makeRoom, ONLY_ONE, tidyStairs, type Cell } from './edit';
+import { blocked, makesRoom, ONLY_ONE, tidyStairs, type Cell } from './edit';
 
 /** Tiles from (x, y), `w` by `h` of them. */
 export interface Area { x: number; y: number; w: number; h: number }
@@ -22,7 +23,8 @@ export const between = (a: Cell, b: Cell): Area => ({ x: Math.min(a.x, b.x), y: 
 const inside = (a: Area, x: number, y: number) => x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h;
 const tilesOf = (t: Thing, a: Area) => footprint(t).filter(([x, y]) => inside(a, x, y)).length;
 /** The things that stand wholly inside an area and can be copied. */
-export const thingsIn = (l: Level, a: Area) => l.things.filter((t) => t.kind !== 'start' && tilesOf(t, a) === footprint(t).length);
+const near = (things: readonly Thing[], a: Area) => about(things, a.x, a.y, a.x + a.w - 1, a.y + a.h - 1);
+export const thingsIn = (l: Level, a: Area) => near(l.things, a).filter((t) => t.kind !== 'start' && tilesOf(t, a) === footprint(t).length);
 
 /** Copies an area. A copy stands on its own: what its things point at comes along, or is let go if it was outside. */
 export function take(l: Level, a: Area, name = 'Copy'): Stamp {
@@ -80,8 +82,8 @@ export function landing(l: Level, s: Stamp, at: Cell): Area {
 export function cantStamp(l: Level, s: Stamp, a: Area, ground: boolean): string | undefined {
   if ((s.look === 'painterly') !== (l.look === 'painterly')) return 'This copy is from a level with other art';
   if (a.w > l.grid.w || a.h > l.grid.h) return 'It is bigger than this level';
-  if (!ground) return s.things.some((t) => fits(l, t, a)) ? undefined : 'Nothing in it fits here';
-  for (const t of l.things) {
+  if (!ground) { const beside = new Nearby(near(l.things, a)); return s.things.some((t) => fits(l, beside, t, a)) ? undefined : 'Nothing in it fits here'; }
+  for (const t of near(l.things, a)) {
     const n = tilesOf(t, a);
     if (isAir(t.kind)) continue;
     if (t.kind !== 'start' && n && n < footprint(t).length) return `The ${t.kind} is in the way`;
@@ -92,7 +94,7 @@ export function cantStamp(l: Level, s: Stamp, a: Area, ground: boolean): string 
 }
 /** What there is only one of isn't moved by a copy. */
 const isSpare = (l: Level, t: Thing) => ONLY_ONE.includes(t.kind) && l.things.some((o) => o.kind === t.kind);
-const fits = (l: Level, t: Thing, a: Area) => !isSpare(l, t) && !blocked(l, t.kind, a.x + t.x, a.y + t.y, undefined, offOf(t));
+const fits = (l: Level, beside: Nearby, t: Thing, a: Area) => !isSpare(l, t) && !blocked({ ...l, things: beside.near({ ...t, x: a.x + t.x, y: a.y + t.y }) }, t.kind, a.x + t.x, a.y + t.y, undefined, offOf(t));
 
 /** The height most of these tiles have. */
 function level(heights: number[]): number {
@@ -107,19 +109,21 @@ export function stamp(l: Level, s: Stamp, a: Area, ground: boolean): Thing[] | u
   // New ids are higher than any there was, so nothing that pointed at what is replaced points at the copy.
   const top = l.things.reduce((n, t) => Math.max(n, t.id ?? 0), 0), ids = new Map(s.things.flatMap((t) => (t.id === undefined ? [] : [t.id])).map((id, i) => [id, top + 1 + i]));
   if (ground) {
-    l.things = l.things.filter((t) => t.kind === 'start' || !tilesOf(t, a));
+    const gone = new Set(near(l.things, a).filter((t) => t.kind !== 'start' && tilesOf(t, a)));
+    l.things = l.things.filter((t) => !gone.has(t));
     lay(l.grid, s.grid, a);
   }
-  const put: Thing[] = [];
+  const put: Thing[] = [], beside = new Nearby(near(l.things, a)), small = new Set<Thing>();
   for (const old of s.things) {
-    if (!fits(l, old, a) && (!ground || isSpare(l, old))) continue;
+    if (!fits(l, beside, old, a) && (!ground || isSpare(l, old))) continue;
     const t = structuredClone(old);
     (t.x += a.x), (t.y += a.y);
     if (old.id !== undefined) t.id = ids.get(old.id);
-    l.things.push(t);
-    if (!ground) makeRoom(l, t);
+    if (!ground) for (const o of makesRoom(beside.near(t), t)) small.add(o), beside.delete(o);
+    l.things.push(t), beside.add(t);
     put.push(t);
   }
+  if (small.size) l.things = l.things.filter((t) => !small.has(t));
   const there = new Set(put.map((t) => t.id));
   for (const t of put) relink(t, (id) => { const now = ids.get(id); return there.has(now) ? now : undefined; }, (c) => ({ x: c.x + a.x, y: c.y + a.y }));
   return put;
@@ -131,7 +135,8 @@ function lay(g: IsoGrid, s: IsoGrid, a: Area) {
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) from.push(tileAt(s, x, y)!.h), to.push(tileAt(g, a.x + x, a.y + y)!.h);
   const up = Math.max(-from.reduce((a, b) => Math.min(a, b)), Math.min(MAX_HEIGHT - from.reduce((a, b) => Math.max(a, b)), level(to) - level(from)));
   if (g.soil && s.soil) for (let y = 0; y <= a.h; y++) for (let x = 0; x <= a.w; x++) g.soil[(a.y + y) * (g.w + 1) + a.x + x] = s.soil[y * (s.w + 1) + x];
-  const had = g.tiles.map((t) => !!t.path);
+  const had = new Map<number, boolean>();
+  for (let y = a.y; y <= Math.min(g.h - 1, a.y + a.h); y++) for (let x = a.x; x <= Math.min(g.w - 1, a.x + a.w); x++) had.set(y * g.w + x, !!g.tiles[y * g.w + x].path);
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) { const t = tileAt(s, x, y)!; g.tiles[(a.y + y) * g.w + a.x + x] = { ...t, h: t.h + up }; }
   // On its rim, paths from both sides stay, so they join. Not where there is water now.
   for (let y = 0; y <= a.h; y++) for (let x = 0; x <= a.w; x++) {
@@ -139,15 +144,16 @@ function lay(g: IsoGrid, s: IsoGrid, a: Area) {
     const i = (a.y + y) * g.w + a.x + x, t = tileAt(g, a.x + x, a.y + y);
     if (!t) continue;
     const wet = [[0, 0], [-1, 0], [0, -1], [-1, -1]].some(([dx, dy]) => x + dx >= 0 && y + dy >= 0 && x + dx < a.w && y + dy < a.h && tileAt(s, x + dx, y + dy)!.water);
-    if (tileAt(s, x, y)!.path || (had[i] && !wet)) t.path = true;
+    if (tileAt(s, x, y)!.path || (had.get(i) && !wet)) t.path = true;
     else { delete t.path; if (t.floor === 'earth') delete t.floor; }
   }
-  tidyStairs(g);
+  tidyStairs(g, Array.from({ length: a.w * a.h }, (_, i) => ({ x: a.x + (i % a.w), y: a.y + Math.floor(i / a.w) })));
 }
 
-/** The level as it would be with the stamp down, to show before the click. The level itself is left alone. */
+/** The level as it would be with the stamp down, to show before the click. The level itself is left alone: what the stamp changes is copied first, and the rest is shared with it. */
 export function preview(l: Level, s: Stamp, a: Area, ground: boolean): Level | undefined {
-  const next = { ...l, grid: { ...l.grid, tiles: l.grid.tiles.map((t) => ({ ...t })), ...(l.grid.soil ? { soil: [...l.grid.soil] } : {}) }, things: structuredClone(l.things) };
+  const next = { ...l, grid: { ...l.grid, tiles: l.grid.tiles.slice(), ...(l.grid.soil ? { soil: l.grid.soil.slice() } : {}) }, things: l.things.slice() }, { w, h, tiles } = next.grid;
+  for (let y = a.y; y <= Math.min(h - 1, a.y + a.h); y++) for (let x = a.x; x <= Math.min(w - 1, a.x + a.w); x++) tiles[y * w + x] = { ...tiles[y * w + x] };
   return stamp(next, s, a, ground) && next;
 }
 

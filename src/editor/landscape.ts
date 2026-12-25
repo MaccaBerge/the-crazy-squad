@@ -14,7 +14,7 @@ import { newSoil } from '../world/painterly/soil';
 import { isBlock } from '../world/secrets';
 import { joinUp, places } from './links';
 import { plantSteps } from './nature';
-import { dice, flow, FOUR, route, shapeLand, spread } from './terrain';
+import { dice, flow, flowing, FOUR, route, shapeLand, spread } from './terrain';
 
 /** What each kind of landscape is made of. The three first are the sliders, 0 to 100. */
 export const KINDS = {
@@ -114,9 +114,11 @@ export function* landSteps(l: Level, look: LandLook, cells?: ReadonlySet<number>
       for (const r of [1, 0]) { for (let k = 0; k < size; k++) if (far[k] > 0 && margin(k, Math.min(3, Math.floor(Math.min(w, h) / 8))) && roomy(k, r)) spots.push(k); if (spots.length) break; }
       // Far to walk, but not just across the river either.
       const score = (k: number) => far[k] + 2 * Math.hypot((k % w) - (from % w), Math.floor(k / w) - Math.floor(from / w));
-      const scores = new Map(spots.map((k) => [k, score(k)]));
-      spots.sort((a, b) => scores.get(b)! - scores.get(a)! || a - b);
-      return spots[Math.floor(dice(what, 1, seed, 60) * Math.min(spots.length, Math.max(1, spots.length * 0.04)))] ?? from;
+      if (!spots.length) return from;
+      // The one at this place in a line from the best score to the least, without putting a hundred thousand of them in line.
+      const place = Math.floor(dice(what, 1, seed, 60) * Math.min(spots.length, Math.max(1, spots.length * 0.04))), scores = Float64Array.from(spots, score), is = scores.slice().sort()[spots.length - 1 - place];
+      let before = place - scores.reduce((n, s) => n + (s > is ? 1 : 0), 0);
+      return spots.find((_, i) => scores[i] === is && before-- === 0)!;
     };
     const a = yield* furthest(begin, 1), b = yield* furthest(a, 2), low = tiles[a].h < tiles[b].h || (tiles[a].h === tiles[b].h && a > b), [from, to] = low ? [a, b] : [b, a]; // up the hill, as a story goes
     const { dx: _, dy: __, ...start } = spawn ?? { kind: 'start' as const, x: 0, y: 0 };
@@ -142,8 +144,10 @@ export function* landSteps(l: Level, look: LandLook, cells?: ReadonlySet<number>
   const trail = new Uint8Array(size);
   if (look.trails && of[first] === main) {
     const cliff = (k: number) => { const x = k % w, y = (k - x) / w; return FOUR.some(([dx, dy]) => { const n = tileAt(grid, x + dx, y + dy); return !n || n.water || n.h !== tiles[k].h; }); };
+    const wind = flowing(5, seed, 70), costs = new Float64Array(size); // of each tile, worked out when someone comes by
+    const costOf = (n: number) => (costs[n] ||= 1 + 9 * wind(n % w, Math.floor(n / w)) ** 2 + (tiles[n].ramp || tiles[n].ground === 'bridge' ? 0 : cliff(n) ? 2.5 : 0));
     const lead = function* (from: number, to: (k: number) => boolean): Slices<void> {
-      for (const k of yield* route(w, h, from, to, (n, k) => { const x = k % w, y = (k - x) / w, a = n % w, b = (n - a) / w; if (of[n] !== main || !passable(grid, x, y, a, b)) return -1; return trail[n] ? 0.25 : 1 + 9 * flow(a, b, 5, seed, 70) ** 2 + (tiles[n].ramp || tiles[n].ground === 'bridge' ? 0 : cliff(n) ? 2.5 : 0); })) trail[k] = 1;
+      for (const k of yield* route(w, h, from, to, (n, k) => { const x = k % w, y = (k - x) / w, a = n % w, b = (n - a) / w; if (of[n] !== main || !passable(grid, x, y, a, b)) return -1; return trail[n] ? 0.25 : costOf(n); })) trail[k] = 1;
     };
     for (const g of goals) if (of[g] === main) yield* lead(first, (k) => k === g);
     trail[first] = 1;
@@ -162,13 +166,13 @@ export function* landSteps(l: Level, look: LandLook, cells?: ReadonlySet<number>
     if (trail[k]) marks.push(k);
   }
   const toCliff = (yield* spread(w, h, cliffs, 4)).far, toWater = (yield* spread(w, h, wet, 4)).far, peak = tiles.reduce((n, t) => Math.max(n, t.h), 0);
-  const deep = 0.72 - look.trees * 0.0042;
+  const deep = 0.72 - look.trees * 0.0042, forests = flowing(8, seed, 80), stones = flowing(5, seed, 81), damps = flowing(4, seed, 82);
   for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) {
     // A corner belongs to the four tiles round it. One that stays keeps its corners.
     let far = 9, water = 9, up = 0, open = 0, n = 0, ours = true;
     for (const [a, b] of [[x, y], [x - 1, y], [x, y - 1], [x - 1, y - 1]]) { if (!inside(a, b)) continue; const k = b * w + a; if (!free[k]) ours = false; (far = Math.min(far, toCliff[k])), (water = Math.min(water, toWater[k])), (up = Math.max(up, tiles[k].h)), (open += glade[k]), n++; }
     if (!ours) continue;
-    const forest = flow(x, y, 8, seed, 80), stony = flow(x, y, 5, seed, 81), damp = flow(x, y, 4, seed, 82);
+    const forest = forests(x, y), stony = stones(x, y), damp = damps(x, y);
     lay(x, y, water === 0 || (water === 1 && damp > 0.42) || (water === 2 && damp > 0.62) ? 5 : (far <= 1 && stony > 0.78 - 0.5 * kind.rock) || (peak > 1 && up === peak && stony > 0.8 - 0.35 * kind.rock) || stony > 0.98 - 0.36 * kind.rock ? 4 : open * 2 > n ? 0 : forest > deep ? 1 : 0);
   }
   yield;

@@ -2,12 +2,13 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, STEP, tileAt } from '../world/iso';
-import { tilesIn } from '../world/near';
+import { project, STEP, tileAt, type IsoGrid } from '../world/iso';
+import { tilesIn, type Rect } from '../world/near';
 import type { Level, Thing } from '../world/levelFile';
 import type { Spot, Stop, Way, Why } from '../world/way';
-import { linesIn, linesOf, partOf, type Lines } from './blockLines';
+import { Lines, linesIn } from './blockLines';
 import type { Camera } from './camera';
+import { mix, type Corner, type Kept, type Overlay } from './kept';
 
 /** What a stop is called on the level, and what the builder can do about it. */
 const WORDS: Record<Why, [string, string]> = {
@@ -36,45 +37,70 @@ export const stopAt = (way: Way, x: number, y: number, home?: Thing) => way.stop
 
 const GREEN = '#7fd05a', AMBER = '#ffb13d', RED = '#ff6a55', DARK = '#241520';
 
-const known = new WeakMap<Way, Map<Thing | undefined, Lines>>(); // a changed level is checked anew
+const AT = { here: 1, ends: 2, closed: 0 } as const;
+/** Where the squad can walk, tile by tile, and the room things take on the ground. */
+export class Walks implements Overlay {
+  readonly name = 'way';
+  private readonly lines: Lines;
 
-export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home: Thing | undefined, origin: Vec, { scale: s, dpr, w: wide, h: high }: Camera) {
-  const { grid: g } = l, here = new Path2D(), ends = new Path2D(), rim = new Path2D(), edge = new Path2D();
+  constructor(private readonly way: Way, private readonly l: Level, private readonly home: Thing | undefined) {
+    this.lines = new Lines(l, home ? l.things.filter((o) => o.kind === 'lantern' || o.kind === 'campfire' || o.kind === 'chest') : way.solid);
+  }
+  more() { return 2; }
+  mark(part: Rect, scale: number) {
+    const { way, l: { grid: g }, home } = this;
+    let n = 5381, any = 0;
+    // The tiles round it count too: whether there is a line goes by the next one.
+    tilesIn(g, { left: part.left - TILE, top: part.top - TILE, right: part.right + TILE, bottom: part.bottom + TILE }, (x, y) => { const t = g.tiles[y * g.w + x], r = AT[way.reach(x, y, home)]; (any |= r), (n = mix(n, 16 + t.h * 4 + r + (t.ramp === 'N' ? 32 : t.ramp ? 64 : 0))); });
+    const lines = scale >= 0.4 ? this.lines.mark(part) : 7;
+    return any || lines !== 7 ? mix(n, lines) || 1 : 0;
+  }
+  paint(ctx: CanvasRenderingContext2D, part: Rect, { left, top, scale: s, dpr }: Corner) {
+    const { way, l: { grid: g }, home } = this, faces = [new Path2D(), new Path2D()], rims = [new Path2D(), new Path2D()];
+    const at = (x: number, y: number, z: number): readonly [number, number] => { const p = project(x, y, z); return [p.x * s - left, p.y * s - top]; };
+    const tile = (x: number, y: number, h: number) => at(x * TILE, y * TILE, h * STEP);
+    // Tiles side by side at one height are one long face: much quicker from far away.
+    let from = 0, to = -1, row = 0, high = 0, kind = 0;
+    const face = () => { if (to >= from) quad(faces[kind - 1], [tile(from, row, high), tile(to + 1, row, high), tile(to + 1, row + 1, high), tile(from, row + 1, high)]); to = from - 1; };
+    tilesIn(g, part, (x, y) => {
+      const r = way.reach(x, y, home), k = AT[r], t = g.tiles[y * g.w + x];
+      if (to >= from && (!k || k !== kind || y !== row || x !== to + 1 || t.h !== high || t.ramp)) face();
+      if (!k) return;
+      if (t.ramp) quad(faces[k - 1], corners(g, x, y, tile));
+      else if (to >= from) to = x;
+      else (from = to = x), (row = y), (high = t.h), (kind = k);
+      if (s < 0.4) return; // from far out lines would hide what they go round
+      let c: ReturnType<typeof corners> | undefined;
+      for (let i = 0; i < 4; i++) if (way.reach(x + SIDES[i][0], y + SIDES[i][1], home) !== r) (c ??= corners(g, x, y, tile)), rims[k - 1].moveTo(...c[i]), rims[k - 1].lineTo(...c[(i + 1) % 4]);
+    });
+    face();
+    (ctx.fillStyle = `${GREEN}48`), ctx.fill(faces[0]);
+    (ctx.fillStyle = `${AMBER}58`), ctx.fill(faces[1]);
+    if (s < 0.4) return;
+    ctx.lineWidth = 1.5 * dpr;
+    (ctx.strokeStyle = `${AMBER}b0`), ctx.stroke(rims[1]);
+    (ctx.strokeStyle = `${GREEN}b0`), ctx.stroke(rims[0]);
+    // How much room things take on the ground, as in the game (fitsFeet).
+    const all = linesIn(this.lines, part, at);
+    (ctx.fillStyle = `${DARK}a0`), ctx.fill(all), (ctx.strokeStyle = '#ffffff90'), ctx.stroke(all);
+  }
+}
+const SIDES = [[0, -1], [1, 0], [0, 1], [-1, 0]] as const;
+type Pt = readonly [number, number];
+const quad = (to: Path2D, c: readonly Pt[]) => { c.forEach((p, i) => (i ? to.lineTo(...p) : to.moveTo(...p))); to.closePath(); };
+/** The corners of a tile's top, on the slope if it is stairs. */
+function corners(g: IsoGrid, x: number, y: number, at: (x: number, y: number, h: number) => Pt) {
+  const t = tileAt(g, x, y)!, up = (side: string) => t.h + (t.ramp && side.includes(t.ramp) ? 1 : 0);
+  return [at(x, y, up('NW')), at(x + 1, y, up('NE')), at(x + 1, y + 1, up('SE')), at(x, y + 1, up('SW'))] as const;
+}
+
+let last: Walks | undefined, lastOf: readonly unknown[] = [];
+/** Draws it over the level. `version`: of the level, which can be newer than the way. True while there is more to draw. */
+export function drawWay(ctx: CanvasRenderingContext2D, kept: Kept, way: Way, l: Level, home: Thing | undefined, version: number, origin: Vec, cam: Camera, moving: boolean): boolean {
+  const { grid: g } = l, { scale: s, dpr } = cam, of = [way, l, g, home];
+  if (!last || of.some((v, i) => v !== lastOf[i])) (last = new Walks(way, l, home)), (lastOf = of);
+  const more = kept.draw(ctx, last, [last, version], g, origin, cam, moving);
   const at = (x: number, y: number, z: number) => { const p = project(x * TILE, y * TILE, z * STEP); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
-  /** The corners of a tile's top, on the slope if it is stairs. */
-  const corners = (x: number, y: number) => {
-    const t = tileAt(g, x, y)!, up = (side: string) => t.h + (t.ramp && side.includes(t.ramp) ? 1 : 0);
-    return [at(x, y, up('NW')), at(x + 1, y, up('NE')), at(x + 1, y + 1, up('SE')), at(x, y + 1, up('SW'))];
-  };
-  const face = (to: Path2D, c: readonly (readonly [number, number])[]) => { c.forEach((p, i) => (i ? to.lineTo(...p) : to.moveTo(...p))); to.closePath(); };
-  const part = partOf(origin, s, wide, high), seen = (x: number, y: number) => x > -60 && y > -60 && x < wide + 60 && y < high + 60;
-  // From far out only every few tiles are asked, and each stands for those round it.
-  const step = s >= 0.4 ? 1 : 2 ** Math.ceil(Math.log2(0.4 / s));
-  if (step > 1) for (let y = 0; y < g.h; y += step) for (let x = 0; x < g.w; x += step) {
-    const r = way.reach(x, y, home), h = tileAt(g, x, y)!.h;
-    if (r !== 'closed' && seen(...at(x, y, h))) face(r === 'here' ? here : ends, [at(x, y, h), at(x + step, y, h), at(x + step, y + step, h), at(x, y + step, h)]);
-  }
-  else tilesIn(g, part, (x, y) => {
-    const r = way.reach(x, y, home);
-    if (r === 'closed') return;
-    const c = corners(x, y);
-    face(r === 'here' ? here : ends, c);
-    const line = r === 'here' ? rim : edge;
-    [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => { if (way.reach(x + dx, y + dy, home) !== r) line.moveTo(...c[i]), line.lineTo(...c[(i + 1) % 4]); });
-  });
-  (ctx.fillStyle = `${GREEN}48`), ctx.fill(here);
-  (ctx.fillStyle = `${AMBER}58`), ctx.fill(ends);
-  ctx.lineWidth = 1.5 * dpr;
-  (ctx.strokeStyle = `${AMBER}b0`), ctx.stroke(edge);
-  (ctx.strokeStyle = `${GREEN}b0`), ctx.stroke(rim);
-
-  // How much room things take on the ground, as in the game (fitsFeet).
-  if (s >= 0.4) {
-    let lines = known.get(way)?.get(home);
-    if (!lines) known.set(way, (known.get(way) ?? new Map()).set(home, (lines = linesOf(l, home ? l.things.filter((o) => o.kind === 'lantern' || o.kind === 'campfire' || o.kind === 'chest') : way.solid))));
-    const all = linesIn(lines, part, (x, y, z) => at(x / TILE, y / TILE, z / STEP));
-    (ctx.lineWidth = 1.5 * dpr), (ctx.fillStyle = `${DARK}a0`), ctx.fill(all), (ctx.strokeStyle = '#ffffff90'), ctx.stroke(all);
-  }
 
   const mine = (p: Spot) => p.home === home, middle = (p: Spot) => { const t = tileAt(g, p.x, p.y)!; return at(p.x + 0.5, p.y + 0.5, t.h + (t.ramp ? 0.5 : 0)); };
   const line = new Path2D();
@@ -87,7 +113,7 @@ export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home:
     const spots = stop.spots.filter((p) => mine(p) && tileAt(g, p.x, p.y));
     if (!spots.length) continue;
     const red = new Path2D();
-    for (const p of spots) face(red, corners(p.x, p.y));
+    for (const p of spots) quad(red, corners(g, p.x, p.y, at));
     (ctx.fillStyle = `${RED}a0`), ctx.fill(red);
     for (const [colour, width] of [[DARK, 5], [RED, 2.5]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * dpr), ctx.stroke(red);
     // Its name on a sign, so it is found from far out too.
@@ -99,6 +125,7 @@ export function drawWay(ctx: CanvasRenderingContext2D, way: Way, l: Level, home:
     (ctx.fillStyle = RED), ctx.fill();
     (ctx.fillStyle = DARK), ctx.fillText(text, x, top + 16.5 * dpr);
   }
+  return more;
 }
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);

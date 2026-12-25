@@ -201,6 +201,20 @@ Before, the smallest zoom held 47 frames a second just after opening, with one f
 
 The processor draws the squares, not the graphics card: with thousands of small shapes sent to the card, the editor once stood still for most of a second, in one run of three.
 
+**Building in the editor, on a Mac** (2026-12-25, the same MacBook, on battery, `npx electron review/mac.mjs way land copy random` in `desktop/`, one run before and one after). These went through the whole level in a frame or a stroke, and now look only at what is near or in view. Thick forest, but Highlands for the first two at 512.
+
+| | 128 before | 128 after | 512 before | 512 after |
+|---|---|---|---|---|
+| Where the squad can walk, moving at 0.3×, a second | 2 | 60 | 0 | 60 |
+| What blocks, moving at 0.5×, a second | 60 | 60 | 1 | 59 |
+| 24 × 24 copied tiles in the hand, ms for each tile moved | 615 | 17 to 23 | 11,600 | 20 to 69 |
+| 100 things duplicated, ms | 318 | 56 | 5,391 | 123 |
+| Everything chosen, ms a picture | 125 to 202 | 17 to 35 | 2,199 to 2,820 | 13 to 25 |
+| Painting water, 5 wide, 0.5× and 2×, a second | 31 and 36 | 59 and 57 | 2 and 4 | 27 and 34 |
+| Four random landscapes, s | 1.2 | 1.1 | 7.8 | 6.3 |
+
+Left at 512 × 512: strokes hold 27 to 56 a second, saving stops for about 0.1 s, and the view moved at 13 a second in the first second after a hilly level opened.
+
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
 | Lamps | Frames a second | Processor | Graphics card |

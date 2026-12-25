@@ -4,12 +4,13 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, surfaceZ, tileAt } from '../world/iso';
-import { footprint, isWide, type Level, type Thing } from '../world/levelFile';
+import { footprint, type Level, type Thing } from '../world/levelFile';
 import { isLoose, spotOf } from '../world/offGrid';
 import { relink, twin } from '../world/story';
 import { take, type Stamp } from './area';
 import { footOf } from '../world/way';
 import { blocked, gridSpot, ONLY_ONE, shift, stand } from './edit';
+import { aboutAll, Nearby } from './nearby';
 
 /** A thing that is moved, and as it was before. */
 export interface Moved { t: Thing; was: Thing }
@@ -24,34 +25,22 @@ export function caughtIn(l: Level, among: Iterable<Thing>, a: Vec, b: Vec): Thin
 export const canCopy = (t: Thing) => !ONLY_ONE.includes(t.kind);
 /** Copies where the originals stand, not in the level yet. What they point at among themselves are the copies. */
 export function copiesOf(l: Level, all: Iterable<Thing>): Thing[] {
-  const made: Thing[] = [], ids = new Map<number, number>();
-  for (const t of all) if (canCopy(t)) { const c = twin([...l.things, ...made], t, t.x, t.y); delete c.made; made.push(c); if (t.id !== undefined && c.id !== undefined) ids.set(t.id, c.id); }
+  const made: Thing[] = [], there = l.things.slice(), ids = new Map<number, number>();
+  for (const t of all) if (canCopy(t)) { const c = twin(there, t, t.x, t.y); delete c.made; made.push(c), there.push(c); if (t.id !== undefined && c.id !== undefined) ids.set(t.id, c.id); }
   for (const t of made) relink(t, (id) => ids.get(id) ?? id, (c) => c);
   return made;
-}
-
-const isBig = (t: Thing) => isWide(t.kind) || footprint(t).length > 1;
-/** The things that can be in the way at a tile: big ones wherever they are, the rest when they are close. In a forest that saves most of the work. */
-function others(l: Level, them: ReadonlySet<Thing>) {
-  const rest = l.things.filter((t) => !them.has(t)), big = rest.filter(isBig), on = new Map<number, Thing[]>(), key = (x: number, y: number) => y * l.grid.w + x;
-  for (const t of rest) if (!isBig(t)) { const k = key(t.x, t.y), all = on.get(k); if (all) all.push(t); else on.set(k, [t]); }
-  return (t: Thing, { x, y }: { x: number; y: number }) => {
-    if (isBig(t)) return rest;
-    const near = [...big];
-    for (let j = y - 2; j <= y + 2; j++) for (let i = x - 2; i <= x + 2; i++) if (i >= 0 && i < l.grid.w) near.push(...(on.get(key(i, j)) ?? []));
-    return near;
-  };
 }
 
 /**
  * Moves them all this far from where they were, in world px, or none of them. Says why not. When one of them keeps to the
  * grid they all go by whole tiles, so they stay as they are to each other. `along`: the tiles they point at move too.
+ * `beside`: the others, when it is tried many times.
  */
-export function moveGroup(l: Level, all: readonly Moved[], by: Vec, along = false): string | undefined {
+export function moveGroup(l: Level, all: readonly Moved[], by: Vec, along = false, beside?: Nearby): string | undefined {
   const step = all.every(({ was }) => isLoose(was.kind)) ? 1 : TILE, dx = Math.round(by.x / step) * step, dy = Math.round(by.y / step) * step, them = new Set(all.map(({ t }) => t));
-  const beside = others(l, them);
   const to = all.map(({ was }) => { const s = spotOf(was); return isLoose(was.kind) ? gridSpot(s.x + dx, s.y + dy) : { x: was.x + dx / TILE, y: was.y + dy / TILE, off: { x: 0, y: 0 } }; });
-  for (const [i, { was }] of all.entries()) { const no = blocked({ ...l, things: beside(was, to[i]) }, was.kind, to[i].x, to[i].y, was, to[i].off); if (no) return no; }
+  beside ??= new Nearby(aboutAll(l.things, to).filter((t) => !them.has(t)));
+  for (const [i, { was }] of all.entries()) { const no = blocked({ ...l, things: beside.near({ ...was, x: to[i].x, y: to[i].y }) }, was.kind, to[i].x, to[i].y, was, to[i].off); if (no) return no; }
   const tx = Math.round(dx / TILE), ty = Math.round(dy / TILE);
   all.forEach(({ t, was }, i) => {
     if (dx || dy) delete t.made;
@@ -70,9 +59,9 @@ export function stampOf(l: Level, all: Iterable<Thing>): Stamp | undefined {
 
 /** Copies on the nearest free spot beside them. They are in the level then. */
 export function copyBeside(l: Level, all: Iterable<Thing>): Thing[] {
-  const made = asMoved(copiesOf(l, all));
-  if (made.length) for (let r = 1; r < 8; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
-    if (Math.max(Math.abs(x), Math.abs(y)) !== r || moveGroup(l, made, { x: x * TILE, y: y * TILE }, true)) continue;
+  const made = asMoved(copiesOf(l, all)), far = 8, beside = new Nearby(aboutAll(l.things, made.flatMap(({ was: { x, y } }) => [{ x: x - far, y: y - far }, { x: x + far, y: y + far }])));
+  if (made.length) for (let r = 1; r < far; r++) for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
+    if (Math.max(Math.abs(x), Math.abs(y)) !== r || moveGroup(l, made, { x: x * TILE, y: y * TILE }, true, beside)) continue;
     const things = made.map(({ t }) => t);
     l.things = l.things.concat(things);
     return things;

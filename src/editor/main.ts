@@ -15,7 +15,7 @@ import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
 import { loadArt, type Art } from './art';
-import { trace } from './blockLines';
+import { partOf, trace } from './blockLines';
 import { Camera, glide, swipe } from './camera';
 import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, type Moved } from './group';
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
@@ -53,7 +53,7 @@ import { PainterlyScreen, Scene, viewOf, withOne } from './painterlyPicture';
 import { FarPicture } from './far';
 import { coloursOf, type Colours } from './small';
 import type { View } from '../world/painterly/stage';
-import { rectAt, tilesIn } from '../world/near';
+import { rectAt, tilesIn, type Rect } from '../world/near';
 import { goOn, type Slices } from '../slices';
 import { isAir } from '../world/painterly/air';
 import { askText, nameOf } from './storyPanel';
@@ -82,6 +82,8 @@ import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey } from './chrome';
 import { levelMenu, sharePanel } from './levelMenu';
 import { Heights } from './heights';
+import { Kept } from './kept';
+import { Chosen, footRings, strokeRings } from './chosen';
 import { hintHtml } from './hint';
 import { keepLately, readLately, used, type Chip } from './palette';
 import { SettingsDialog, type PageId } from './settingsDialog';
@@ -487,6 +489,7 @@ function run(art: Art) {
       const now = looking;
       if (!now) return;
       if (now.version !== doc.version) return (looking = undefined), lookOver();
+      if (making && over !== 'way' && o.side !== 'checks') return void requestAnimationFrame(go); // the ideas for the land come first
       const done = goOn(now.work, 5);
       now.took += 5;
       if (!done) return void requestAnimationFrame(go);
@@ -543,7 +546,10 @@ function run(art: Art) {
   let watched = 0; // when the day began that is being watched
   const hourNow = (now: number) => (o.watching ? (doc.whole.light.time + (now - watched) / 1000) % 24 : undefined);
   /** The signs of placed light and air, which the game doesn't show. */
-  const signs = () => o.mode === 'effects' || o.mode === 'erase' || isAir(picked?.kind) || (o.mode === 'select' && (choosing || drag?.kind === 'band' || [...o.group].some((t) => isAir(t.kind))));
+  const signs = () => o.mode === 'effects' || o.mode === 'erase' || isAir(picked?.kind) || (o.mode === 'select' && (choosing || drag?.kind === 'band' || airy()));
+  /** Whether there is light in the air among what is chosen. Asked for everything that is drawn, so it is not looked up each time. */
+  const airy = () => { const { group } = o; if (group !== aired.of || group.size !== aired.size) aired = { of: group, size: group.size, is: [...group].some((t) => isAir(t.kind)) }; return aired.is; };
+  let aired: { of?: ReadonlySet<Thing>; size: number; is: boolean } = { size: 0, is: false };
   /** Light is being worked on, so it shows, whatever View says. */
   const lit = () => dusk || o.side === 'level' || o.mode === 'effects' || (o.mode === 'build' && isLight(o.thing)) || (!!picked && isPlaced(picked.kind));
   let behindNow: unknown[] = []; // what the Painterly picture behind the tools was last drawn from
@@ -651,12 +657,17 @@ function run(art: Art) {
   }
 
   const WHITE = [255, 255, 255] as const, GOLD = [255, 215, 94] as const, RED = [255, 122, 100] as const, pointed = new Outline(), chosen = new Outline();
-  const heights = new Heights(redraw);
+  const kept = new Kept();
+  let heights: Heights | undefined;
+  // The letters come late, so the numbers are drawn anew.
+  void document.fonts?.load("600 11px 'Figtree Variable'", '0').then(() => { (heights = undefined), kept.forget(), redraw(); });
   function overlay(origin: Vec, shown: Level) {
     const { grid: g, things } = doc.level;
     if (over && (shown === doc.level || nature())) {
-      if (over === 'height' && !doc.home) { if (heights.draw(ctx, g, doc.version, origin, cam, moving())) redraw(); }
-      else { const now = wayNow(); if (over === 'way' || over === 'height' || doc.home) drawWay(ctx, now, doc.level, doc.home, origin, cam); else if (checked) drawCheck(ctx, checked, over, () => (!painterly() ? list() : isFar ? [] : scene().items(viewOf(view, doc.level.grid, origin, cam.scale))), origin, cam); }
+      const now = over === 'height' && !doc.home ? undefined : wayNow(), still = !moving();
+      if (!now) { if (heights?.grid !== g) heights = new Heights(g); if (kept.draw(ctx, heights, [g, doc.version], g, origin, cam, !still)) redraw(); }
+      else if (over === 'way' || over === 'height' || doc.home) { if (drawWay(ctx, kept, now, doc.level, doc.home, doc.version, origin, cam, !still)) redraw(); }
+      else if (checked && drawCheck(ctx, kept, checked, over, () => (!painterly() ? list() : isFar ? [] : scene().items(viewOf(view, doc.level.grid, origin, cam.scale))), origin, cam, !still)) redraw();
     }
     if (shown.room && o.mode === 'ground') g.tiles.forEach((t, i) => t.off && outline(origin, { x: i % g.w, y: Math.floor(i / g.w) }, '#ffffff1c', '', 1));
     const part = { left: -origin.x / cam.scale, top: -origin.y / cam.scale, right: (cam.w - origin.x) / cam.scale, bottom: (cam.h - origin.y) / cam.scale };
@@ -724,17 +735,17 @@ function run(art: Art) {
   }
   /** The line round each of those that are chosen. A great many get a ring at their foot instead, which is quicker to draw. */
   let lines = new Map<Thing, Outline>();
-  function ring(origin: Vec, round: Round, all: Iterable<Thing> & { size?: number; length?: number } = o.group, tone: readonly [number, number, number] = GOLD, line = '#ffd75e') {
-    const many = (all.size ?? all.length ?? 0) > 60;
-    const old = lines;
+  const many = new Kept(), MANY = 1500;
+  function ring(origin: Vec, round: Round, all: readonly Thing[] | ReadonlySet<Thing> = o.group, tone: readonly [number, number, number] = GOLD, line = '#ffd75e') {
+    const count = 'size' in all ? all.size : all.length, old = lines, { grid: g } = doc.level, s = cam.scale, part = partOf(origin, s, cam.w, cam.h);
     lines = new Map();
-    for (const t of all) {
-      const by = old.get(t) ?? new Outline();
-      if (!many && (lines.set(t, by), round(by, t, tone, 0))) continue;
-      const f = footOf(t), p = project(f.x, f.y, surfaceZ(doc.level.grid, f.x, f.y));
-      ctx.beginPath(), ctx.ellipse(origin.x + p.x * cam.scale, origin.y + p.y * cam.scale, 7 * cam.scale, 3.5 * cam.scale, 0, 0, 7);
-      for (const [colour, width] of [['#241520', 4], [line, 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
+    if (count > MANY && painterly() && 'size' in all) {
+      const near = (r: Rect) => scene().places.near(r);
+      return void (many.draw(ctx, new Chosen(g, all, near, line), [all, count, doc.version], g, origin, cam, moving()) && redraw());
     }
+    const bare = count > 60 ? all : [...all].filter((t) => { const by = old.get(t) ?? new Outline(); return !(lines.set(t, by), round(by, t, tone, 0)); });
+    const path = footRings(g, bare, part, -origin.x, -origin.y, s);
+    if (path) strokeRings(ctx, path, line, cam.dpr);
   }
   function square(origin: Vec, a: Vec, b: Vec) {
     const s = cam.scale;
@@ -930,9 +941,10 @@ function run(art: Art) {
     const erasing = o.mode === 'erase' && o.eraser.what === 'some' && !sampling, seen = (i: Item) => !erasing || !i.thing || wants(o.eraser, kindOf(i.thing)); // the eraser looks past what it leaves alone
     const drawn = thingUnder(!painterly() ? list().filter(seen) : scene().at(cam.toLevel(at)).filter((i) => (signs() || !i.mark) && seen(i)), cam.toLevel(at), !!o.aim || !(o.mode === 'select' || o.mode === 'erase'));
     if (drawn) return drawn;
-    const h = cam.pick(doc.level.grid, at), there = h && thingAt(doc.level, h.x, h.y), wide = touching || o.mode === 'erase' || (o.aim && o.aim.what !== 'look');
+    const h = cam.pick(doc.level.grid, at), there = h && thingAt(painterly() ? { things: scene().places.near(groundOf(h)) } : doc.level, h.x, h.y), wide = touching || o.mode === 'erase' || (o.aim && o.aim.what !== 'look');
     return wide || there?.kind === 'exit' ? there : undefined; // the exit is only a line round its tile
   };
+  const groundOf = (c: Cell): Rect => { const p = project((c.x + 0.5) * TILE, (c.y + 0.5) * TILE, 0); return { left: p.x, right: p.x, top: p.y, bottom: p.y }; };
   let touching = false; // a finger is no fine point
   /** The thing a click here would pick, take away or answer with. */
   function target(): Thing | undefined {
@@ -1696,7 +1708,7 @@ function run(art: Art) {
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
 
   /** Draws one of the views over the level, or none. It follows along while building, until it is switched off. */
-  function drawOver(view?: CheckView) { heights.forget(), (over = view), (byChecks = false), (wayOf = -1), views(), refresh(); }
+  function drawOver(view?: CheckView) { kept.forget(), (over = view), (byChecks = false), (wayOf = -1), views(), refresh(); }
   function views() { $('overs').innerHTML = viewSwitches(over, indoors()); }
   $('overs').onclick = (e) => { const v = (e.target as Element).closest<HTMLElement>('[data-over]')?.dataset.over as CheckView | undefined; if (v) drawOver(v === over ? undefined : v); };
   /** What is wrong. Until it is closed the level shows where the squad can walk, unless something else is drawn over it already. */
