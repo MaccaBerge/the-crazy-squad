@@ -33,6 +33,8 @@ test('the names tools had before lead to where they are now', () => {
   expect(to('keyboard').editor).toBe('keys');
   expect(to('invite').editor).toBe('people');
   expect(to('github').editor).toBe('mac');
+  expect(to('release notes').editor).toBe('news');
+  expect(to('version').editor).toBe('news');
   expect(to('approve').share).toBe(true);
 });
 

@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
+import { release } from './scripts/notes.mjs';
 
 /** Dev server only: lets the level editor (editor.html) save a finished level into public/assets/levels. */
 function saveLevels(): Plugin {
@@ -48,9 +49,20 @@ function quietLevels(): Plugin {
   };
 }
 
+/** Dev server only: the version and the release notes, which desktop/pack.mjs puts beside a build. */
+function releaseNotes(): Plugin {
+  return {
+    name: 'release-notes',
+    apply: 'serve',
+    configureServer(server) {
+      for (const what of ['build', 'notes'] as const) server.middlewares.use(`/${what}.json`, (_req, res) => { try { res.setHeader('Content-Type', 'application/json'), res.end(JSON.stringify(release()[what])); } catch (e) { res.statusCode = 500, res.end((e as Error).message); } });
+    },
+  };
+}
+
 export default defineConfig({
   // Dev server only: the shared project from `npm run service`, for trying the editor with it.
   server: { proxy: { '/__project': { target: 'http://localhost:5190', rewrite: (path) => path.replace('/__project', '') } } },
-  plugins: [saveLevels(), quietLevels()],
+  plugins: [saveLevels(), quietLevels(), releaseNotes()],
   build: { rollupOptions: { input: { game: resolve(import.meta.dirname, 'index.html'), editor: resolve(import.meta.dirname, 'editor.html') } } },
 });

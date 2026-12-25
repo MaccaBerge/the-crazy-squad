@@ -1,0 +1,23 @@
+name: Release note
+
+# A change to the editor or the game brings a release note, so nobody has to remember them later (notes/AGENTS.md).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited] # edited: the text can say why none is needed
+
+permissions:
+  contents: read
+
+jobs:
+  note:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2 # the pull request as merged, and main before it
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node scripts/needsNote.mjs HEAD^1
+        env:
+          BODY: ${{ github.event.pull_request.body }}

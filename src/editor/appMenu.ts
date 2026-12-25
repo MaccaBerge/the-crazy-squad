@@ -17,7 +17,7 @@ export type MenuItem = '-'
   | { app: AppOwn; name: string };
 export interface MenuList { name: string; /** A menu the Mac knows: it gives Help its search field. */ role?: 'help' | 'window'; items: MenuItem[] }
 
-export type MenuId = Command | 'new' | 'rename' | 'open-file' | 'copy-level' | 'copy-file' | 'share' | 'older' | 'library' | 'stop' | 'keys' | `open:${number}` | `over:${CheckView}`;
+export type MenuId = Command | 'new' | 'rename' | 'open-file' | 'copy-level' | 'copy-file' | 'share' | 'older' | 'library' | 'stop' | 'keys' | 'news' | `open:${number}` | `over:${CheckView}`;
 
 /** The keys as the app takes them, or none for a key the Mac would show as another one: [ and ] move about on a Norwegian keyboard. */
 export function menuKeys(keys: string): string | undefined {
@@ -73,6 +73,6 @@ export function appMenu(s: MenuState): MenuList[] {
       item('checks', 'Checks'), item('level', s.indoors ? 'Room Settings' : 'Level Settings'),
     ] },
     { name: 'Window', role: 'window', items: [role('minimize'), role('zoom'), '-', role('front')] },
-    { name: 'Help', role: 'help', items: [item('keys', 'Shortcuts')] },
+    { name: 'Help', role: 'help', items: [item('news', "What's New"), item('keys', 'Shortcuts')] },
   ];
 }

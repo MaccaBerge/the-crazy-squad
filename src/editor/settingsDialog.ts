@@ -1,7 +1,7 @@
 // The one Settings window: how the editor works for the person at this computer, not anything in a level. Each page draws itself;
 // this only holds them together.
 
-export type PageId = 'keys' | 'people' | 'mac';
+export type PageId = 'keys' | 'people' | 'mac' | 'news';
 export interface Page {
   id: PageId; name: string; icon: string; /** Where it draws. */ box: HTMLElement;
   /** Whether there is anything on it now. Always, if it doesn't say. */ on?: () => boolean;

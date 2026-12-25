@@ -35,8 +35,6 @@ export interface ProjectHooks {
   choose(): Promise<void>;
   /** One more place this editor can put the open level. */ other?: OtherPlace;
   saveThere(): Promise<string>;
-  /** The app and its updates, in words. `act`: what the button does now. Undefined in a browser. */ app(): { text: string; act?: string } | undefined;
-  update(): void;
 }
 type View = 'people' | 'mac' | 'versions' | 'notes';
 
@@ -123,7 +121,6 @@ export class ProjectDialog {
       if (what === 'disconnect') await hub!.disconnect(), (this.said = 'Disconnected on this Mac.');
       if (what === 'folder') await this.on.choose();
       if (what === 'other') this.said = await this.on.saveThere();
-      if (what === 'update') this.on.update();
       if (what === 'signout') await link!.leave(), shared.signedOut(), (this.people = undefined), this.on.changed(false);
       if (what === 'notes') { this.note = v; if (!v.trim()) throw new Error('Write what to change.'); await shared.review(this.level!.id, 'changes', v.trim()); return this.root.close(); }
       if (what === 'invite' && v.trim()) { const { code, until } = await shared.do<{ code: string; until: number }>('POST', 'invites', { name: v }); this.made = { name: v.trim(), link: `${await link!.address()}/join#${code}`, until }; }
@@ -169,14 +166,13 @@ export class ProjectDialog {
   private line = (name: string, about: string, buttons = '') => `<div class="line"><span>${name}<small>${about}</small></span>${buttons}</div>`;
 
   private macPage(): string {
-    const { shared, hub, on } = this, { me } = shared, folder = on.folder(), app = on.app();
+    const { shared, hub, on } = this, { me } = shared, folder = on.folder();
     const code = hub?.code ? `<section class="last"><p>Type this code on GitHub, and approve:</p><b class="artcode">${esc(hub.code)}</b><div class="row">${this.button('code', '', 'Copy the code')}${this.button('stop', '', 'Cancel')}</div></section>` : '';
     return `${on.joinable() && !me ? `<section><h3>Join the shared project</h3><form data-form="join"><div class="row"><input id="invitecode" aria-label="Your invite code" value="${esc(this.code)}" placeholder="Your invite code" autocomplete="off" spellcheck="false" maxlength="24"><button class="wide go">Join</button></div></form><p>Levels are then the same on every Mac, and older versions are kept.</p></section>` : ''}${code}
       <div class="lines">${me ? this.line('Shared project', `Signed in as ${esc(me.name)}${me.role === 'admin' ? ', the admin' : ''}`, this.button('signout', '', 'Sign out', 'Really? Your levels stay here')) : on.joinable() && !this.code && !hub?.code && (!hub || hub.ready) ? this.line('Are you the admin?', 'Sign in with GitHub instead of a code', this.button('admin', '', 'Sign in as the admin')) : ''}
       ${hub?.ready && !hub.code ? this.line('GitHub', hub.who ? `Connected as ${esc(hub.who)}. Art and levels go into the game from here` : 'Connect once, and art and levels can go into the game from here', hub.who ? this.button('disconnect', '', 'Disconnect') : this.button('connect', '', 'Connect')) : ''}
       ${folder ? this.line('Art folder', folder.name ? `“${esc(folder.name)}”. New art in its inbox shows up by itself` : 'Choose one, and new art in its inbox shows up by itself', this.button('folder', '', folder.name ? 'Change' : 'Choose')) : ''}
-      ${on.other ? this.line(on.other.name, on.other.about, this.button('other', '', on.other.button)) : ''}
-      ${app ? this.line('Crazy Squad Editor', esc(app.text), app.act ? this.button('update', '', app.act) : '') : ''}</div>`;
+      ${on.other ? this.line(on.other.name, on.other.about, this.button('other', '', on.other.button)) : ''}</div>`;
   }
   private peoplePage(): string {
     const { me } = this.shared;

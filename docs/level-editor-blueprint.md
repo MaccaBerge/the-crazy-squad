@@ -37,7 +37,7 @@ Level settings holds what is true for the whole level: Sky, Weather, Sound, and 
 
 The level menu holds the levels. What can be done with the open one is behind its "…": rename, copy, older versions, save as a file, put away. Share holds the level's way into the game ([shared project](shared-project.md)).
 
-Settings is for the person, not the level. It is one window with three pages: Shortcuts (⌘, or ?), People (who may do what in the shared project), and This Mac (signing in, GitHub, the art folder, updates).
+Settings is for the person, not the level. It is one window with four pages: Shortcuts (⌘, or ?), People (who may do what in the shared project), This Mac (signing in, GitHub, the art folder), and What's new (the version, updates and [release notes](#release-notes)).
 
 - **Every shortcut is on the list and can be changed**, taken away or given a second one. As in VS Code, a click opens a small box: press the keys, Return uses them, Esc cancels. If another shortcut has them, the box says which before Return moves them. The cross on a key, or Delete, removes it.
 - **A few never change**, so there is always a way out: Esc, Space, Tab, the arrows, and what is held while clicking. Keys that belong to the computer, such as ⌘Q, can't be chosen.
@@ -159,7 +159,7 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 | `desktop/updates.mjs` | fetching a newer editor and game, and going back from a broken one, with tests |
 | `desktop/menu.mjs` | the menus at the top of the screen, as the page asks for them, with tests |
 | `src/editor/appMenu.ts` | what is in those menus, with tests |
-| `desktop/pack.mjs` | numbers a build and packs it as an update |
+| `desktop/pack.mjs` | numbers a build, puts the release notes beside it, and packs it as an update |
 | `desktop/preload.cjs` | what the page may ask for: read and write work in progress, share a level, pick a file, update, the art folder, the menus |
 | `src/editor/desktop.ts` | the app's `LevelStore` |
 | `scripts/importLevels.mjs` | `npm run levels`: checks the shared levels and copies them into the game |
@@ -183,6 +183,16 @@ Every merge to main that changes the editor or the game puts a new version on th
 - **A damaged download is thrown away.** Its checksum has to match.
 - **A version that doesn't start is dropped.** The app goes back to the one before it by itself, and never tries that one again.
 - **Work in progress is outside the editor**, so an update can't replace it. `Work/levels-before-update.json` keeps a copy from just before.
+
+### Release notes
+
+What each update brought, in plain words, is under Settings, What's new. It is in the Help menu and the search too. The page also says which build this is and when it came out.
+
+- **After an update a "What's new" button** stands where the Update button was, until it is pressed. Nothing opens by itself.
+- **Whoever skipped updates sees all they missed**, first and apart from the rest. The editor remembers the last build this person read about (`localStorage`, `crazy-squad/editor-news`). Someone who never looked gets only the newest as new.
+- **A note is a file in `notes/`**, written as [notes/AGENTS.md](../notes/AGENTS.md) says. Its build and date come from git (`scripts/notes.mjs`): the step on main that brought the file.
+- **GitHub stops a pull request that changes the editor or the game without a note** (`.github/workflows/release-note.yml`), unless its text has a line `No release note: <why>`.
+- **Nothing waits for it.** At the start only `build.json` is read, a hundred letters. `notes.json` is read when the page is opened, and shows 20 notes at first, or all that are new.
 
 ## The level file
 
