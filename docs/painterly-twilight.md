@@ -213,7 +213,17 @@ The processor draws the squares, not the graphics card: with thousands of small 
 | Painting water, 5 wide, 0.5× and 2×, a second | 31 and 36 | 59 and 57 | 2 and 4 | 27 and 34 |
 | Four random landscapes, s | 1.2 | 1.1 | 7.8 | 6.3 |
 
-Left at 512 × 512: strokes hold 27 to 56 a second, saving stops for about 0.1 s, and the view moved at 13 a second in the first second after a hilly level opened.
+Left then at 512 × 512: strokes at 27 to 56 a second, a stop of about 0.1 s when it saved, and 13 a second in the first second after a hilly level opened. The same day a stroke began to say which land it touched, and saving went a little at a time. One run of `open land` on the same Mac, on battery, thick forest unless it says more:
+
+| 512 × 512 | Before | After |
+|---|---|---|
+| Painting water, 5 wide, 0.5× and 2×, a second | 27 and 34 | 59 and 58 |
+| Painting a trail, 0.5× and 2×, a second | 36 to 41 | 58 and 60 |
+| Pulling land up, 0.5× and 2×, a second | not noted | 60 and 58 |
+| Longest stop after a stroke, saving and Checks too, ms | about 100 | 41 |
+| Moving just after a hilly level opened, 0.5×, a second | 13 | 60 |
+
+128 and 256 hold 58 to 60 in the same strokes.
 
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
