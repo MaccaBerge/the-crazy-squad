@@ -1,6 +1,6 @@
 # The Crazy Squad
 
-A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Macca') and Christian ('Wrightern'), starring a squad of four friends. This file routes, and holds the two rules for all code.
+A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Macca') and Christian ('Wrightern'), starring a squad of four friends. This file routes, and holds the rules for all code.
 
 ## Where things live
 
@@ -45,6 +45,17 @@ Marcus' rule: every feature, in the game and the editor, gets the best performan
 5. **Report the numbers,** and anything still slow, in the pull request.
 
 Why, and how the editor does it: "How big a level can be" in [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md). Earlier measurements: [docs/painterly-twilight.md](docs/painterly-twilight.md).
+
+## Solve it with as little new code as possible
+
+Marcus' rule, from the ponytail way of working. It covers every change, in the game, the editor and the server.
+
+1. **Reuse first.** Look for what the game already has ([map/AGENTS.md](map/AGENTS.md)), then what Phaser, the browser or an installed package gives. Write new code only for what is left, and never a second copy of a function.
+2. **Build what was asked for,** not options or layers that something might need later. Prefer deleting code to adding it.
+3. **Leave a small test for tricky logic:** rules, numbers, saving, anything that could break without being noticed. Simple code needs none.
+4. **Say what you skipped** in the pull request, and when it would be worth doing.
+
+Speed wins when the two rules disagree: take the faster way even if it is more code. Never save code on checks of what comes in, on access, or on keeping people's levels safe.
 
 ## Every change people notice has a release note
 
