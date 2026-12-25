@@ -14,7 +14,7 @@ entity: src/world/levelFile.ts
 
 ## Why this shape
 
-Terrain is rows of characters, so a change reads as a map in a diff. Looks picked by hand are kept apart from the terrain, so they never change where the squad can walk. Only a level above 128 × 128 is packed (`src/world/compact.ts`), or its file would be too long for the browser and the shared project.
+Terrain is rows of characters, so a change reads as a map in a diff. Looks picked by hand are kept apart from the terrain, so they never change where the squad can walk. Only a level above 128 × 128 is packed (`src/world/compact.ts`), or its file would be very long. That is not how levels are made small for saving and sharing: `server/pack.ts` does that to the whole text ([how](../../../docs/level-packing.md)). It guesses from the keys and rows here, so when they change it still works, but may pack worse.
 
 ## Shape
 

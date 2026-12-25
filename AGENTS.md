@@ -27,6 +27,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | adding a level | [map/processes/add-a-level.md](map/processes/add-a-level.md) |
 | changing the level editor (`/editor.html`) | [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md) |
 | changing shared levels, sign-in or access | [docs/shared-project.md](docs/shared-project.md) |
+| changing how levels are packed for saving and sharing | [docs/level-packing.md](docs/level-packing.md) |
 | making or generating art | the `create-game-assets` skill, then [art/art-direction-brief.md](art/art-direction-brief.md) and [art/asset-manifest.json](art/asset-manifest.json) |
 | adding art for levels (trees, rocks, props, buildings), or changing how it gets in | [docs/art-library.md](docs/art-library.md) |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |

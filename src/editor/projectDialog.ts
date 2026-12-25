@@ -129,7 +129,7 @@ export class ProjectDialog {
       if (what === 'remove') await shared.do('DELETE', `people/${v}`);
       if (what === 'may') await this.may(v, w);
       if (what === 'restore') await shared.restore(this.level!.id, +v), (this.said = 'That version is back. The one before it is in the list.');
-      if (what === 'copy') { const old = await shared.get<{ text: string }>(`levels/${this.level!.id}/versions/${v}`), k = this.kept!.find((x) => x.version === +v)!; this.on.copy(old.text, k.name); return this.root.close(); }
+      if (what === 'copy') { const old = await shared.older(this.level!.id, +v), k = this.kept!.find((x) => x.version === +v)!; this.on.copy(old, k.name); return this.root.close(); }
     } catch (e) { this.said = (e as Error).message; } finally { this.busy = false; }
     await this.load();
   }

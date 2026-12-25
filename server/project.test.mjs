@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { localProject } from './local.mjs';
+import { letters, pack } from './pack.ts';
 import { HOLDS, INVITE_LASTS, ONE_SITTING, Project } from './project.ts';
 
 let now, project;
@@ -202,4 +203,31 @@ test('approved art: the higher number wins, and only those who may add to it', a
   expect((await c('GET', 'art/oak'))).toMatchObject({ id: 'oak', rev: 3, png: 'iVBORw0KGgoBBBB=' });
   expect((await c('GET', 'art/elm')).status).toBe(404);
   expect((await nobody('GET', 'art')).status).toBe(401);
+});
+
+test('a packed level is kept packed, and an editor from before that gets its text', async () => {
+  const boss = await admin(), one = JSON.stringify({ format: 12, name: 'Mill', n: 1 }), two = JSON.stringify({ format: 12, name: 'Mill', n: 2 }), send = (base, t) => boss('PUT', `levels/${ID}`, { base, name: 'Mill', packed: letters(pack(t)) });
+  expect((await boss('POST', 'sync', {})).packs).toBe(true);
+  expect((await send(0, one)).version).toBe(1);
+  expect((await send(1, one)).version).toBe(1); // nothing new
+  now += ONE_SITTING + 1;
+  expect((await send(1, two)).version).toBe(2);
+  expect(await boss('GET', `levels/${ID}/packed`)).toMatchObject({ version: 2, packed: letters(pack(two)) });
+  expect(await boss('GET', `levels/${ID}`)).toMatchObject({ version: 2, text: two });
+  expect((await boss('GET', `levels/${ID}/versions/1`)).text).toBe(one);
+  expect(await boss('GET', `levels/${ID}/packed/1`)).toMatchObject({ packed: letters(pack(one)) });
+  expect((await boss('POST', `levels/${ID}/restore`, { version: 1 })).version).toBe(3);
+  expect((await boss('GET', `levels/${ID}`)).text).toBe(one);
+});
+
+test('levels from before there were packed ones are still given, and one that is not packed right is a no', async () => {
+  const boss = await admin();
+  await put(boss, ID, 0, 1);
+  expect(await boss('GET', `levels/${ID}/packed`)).toMatchObject({ version: 1, text: text(1) });
+  expect((await boss('PUT', `levels/${ID}`, { base: 1, name: 'Mill', packed: letters(pack(text(2))) })).version).toBe(2);
+  for (const packed of ['', 'x', 7, '!!!', letters(new Uint8Array(40)), null]) expect((await boss('PUT', `levels/${ID}`, { base: 2, name: 'Mill', packed })).status, String(packed)).toBe(400);
+  const big = new Uint8Array(1_000_001);
+  big.set(pack(text(2)));
+  expect((await boss('PUT', `levels/${ID}`, { base: 2, name: 'Mill', packed: letters(big) })).status).toBe(413);
+  expect((await boss('GET', `levels/${ID}`)).text).toBe(text(2));
 });

@@ -343,7 +343,7 @@ A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: thos
 - **Measure on a Mac.** `npm run speed` in `desktop/` opens a window, moves and zooms by itself and says what each frame took. A computer without a graphics card can't tell how the editor feels.
 - **Checks** on a level above 100 × 100 are worked out a little in every frame (`src/slices.ts`), so the number follows a moment later.
 - **The file:** a level above 128 × 128 is format 20. Its rows and plants are packed (`src/world/compact.ts`), or it would be many times longer and slow to save. Up to 128 × 128 nothing changed: a row of the file is still a row of the map.
-- **Why 512:** packed and full of plants it is about 450 KB. The shared project takes a million characters, and the browser keeps all levels in about five. Twice as long again would not fit. The number is `MAX_SIZE` in `levelFile.ts`.
+- **Why 512:** as text it is about 900 KB when full of plants, and the browser keeps about five million letters in all, with the open level as it is. The shared project has room for far more, since levels are [packed](level-packing.md) there. The number is `MAX_SIZE` in `levelFile.ts`.
 
 ## Checks and the way
 

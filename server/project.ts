@@ -1,9 +1,10 @@
 // The shared project: who is in it, what each may do, and the levels with their older versions. Every rule is checked here,
 // since an app on someone's Mac can be changed. It knows nothing of Cloudflare: worker.ts and local.mjs give it a database.
 
-import { FULL, mayEdit, readAccess, START, type Access, type ArtListed, type Invite, type Kept, type Listed, type Me, type News, type Person, type Review, type Role, type Sent } from './access.ts';
+import { FULL, mayEdit, readAccess, START, type Access, type ArtListed, type Invite, type Kept, type Listed, type Me, type News, type Person, type Review, type Role, type LevelBody, type Sent } from './access.ts';
+import { bytesOf, letters, packedLength, unpack } from './pack.ts';
 
-type Value = string | number | null;
+type Value = string | number | null | Uint8Array;
 type Row = Record<string, any>;
 export interface Db {
   run(sql: string, ...values: Value[]): Row[];
@@ -23,12 +24,14 @@ export const INVITE_LASTS = 7 * DAY;
 export const HOLDS = MINUTE;
 /** Changes by one person within this time are one older version. */
 export const ONE_SITTING = 10 * MINUTE;
+/** `BIGGEST`: letters of a level that comes as text, and bytes of one that comes packed. A row can hold 2 million. */
 const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000;
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, access TEXT NOT NULL, joined INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS macs (id TEXT PRIMARY KEY, person TEXT NOT NULL, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL, seen INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS invites (id TEXT PRIMARY KEY, code TEXT NOT NULL UNIQUE, name TEXT NOT NULL, access TEXT NOT NULL, until INTEGER NOT NULL)',
+  // `text` here and in `versions` is a packed level (pack.ts), as bytes. Those from before that are text, and stay so until they change.
   // `mac` wrote the newest version, and `since` is the version before that Mac began: nobody else has written after it.
   'CREATE TABLE IF NOT EXISTS levels (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, mac TEXT, since INTEGER NOT NULL, away INTEGER NOT NULL DEFAULT 0, holder TEXT, held INTEGER NOT NULL DEFAULT 0)',
   'CREATE TABLE IF NOT EXISTS versions (level TEXT NOT NULL, version INTEGER NOT NULL, name TEXT NOT NULL, text TEXT NOT NULL, by TEXT NOT NULL, began INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (level, version))',
@@ -82,9 +85,10 @@ export class Project {
     switch (ask) {
       case 'POST sync': return this.sync(me, body);
       case 'POST leave': return this.signOut(me.mac);
-      case 'GET levels/:id': return this.level(id);
+      case 'GET levels/:id': return asText(this.level(id)); // for editors from before levels were packed
       case 'PUT levels/:id': return this.db.together(() => this.write(me, id, body));
-      case 'GET levels/:id/versions': return which ? this.version(id, which) : this.versions(id);
+      case 'GET levels/:id/versions': return which ? asText(this.version(id, which)) : this.versions(id);
+      case 'GET levels/:id/packed': return asKept(which ? this.version(id, which) : this.level(id));
       case 'POST levels/:id/restore': return this.db.together(() => this.restore(me, id, body));
       case 'POST levels/:id/away': return this.away(me, id, body);
       case 'POST levels/:id/review': return this.db.together(() => this.review(me, id, body));
@@ -185,7 +189,7 @@ export class Project {
         ...(s ? { sent: { version: s.version, file: s.file, at: s.at, ...(s.number ? { number: s.number } : {}) } satisfies Sent } : {}) };
     });
     const { mac: _, ...known } = me;
-    return { me: known, levels, yours, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0 };
+    return { me: known, levels, yours, packs: true, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0 };
   }
   private each(table: 'reviews' | 'sent') { return new Map(this.db.run(`SELECT * FROM ${table}`).map((r) => [r.level as string, r])); }
 
@@ -193,10 +197,8 @@ export class Project {
 
   /** Takes a change if it was made on the newest version. `base`: the version it was made on, 0 for a new level. */
   private write(me: Caller, id: string, body: Row) {
-    const { base, text } = body, name = nameOf(body.name, 'Untitled');
-    if (!/^[a-z0-9-]{8,40}$/.test(id) || !Number.isSafeInteger(base) || base < 0 || typeof text !== 'string') no(400, 'That is not a level.');
-    if (text.length > BIGGEST) no(413, 'The level is too big for the shared project.');
-    try { if (typeof JSON.parse(text)?.format !== 'number') throw 0; } catch { no(400, 'That is not a level.'); }
+    const { base } = body, name = nameOf(body.name, 'Untitled'), text = levelIn(body);
+    if (!/^[a-z0-9-]{8,40}$/.test(id) || !Number.isSafeInteger(base) || base < 0) no(400, 'That is not a level.');
     const l = this.db.run('SELECT * FROM levels WHERE id = ?', id)[0];
     if (!l) {
       if (base !== 0) no(404, 'That level is not in the shared project.');
@@ -208,7 +210,7 @@ export class Project {
       return { version: 1 };
     }
     if (!mayEdit(me.access, id)) no(403, 'You can\'t change this level.');
-    if (l.text === text && l.name === name) return { version: l.version };
+    if (same(l.text, text) && l.name === name) return { version: l.version };
     if (l.away) no(409, 'This level is put away.');
     // An answer can get lost on the way: what this same Mac wrote last is not someone else's change.
     if (base !== l.version && !(l.mac === me.mac && base >= l.since && base < l.version)) no(409, 'Someone else has changed this level.');
@@ -216,7 +218,7 @@ export class Project {
     return this.next(l, name, text, me.name, me.mac);
   }
 
-  private next(l: Row, name: string, text: string, by: string, mac: string | null, apart = false) {
+  private next(l: Row, name: string, text: Level, by: string, mac: string | null, apart = false) {
     const version = l.version + 1;
     this.db.run('UPDATE levels SET name = ?, version = ?, text = ?, by = ?, at = ?, mac = ?, since = ? WHERE id = ?', name, version, text, by, this.now(), mac, mac && l.mac === mac ? l.since : l.version, l.id);
     this.keep(l.id, version, name, text, by, apart);
@@ -225,7 +227,7 @@ export class Project {
   }
 
   /** One older version per sitting, or a day of building would be hundreds. */
-  private keep(level: string, version: number, name: string, text: string, by: string, apart = false) {
+  private keep(level: string, version: number, name: string, text: Level, by: string, apart = false) {
     const last = this.db.run('SELECT version, by, began FROM versions WHERE level = ? ORDER BY version DESC LIMIT 1', level)[0], now = this.now();
     if (!apart && last && last.by === by && last.version > 0 && now - last.began < ONE_SITTING) this.db.run('UPDATE versions SET version = ?, name = ?, text = ?, at = ? WHERE level = ? AND version = ?', version, name, text, now, level, last.version);
     else this.db.run('INSERT INTO versions (level, version, name, text, by, began, at) VALUES (?, ?, ?, ?, ?, ?, ?)', level, version, name, text, by, apart ? 0 : now, now); // 0: the next change starts a version of its own
@@ -320,6 +322,25 @@ export class Project {
     this.db.run('DELETE FROM people WHERE id = ?', id);
   }
 }
+
+/** A level as it is in the database: packed, or the text of one from before that. */
+type Level = string | Uint8Array;
+/** What was sent. That a packed one unpacks is up to the editor, which tries it before it sends. */
+function levelIn({ packed, text }: Row): Level {
+  if (packed === undefined) {
+    if (typeof text !== 'string') no(400, 'That is not a level.');
+    if (text.length > BIGGEST) no(413, 'The level is too big for the shared project.');
+    try { if (typeof JSON.parse(text)?.format !== 'number') throw 0; } catch { no(400, 'That is not a level.'); }
+    return text;
+  }
+  let bytes: Uint8Array | undefined;
+  try { bytes = bytesOf(packed); } catch { /* below */ }
+  if (!bytes || packedLength(bytes) === undefined) return no(400, 'That is not a level.');
+  return bytes.length > BIGGEST ? no(413, 'The level is too big for the shared project.') : bytes;
+}
+const same = (a: Level, b: Level) => a === b || (typeof a !== 'string' && typeof b !== 'string' && a.length === b.length && a.every((v, i) => v === b[i]));
+const asText = ({ text, ...l }: Row) => ({ ...l, text: typeof text === 'string' ? text : unpack(text) });
+const asKept = ({ text, ...l }: Row) => ({ ...l, ...(typeof text === 'string' ? { text } : { packed: letters(text) }) satisfies LevelBody });
 
 const accessOf = (p: Row): Access => (p.role === 'admin' ? FULL : readAccess(JSON.parse(p.access)));
 

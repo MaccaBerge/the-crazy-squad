@@ -93,6 +93,7 @@ import { ArtDialog } from './artDialog';
 import { ProjectDialog } from './projectDialog';
 import { devLink, type Link } from '../project/link';
 import { Shared, type Shelf } from '../project/sync';
+import { workerPacker } from '../project/packer';
 import { Library } from './library';
 import { libId } from '../library/card';
 import { setTrial, useMine } from '../library/mine';
@@ -105,7 +106,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const LANDING = 260; // ms a placed thing takes to settle
 
 function run(art: Art) {
-  const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), store: LevelStore = window.desktop ? new DesktopStore(window.desktop) : new BrowserStore(import.meta.env.DEV);
+  const view = $<HTMLCanvasElement>('view'), ctx = view.getContext('2d')!, cam = new Camera(), packer = workerPacker(() => new Worker(new URL('../project/packWorker.ts', import.meta.url), { type: 'module' })), store: LevelStore = window.desktop ? new DesktopStore(window.desktop, packer) : new BrowserStore(import.meta.env.DEV, localStorage, packer);
   const saved = store.load(), levels = saved.levels, { tags } = saved;
   let open = saved.open;
   const doc = new LevelDoc(levels[open], edited, refused);
@@ -208,7 +209,7 @@ function run(art: Art) {
   const shared = new Shared(link!, shelf, {
     mine: library.mine, rev: (id) => library.cardOf(id)?.rev ?? 0, take: (id, text, png) => library.take(id, text, png),
     changed() { void artShown().then(() => library.look()); },
-  });
+  }, packer);
   const projectBox = new ProjectDialog($<HTMLDialogElement>('project'), pages, shared, link, {
     copy(text, name) { add(readLevel(JSON.parse(text)), true); doc.whole.name = `${name} (copy)`.slice(0, 40); title(), edited(); },
     changed(entered) { if (entered) clearOut(); holdOff(), where(); }, closed: () => view.focus(),
@@ -326,6 +327,7 @@ function run(art: Art) {
       $('saved').textContent = window.desktop ? 'Not saved: the disk may be full' : 'Not saved: the browser is out of space';
     }
   }
+  store.onPacked = keep;
   addEventListener('pagehide', () => { typed(); saveNow(); });
   function history() {
     $<HTMLButtonElement>('undo').disabled = !doc.canUndo;
@@ -1763,6 +1765,7 @@ function run(art: Art) {
   async function putAway() { try { await shared.do('POST', `levels/${tags[open]!.id}/away`, { away: true }); } catch (err) { said = (err as Error).message; } menu(); }
   function show(i: number) {
     doc.cancel();
+    saveNow(); // what is closed now is kept as it was last saved while it was open
     open = i, replacing = false;
     afresh();
     (picked = undefined), delete o.copying.area, (said = ''), (sizing = renaming = false);
