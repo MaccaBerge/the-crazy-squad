@@ -4,7 +4,7 @@ The one living document for this work. It holds the rules, what is done, what is
 
 ## The rules
 
-- **Only Phase 5I art, and what is approved into the [art library](art-library.md),** in a Painterly Twilight level, in the **Squad 64** palette. **Phase 5J** is the picture to match.
+- **Only Phase 5I art, Codex's water of 2026-12-25 ([below](#water)), and what is approved into the [art library](art-library.md),** in a Painterly Twilight level, in the **Squad 64** palette. **Phase 5J** is the picture to match.
 - Ground is 32 × 16 px diamonds, characters and dogs keep their 32 × 32 px sprites, one art pixel is one world pixel, never smoothed.
 - Valley, Summer and the first Twilight look stay as they are, for the levels built with them. Nothing of theirs is drawn in a Painterly level.
 - Missing art is flagged, in the editor and in the list below. It is never replaced by older art, and no new art is made without Marcus' word.
@@ -76,6 +76,18 @@ Land that drops away up the screen, to the north or the west, has its wall on th
 - **Water behind a bank gets the shade too.** Cliffs, stairs and bridges keep their look.
 - **Cost,** headless and without a graphics card, 960 × 540: 1 to 16% more time a frame, 7% on average. On a Mac (2026-12-25, MacBook with M1, 128 × 128 tiles, flat and hilly, two runs each) 60 frames a second at every zoom, as before. One run froze once for 0.2 s at 4×; it didn't come back in three more, and the cause is unknown. The game itself is not measured there. Only ground near such an edge looks for it.
 
+## Water
+
+Marcus wants to compare two ways of making water: with art from Codex, and made by our own code. This is the first (2026-12-25). It takes the place of Phase 5I's river, which was hard to tell from grass.
+
+- **The art** is in `art/codex/twilight-water/`: 81 tiles, one for each way the four corners of a tile can be deep, shallow or bank. `node art/packWater.mjs` packs it into `public/assets/iso/painterly/water.png`.
+- **Depth comes by itself.** A corner that touches land is bank, the next ones out are shallow, the rest are deep (`river.ts`). So water has to be four tiles wide to be deep in the middle. Nothing is stored in the level, and every older level gets it.
+- **The level's own ground runs up to the stone edge.** The moss Codex painted on the bank is left out by its mask, because it is lighter than our grass and doesn't fit trails or rock.
+- **Water one tile wide is put together** from Codex's straight banks, moved closer. The corner tiles have no picture for it.
+- **Flecks and ripples come and go in slow patches** (`glsl.ts`). They are Codex's pixels. Every tile has the same ones, so all at once they showed as a grid.
+- **It doesn't flow.** The art is one still picture. Reflections, rings, stars and lamplight are as before, but no longer on the stone edge.
+- **Cost,** headless and without a graphics card, 960 × 540 over the most water of a River valley, two runs each: 48 to 49 frames a second before and 47 to 48 now at 40 × 40, 45 to 47 before and 45 to 46 now at 512 × 512. Not measured on a Mac.
+
 ## Rain and puddles
 
 - **The rain follows the weather.** A drizzle has few, short, slow drops and small puddles. Rain has long drops at three depths and full puddles. Wind slants the drops, and strong wind drives them in sheets. Drops near a lamp catch its light.
@@ -116,13 +128,12 @@ Same rules as Phase 5I: Squad 64 colours, 32 × 16 diamonds, one step is 16 px h
 
 | Needed | Now |
 |---|---|
-| Banks for a river running the other way (along x) | the 5I banks, turned |
-| River bends, inner and outer bank corners, river ends | banks joined by code |
-| Rivers one and two tiles wide, ponds and still water | open water with joined banks |
+| Water that flows: a few pictures in a row of the water tiles, for rivers | still water with slow flecks |
+| Water one tile wide: straight, bends, ends, crossings, a pond of one tile | Codex's straight banks, moved closer by code |
+| Two or three more pictures of plain deep and plain shallow water | the same one, mirrored on half the tiles |
 | Falls facing east; a lip on top and a foot below | the south fall, mirrored; code-drawn mist |
 | Stairs climbing north | the west stairs, mirrored |
 | A bridge running north to south, and bridge ends | the 5I bridge, mirrored |
-| Final natural bank edges | the 5I straight ones |
 | Cabin and other buildings, with insides | can't be placed |
 | Tall grass, snow | can't be painted |
 | Lantern, campfire | shared art, in Squad 64 colours |

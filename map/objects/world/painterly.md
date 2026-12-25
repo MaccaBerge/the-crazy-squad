@@ -26,7 +26,8 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `glow.ts`: the lamps that library assets carry, and the windows and flames that shine by themselves
 - `lampMap.ts`: which lamps reach which cell of the ground, so a pixel looks only at those. The cells lie still in the level, or lamps would go on and off as the view moves
 - `poses.ts`: one sheet with every plant in every bend, and the library's pictures
-- `soil.ts`, `slabs.ts`, `river.ts`: the ground on tile corners, and the land as pictures in order
+- `soil.ts`, `slabs.ts`: the ground on tile corners, and the land as pictures in order
+- `river.ts`: how deep water is at each corner, and the picture for it. The sheet comes from `art/packWater.mjs`, and its alpha tells the shader what is water, a fleck or the stone edge
 - `ledges.ts`: edges that face away from the viewer, their shade and rim, and where plants would cover them
 - `land.ts`: the land and its puddles in squares of 32 × 32 tiles, made when they come into view and again when they change
 - `src/world/near.ts`: finds what is drawn in a part of the picture, for things and tiles

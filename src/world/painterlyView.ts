@@ -202,7 +202,7 @@ export class PainterlyView {
     const picture = (n: string) => this.scene.textures.get('painterly:' + n).getSourceImage() as HTMLImageElement;
     const canvas = (w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), paint(c.getContext('2d')!); return c; };
     this.outside(() => {
-      this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': picture('twilight-pass') });
+      this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': picture('twilight-pass'), water: picture('water') });
       const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, (id) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; }));
       this.poses = this.stage.texture(poses);
       if (!this.spots.size) for (const a of this.inUse) if (shedOf(a)) this.spots.set(a.id, spotsOn(a, poses));

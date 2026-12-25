@@ -8,7 +8,7 @@ import { AIR_KINDS, fliesAt, readAir } from './air';
 import { DEFAULT_GROVE, scatter } from './groves';
 import { FLORA, FLORA_IDS, flora, groundCut, PASS, sheetFile, SHEETS, SQUAD_64, variation, type SheetName } from './pack';
 import { placed, touched, trunksOf } from './place';
-import { banksAt, runsEast } from './river';
+import { depthsAt, waterAt } from './river';
 import { airAt, darkAt, hourAt, PRESETS, sample, TWILIGHT } from './sky';
 import { FLAT, landOf } from './slabs';
 import { layAt, sameSoil, soilAt } from './soil';
@@ -123,14 +123,25 @@ test('land: flat ground first, faces where it drops, a river with its banks, a b
   for (let y = 0; y < 10; y++) for (let x = 6; x < 9; x++) Object.assign(tileAt(g, x, y)!, { ground: 'water', water: true });
   for (let x = 6; x < 9; x++) (tileAt(g, x, 5)!.ground = 'bridge'), delete tileAt(g, x, 5)!.water;
   Object.assign(tileAt(g, 4, 5)!, { ramp: 'W', ground: 'stairs' });
-  expect([6, 7, 8].map((x) => banksAt(g, x, 2))).toEqual([1, 0, 2]);
-  expect(runsEast(g, 7, 2)).toBe(false);
+  expect([6, 7, 8].map((x) => depthsAt(g, x, 2))).toEqual([[2, 1, 1, 2], [1, 1, 1, 1], [1, 2, 2, 1]]);
   const land = landOf(g), frames = (f: number) => land.filter((s) => s.sheet === 'twilight-pass' && Math.floor(s.sx / 32) === f);
   expect(frames(PASS.face)).toHaveLength(14); // ten to the east, four to the south at the edge of the map
   expect(frames(PASS.stairs)).toHaveLength(1);
   expect(frames(PASS.nearRail)).toHaveLength(3);
   expect(frames(PASS.nearRail)[0].depth).not.toBe(FLAT);
   expect(land.filter((s) => s.kind === 2)).toHaveLength(30);
+});
+
+test('water: deep away from the banks, and one tile of it still runs on', () => {
+  const g = newPainterly('T', 14).grid, wet = (x: number, y: number) => Object.assign(tileAt(g, x, y)!, { ground: 'water', water: true });
+  for (let y = 0; y < 14; y++) for (let x = 0; x < 6; x++) wet(x, y);
+  for (let x = 6; x < 10; x++) wet(x, 7);
+  expect(depthsAt(g, 0, 3)).toEqual([0, 0, 0, 0]); // a lake that leaves the level has no bank there
+  expect(depthsAt(g, 4, 3)).toEqual([0, 1, 1, 0]);
+  expect(depthsAt(g, 5, 3)).toEqual([1, 2, 2, 1]);
+  const row = (x: number) => waterAt(g, x, 7).sy / 16;
+  expect([4, 5, 6, 8, 9].map(row)).toEqual([0, 2, 3, 3, 1]);
+  expect([4, 5, 9].map((x) => waterAt(g, x, 7).joined)).toEqual([false, true, true]);
 });
 
 test('puddles chosen for a level are saved, and only then ask for a newer editor', () => {

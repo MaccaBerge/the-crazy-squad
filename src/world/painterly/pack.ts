@@ -7,7 +7,7 @@ import squad from './squad-64.json';
 import vegetation from './vegetation.json';
 
 /** The pictures, as files in public/assets/iso/painterly. */
-export const SHEETS = { 'terrain-0': [1728, 1536], 'terrain-1': [1728, 1536], trees: [384, 96], props: [384, 96], details: [128, 32], 'twilight-pass': [1024, 32] } as const;
+export const SHEETS = { 'terrain-0': [1728, 1536], 'terrain-1': [1728, 1536], trees: [384, 96], props: [384, 96], details: [128, 32], 'twilight-pass': [1024, 32], water: [2592, 256] } as const;
 export type SheetName = keyof typeof SHEETS;
 export const sheetFile = (name: SheetName) => `assets/iso/painterly/${name}.png`;
 
@@ -29,8 +29,8 @@ export function groundCut(n: number, e: number, s: number, w: number, v: number)
 
 // ---------- the river pass ----------
 
-/** The frames of `twilight-pass`, 32 × 32 each. Water is eight steps of three lanes: west bank, open water, east bank. */
-export const PASS = { size: 32, water: 0, steps: 8, lanes: 3, deck: 24, face: 25, stairs: 26, fall: 27, falls: 3, nearRail: 30, farRail: 31 } as const;
+/** The frames of `twilight-pass`, 32 × 32 each. The first 24 are Phase 5I's river, which `water` has taken over from. */
+export const PASS = { size: 32, deck: 24, face: 25, stairs: 26, fall: 27, falls: 3, nearRail: 30, farRail: 31 } as const;
 
 // ---------- plants, stones and dead wood ----------
 
