@@ -21,7 +21,7 @@ import { pictureOf } from '../library/pictures';
 import type { Art } from './art';
 import type { Hub } from './github';
 import { download } from './store';
-import { artHint, EFFECT_NAMES, shapesIn, effectsIn, esc, GROUP_LISTS, GROUP_NAMES, floorsIn, lightsIn, many, masksIn, pasting, sectionOf, sections, type Flag, type Part, type Section, type Shown } from './artForm';
+import { artHint, EFFECT_NAMES, shapesIn, effectsIn, GROUP_LISTS, GROUP_NAMES, floorsIn, lightsIn, many, masksIn, pasting, sectionOf, sections, type Flag, type Part, type Section, type Shown } from './artForm';
 import { type MoreMenu, type Row } from './chrome';
 import { hintHtml } from './hint';
 import { banded, clicked, swept, towards, type Choice } from './listChoice';
@@ -30,6 +30,7 @@ import { alike, ArtHistory, waits, type Place } from './artHistory';
 import { ready, type Library, type New } from './library';
 import type { Command } from './shortcuts';
 import { folded, moved } from './widgets';
+import { esc } from './html';
 
 const BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', FORTH = '<svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg>';
 const VIEW = 'crazy-squad/art-view', FORMS = ['sketch', 'unsketch', 'sketched', 'shape', 'again', 'fit', 'form', 'bent', 'unpoint', 'as'];

@@ -22,7 +22,7 @@ import { furnitureBack, isFurniture } from '../world/rooms';
 import { asLevel, type Stamp } from './area';
 import { areaPanel, savedAreas, type Copying } from './areaPanel';
 import { miniature } from './miniature';
-import { esc, storyPalette, storyThing, type Aim } from './storyPanel';
+import { storyPalette, storyThing, type Aim } from './storyPanel';
 import { headCount, isEnemy } from '../world/enemies';
 import { enemyPalette, enemyThing } from './enemyPanel';
 import { isSecret } from '../world/secrets';
@@ -40,6 +40,7 @@ import { snowPanel } from './snowPanel';
 import { allOf, CHIPS, latelyOf, LONG, shown, type Chip } from './palette';
 import { CATALOGUE, inCategory, nameFor, type Category, type Mode } from './tools';
 import { acts, card, fold, folded, heading, moved, seg, tabs, toggle } from './widgets';
+import { esc } from './html';
 
 export interface Options {
   mode: Mode;

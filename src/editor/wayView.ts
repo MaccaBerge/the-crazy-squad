@@ -9,6 +9,7 @@ import type { Spot, Stop, Way, Why } from '../world/way';
 import { Lines, linesIn } from './blockLines';
 import type { Camera } from './camera';
 import { mix, type Corner, type Kept, type Overlay } from './kept';
+import { esc } from './html';
 
 /** What a stop is called on the level, and what the builder can do about it. */
 const WORDS: Record<Why, [string, string]> = {
@@ -128,6 +129,5 @@ export function drawWay(ctx: CanvasRenderingContext2D, kept: Kept, way: Way, l: 
   return more;
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 /** What is wrong with the level, with a button where it can be shown. `data-show` is its place in `findings`. */
 export const findingsList = (way: Way) => way.findings.map((f, i) => (f.stops.length ? `<li><button data-show="${i}"><span>${esc(f.text)}</span><b>Show</b></button></li>` : `<li>${esc(f.text)}</li>`)).join('');

@@ -451,8 +451,8 @@ export class PainterlyView {
     if (preset >= 0) clock.select(preset);
     let mode: string | null = preview ?? sky.rain, overcast = preview ? 0 : steadyCloud(sky.rain), rain = rainfall(0, mode), falls = rain, grey: number | undefined, wet = rain ? 1 : 0, elapsed = 0, enabled = true;
     let leaves = leavesIn(sky), puddles = sky.puddles, left = fullPuddles(rain), pool = puddlesIn({ puddles }, left), blow = 0;
-    // The same keys as in the other looks: 5 to 8 pick an hour, C stops the clock, Y runs it fast, H takes the light away.
-    this.scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
+    // Dev: the same keys as in the other looks: 5 to 8 pick an hour, C stops the clock, Y runs it fast, H takes the light away.
+    if (import.meta.env.DEV) this.scene.input.keyboard!.on('keydown', (e: KeyboardEvent) => {
       if (e.repeat) return;
       if (/^Digit[5-8]$/.test(e.code)) clock.select(Number(e.code.slice(-1)) - 5);
       else if (e.code === 'KeyC') clock.running = !clock.running;

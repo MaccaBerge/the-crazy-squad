@@ -3,10 +3,11 @@
 import type { Level, Thing } from '../world/levelFile';
 import { disguise, isBlock, isSecret, sameSecret, secretNeeds, type Disguise, type Reward } from '../world/secrets';
 import { seek } from '../world/rooms';
-import { button, esc, nameOf } from './storyPanel';
+import { button, nameOf } from './storyPanel';
 import type { Placeable } from './edit';
 import { CATALOGUE, offered } from './tools';
 import { acts, card, heading, seg, toggle } from './widgets';
+import { esc } from './html';
 
 const WAY: readonly Placeable[] = ['start', 'checkpoint', 'exit', 'heal'], FIND: readonly Placeable[] = ['treat', 'chest', 'hidden', 'wall'];
 const ABOUT: Record<string, string> = {

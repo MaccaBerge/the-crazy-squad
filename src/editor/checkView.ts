@@ -17,8 +17,8 @@ import { dogLines, dogPath, type DogLines } from './dogLines';
 import { mix, type Corner, type Kept, type Overlay } from './kept';
 import type { Item } from './picture';
 import { findingsList } from './wayView';
-import { esc } from './storyPanel';
 import { heading } from './widgets';
+import { esc } from './html';
 
 export const VIEWS = { way: 'Where the squad can walk', feet: 'What blocks', order: 'What is in front', height: 'Heights', dogs: 'How the dogs run' } as const;
 export type CheckView = keyof typeof VIEWS;

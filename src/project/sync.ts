@@ -82,6 +82,9 @@ export class Shared {
     if (this.state === 'on' && l.editing && this.holds !== t.id) return { who: l.editing };
   }
 
+  /** Who a change made here waits for: they have the level open, so it is sent when they are out of it. */
+  waitsFor(i = this.shelf.open()): string | undefined { return this.state === 'on' && this.tag(i)?.changed ? this.listed(i)?.editing : undefined; }
+
   /** The level that is open was changed here. */
   touched() { const t = this.tag(); if (t) t.changed = true; }
   /** Puts a level that is only here in the shared project. */
@@ -144,6 +147,8 @@ export class Shared {
   private async send(t: Tag) {
     const i = this.at(t);
     if (i < 0 || (i === this.shelf.open() && this.shelf.busy())) return;
+    const l = this.listed(i);
+    if (l?.editing && l.mayEdit && l.version === t.version) return; // open elsewhere and not changed there: it waits, and isn't packed every time for nothing
     const was = await this.read(i);
     if (!was || this.at(t) < 0) return;
     const { name, text } = was;
@@ -158,6 +163,7 @@ export class Shared {
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
       if (e.status === 404 && t.version) { t.version = 0; this.again = true; } // the project was begun anew
+      else if (e.held) return; // opened elsewhere a moment ago
       else if (e.status === 409 || e.status === 403) this.part(t, e.status === 403);
       else if (e.status === 413 || e.status === 400) this.news = `“${name}” was not sent. ${e.message}`;
       else throw e;
@@ -173,7 +179,7 @@ export class Shared {
     this.shelf.add(text, share ? { id: newId(), version: 0, changed: true } : undefined, copy);
     delete t.changed;
     t.version = -1; // whatever is there is newer
-    this.news = refused ? `You can't change “${name}” any more. What you had changed is in “${copy}”, on this Mac.` : `“${name}” was changed by someone else too. Your version is in “${copy}”.`;
+    this.news = refused ? `You can't change “${name}” any more. What you had changed is in “${copy}”, on this Mac.` : `“${name}” was ${this.list.find((l) => l.id === t.id)?.away ? 'put away' : 'changed by someone else too'}. Your version is in “${copy}”.`;
     this.again = true;
   }
 
@@ -228,9 +234,14 @@ export class Shared {
     const find = () => this.shelf.tags.find((k) => k?.id === id), seen = find()?.version, mine = find()?.changed;
     await this.now();
     const t = find();
+    this.mustWait(t);
     if (this.state !== 'on' || !t || t.changed) throw new Refused(0, 'The shared project can\'t be reached. Try again when you are online.');
     if (state === 'approved' && !mine && t.version !== seen) throw new Refused(409, 'The level has changed since you looked at it. Have another look.');
     try { await this.do('POST', `levels/${id}/review`, { state, version: t.version, ...(note ? { note } : {}) }); } catch (e) { await this.now(); throw e; }
+  }
+  private mustWait(t?: Tag) {
+    const who = t && this.waitsFor(this.at(t));
+    if (who) throw new Refused(409, `${who} has this level open, so your last changes are not sent yet. Take over, or wait until they are out of it.`, true);
   }
   /** Asks for something that changes the project, and brings the result here. */
   async do<T>(method: string, path: string, body?: object): Promise<T> { const v = await asked<T>(this.link.ask(method, path, body)); await this.now(); return v; }
@@ -239,6 +250,7 @@ export class Shared {
   async restore(id: string, version: number) {
     await this.now();
     const t = this.shelf.tags.find((k) => k?.id === id);
+    this.mustWait(t);
     if (t?.changed) throw new Refused(0, 'Your last changes are not sent yet. Try again when you are online.');
     await this.do('POST', `levels/${id}/restore`, { version });
   }

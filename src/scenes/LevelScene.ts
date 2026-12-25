@@ -58,7 +58,7 @@ import { HUNTING } from '../ai/dogBrain';
 import { crossesRect, lineOfSight } from '../ai/path';
 import { lightning, type Lightning, px, SLOWMO } from '../abilities/slowmo';
 import { Drone, DRONE } from '../abilities/drone';
-import { bounceMove, fire, ICE, iceBall, meet, type Shot, SHOT, sendBack } from '../combat/shots';
+import { bounceMove, fire, ICE, iceBall, onGuard, type Shot, SHOT, sendBack } from '../combat/shots';
 import { BLADE, Cooldown, Guard } from '../combat/blade';
 import { Minigun, MINIGUN, scrapShot } from '../abilities/minigun';
 import { type Door, isDoorLook, isPuzzleVerb, open as openDoors, type Puzzle, PUZZLE_REACH, puzzleAt, solve, tryWork, VERB_COLOR, Work } from '../world/puzzles';
@@ -401,7 +401,7 @@ export class LevelScene extends Phaser.Scene {
     // Gameplay runs in fixed physics steps, not per rendered frame (players blueprint §3).
     this.physics.world.on(Phaser.Physics.Arcade.Events.WORLD_STEP, (dt: number) => this.step(dt));
 
-    if (!this.iso) {
+    if (import.meta.env.DEV && !this.iso) {
       // Dev: B toggles the hitbox overlay (collision blueprint §11).
       this.input.keyboard!.on('keydown-B', () => {
         const world = this.physics.world;
@@ -411,7 +411,6 @@ export class LevelScene extends Phaser.Scene {
       });
     }
 
-    // Dev: the mouse wheel or -/+ zooms the view out and in by whole sizes, 0 resets. For testing only: below 1× the pixels shimmer.
     const cam = this.cameras.main;
     this.speedFx = new SpeedFx(this);
     // Slow-mo's look: the world darkens under the lightning and the screen edges glow orange. Off until it runs
@@ -427,28 +426,32 @@ export class LevelScene extends Phaser.Scene {
       this.shimmer = cam.filters.external.add(new Shimmer(cam)) as Shimmer;
       this.wave = cam.filters.external.add(new Shockwave(cam)) as Shockwave;
     }
-    const zoomTo = (z: number) => { if(!this.runner) cam.setZoom(z); };
-    const zoomBy = (step: 1 | -1) => zoomTo(nextZoom(cam.zoom, step, 3 * artScale));
-    let turned = 0, turnedAt = 0;
-    this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
-      if (this.time.now - turnedAt > 300) turned = 0; // a brush over the trackpad now and then doesn't add up to a step
-      (turned += dy), (turnedAt = this.time.now);
-      if (Math.abs(turned) >= 100) zoomBy(turned < 0 ? 1 : -1), (turned = 0);
-    });
-    this.input.keyboard!.on('keydown-MINUS', () => zoomBy(-1));
-    this.input.keyboard!.on('keydown-PLUS', () => zoomBy(1));
-    this.input.keyboard!.on('keydown-ZERO', () => zoomTo(artScale));
+    if (import.meta.env.DEV) {
+      // Dev: the mouse wheel or -/+ zooms the view out and in by whole sizes, 0 resets. For testing only: below 1× the pixels shimmer.
+      const zoomTo = (z: number) => { if(!this.runner) cam.setZoom(z); };
+      const zoomBy = (step: 1 | -1) => zoomTo(nextZoom(cam.zoom, step, 3 * artScale));
+      let turned = 0, turnedAt = 0;
+      this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
+        if (this.time.now - turnedAt > 300) turned = 0; // a brush over the trackpad now and then doesn't add up to a step
+        (turned += dy), (turnedAt = this.time.now);
+        if (Math.abs(turned) >= 100) zoomBy(turned < 0 ? 1 : -1), (turned = 0);
+      });
+      this.input.keyboard!.on('keydown-MINUS', () => zoomBy(-1));
+      this.input.keyboard!.on('keydown-PLUS', () => zoomBy(1));
+      this.input.keyboard!.on('keydown-ZERO', () => zoomTo(artScale));
+    }
 
-    if (!this.iso) {
+    if (!this.iso) this.windView = this.add.graphics().setDepth(DEPTH.effects).setVisible(false);
+    if (import.meta.env.DEV && !this.iso) {
       // Dev: N drops a fighting dog near you, cycling through the breeds.
       this.input.keyboard!.on('keydown-N', (e: KeyboardEvent) => !e.repeat && this.spawnDog()); // holding N spawns one, not a stream
       // Dev: V shows the wind as arrows, one per tile (nature blueprint §8, step 1).
-      this.windView = this.add.graphics().setDepth(DEPTH.effects).setVisible(false);
       this.input.keyboard!.on('keydown-V', () => this.windView.setVisible(!this.windView.visible));
     }
 
     this.shooting = false;
-    this.input.keyboard!.on('keydown-G', (e: KeyboardEvent) => { if (!e.repeat) this.shooting = !this.shooting; });
+    // Dev: G makes the dogs shoot, or stop.
+    if (import.meta.env.DEV) this.input.keyboard!.on('keydown-G', (e: KeyboardEvent) => { if (!e.repeat) this.shooting = !this.shooting; });
     this.scene.launch('hud', { party: this.party });
     playMusic(this, this.level?.music ?? (this.music === 'none' ? undefined : this.music));
 
@@ -541,7 +544,7 @@ export class LevelScene extends Phaser.Scene {
     this.ambience = new Ambience(this, level);
     this.music = (level.sound ?? DEFAULT_SOUND).music;
     if (chosen) this.listenToEditor();
-    this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
+    if (import.meta.env.DEV) this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
     this.physics.world.setBounds(0, 0, level.grid.w * TILE, level.grid.h * TILE);
     const cp = this.checkpoint, spawn = cp ?? level.spawn;
     const story = level.run?.story, run = level.run ? { ...level.run, puzzles: story?.puzzles ?? [], doors: story?.doors ?? [] } : isoRun(level.grid, cp?.solved);
@@ -1522,14 +1525,14 @@ export class LevelScene extends Phaser.Scene {
       }
       // Mid spin, every shot that reaches him is knocked away, from any side.
       const sw = this.swing, spinning = !!sw && sw.def.arc >= 360 && swingPhase(sw.def, sw.t) === 'active';
-      const what = spinning ? 'deflect' : meet(shot, this.facing, this.guard.meetT);
+      const what = spinning ? 'deflect' : onGuard(shot, this.facing, this.guard.meetT, this.party.stamina[this.party.activeIndex], SHOT.blockShot);
       if (what === 'hit') {
         const l = Math.hypot(shot.vel.x, shot.vel.y) / 80;
         this.hit({ x: shot.vel.x / l, y: shot.vel.y / l }, SHOT.damage);
         return false;
       }
       this.sparks.push({ x: impact.x, y: impact.y, at: this.time.now, big: what === 'deflect' });
-      if (what === 'block') return void sfx(this, 'block'), this.party.stamina[this.party.activeIndex].spend(SHOT.blockShot), false;
+      if (what === 'block') return void sfx(this, 'block'), false;
       // Deflect: back at the dog that fired it, or the nearest one if it's gone, with a beat of freeze so it feels earned.
       const from = shot.from instanceof DogAI && !shot.from.out ? shot.from : this.brains.filter((d) => !d.out)
         .sort((a, b) => Phaser.Math.Distance.BetweenPoints(a.sprite, shot.pos) - Phaser.Math.Distance.BetweenPoints(b.sprite, shot.pos))[0];
@@ -1647,11 +1650,10 @@ export class LevelScene extends Phaser.Scene {
   /** A dog's attack reached the active character (collision blueprint §7): damage, knockback, flash, maybe going down. */
   private hit(push: Vec, damage: number) {
     // A bite from the front into Marcus' guard only shoves him back a little.
-    if (this.guardT !== undefined && meet({ pos: this.active, vel: push, t: 0, back: false }, this.facing, Infinity) === 'block') {
+    if (this.guardT !== undefined && onGuard({ vel: push }, this.facing, Infinity, this.party.stamina[this.party.activeIndex], SHOT.blockBite) === 'block') {
       this.knock = { x: push.x * 0.4, y: push.y * 0.4 };
       this.hurt = HURT * 0.5;
       this.sparks.push({ x: (this.iso?.sprite ?? this.active).x + this.visualFacing.x * 6, y: (this.iso?.sprite ?? this.active).y - 10 + this.visualFacing.y * 4, at: this.time.now, big: false });
-      this.party.stamina[this.party.activeIndex].spend(SHOT.blockBite);
       return void sfx(this, 'block');
     }
     const i = this.party.activeIndex, health = this.party.health[i];

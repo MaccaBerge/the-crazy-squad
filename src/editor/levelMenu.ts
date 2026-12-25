@@ -2,8 +2,8 @@
 
 import { SAVE_FILE } from './store';
 import { PATH, STEPS, type Stage } from './review';
+import { esc } from './html';
 
-const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const DOTS = '<svg viewBox="0 0 24 24"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3"/></svg>', BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', FILE = '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>', PERSON = '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M5 20c1-4 4-5 7-5s6 1 7 5"/></svg>';
 
 export interface LevelRow { i: number; name: string; /** Where it is on its way, or who has it. */ word: string; shared: boolean }
@@ -12,6 +12,7 @@ export interface MenuShows {
   renaming: boolean; sizing: boolean; said: string;
   /** Levels of the game that are not in the list, by file. */ inGame: string[];
   away: { id: string; name: string }[]; mayBring: boolean; unread: string[];
+  /** What this editor could not read, in the backup. */ lost: { name: string; when: string }[];
   /** Folded parts that are open. */ unfolded: ReadonlySet<string>;
 }
 export const fileName = (f: string) => f.replace(/-/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -24,7 +25,7 @@ export function levelMenu(s: MenuShows): string {
   };
   const part = (title: string, rows: LevelRow[], more = '') => (rows.length ? `<section><h3>${title}</h3><div class="list">${rows.map(row).join('')}</div>${more}</section>` : '');
   const fold = (id: string, title: string, list: string[]) => (list.length ? `<details data-fold="${id}"${s.unfolded.has(id) ? ' open' : ''}><summary>${title}<i>${list.length}</i></summary><div class="list">${list.join('')}</div></details>` : '');
-  const own = s.rows.filter((r) => !r.shared), folds = fold('game', 'Levels in the game', s.inGame.map((f) => `<button class="lv" data-m="game" data-v="${f}"><span>${fileName(f)}</span></button>`)) + fold('away', 'Put away', s.away.map((l) => `<div class="line"><span class="lv">${esc(l.name)}</span>${s.mayBring ? `<button class="wide small" data-m="bring" data-v="${l.id}">Bring back</button>` : ''}</div>`));
+  const own = s.rows.filter((r) => !r.shared), folds = fold('game', 'Levels in the game', s.inGame.map((f) => `<button class="lv" data-m="game" data-v="${f}"><span>${fileName(f)}</span></button>`)) + fold('away', 'Put away', s.away.map((l) => `<div class="line"><span class="lv">${esc(l.name)}</span>${s.mayBring ? `<button class="wide small" data-m="bring" data-v="${l.id}">Bring back</button>` : ''}</div>`)) + fold('lost', 'Could not be opened', s.lost.map((l, i) => `<button class="lv" data-m="lost" data-v="${i}" title="Save the backup as a file"><span>${esc(l.name)}</span><i>${esc(l.when)}</i></button>`));
   return `${s.signedIn ? part('Shared levels', s.rows.filter((r) => r.shared)) + part('Only on this Mac', own, own.length > 1 && s.mayShare ? '<button class="wide" data-m="shareall">Share all of them</button>' : '') : part('Your levels', s.rows)}
     ${s.unread.length ? `<p>${s.unread.map(esc).join(', ')}: made with a newer editor. Update to open ${s.unread.length === 1 ? 'it' : 'them'}.</p>` : ''}
     ${folds ? `<div class="folds">${folds}</div>` : ''}

@@ -4,6 +4,7 @@ import { AIR, AIR_KINDS, AIR_RANGES, isAir, readAir, usualAir, writeAir, type Ai
 import type { Thing } from '../world/levelFile';
 import type { LevelDoc } from './document';
 import { acts, heading, slider, toggle } from './widgets';
+import { esc } from './html';
 
 /** A small round sign for each kind. */
 export function paintAir(kind: AirKind): HTMLCanvasElement {
@@ -25,7 +26,6 @@ const ABOUT: Record<AirKind, string> = {
   'air-beam': 'Leans with the sun and the moon, and drifts a little.', 'air-moon': 'A pool of light on the ground.', 'air-canopy': 'The shade of leaves you never see. It sways.',
   'air-mist': 'Rolls close to the ground.', 'air-depth': 'The ground pales, as if it lay further away.', 'air-flies': 'Out at dusk and at night.',
 };
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export function airPanel(t: Thing): string {
   const kind = t.kind as AirKind, a = readAir(kind, t.air);
   return `<section>${heading(AIR[kind].name)}${acts('copy', 'remove')}<p>${ABOUT[kind]}</p>

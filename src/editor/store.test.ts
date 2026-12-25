@@ -26,11 +26,33 @@ test('a level that can not be read is skipped and backed up, not lost', () => {
   const s = memory(), store = new BrowserStore(false, s);
   const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
   store.save([newLevel('A', 8)], 0, []);
-  const broken = JSON.parse(s.m.get('crazy-squad/editor')!);
-  broken.levels.unshift({ format: 9 });
-  s.m.set('crazy-squad/editor', JSON.stringify(broken));
+  const good = s.m.get('crazy-squad/editor')!, spoil = (name: string) => { const d = JSON.parse(good); d.levels.unshift({ format: 99, name }), s.m.set('crazy-squad/editor', JSON.stringify(d)); };
+  spoil('Mill');
   expect(store.load().levels.map((l) => l.name)).toEqual(['A']);
-  expect(s.m.get('crazy-squad/editor/backup')).toContain('"format":9');
+  expect(store.skipped).toEqual(['Mill']);
+  // Opened again before anything was saved: it is told again, and not kept twice.
+  store.load(), new BrowserStore(false, s).load();
+  // Another one, later: the first is still there.
+  spoil('Yard');
+  const later = new BrowserStore(false, s);
+  later.load();
+  expect(later.skipped).toEqual(['Yard']);
+  expect(new BrowserStore(false, s).lost.map((l) => [l.name, l.text])).toEqual([['Mill', '{"format":99,"name":"Mill"}'], ['Yard', '{"format":99,"name":"Yard"}']]);
+  expect(later.lost.every((l) => Date.parse(l.at!) > 0)).toBe(true);
+  expect([...s.m.keys()]).toEqual(['crazy-squad/editor', 'crazy-squad/editor/backup']); // the Mac app takes no other names
+  quiet.mockRestore();
+});
+
+test('a backup from before they had dates is kept too, and nothing is said when all is well', () => {
+  const s = memory(), store = new BrowserStore(false, s), quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  store.save([newLevel('A', 8)], 0, []), store.load();
+  expect([store.skipped, store.lost]).toEqual([[], []]);
+  s.m.set('crazy-squad/editor/backup', '{"levels":[{"format":99}],"open":0}');
+  const d = JSON.parse(s.m.get('crazy-squad/editor')!);
+  d.levels.push({ packed: 'AAAA' }), s.m.set('crazy-squad/editor', JSON.stringify(d));
+  const next = new BrowserStore(false, s);
+  next.load();
+  expect(next.lost.map((l) => [l.name, l.text])).toEqual([['An earlier backup', '{"levels":[{"format":99}],"open":0}'], ['Without a name', '{"packed":"AAAA"}']]);
   quiet.mockRestore();
 });
 

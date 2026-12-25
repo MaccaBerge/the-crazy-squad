@@ -1,4 +1,5 @@
 import type { Vec } from '../movement';
+import type { Stamina } from '../party/stamina';
 import { BLADE } from './blade';
 
 /** Dog shots and the blade's answers to them (docs/marcus-blade-plan.md, blocks). */
@@ -72,12 +73,19 @@ export function fire(from: Vec, to: Vec, owner?: unknown): Shot {
  * What happens to a shot reaching someone facing `facing`, who pressed guard `guardT` s ago (undefined: not guarding).
  * Only shots from the front are stopped; the first `BLADE.deflect` s of a guard send them back.
  */
-export function meet(shot: Shot, facing: Vec, guardT?: number): 'hit' | 'block' | 'deflect' {
+export function meet(shot: Pick<Shot, 'vel'>, facing: Vec, guardT?: number): 'hit' | 'block' | 'deflect' {
   if (guardT === undefined) return 'hit';
   const l = Math.hypot(shot.vel.x, shot.vel.y) || 1;
   const front = -(shot.vel.x * facing.x + shot.vel.y * facing.y) / l; // 1 when it flies straight at his face
   if (front < SHOT.front) return 'hit';
   return guardT <= BLADE.deflect ? 'deflect' : 'block';
+}
+
+/** `meet`, and what it costs: a block takes `cost` of the stamina bar. A deflect is free, and so is what gets through. */
+export function onGuard(shot: Pick<Shot, 'vel'>, facing: Vec, guardT: number | undefined, stamina: Pick<Stamina, 'spend'>, cost: number) {
+  const what = meet(shot, facing, guardT);
+  if (what === 'block') stamina.spend(cost);
+  return what;
 }
 
 /** Turn a shot round at `to` (the dog that fired it, or the nearest one), faster, now hurting dogs. */

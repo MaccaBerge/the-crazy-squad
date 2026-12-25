@@ -14,8 +14,8 @@ import { MATERIALS } from '../world/painterly/materials';
 import { COLOUR_NAMES } from './lightPanel';
 import { MATERIAL_NAMES } from './naturePanel';
 import { fold, slider } from './widgets';
+import { esc } from './html';
 
-export const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 export const GROUP_NAMES: Record<Group, string> = { tree: 'Tree', bush: 'Bush', plant: 'Small plant', stone: 'Rock', wood: 'Dead wood', prop: 'Prop', building: 'Building' };
 export const GROUP_LISTS: Record<Group, string> = { tree: 'Trees', bush: 'Bushes', plant: 'Small plants', stone: 'Rocks', wood: 'Dead wood', prop: 'Props', building: 'Buildings' };
 export const SECTION_NAMES = { basics: 'Basics', stand: 'How it stands', ground: 'Blocking', mask: 'In front and behind', gives: 'Light, effects and sound', action: 'Actions' } as const;

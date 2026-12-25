@@ -31,6 +31,7 @@ Order in the array is the route: the level after a completed one unlocks. A leve
 ## If you change this
 
 - **Hits:** removing or renaming an id drops it from saves on the next load (`validate`). Reordering changes what unlocks. A `map` key must match a file in `public/assets/maps/`.
+- **Hits:** the first entry is where New game starts, and it is always open.
 - **Hits:** giving a level file an entry changes its id, so times saved under `made:<file>` are dropped.
 - **Hits:** `quietLevels` in `vite.config.ts` keeps a saved level from reloading open pages, the editor included.
 - **Does not hit:** the map files themselves.

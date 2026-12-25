@@ -2,6 +2,7 @@
 // packed beside the build (scripts/notes.mjs). At the start only build.json is read; the notes wait until someone looks.
 
 import { when } from './projectDialog';
+import { esc } from './html';
 
 /** /build.json. A site from before the notes has only the number. */
 export interface Build { build: number; date?: string; /** The build of the newest note. */ news?: number }
@@ -9,7 +10,6 @@ export interface Note { build: number; date: string; in: 'editor' | 'game' | 'bo
 export interface AppNow { /** Something about it that has to be said. */ text?: string; /** What the button does now. */ act?: string }
 
 const SEEN = 'crazy-squad/editor-news', FIRST = 20, MORE = 40;
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const long = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), withYear = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 
 export function dayOf(date: string, now = Date.now()): string {

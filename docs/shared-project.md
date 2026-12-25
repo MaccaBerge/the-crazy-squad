@@ -8,7 +8,7 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 - **The admin decides** in Settings, People: change every level or chosen ones, make new ones, go back to older versions, put levels away, approve levels, approve new art. Everyone in the project can look at every level.
 - **The service decides, not the app.** The editor only hides what would be refused.
 - **Building needs no button.** A change is saved on the Mac at once and sent a few seconds later. Offline, it waits.
-- **One at a time.** Who has a level open holds it. Others can look, make a copy or take over. After a minute without a word from them it is free.
+- **One at a time.** Who has a level open holds it. Others can look, make a copy or take over. After a minute without a word from them it is free. A change made while someone else only has the level open (offline, or in the seconds before the editor knew) waits on that Mac, and is sent when they are out of it.
 - **Nothing is lost.** If two people changed the same level, the later one to arrive becomes a copy beside it. A level is put away, never deleted. Someone who loses access keeps what they had changed, on their Mac.
 - **Older versions** are one per sitting: what one person does within 10 minutes. Going back adds a version and removes none.
 - **Approved art is everybody's.** What one adds to the [art library](art-library.md) is with the others in half a minute, before it is in the game.
@@ -45,7 +45,7 @@ An approval is for one version: a change to the level takes it away. A level wit
 
 - **Whole levels are sent, not single changes.** Changing a level at the same moment needs more: changes that can be merged, and an undo that leaves the other's work alone. Every change passes through `LevelDoc.commit`, which is the place to start.
 - **Levels are packed before they are sent**, to a twentieth of their text or less, and come back exactly the same. One can take a million bytes.
-- **The version a change was made on goes with it.** The service refuses it if someone else has written since. If only the answer was lost, the same Mac may send again.
+- **The version a change was made on goes with it.** The service refuses it if someone else has written since, and only that makes a copy. If someone just has the level open, the refusal says `held`, and the editor tries again later. If only the answer was lost, the same Mac may send again.
 - **The editor asks every 15 seconds** while it is in view, instead of holding a line open. That is far below what is free.
 - **The GitHub key is used once and forgotten.** The service asks GitHub whose it is, and that it comes from our own GitHub App. It can write to the repo, so it is never stored or logged.
 - **A Mac's key is good at one address.** It is kept in the Mac's keychain, the page never sees it, and the service keeps only its hash.

@@ -92,7 +92,7 @@ test('both changed it while one was offline: both versions are with both', async
   expect(c.s.news).toContain('Mill (copy)');
 });
 
-test('taking over: what the first had not sent becomes a copy', async () => {
+test('taking over: what the first had not sent waits, and becomes a copy once the other changes it too', async () => {
   await mill();
   const c = await friend();
   await c.s.now(), await c.s.now();
@@ -101,8 +101,36 @@ test('taking over: what the first had not sent becomes a copy', async () => {
   await boss.s.take();
   expect(boss.s.closed).toBeUndefined();
   await c.build(3), await boss.s.now();
-  expect(c.has()).toEqual({ Mill: 1, Yard: 1, 'Mill (copy)': 3 });
+  expect([c.has(), boss.has(), c.s.waitsFor()]).toEqual([{ Mill: 3, Yard: 1 }, { Mill: 1, Yard: 1 }, 'Marcus']);
   expect(c.s.closed).toEqual({ who: 'Marcus' });
+  await boss.build(4), await c.s.now(), await c.s.now();
+  expect(c.has()).toEqual({ Mill: 4, Yard: 1, 'Mill (copy)': 3 });
+  expect(c.s.news).toContain('changed by someone else too');
+});
+
+test('only open elsewhere: a change waits, without a copy or a message, and is sent when they are out of it', async () => {
+  await mill(); // boss has Yard open
+  const c = await friend(), puts = [];
+  await c.s.now(), await c.s.now(); // c has Mill open, and only looks at it
+  boss.during = (method) => { if (method === 'PUT') puts.push(method); };
+  boss.levels[0].n = 7, boss.shelf.tags[0].changed = true;
+  await boss.s.now(), await boss.s.now(), await c.s.now();
+  expect([boss.has(), c.has()]).toEqual([{ Mill: 7, Yard: 1 }, { Mill: 1, Yard: 1 }]);
+  expect([boss.s.news, c.s.news, boss.s.waitsFor(0), puts]).toEqual(['', '', 'Christian', []]);
+  await expect(boss.s.review(boss.shelf.tags[0].id, 'ready')).rejects.toThrow('Christian has this level open');
+  c.open = 1, await c.s.now(), await boss.s.now(), await c.s.now();
+  expect([boss.has(), c.has(), boss.s.waitsFor(0)]).toEqual([{ Mill: 7, Yard: 1 }, { Mill: 7, Yard: 1 }, undefined]);
+});
+
+test('opened elsewhere just before a change arrives: it waits too, and taking over sends it', async () => {
+  await mill();
+  const c = await friend();
+  await c.s.now(), (c.open = 1), await c.s.now();
+  boss.during = (method, path) => { if (path === 'sync') boss.during = undefined, project.db.run("UPDATE levels SET holder = (SELECT id FROM macs WHERE person != 'admin'), held = ? WHERE name = 'Mill'", now); };
+  boss.levels[0].n = 7, boss.shelf.tags[0].changed = true, await boss.s.now();
+  expect([boss.has(), boss.s.news, boss.shelf.tags[0].changed]).toEqual([{ Mill: 7, Yard: 1 }, '', true]);
+  boss.open = 0, await boss.s.take(), await c.s.now();
+  expect([boss.has(), c.has(), boss.s.waitsFor()]).toEqual([{ Mill: 7, Yard: 1 }, { Mill: 7, Yard: 1 }, undefined]);
 });
 
 test('an answer that gets lost makes no copy', async () => {
