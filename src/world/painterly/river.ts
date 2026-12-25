@@ -6,12 +6,12 @@ import { PASS } from './pack';
 
 export const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge' || isHole(t); }; // a river runs on past the edge of the map, and of the ground
 
-/** Two ways to draw water, for Marcus to compare: by our own code, as the puddles are (shores.ts), or with Codex's tiles. */
-export type WaterWay = 'own' | 'codex';
-const WAY = 'crazy-squad/water';
+/** Three ways to draw water, for Marcus to compare: clear water with real ripples (waves.ts), as the puddles are drawn, or with Codex's tiles. */
+export type WaterWay = 'clear' | 'puddle' | 'codex';
+const WAY = 'crazy-squad/water-way';
 let way: WaterWay | undefined;
 export const waterWay = (): WaterWay => (way ??= read());
-function read(): WaterWay { try { return (new URLSearchParams(location.search).get('water') ?? localStorage.getItem(WAY)) === 'codex' ? 'codex' : 'own'; } catch { return 'own'; } }
+function read(): WaterWay { try { const is = new URLSearchParams(location.search).get('water') ?? localStorage.getItem(WAY); return is === 'codex' || is === 'puddle' ? is : 'clear'; } catch { return 'clear'; } }
 export function setWaterWay(to: WaterWay) { way = to; try { localStorage.setItem(WAY, to); } catch { /* it lasts until the page closes */ } }
 
 /** At a corner: water that no bank is near, water beside one, or a corner of dry land. */

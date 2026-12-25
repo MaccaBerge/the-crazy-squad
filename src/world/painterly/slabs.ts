@@ -84,7 +84,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h) };
     const ground = (kind: Kind = 1) => { const c = groundAt(g, x, y); out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind, tile, ...flat }); };
     if (t.water || t.ground === 'bridge') {
-      if (waterWay() === 'own') ground(2); // the shader lays the water on it
+      if (waterWay() !== 'codex') ground(2); // the shader lays the water on it
       else {
         const { sx, sy, shore, plain } = waterAt(g, x, y);
         if (shore) ground();

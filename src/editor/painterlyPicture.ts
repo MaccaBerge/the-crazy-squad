@@ -13,7 +13,7 @@ import { isLight, type Lamp, type LightKind } from '../world/lighting';
 import { isAir, readAir, type AirKind } from '../world/painterly/air';
 import { effectDots, effectsOn } from '../world/painterly/effects';
 import { haloOf, lampsOn, shines } from '../world/painterly/glow';
-import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf } from '../world/painterly/moment';
+import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf, sparksAt } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
 import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
@@ -30,6 +30,10 @@ import type { Part } from './document';
 import { Stage, type Moment, type Quad, type View } from '../world/painterly/stage';
 import { disguise, riseOf } from '../world/secrets';
 import { ofWind, windFrame } from '../nature/wind';
+import { curtainsOf } from '../world/painterly/drops';
+import { Ripples } from '../world/painterly/ripples';
+import { waterWay } from '../world/painterly/river';
+import { findFalls } from '../world/tileLook';
 import type { Art, Cut, Picture } from './art';
 import { roundFoot } from '../world/painterly/turn';
 import { between, whereIs, type Room } from '../world/painterly/within';
@@ -186,6 +190,7 @@ export class PainterlyScreen {
   private land?: { key: string; of: Level; places: Places }; // the level that is on the graphics card
   private readonly gl: WebGLRenderingContext;
   private leaves = new Leaves();
+  private rippled?: { of: string; water: Ripples }; // what falls on the water of this level
   private spots = new Map<Flora, Spot[]>(); // where leaves come off each kind of plant
   private sheet?: Picture; // the poses those were read from
   private crowned?: { of: readonly Item[]; all: Crown[] }; // worked out again only when the pictures are others
@@ -279,13 +284,23 @@ export class PainterlyScreen {
     const effects = places.effects.flatMap((o) => { const a = flora(o.kind as FloraId), at = put(l.grid, a, o); return at.x > view.x - 300 && at.x < view.x + view.w + 300 && at.y > view.y - 300 && at.y < view.y + view.h + 400 ? effectsOn(a, at, o.flip, o.turn) : []; }), blows = wind(view.x + view.w / 2, view.y + view.h / 2).x;
     const zones = places.airs.map((o) => airSpot(l.grid, { kind: o.kind as AirKind, tx: o.x, ty: o.y, dx: o.dx, dy: o.dy }, readAir(o.kind as AirKind, o.air))).filter((z) => Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius);
     const air = s.lit ? airAt(s.hour === undefined ? l.light : { ...l.light, time: s.hour }, phase, cloud) : PLAIN_AIR;
-    const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], glow: s.lit ? glowPower(l.light, phase) : 0, rings: [] };
-    stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined));
+    // Clear water takes in what falls on it, and leaves blow between the plants, each at its own depth.
+    const many = s.calm ? 0 : leavesIn(l.weather), past = t - this.last;
+    let water: Ripples | undefined;
+    if (!s.calm && waterWay() === 'clear') {
+      if (this.rippled?.water.grid !== l.grid) this.rippled = { of: '', water: new Ripples(l.grid) };
+      const now = this.rippled, name = `${key},${view.x},${view.y},${view.w},${view.h}`, { w, h } = l.grid, tile = (n: number, most: number) => Math.max(0, Math.min(most, Math.floor(n / TILE)));
+      water = now.water;
+      // Only the falls in view: a stroke may not go through a gigantic level.
+      if (now.of !== name) (now.of = name), (water.curtains = curtainsOf(l.grid, findFalls(l.grid, { x0: tile(view.y + view.x / 2, w), y0: tile(view.y - (view.x + view.w) / 2, h), x1: tile(view.y + view.h + (view.x + view.w) / 2 + 9 * STEP, w), y1: tile(view.y + view.h - view.x / 2 + 9 * STEP, h) })));
+    }
+    water?.step(Math.max(0, Math.min(past, 0.3)), view, rain);
+    if (!s.calm) this.leaves.step(past, l.grid, view, many ? this.crowns(items) : [], wind, many, (p, tile) => (water?.land(p.x, p.y, l.grid.tiles[tile].h * STEP, 3, 0.7), water)), (this.last = t);
+    const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], glow: s.lit ? glowPower(l.light, phase) : 0, rings: [], hits: water?.take(), lean: ofWind(sky.wind, (w) => Math.cos((w.windDir * Math.PI) / 180)) };
+    stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined).concat((s.calm ? [] : [...this.leaves.over(l.grid, view), ...zones.flatMap((z) => sparksAt(z, t, air.flies))]).map((o) => stage.above(o))));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);
-    // Leaves blow between the plants, each at its own depth.
-    const many = s.calm ? 0 : leavesIn(l.weather), all: Quad[] = [], keys: number[] = [];
-    if (!s.calm) this.leaves.step(t - this.last, l.grid, view, many ? this.crowns(items) : [], wind, many), (this.last = t);
+    const all: Quad[] = [], keys: number[] = [];
     const blown = s.calm ? [] : this.leaves.drawn(l.grid, view);
     let b = 0;
     const until = (key: number) => { for (; b < blown.length && blown[b].key < key; b++) all.push(stage.dot(blown[b].dot, 'stands')), keys.push(blown[b].key); };

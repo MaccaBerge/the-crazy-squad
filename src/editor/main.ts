@@ -75,7 +75,7 @@ import { heading, moved as slid } from './widgets';
 import { steadyCloud, steadyRain } from '../world/levelWeather';
 import { TURN, turning, TurningSky } from '../world/turning';
 import { airAt, phaseOf } from '../world/painterly/sky';
-import { setWaterWay, waterWay } from '../world/painterly/river';
+import { setWaterWay, waterWay, type WaterWay } from '../world/painterly/river';
 import { check, checkPanel, checkSteps, drawCheck, VIEWS, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
 import { News, type AppNow } from './news';
@@ -1753,8 +1753,8 @@ function run(art: Art) {
 
   /** Draws one of the views over the level, or none. It follows along while building, until it is switched off. */
   function drawOver(view?: CheckView) { kept.forget(), (over = view), (byChecks = false), (wayOf = -1), views(), refresh(); }
-  function views() { ($('overs').innerHTML = viewSwitches(over, indoors())), ($('codexwater').hidden = !painterly()), $('codexwater').setAttribute('aria-checked', String(waterWay() === 'codex')); }
-  $('codexwater').onclick = () => { setWaterWay(waterWay() === 'own' ? 'codex' : 'own'), doc.touch(), views(); };
+  function views() { ($('overs').innerHTML = viewSwitches(over, indoors())), ($('waterway').hidden = !painterly()); for (const b of $('waterway').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.water === waterWay())); }
+  $('waterway').onclick = (e) => { const to = (e.target as HTMLElement).dataset.water as WaterWay | undefined; if (to) setWaterWay(to), doc.touch(), views(); };
   $('overs').onclick = (e) => { const v = (e.target as Element).closest<HTMLElement>('[data-over]')?.dataset.over as CheckView | undefined; if (v) drawOver(v === over ? undefined : v); };
   /** What is wrong. Until it is closed the level shows where the squad can walk, unless something else is drawn over it already. */
   function showWay(on: boolean) {
