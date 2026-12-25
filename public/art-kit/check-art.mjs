@@ -374,6 +374,26 @@ var shapesOf = ({ blocks: [a, b], solid }) => solid ?? (a && b ? [[
 	a / 2,
 	b / 2
 ]] : []);
+function readStood(data, no) {
+	const d = inside(data, "stood", [
+		"blocks",
+		"solid",
+		"floor",
+		"cover"
+	], no), say = (text) => no(`stood: ${text}`);
+	if (!d) return;
+	const solid = readSolid(d.solid, say), floor = readFloor(d.floor, say), cover = yes(d.cover, "cover", say), b = d.blocks ?? [0, 0];
+	const ok = Array.isArray(b) && b.length === 2 && b.every((n) => isNumber(n) && n >= 0 && n <= 8) && !b[0] === !b[1];
+	if (!ok) say(`"blocks" must be two numbers from 0 to 8, both above 0 or both 0.`);
+	const blocks = solid ? extent(solid) : ok ? [...b] : [0, 0];
+	if (!blocks[0] && !floor) return;
+	return {
+		blocks,
+		...solid ? { solid } : {},
+		...floor ? { floor } : {},
+		...cover && blocks[0] ? { cover } : {}
+	};
+}
 function readLights(data, frame, no) {
 	return list(data, "lights", MOST.lights, no, (d, no) => {
 		only(d, [
@@ -558,6 +578,7 @@ var FIELDS = [
 	"of",
 	"cover",
 	"lies",
+	"stood",
 	"on",
 	"sways",
 	"mirror",
@@ -606,6 +627,7 @@ function readCard(data) {
 	if (of !== void 0 && (typeof of !== "string" || !SLUG.test(of) || of.length > LIMITS.id || of === id)) no("\"of\" must be the id of another asset, the one this is another look of.");
 	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
 	if (lies && floor) no("\"lies\" is true, so the squad walks on it. Take out \"floor\".");
+	const stood = lies ? readStood(d.stood, no) : void 0;
 	if (!blocks[0] !== !blocks[1]) no("\"blocks\" must have two numbers above 0, or be [0, 0].");
 	if (frames > 1 && d.sways === true) no("It can sway or play pictures, not both. Take out \"sways\" or \"frames\".");
 	if (d.on !== void 0 && d.on !== "land" && d.on !== "water") no("\"on\" must be \"land\" or \"water\".");
@@ -638,6 +660,7 @@ function readCard(data) {
 			...mask ? { mask } : {},
 			cover,
 			lies,
+			...stood ? { stood } : {},
 			on: d.on === "water" ? "water" : "land",
 			sways: sways && frames === 1,
 			mirror,
@@ -677,6 +700,7 @@ function cardText(c) {
 		...c.mask ? { mask: c.mask } : {},
 		...c.cover ? { cover: true } : {},
 		...c.lies ? { lies: true } : {},
+		...c.stood ? { stood: c.stood } : {},
 		...c.on === "water" ? { on: "water" } : {},
 		...c.sways !== (growing(c.group) && !c.lies && c.frames === 1) ? { sways: c.sways } : {},
 		...c.mirror ? {} : { mirror: false },
