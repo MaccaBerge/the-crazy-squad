@@ -2,8 +2,7 @@
 // No screen, so every rule has a test (storyTool.test.ts). main.ts wires it to the pointer and the panel.
 
 import type { Level, Thing } from '../world/levelFile';
-import { gateRow, idOf, isDoor, isPuzzle, type Start, type Step } from '../world/story';
-import { landsAt } from './sort';
+import { gateRow, idOf, isDoor, isPuzzle, STEPS, type Start, type Step } from '../world/story';
 import type { Cell } from './edit';
 import type { Aim } from './storyPanel';
 
@@ -15,7 +14,7 @@ const fresh = (l: Level, what: Step['do']): Step => {
 
 /** A click in the panel. Returns what the next click on the level answers, if the change asks for one. */
 export function storyAct(l: Level, t: Thing, what: string, v: string): Aim | undefined {
-  const scene = t.scene, [act, n] = what.split(':'), i = +(n ?? v), steps = scene?.steps;
+  const scene = t.scene, [act, n] = what.split(':'), some = (n ?? v).split(',').map(Number), [i] = some, steps = scene?.steps;
   if (!scene || !steps) return;
   if (act === 'start') {
     scene.start = v as Start;
@@ -34,8 +33,13 @@ export function storyAct(l: Level, t: Thing, what: string, v: string): Aim | und
     if (step.do === 'look') return { what: 'look', step: steps.length - 1 };
     if (step.do === 'open' && !step.gate && l.things.some((o) => isDoor(o.kind))) return { what: 'gate', step: steps.length - 1 };
   }
-  if (act === 'drop') steps.splice(i, 1);
-  if (act === 'sort') { const [by, after] = v.split(' ').map(Number), to = landsAt(i, by, !!after); if (steps[i] && steps[by]) steps.splice(to, 0, ...steps.splice(i, 1)); }
+  // These take several steps too, as "0,2,3": they stay in the order they had.
+  if (act === 'drop') scene.steps = steps.filter((_, k) => !some.includes(k));
+  if (act === 'twice') steps.splice(Math.max(...some) + 1, 0, ...structuredClone(steps.filter((_, k) => some.includes(k))).slice(0, STEPS - steps.length));
+  if (act === 'sort') {
+    const [by, after] = v.split(' ').map(Number), left = steps.filter((_, k) => !some.includes(k)), at = left.indexOf(steps[by]);
+    if (at >= 0) left.splice(at + after, 0, ...steps.filter((_, k) => some.includes(k))), (scene.steps = left);
+  }
   if (act === 'up' && i > 0) steps.splice(i - 1, 0, ...steps.splice(i, 1));
   if (act === 'down' && i < steps.length - 1) steps.splice(i + 1, 0, ...steps.splice(i, 1));
   const s = steps[i];

@@ -30,7 +30,7 @@ import { alike, ArtHistory, waits, type Place } from './artHistory';
 import { ready, type Library, type New } from './library';
 import type { Command } from './shortcuts';
 import { folded, moved } from './widgets';
-import { esc } from './html';
+import { CTRL, esc } from './html';
 
 const BACK = '<svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg>', FORTH = '<svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg>';
 const VIEW = 'crazy-squad/art-view', FORMS = ['sketch', 'unsketch', 'sketched', 'shape', 'again', 'fit', 'form', 'bent', 'unpoint', 'as'];
@@ -188,7 +188,7 @@ export class ArtDialog {
     const { lib, chosen } = this, isNew = this.tab === 'new', n = isNew ? lib.inbox.length : lib.shelf.length, top = this.part('.arttop'), several = n > 1 && this.on.may(), good = lib.inbox.filter(ready).length;
     // The search field stays as it is while its words are typed.
     if (top.dataset.for !== `${this.tab} ${n > 8}`) (top.dataset.for = `${this.tab} ${n > 8}`), (top.innerHTML = `${!isNew && n > 8 ? `<input id="artquery" type="search" placeholder="Find in the library" aria-label="Find in the library" autocomplete="off" spellcheck="false" value="${esc(this.query)}">` : ''}<div class="row"></div>`);
-    top.querySelector('.row')!.innerHTML = `${isNew || n <= 8 ? '' : `<select id="artwhich" aria-label="Which to show">${Object.entries(WHICH).map(([v, name]) => `<option value="${v}"${v === this.which ? ' selected' : ''}>${name}</option>`).join('')}</select>`}${!several ? '' : chosen ? '<button class="wide" data-do="every">Choose all</button><button class="wide" data-do="single">Done</button>' : `<button class="wide" data-do="several" title="Or hold ${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'} or Shift and click them">Choose several</button>`}`;
+    top.querySelector('.row')!.innerHTML = `${isNew || n <= 8 ? '' : `<select id="artwhich" aria-label="Which to show">${Object.entries(WHICH).map(([v, name]) => `<option value="${v}"${v === this.which ? ' selected' : ''}>${name}</option>`).join('')}</select>`}${!several ? '' : chosen ? '<button class="wide" data-do="every">Choose all</button><button class="wide" data-do="single">Done</button>' : `<button class="wide" data-do="several" title="Or hold ${CTRL} or Shift and click them">Choose several</button>`}`;
     top.hidden = !top.querySelector('input, select, button');
     this.part('.artcol .artfoot').innerHTML = `${isNew ? '' : this.github()}<div class="row"><button class="wide" data-do="menu" data-v="add" aria-haspopup="menu">Add art…</button>${isNew && good > 1 && this.on.may() && !chosen ? `<button class="wide" data-do="all">Add all ${good}</button>` : ''}${isNew ? '' : `<button class="tiny" data-do="menu" data-v="out" aria-haspopup="menu" aria-label="More" title="More">${DOTS}</button>`}</div>`;
     this.tiles();

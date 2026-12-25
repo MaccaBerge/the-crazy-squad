@@ -37,6 +37,8 @@ Level settings holds what is true for the whole level: Sky, Weather, Sound, and 
 
 The level menu holds the levels, in folders with a name and a colour, one level deep. Folders and levels are dragged into place, or moved from their "…", and what was just moved can be undone there. Removing a folder keeps its levels. Everyone in the shared project has the same folders ([how](shared-project.md)), but each person folds them in and out for themselves. A level shows a picture of the ground around its start, where it is on its way, who changed it last and when. What can be done with a level is behind its "…", also when it isn't open: move, share, rename, copy, older versions, save as a file, put away. Share holds the level's way into the game ([shared project](shared-project.md)).
 
+**Several levels, or several steps of a scene, can be chosen and changed together.** The button with the ticks beside the search puts a box on every level, and "Choose several" does it for steps. ⌘ (Ctrl on Windows) or Shift and a click starts it too, and ⌘ and a click on a folder takes all in it. ⌘A takes all that are in sight, Esc or Done lets go. While boxes show, a click ticks a level and never opens it, as opening the wrong one is slower to put right than a tick. Dragging one that is chosen takes all of them, in the order they had. Levels are moved, copied, shared, and put away or deleted; steps are moved, copied and removed. Those that are chosen but folded in or not found are counted as "not in sight". Which one a click takes is in `listChoice.ts`, as in the art library.
+
 Settings is for the person, not the level. It is one window with four pages: Shortcuts (⌘, or ?), People (who may do what in the shared project), This Mac (signing in, GitHub, the art folder), and What's new (the version, updates and [release notes](#release-notes)).
 
 - **Every shortcut is on the list and can be changed**, taken away or given a second one. As in VS Code, a click opens a small box: press the keys, Return uses them, Esc cancels. If another shortcut has them, the box says which before Return moves them. The cross on a key, or Delete, removes it.
@@ -101,7 +103,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/shortcuts.ts` | every shortcut: its usual keys, the chosen ones, and reading what is pressed |
 | `src/editor/chrome.ts` | the bars in small windows, the "…" menus and the tips |
 | `src/editor/levelMenu.ts` | what the level menu and Share show |
-| `src/editor/sort.ts` | dragging things in a list to sort them. Every list with an order uses it, beside its buttons for moving up and down |
+| `src/editor/sort.ts` | dragging things in a list to sort them, one or all that are chosen. Every list with an order uses it, beside its buttons for moving up and down |
 | `src/editor/settingsDialog.ts` | the Settings window, which holds the pages |
 | `src/editor/keysDialog.ts` | its Shortcuts page: finding and changing them |
 | `src/editor/settingsPanel.ts` | Level settings and Room settings |
