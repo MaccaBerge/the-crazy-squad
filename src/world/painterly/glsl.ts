@@ -383,20 +383,21 @@ void main() {
       vec3 pool = mix(vec3(50.0, 132.0, 160.0), vec3(15.0, 68.0, 120.0), pow(smoothstep(0.0, 42.0, depth), 0.7)) * day;
       vec3 shone = 1.0 + max(vec3(0.0), lit - (opened(o) * gain + uLift)) / 170.0; // lamps and moonlight here
       pool *= shone;
-      // The sky in it: the colour of the hour overhead, and clouds that drift by. The more of them, the greyer the water, and rain darkens it.
+      // The sky in it, as the puddles show it: the colour of the hour overhead, and clouds that drift by. The more of them, the paler the light and the less of the hour's own colour.
       vec2 up = at + vec2(uTime * 2.0 * uWaves.z + 1.3 * at.y, 0.0); // slanted, or the grid of the noise shows
       up.y += 14.0 * soft(up * 0.018);
-      float cloud = smoothstep(0.5 - 0.3 * uCover, 0.85, 0.68 * soft(up * vec2(0.007, 0.03)) + 0.32 * soft(up * vec2(0.021, 0.08) + 9.0));
-      float glow = smoothstep(20.0, 150.0, uSkyPale.r - uSkyPale.b) * (1.0 - uCover); // a low sun: rose overhead and gold in the clouds
-      vec3 grey = vec3(0.62, 0.98, 1.3) * dot(uSkyPale, vec3(0.3, 0.45, 0.25)) * (0.8 - 0.25 * uRain.x), over = mix(uSkyDeep + vec3(0.0, 0.0, 36.0) * glow, 0.5 * grey, uCover), pale = mix(uSkyPale, grey, uCover);
-      pool = mix(pool, over * mix(1.0, dim, 0.25) * shone, 0.4 + 0.2 * uCover + 0.22 * glow);
-      pool += pale * (1.0 - min(vec3(1.0), pool / 255.0)) * cloud * (0.5 + 0.2 * glow);
-      pool *= 0.78; // a mirror gives back less than it gets: brighter than the land, it would turn what it mirrors into shadows
+      float cloud = smoothstep(0.5 - 0.2 * uCover, 0.85, 0.68 * soft(up * vec2(0.007, 0.03)) + 0.32 * soft(up * vec2(0.021, 0.08) + 9.0));
+      float glow = smoothstep(20.0, 130.0, uSkyPale.r - uSkyPale.b); // a low sun: rose overhead and gold in the clouds
+      vec3 rose = vec3(-14.0, -6.0, 40.0) * glow;
+      vec3 grey = vec3(0.45, 0.95, 1.3) * dot(uSkyPale, vec3(0.3, 0.45, 0.25)), over = mix(uSkyDeep + rose, 0.62 * grey, 0.35 * uCover * (1.0 - glow)), pale = mix(uSkyPale + rose, grey, 0.6 * uCover * (1.0 - glow));
+      pool = mix(pool, over * mix(1.0, dim, 0.25) * shone, 0.4 + 0.35 * uCover + 0.22 * glow);
+      pool += pale * (1.0 - min(vec3(1.0), pool / 255.0)) * cloud * (0.5 + 0.2 * glow - 0.2 * uCover);
+      pool *= (0.78 + uCover * (0.2 * uDark - 0.06)) * mix(vec3(1.0), vec3(0.7, 1.05, 1.13), uCover * (1.0 - glow)); // a mirror gives back less than it gets: brighter than the land, it would turn what it mirrors into shadows
       if (seen.a > 0.0) {
         vec3 s = seen.rgb * 255.0;
         bool shining = s.r > 247.0 && s.g > 140.0 && s.r - s.b > 107.0;
         if (shining) pool = mix(pool, mix(s * uStand.rgb, s, uRaise.a), 0.85);
-        else pool = mix(pool, pool * vec3(0.12, 0.18, 0.24) + (opened(s) / 255.0 * min(uStand.rgb, vec3(1.2)) * vec3(232.0, 222.0, 232.0) + uRaise.rgb * 0.3) * shone, 0.9 * seen.a * (1.0 - 0.35 * uRain.x));
+        else pool = mix(pool, pool * vec3(0.12, 0.18, 0.24) + (opened(s) / 255.0 * min(uStand.rgb, vec3(1.2)) * vec3(232.0, 222.0, 232.0) + uRaise.rgb * 0.3) * shone, 0.9 * seen.a * (1.0 - 0.25 * uRain.x));
       }
       else pool = mix(pool, vec3(226.0, 240.0, 255.0), 0.7 * (1.0 - uCover) * (1.0 - 0.7 * cloud) * smoothstep(4.0, 14.0, depth) * starAt(at));
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.7, glint.a));
