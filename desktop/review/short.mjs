@@ -37,6 +37,19 @@ export default async ({ go, level, ev, log, args }) => {
       await ev(() => { review.tool('build'); document.querySelector('#side [data-act=thing]').click(); }); await one(`a thing in the hand, ${z}×`, () => review.hover(900));
     }
   }
+  if (wants('erase')) for (const how of [forest(128), forest(512)]) {
+    await open(how);
+    for (const z of [0.5, 1]) {
+      await ev((z) => (review.zoomTo(z), review.tool('erase')), z);
+      for (const what of ['things', 'ground']) for (const size of [8, 50, 100]) {
+        await ev(([what, size]) => { Object.assign(review.E().options.eraser, { what, size }); return review.wait(300); }, what, size);
+        await one(`eraser over ${what}, ${size} wide, ${z}×`, () => review.hover(1200));
+      }
+      await ev(() => Object.assign(review.E().options.eraser, { what: 'things', size: 100 }));
+      await one(`erase things, 100 wide, ${z}×`, () => review.stroke(900));
+      await ev(() => (review.click('undo'), review.wait(900)));
+    }
+  }
   if (wants('copy')) for (const how of [forest(128), forest(256), forest(512)]) {
     await open(how);
     await ev(() => (review.tool('select'), review.zoomTo(0.5)));
