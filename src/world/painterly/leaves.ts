@@ -73,6 +73,7 @@ interface Blown extends Leaf { on: number; c: number; /** On water: how fast it 
 export interface LeafDot { dot: Dot; key: number }
 
 const MOST = 200, NEAR = 90; // leaves at a time; px round the view where trees lose leaves too
+const GONE = 160, LIFTS = 0.6; // px outside the view where nobody sees them any more; wind that takes leaves up from the ground again
 const WARM = 7; // s that have gone by already when a level opens, so there are leaves in the air at once
 // Left, top and width of the rows of a leaf, one px high: lying flat, and tilted either way.
 const SHAPES = { flat: [[1, 0, 2], [0, 1, 4]], left: [[0, 0, 2], [1, 1, 2], [2, 2, 1]], right: [[2, 0, 2], [1, 1, 2], [1, 2, 1]] } as const;
@@ -104,7 +105,8 @@ export class Leaves {
     for (let i = live.length - 1; i >= 0; i--) {
       const l = live[i], flying = l.z > 0;
       if (l.afloat) { if (!this.floats(l, dt, grid, wind)) live.splice(i, 1); continue; }
-      if (!moveLeaf(l, t, dt, flying ? wind(l.x, l.y - l.z) : NONE)) { live.splice(i, 1); continue; }
+      if (!moveLeaf(l, t, dt, flying ? wind(l.x, l.y - l.z) : NONE) || l.x < view.x - GONE || l.x > view.x + view.w + GONE) { live.splice(i, 1); continue; }
+      if (!flying && l.age < LIE && random() < dt * 2) { const w = wind(l.x, l.y); if (Math.hypot(w.x, w.y) > LIFTS) { l.x -= swayOf({ ...l, z: 1 }, t), (l.z = 3 + random() * 9); continue; } }
       if (flying) this.ground(l, grid, () => live.splice(i, 1), splash);
     }
   }

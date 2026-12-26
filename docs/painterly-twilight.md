@@ -149,6 +149,19 @@ They took the place of Phase 5I's river, which was hard to tell from grass.
 - "Some" is the usual: Claude's choice, not confirmed. No new art: a leaf is a few pixels drawn by code.
 - **Cost in the editor,** headless, Twilight Crossing: 1.6 ms a frame without leaves, 1.6 with 35 of them, 2.2 with 134. There are never more than 200.
 
+## Storms
+
+Marcus and Christian, 2026-12-26: "When there's a storm the wind should really get the world going." Before, a tree's top moved 2 px at most in any wind.
+
+- **The wind itself** (`storm` in `src/nature/weather.ts`, all looks): it holds, so nothing leans back against it (`windHold`), and its waves and gusts run 2.4 times as fast (`windRush`).
+- **Plants bend as far as the wind says** (`leanOf` in `poses.ts`). A tree leans about 10 px in a storm and 25 or more in a gust, and shakes. Grass lies nearly flat. A breeze looks as it did. The stage cuts what is taller than 26 px in three pieces that lean, so every row still moves by whole px. The shadow and the mirror image bend too.
+- **Leaves are torn off and fly past,** and those on the ground are lifted again. "None" is still none. Smoke and sparks lie down, and rain falls flatter.
+- **Gusts show as thin, pale lines** that race over the level (`gusts.ts`), only in a storm. They belong to a place in the level, not to the screen.
+- **Gusts are heard** in the game: the sound of the wind rises and falls with them.
+- The editor paints the level 20 times a second in a storm instead of 10, or it looks jerky.
+- Claude's choices, not confirmed: how far things bend, and the lines. Not built: thunder and lightning, and wind that pushes the squad.
+- **Speed:** bending as it is drawn was chosen over more drawn poses, which would have made the sheet of pictures several times larger. That sheet now has one picture of each plant instead of seven. Script work a frame without a graphics card, median and slowest 5 in 100, one or two runs: in the game at 512 × 512, storm and heavy rain, 3.3 / 4.4 before and 4.0 / 5.4 after; in a breeze 2.8 / 3.5 before and 2.5 / 3.2 after. The editor at 512 × 512 in thick forest at 1×: 58 pictures a second before, 56 after. Not measured on a Mac.
+
 ## Choices Claude made
 
 Marcus has not confirmed these.

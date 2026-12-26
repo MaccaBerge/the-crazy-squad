@@ -41,7 +41,8 @@ import { between, whereIs, type Room } from './painterly/within';
 import { Land } from './painterly/land';
 import { Near, rectAt, type Rect } from './near';
 import { boxOf, framed, turned } from './painterly/turn';
-import { layerAt, layOut, loopStep, paintPoses, poseCut, POSE_PAD, POSE_SHEET, windPose, yields } from './painterly/poses';
+import { layerAt, layOut, leanOf, loopStep, paintPoses, poseCut, POSE_PAD, POSE_SHEET, yields } from './painterly/poses';
+import { GUST, gustLines } from './painterly/gusts';
 import { airAt } from './painterly/sky';
 import { FLAT } from './painterly/slabs';
 import { Stage, type Moment, type PoolOfLight, type Quad, type View } from './painterly/stage';
@@ -50,7 +51,7 @@ const FADED = 0.4; // what hides the active character goes this see-through
 const STANDING = 10, KEY_SCALE = 1e-6; // as in IsoView; small plants lie just over flat ground
 const LOW = 5; // depth of those small plants; what lies on flat ground has depth 1
 const BODY = 9, TALL = 30; // px: half as wide as the squad and the dogs are, and how high they reach
-const SWAY = 0.12; // s between two looks at the wind
+const SWAY = 0.12; // s between two looks at a light wind. A storm needs more
 
 /** How deep a sort key of the land is in Phaser's display list. */
 const depthOfKey = (k: number) => (k === FLAT ? 0 : k < SMALL / 2 ? LOW + (k - SMALL) * KEY_SCALE : STANDING + k * KEY_SCALE);
@@ -318,7 +319,7 @@ export class PainterlyView {
       (o.q.x = Math.round(o.x + dx + (o.flip ? -gone : gone))), (o.q.y = Math.round(o.y + dy + at.y - o.p.y)), (o.q.alpha = at.a);
     }
   }
-  /** Shows it bent so far, or at that step of its loop. */
+  /** Shows it at that step of its loop. */
   private bend(s: Sprig, pose: number) {
     if (pose === s.pose) return;
     const c = poseCut(s.a.id, (s.pose = pose), s.layer), q = s.quad;
@@ -476,6 +477,7 @@ export class PainterlyView {
       const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps), above = this.leaves.over(this.grid, view);
       for (const z of this.zones) if (z.kind === 'air-flies' && Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius) dots.push(...glowAt(z, elapsed, air.flies)), above.push(...sparksAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
+      if (wind.windRush > 1) gustLines(this.grid, view, elapsed, blows, (x, y, w, a) => dots.push({ x, y, w, h: 1, c: GUST, a }));
       lamps.forEach((p, i) => { if (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260) dots.push(...haloOf(near[i], p)); });
       this.act(dt);
       this.above = above.map((o) => this.stage.above(o));
@@ -493,7 +495,7 @@ export class PainterlyView {
       },
       indoors(_on: boolean) {},
       light: light as Readonly<LevelLight>,
-      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain }),
+      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain, gust: blow }),
       clock,
     });
   }
@@ -502,7 +504,7 @@ export class PainterlyView {
   private makeGrass(): PainterlyView['grass'] {
     const wade = (pos: Vec, z: number) => this.drops.wade(pos, z, this.ground, this.moment.pool);
     const { grid, byTile, awake } = this, reachOf = (n: number) => Math.floor(n / TILE);
-    const show = (s: Sprig) => this.bend(s, s.wind + Math.round(s.push));
+    const show = (s: Sprig) => { s.quad.bow = leanOf(s.a, s.wind, this.time, s.quad, s.push); };
     return {
       disturb(pos, width, strength, swing, facing) {
         const feet = { ...pos, z: surfaceZ(grid, pos.x, pos.y) }, reach = Math.max(AURA * (width / 2 + 4), swing?.radius ?? 0);
@@ -518,9 +520,9 @@ export class PainterlyView {
         this.time += dt;
         if (this.loops.size) for (const s of this.sprigs.in(rectAt(this.seen(80)))) if (this.loops.has(s)) this.bend(s, loopStep(s.a, this.time, s.root));
         if (wind && this.time >= this.nextSway) {
-          this.nextSway = this.time + SWAY;
+          this.nextSway = this.time + SWAY / wind.windRush;
           const blow = windFrame(this.time, wind), v = this.seen(60);
-          for (const s of this.sprigs.in(rectAt(v))) if (s.a.wind) (s.wind = windPose(s.a, blow(s.quad.x, s.quad.y).x, this.time, s.quad)), show(s);
+          for (const s of this.sprigs.in(rectAt(v))) if (s.a.wind) (s.wind = blow(s.quad.x, s.quad.y).x), show(s);
         }
         for (const s of awake) {
           [s.push, s.v] = springStep(s.push, s.v, s.target, Math.min(dt, 0.05));

@@ -25,7 +25,8 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `effects.ts`: smoke, sparks, fireflies and drops from library assets
 - `glow.ts`: the lamps that library assets carry, and the windows and flames that shine by themselves
 - `lampMap.ts`: which lamps reach which cell of the ground, so a pixel looks only at those. The cells lie still in the level, or lamps would go on and off as the view moves
-- `poses.ts`: one sheet with every plant in every bend, and the library's pictures
+- `poses.ts`: one sheet with every plant and the library's pictures, and how far wind and feet bend each (`leanOf`). `stage.ts` does the bending
+- `gusts.ts`: the lines of wind in a storm
 - `soil.ts`, `slabs.ts`: the ground on tile corners, and the land as pictures in order
 - `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as pure water (`pure`), clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
@@ -66,5 +67,5 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`

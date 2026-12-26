@@ -18,7 +18,7 @@ import { layered } from '../world/painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
 import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
 import { casts, put } from '../world/painterly/parts';
-import { loopStep, poseCut, POSE_PAD, windPose } from '../world/painterly/poses';
+import { leanOf, loopStep, poseCut, POSE_PAD } from '../world/painterly/poses';
 import { airAt, phaseOf, type Air } from '../world/painterly/sky';
 import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
 import { groundAt } from '../world/painterly/soil';
@@ -178,9 +178,8 @@ export function viewOf(size: { width: number; height: number }, { w, h }: { w: n
 /** What the picture is drawn with at one moment. */
 export interface Showing { lit: boolean; hour?: number; seconds: number; marks: boolean; squash: (t: Thing) => number; /** Pointed at or picked: the wind leaves it alone, so the line round it fits. */ still: (t?: Thing) => boolean; /** What is in the hand: its light, air and effects show before it is put down. */ hand?: Thing; /** What is being set. Light and air in the hand or picked can be seen at any hour. */ picked?: Thing; /** One picture that stays: no leaves in the air. */ calm?: boolean; /** The weather while it turns. Left out, it is the level's. */ sky?: Sky }
 
-const moves = (a: Flora) => a.wind || (a.card?.frames ?? 1) > 1;
-/** The same part of the plant in another pose. */
-const bent = (i: Item, pose: number): Cut => { const c = poseCut(i.plant!.id, pose, i.layer); return { img: i.cut.img, x: c.x + (i.from ?? 0), y: c.y, w: i.cut.w, h: c.h }; };
+/** The same part of the picture at another step of its loop. */
+const onward = (i: Item, pose: number): Cut => { const c = poseCut(i.plant!.id, pose, i.layer); return { img: i.cut.img, x: c.x + (i.from ?? 0), y: c.y, w: i.cut.w, h: c.h }; };
 
 const CLEAR = { fog: 0.7, rays: 0.6, flies: 0.8 }; // about as at dusk
 /** Light and air that is worked on, as strong as at dusk when the hour or the weather gives it less. The rest of the level stays as it is. */
@@ -240,9 +239,9 @@ export class PainterlyScreen {
     return this.crowned.all;
   }
 
-  private quad(i: Item, cut: Cut, sy: number): Quad {
+  private quad(i: Item, cut: Cut, sy: number, bow = 0): Quad {
     const { img, x, y, w, h } = cut;
-    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, flip: i.flip, turn: i.turn, alpha: i.alpha, takes: i.mark ? undefined : i.thing && isActor(i.thing) ? 'lives' : (i.plant ? shines(i.plant) : i.thing && isLight(i.thing.kind)) ? 'shines' : 'stands', cast: i.plant?.card?.shadow };
+    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, bow, flip: i.flip, turn: i.turn, alpha: i.alpha, takes: i.mark ? undefined : i.thing && isActor(i.thing) ? 'lives' : (i.plant ? shines(i.plant) : i.thing && isLight(i.thing.kind)) ? 'shines' : 'stands', cast: i.plant?.card?.shadow };
   }
 
   /** Draws the level where a canvas of this size shows it. `key` names the version of the level, `places` says where all is in it, `view` is what to paint: more than shows, if `place` shall be able to move it. */
@@ -280,7 +279,10 @@ export class PainterlyScreen {
     stage.look(view, pool, !s.calm);
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), wind = windFrame(t, sky.wind);
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + (i.turn ? 260 : 140) > view.x && i.x - (i.turn ? 260 : 140) < view.x + view.w && i.y + (i.turn ? 260 : 130) > view.y && i.y - 260 < view.y + view.h);
-    const quads = seen.map((i) => this.quad(i, i.plant && moves(i.plant) && !s.still(i.thing) ? bent(i, i.plant.wind ? windPose(i.plant, wind(i.x, i.y).x * (i.flip ? -1 : 1), t, i) : loopStep(i.plant, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, i.thing ? s.squash(i.thing) : 1));
+    const quads = seen.map((i) => {
+      const a = s.still(i.thing) ? undefined : i.plant, sy = i.thing ? s.squash(i.thing) : 1;
+      return a?.wind ? this.quad(i, i.cut, sy, leanOf(a, wind(i.x, i.y).x, t, i)) : this.quad(i, (a?.card?.frames ?? 1) > 1 ? onward(i, loopStep(a!, t, i.root!)) : i.frame?.(Math.floor(t * 10)) ?? i.cut, sy);
+    });
     // A lamp keeps its number, which its flicker goes by, whatever else is in view.
     const lamps: Lamp[] = [], own: number[] = [], round = lampsRound(view), lamp = (at: Lamp, n: number) => { if (at.x > round.left && at.x < round.right && at.y > round.top && at.y < round.bottom) lamps.push(at), own.push(n); };
     let count = 0;

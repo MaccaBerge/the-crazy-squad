@@ -66,13 +66,18 @@ function decode(buf) {
 	};
 }
 // src/nature/weather.ts
+var LIGHT = {
+	windHold: .4,
+	windRush: 1
+};
 var CLEAR = {
+	...LIGHT,
 	fog: 0,
 	fogColor: 16777215,
 	sun: 0,
 	sunDir: 0
 };
-({ ...CLEAR }), { ...CLEAR }, { ...CLEAR }, { ...CLEAR }, { ...CLEAR }, { ...CLEAR };
+({ ...CLEAR }), { ...CLEAR }, { ...CLEAR }, { ...LIGHT }, { ...CLEAR }, { ...CLEAR }, { ...CLEAR };
 // src/library/shapes.ts
 var WIDE = [.1, 2];
 var isBox = (s) => Array.isArray(s);

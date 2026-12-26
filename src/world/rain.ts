@@ -76,7 +76,7 @@ export function rainDrops() {
     const zoomed=Math.abs(Math.log(view.width/wide))>.2;
     if(zoomed) drops.length=0; // in one step: spread them evenly over the new view
     wide=view.width;
-    const hard=.55+.45*rain,slant=lean*1.15,blown=Math.min(1,Math.abs(lean)*1.6),aside=Math.ceil(Math.abs(slant)*DEEP);
+    const hard=.55+.45*rain,slant=lean*(1.15+.7*lean*lean),blown=Math.min(1,Math.abs(lean)*1.6),aside=Math.ceil(Math.abs(slant)*DEEP);
     // Drops seen now may land below the view, or beside it when the wind slants them.
     const left=view.x-20-(slant<0?aside:0),w=view.width+40+aside,top=view.y-4,h=view.height+8+DEEP;
     const count=Math.round(Math.min(MOST,DROPS*w*h/VIEW*rain**.75*(1+.4*blown*rain)));

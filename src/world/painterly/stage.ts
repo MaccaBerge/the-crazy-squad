@@ -19,7 +19,7 @@ export interface PoolOfLight { x: number; y: number; z: number; reach: number; p
 export interface Ring { x: number; y: number; r: number; strength: number }
 export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
-export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
+export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
 /** `stands`: as everything does. `shines`: its windows and flames glow in the dark. `lives`: someone, who never gets so dark that one loses sight of them. */
 export const TAKES = { stands: 5, shines: 6, lives: 7 } as const;
 export type Takes = keyof typeof TAKES;
@@ -31,6 +31,16 @@ export interface Run { depth: number; from: number; count: number; left: number;
 const SHEET_NUMBER: Record<LandSheet, number> = { 'terrain-0': 0, 'terrain-1': 1, 'twilight-pass': 2, water: 3 };
 const SIZES: Record<LandSheet, readonly [number, number]> = { 'terrain-0': SHEETS['terrain-0'], 'terrain-1': SHEETS['terrain-1'], 'twilight-pass': SHEETS['twilight-pass'], water: SHEETS.water };
 const FLOATS = 12, SPRITES = 512;
+/**
+ * Where a bent picture is cut, as shares of the way from its foot to its top. Each piece leans in a straight line, which moves
+ * every row by whole px, as each px of the screen takes the px of the picture it lies in. Three of them pass for a curve.
+ */
+const BEND = [1, 0.62, 0.32, 0], TIE = 0.013, LOW = 26; // TIE: px, so that no row lies right between two. LOW: px high, and small enough for one piece
+/** How many pieces it is drawn in. Most plants in view are small, or stand still. */
+const piecesOf = (q: Quad) => (q.bow && q.oy > LOW ? BEND.length - 1 : 1);
+/** Where piece `i` of `n` begins, in rows from the top, and how far it leans there. */
+const row = (q: Quad, i: number, n: number) => (i === 0 ? 0 : i === n ? q.h : Math.round(q.oy * (1 - BEND[i])));
+const lean = (q: Quad, i: number, n: number) => (!q.bow || i === n ? 0 : q.bow * BEND[i] ** 2 + TIE);
 /** One square of the land, as the graphics card has it. */
 interface Square { mark: number; flat?: WebGLBuffer; count: number; /** What is raised, from the back: `verts` is all of it in one, `depth` and `tile` go slab by slab. */ verts: Float32Array; slabs: Slab[]; tallest: number }
 /** The puddle map goes round: a square lies at the same place in it as the one so many squares further on. */
@@ -359,14 +369,19 @@ export class Stage {
     for (let i = 0; i < list.length;) {
       const { tex } = list[i];
       let n = 0;
-      for (; i < list.length && list[i].tex === tex && n < SPRITES; i++, n++) {
-        const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), { verts } = this;
-        for (let c = 0, at = n * 24; c < 4; c++, at += 6) {
-          const right = c & 1, low = c >> 1;
-          let a = (right * q.w - q.ox) * k, b = (low * q.h - q.oy) * high;
-          if (q.turn) [a, b] = turned([a, b], q.turn);
-          const stood = put(q, a, -b, on);
-          (verts[at] = on[0]), (verts[at + 1] = on[1]), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = low ? q.v1 : q.v0), (verts[at + 4] = stood), (verts[at + 5] = 0);
+      for (; i < list.length && list[i].tex === tex; i++) {
+        const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), { verts } = this, pieces = piecesOf(q);
+        if (n + pieces > SPRITES) break;
+        for (let p = 0, r0 = 0, d0 = lean(q, 0, pieces); p < pieces; p++, n++) {
+          const r1 = row(q, p + 1, pieces), d1 = lean(q, p + 1, pieces);
+          for (let c = 0, at = n * 24; c < 4; c++, at += 6) {
+            const right = c & 1, low = c >> 1, r = low ? r1 : r0;
+            let a = (right * q.w - q.ox + (low ? d1 : d0)) * k, b = (r - q.oy) * high;
+            if (q.turn) [a, b] = turned([a, b], q.turn);
+            const stood = put(q, a, -b, on);
+            (verts[at] = on[0]), (verts[at + 1] = on[1]), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = q.v0 + (q.v1 - q.v0) * (r / q.h)), (verts[at + 4] = stood), (verts[at + 5] = 0);
+          }
+          (r0 = r1), (d0 = d1);
         }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.loose);
@@ -490,16 +505,21 @@ export class Stage {
     for (let i = from; i < to;) {
       const { tex } = list[i];
       let n = 0;
-      for (; i < to && list[i].tex === tex && n < SPRITES; i++, n++) {
-        const q = list[i], k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1, wide = ((q.u1 - q.u0) / (q.w * k)) * (q.flip ? -1 : 1), tall = (q.v1 - q.v0) / (q.h * high); // one px to the right and down, in its texture
+      for (; i < to && list[i].tex === tex; i++) {
+        const q = list[i], pieces = piecesOf(q), k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1, wide = ((q.u1 - q.u0) / (q.w * k)) * (q.flip ? -1 : 1), tall = (q.v1 - q.v0) / (q.h * high); // one px to the right and down, in its texture
+        if (n + pieces > SPRITES) break;
         const across = (q.turn ? q.h : 0) * high + q.w * k, near = q.takes && this.burning.any(q.x - across, q.x + across, q.y + q.z) ? -1 : 0;
         // Thousands of these are written for every picture, so it is done without a list for each corner.
-        for (let c = 0, at = n * 4 * FLOATS; c < 4; c++, at += FLOATS) {
-          const right = c & 1, low = c >> 1;
-          let x = left + right * q.w * k, y = top + low * q.h * high;
-          if (q.turn) { const [a, b] = turned([x - q.x, y - q.y], q.turn); (x = q.x + a), (y = q.y + b); }
-          (verts[at] = x), (verts[at + 1] = y), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = low ? q.v1 : q.v0), (verts[at + 4] = 4), (verts[at + 5] = q.takes ? TAKES[q.takes] : 0), (verts[at + 6] = q.z), (verts[at + 7] = q.y), (verts[at + 8] = q.x), (verts[at + 9] = near), (verts[at + 10] = wide), (verts[at + 11] = tall);
-          fades[n * 4 + c] = alpha;
+        for (let p = 0, r0 = 0, d0 = lean(q, 0, pieces); p < pieces; p++, n++) {
+          const r1 = row(q, p + 1, pieces), d1 = lean(q, p + 1, pieces);
+          for (let c = 0, at = n * 4 * FLOATS; c < 4; c++, at += FLOATS) {
+            const right = c & 1, low = c >> 1, r = low ? r1 : r0;
+            let x = left + (right * q.w + (low ? d1 : d0)) * k, y = top + r * high;
+            if (q.turn) { const [a, b] = turned([x - q.x, y - q.y], q.turn); (x = q.x + a), (y = q.y + b); }
+            (verts[at] = x), (verts[at + 1] = y), (verts[at + 2] = !!q.flip === !right ? q.u1 : q.u0), (verts[at + 3] = q.v0 + (q.v1 - q.v0) * (r / q.h)), (verts[at + 4] = 4), (verts[at + 5] = q.takes ? TAKES[q.takes] : 0), (verts[at + 6] = q.z), (verts[at + 7] = q.y), (verts[at + 8] = q.x), (verts[at + 9] = near), (verts[at + 10] = wide), (verts[at + 11] = tall);
+            fades[n * 4 + c] = alpha;
+          }
+          (r0 = r1), (d0 = d1);
         }
       }
       gl.bindBuffer(gl.ARRAY_BUFFER, this.loose), gl.bufferData(gl.ARRAY_BUFFER, verts.subarray(0, n * 4 * FLOATS), gl.DYNAMIC_DRAW);

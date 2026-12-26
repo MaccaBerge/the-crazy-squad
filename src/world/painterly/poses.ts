@@ -1,21 +1,19 @@
-// The plants bent by the wind and by whoever walks through them. No new art: each row of the approved picture moves whole
-// px to the side, more the higher it is, so every pixel stays what it was. What comes from the asset library lies here too,
-// with the pictures of a loop side by side. One sheet for the game and the level editor.
+// One sheet with the picture of every plant and of what comes from the asset library, with the pictures of a loop side by
+// side, for the game and the level editor. And how far the wind and whoever walks through them bend the plants. No new art:
+// each row of the approved picture moves whole px to the side, more the higher it is, which `stage.ts` does as it draws.
 
 import type { Vec } from '../../movement';
 import { cutIn, layersIn, maskOf, type Layer } from '../../library/mask';
 import { findGlows, shines } from './glow';
 import { blocks, FLORA, flora, isUnknown, type Flora, type FloraId } from './pack';
 
-export const POSES = 3; // to either side
 const PAD = 5, WIDE = 2048;
 
-/** How many px the top of a plant moves at the furthest pose. Trunks hardly give, grass a lot. */
-const bend = (a: Flora) => (!a.wind ? 0 : Math.min(PAD, (a.canopy ? 2 : a.category === 'detail' ? 4 : 3) * (a.card?.bend ?? 100) / 100));
 /** Does it give way to feet? What grows on the ground and can be walked through. */
 export const yields = (a: Flora) => a.wind && !blocks(a);
-/** The pictures it has: bent to the left and the right, or the steps of its loop. */
-const steps = (a: Flora) => (a.wind ? Array.from({ length: 2 * POSES + 1 }, (_, i) => i - POSES) : Array.from({ length: a.card?.frames ?? 1 }, (_, i) => i));
+/** The pictures it has: the steps of its loop. What the wind bends has one. */
+const framesOf = (a: Flora) => (a.wind ? 1 : a.card?.frames ?? 1);
+const steps = (a: Flora) => Array.from({ length: framesOf(a) }, (_, i) => i);
 
 export interface PoseCut { x: number; y: number; w: number; h: number }
 /** The layers it is drawn in, when parts of it are always over or under the squad. */
@@ -41,9 +39,9 @@ export function layOut(ids: Iterable<FloraId> = FLORA.keys(), last?: FloraId) {
 }
 layOut();
 
-/** Where a plant's picture is, bent `pose` steps to the right (or left, below 0). Of a loop: that step of it. `layer`: only that part of it. */
+/** Where its picture is. `pose`: that step of its loop. `layer`: only that part of it. */
 export function poseCut(id: FloraId, pose = 0, layer?: Layer): PoseCut {
-  const a = flora(id), n = a.card?.frames ?? 1, p = a.wind ? Math.max(-POSES, Math.min(POSES, pose)) : ((pose % n) + n) % n;
+  const a = flora(id), n = framesOf(a), p = ((pose % n) + n) % n;
   return cells.get(`${isUnknown(id) ? STRANGE : id}:${p}${layer ? `:${layer}` : ''}`) ?? { x: 0, y: 0, w: a.w + 2 * PAD, h: a.h };
 }
 export const POSE_PAD = PAD;
@@ -56,13 +54,9 @@ export function paintPoses(ctx: CanvasRenderingContext2D, from: Record<'trees' |
     if (whole && a.card && !a.card.lights && shines(a)) findGlows(a, pixels(a, whole), a.w);
     for (const layer of [undefined, ...layersOf(a)]) for (const p of steps(a)) {
       const img = layer ? parts?.[layer] : whole;
-      const c = poseCut(a.id, p, layer), foot = a.anchor[1], tall = Math.max(1, foot - a.bounds[1]);
+      const c = poseCut(a.id, p, layer);
       if (!img) { if (a.id === STRANGE) question(ctx, c.x + PAD, c.y); continue; }
-      if (!a.wind) { ctx.drawImage(img, a.sx + p * a.w, a.sy, a.w, a.h, c.x + PAD, c.y, a.w, a.h); continue; }
-      for (let y = 0; y < a.h; y++) {
-        const up = Math.max(0, foot - y) / tall, dx = Math.round((p / POSES) * bend(a) * up * up);
-        ctx.drawImage(img, a.sx, a.sy + y, a.w, 1, c.x + PAD + dx, c.y + y, a.w, 1);
-      }
+      ctx.drawImage(img, a.sx + p * a.w, a.sy, a.w, a.h, c.x + PAD, c.y, a.w, a.h);
     }
   }
 }
@@ -99,9 +93,17 @@ function question(ctx: CanvasRenderingContext2D, x: number, y: number) {
 /** The step of its loop at a time. `at`: where it stands, so that two of a kind don't move as one. */
 export const loopStep = (a: Flora, t: number, at: Vec) => (a.card && a.card.frames > 1 ? Math.floor(t * a.card.speed + Math.abs(at.x * 7 + at.y * 3)) % a.card.frames : 0);
 
-/** The pose the wind gives a plant. `gust`: how hard it blows to the right there, -1 to 1. Trees answer late and little. */
-export function windPose(a: Flora, gust: number, t: number, at: Vec): number {
+const PUSH = 3; // how hard feet and blades push at most
+/**
+ * How many px the top of a plant's picture leans to the right. `gust`: how hard it blows to the right there, -1 to 1. A breeze
+ * moves a crown by a px or two. The harder it blows, the more every bit of wind counts, so a storm bends whole trees and lays
+ * the grass flat. `push`: feet and blades, to the right.
+ */
+export function leanOf(a: Flora, gust: number, t: number, at: Vec, push = 0): number {
   if (!a.wind) return 0;
-  const flutter = 0.07 * Math.sin(t * (a.canopy ? 1.7 : 3.1) + at.x * 0.13 + at.y * 0.07);
-  return Math.max(-POSES, Math.min(POSES, Math.round((gust + flutter) * (a.canopy ? 3.4 : 5))));
+  const foot = a.anchor[1], tall = Math.max(1, foot - a.bounds[1]), small = a.category === 'detail' ? 4 : 3, hard = gust * gust;
+  const g = gust + 0.07 * Math.sin(t * (a.canopy ? 1.7 : 3.1) + at.x * 0.13 + at.y * 0.07) + 0.09 * hard * Math.sin(t * 9 + at.x * 0.9 + at.y * 0.4); // it flutters, and shakes in a storm
+  const most = (yields(a) ? 0.6 : 0.35) * tall, lean = (a.canopy ? 2.3 : 1.5 * small) * g + (yields(a) ? 0.45 : 0.36) * tall * g * hard + (Math.max(-PUSH, Math.min(PUSH, push)) / PUSH) * small;
+  // From the top of what shows to the top of the picture, and in half px, so that a crown rests between two moves.
+  return Math.round(2 * Math.max(-most, Math.min(most, lean * (a.card?.bend ?? 100) / 100)) * (foot / tall) ** 2) / 2;
 }

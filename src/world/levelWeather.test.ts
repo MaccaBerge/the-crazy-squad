@@ -18,8 +18,8 @@ test('weather that lasts falls as hard as the editor shows it, at any moment', (
 });
 
 test('the usual wind is the one isometric levels always had, and it can blow the other way', () => {
-  const { windBase, windGust, gustEvery, windDir, windVeer } = WEATHER.sunny;
-  expect(windOf(DEFAULT_SKY)).toEqual({ windBase, windGust, gustEvery, windDir, windVeer });
+  const { windBase, windGust, gustEvery, windDir, windVeer, windHold, windRush } = WEATHER.sunny;
+  expect(windOf(DEFAULT_SKY)).toEqual({ windBase, windGust, gustEvery, windDir, windVeer, windHold, windRush });
   for (const wind of WINDS) for (const t of [0, 20, 60]) {
     expect(Math.cos(prevailing(t, windOf({ ...DEFAULT_SKY, wind })))).toBeGreaterThan(0);
     expect(Math.cos(prevailing(t, windOf({ ...DEFAULT_SKY, wind, blows: 'left' })))).toBeLessThan(0);

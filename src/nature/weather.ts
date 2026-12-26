@@ -10,6 +10,10 @@ export interface WindParams {
   gustEvery: number; // seconds between gusts
   windDir: number;
   windVeer: number;
+  /** How much of `windBase` blows all the time, 0–1. The rest comes and goes in waves. */
+  windHold: number;
+  /** How many times as fast as a light breeze its waves roll and its gusts run. */
+  windRush: number;
   /** While the wind turns: the winds that blow at the same time, and how much of each. Together 1. */
   mix?: readonly { wind: WindParams; share: number }[];
 }
@@ -27,7 +31,8 @@ export interface Weather extends WindParams {
   sunDir: number;
 }
 
-const CLEAR = { fog: 0, fogColor: 0xffffff, sun: 0, sunDir: 0 }; // no fog, short shadows
+const LIGHT = { windHold: 0.4, windRush: 1 }; // it comes and goes, and gusts pass slowly
+const CLEAR = { ...LIGHT, fog: 0, fogColor: 0xffffff, sun: 0, sunDir: 0 }; // no fog, short shadows
 
 export const WEATHER = {
   calm: { ...CLEAR, windBase: 0.05, windGust: 0, gustEvery: 10, windDir: 0, windVeer: 70, light: 0xffffff },
@@ -35,10 +40,10 @@ export const WEATHER = {
   golden: { ...CLEAR, windBase: 0.3, windGust: 0.35, gustEvery: 7, windDir: 0, windVeer: 40, light: 0xffe2ac }, // late-afternoon sun, a warm golden grade
   // Misty morning (Fawndell reference): a peach-pink light, low lavender fog banks drifting by, and a low sun that
   // throws long soft shadows down and to the right.
-  haze: { windBase: 0.15, windGust: 0.15, gustEvery: 10, windDir: 0, windVeer: 50, light: 0xffe4dc, fog: 0.7, fogColor: 0xf4d6ec, sun: 0.6, sunDir: 32 },
+  haze: { ...LIGHT, windBase: 0.15, windGust: 0.15, gustEvery: 10, windDir: 0, windVeer: 50, light: 0xffe4dc, fog: 0.7, fogColor: 0xf4d6ec, sun: 0.6, sunDir: 32 },
   breezy: { ...CLEAR, windBase: 0.4, windGust: 0.4, gustEvery: 6, windDir: 0, windVeer: 35, light: 0xfdfcf6 },
   overcast: { ...CLEAR, windBase: 0.35, windGust: 0.4, gustEvery: 6, windDir: 20, windVeer: 35, light: 0xc6cede }, // a little darker, cool
-  storm: { ...CLEAR, windBase: 0.7, windGust: 0.6, gustEvery: 3.5, windDir: 10, windVeer: 20, light: 0x8590b2 }, // dark, cool
+  storm: { ...CLEAR, windBase: 0.85, windGust: 0.7, gustEvery: 2, windDir: 10, windVeer: 20, windHold: 0.7, windRush: 2.4, light: 0x8590b2 }, // dark, cool
 } satisfies Record<string, Weather>;
 
 export type WeatherName = keyof typeof WEATHER;

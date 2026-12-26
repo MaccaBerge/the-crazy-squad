@@ -16,7 +16,7 @@ export interface Leaf {
 const FALL = 16; // px/s straight down at the middle of a swing
 const SWING = 5; // px the leaf swings to each side
 const SWING_RATE = 2.4; // rad/s: about one back-and-forth every 2.6 s
-const DRIFT = 45; // px/s sideways at full wind
+const DRIFT = 45, GALE = 170; // px/s sideways at full wind, and what a storm adds: next to nothing below half of it
 export const LIE = 4; // s a landed leaf stays before fading
 export const FADE = 1.2; // s it takes to fade
 
@@ -31,8 +31,9 @@ const STILL: WindVec = { x: 0, y: 0 };
 /** The same, for who already knows the wind there. */
 export function moveLeaf(l: Leaf, t: number, dt: number, w: WindVec) {
   if (l.z <= 0) return (l.age += dt) < LIE + FADE;
-  l.x += w.x * DRIFT * dt;
-  l.y += w.y * DRIFT * dt;
+  const drift = (DRIFT + GALE * Math.hypot(w.x, w.y) ** 4) * dt;
+  l.x += w.x * drift;
+  l.y += w.y * drift;
   const s = swing(l, t);
   l.z = Math.max(0, l.z - FALL * (0.35 + 0.65 * Math.sqrt(1 - s * s)) * dt); // hangs at each end of the swing
   return true;
@@ -44,5 +45,5 @@ export const leafDrawn = (l: Leaf, t: number) => ({
   y: Math.round(l.y - l.z),
 });
 
-/** Leaves per second a tree sheds: its `shed` rate in a light breeze, more as the wind picks up, a few even in calm. */
-export const shedRate = (shed: number, windHere: number) => shed * (0.3 + 1.7 * Math.min(1, Math.abs(windHere)));
+/** Leaves per second a tree sheds: its `shed` rate in a light breeze, more as the wind picks up, a few even in calm. A storm tears them off. */
+export const shedRate = (shed: number, windHere: number) => { const w = Math.min(1, Math.abs(windHere)); return shed * (0.3 + 1.7 * w + 20 * w ** 4); };

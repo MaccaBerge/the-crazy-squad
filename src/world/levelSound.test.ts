@@ -62,7 +62,8 @@ test('nature follows the water, the hour and the weather', () => {
   expect(here(20.5, 5.5).fire.loud).toBe(1);
   expect(here(16, 10)).toMatchObject({ birds: { loud: 1 }, crickets: { loud: 0 }, wind: { loud: 0 }, rain: { loud: 0 } });
   expect(here(16, 10, { night: 1 })).toMatchObject({ birds: { loud: 0 }, crickets: { loud: 1 } });
-  expect(here(16, 10, { rain: 1, wind: 'storm' })).toMatchObject({ birds: { loud: 0 }, wind: { loud: 1 }, rain: { loud: 1 } });
+  expect(here(16, 10, { rain: 1, wind: 'storm' })).toMatchObject({ birds: { loud: 0 }, wind: { loud: 1.4 }, rain: { loud: 1 } });
+  expect(here(16, 10, { wind: 'storm', gust: 1 }).wind.loud).toBeGreaterThan(1.3 * here(16, 10, { wind: 'storm', gust: 0.4 }).wind.loud); // gusts are heard
   expect(here(16, 10, { rain: 1, snowy: true })).toMatchObject({ birds: { loud: 0 }, rain: { loud: 0 } });
 });
 
