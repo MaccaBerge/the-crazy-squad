@@ -94,7 +94,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/store.ts` | where levels are kept, behind the `LevelStore` interface |
 | `src/editor/under.ts` | what the pointer is on, pixel by pixel, and the line round it |
 | `src/editor/camera.ts` | panning, whole-pixel zoom, the tile under the pointer |
-| `src/editor/enlarge.ts` | makes a level bigger |
+| `src/editor/enlarge.ts`, `frame.ts` | makes a level bigger or smaller, and the edges and handles that are dragged for it |
 | `src/editor/picture.ts`, `art.ts` | draws the level on a canvas with the game's own art |
 | `src/editor/tools.ts`, `panel.ts` | the tools, the things you can place and which tool has them, and the options panel |
 | `src/editor/find.ts` | the search: general words for every thing, tool and setting |
@@ -355,13 +355,17 @@ Saved areas stay on that Mac. To hand one over, put it in a level and share that
 
 ## How big a level can be
 
-A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 512. **Size** in Level settings makes a level bigger, on one side or all the way round.
+A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 512. **Size** in Level settings makes a level bigger or smaller.
 
-- **Nothing is lost.** Everything keeps its place in the land, and what points at a tile still points at the same one (`src/editor/enlarge.ts`). Undo takes the land away again.
+- **The level itself is what you drag.** While Size is open a line runs round the level, with a handle on every edge and corner, and an edge can be held anywhere along it. Out adds land (green), in cuts it away (red). A note beside the pointer tells the new size, how many things go and what stops it. Nothing changes until it is let go, and that is one step of undo (`src/editor/frame.ts`, `sizeLevel` in `main.ts`).
+- **Opening Size shows the whole level** if a handle was out of view. An edge held against the side of the window moves the view along. From far away it goes a few tiles at a time, to a round size.
+- **The panel has less and more for each side**, for one exact row or for whoever doesn't drag.
+
+- **Making it bigger loses nothing.** Everything keeps its place in the land, and what points at a tile still points at the same one (`src/editor/enlarge.ts`). Undo takes the land away again.
 - **What leaves the level goes on:** hills, rivers and paths up to 8 tiles wide. What is wider lies along the edge, such as a shore or a road, and becomes plain land.
-- **Treats someone has found** are known by their tile. Land added up to the left or up to the right moves every tile, so in a level that is in the game already they count as new. Add land down to the left or right there.
+- **Treats someone has found** are known by their tile. Land added or cut up to the left or up to the right moves every tile, so in a level that is in the game already they count as new. Use the sides down to the left or right there.
 - **Places past the 64th tile** have numbers of their own (`placeId`), so those in older levels keep theirs.
-- There is no way to make a level smaller, other than Undo.
+- **A cut takes what stands on that land, also in part.** What pointed there lets go. It stops at the squad's start, which can't be lost, and at 8 tiles.
 - **Work follows what is in view and what changes, never the whole level.** The land is made in squares of 32 × 32 tiles (`src/world/painterly/land.ts`), things are looked up by where they are drawn (`src/world/near.ts`, `src/editor/places.ts`), and Undo keeps only what a step changed (`src/editor/steps.ts`). New code that runs in a frame or a stroke must keep to this. A rule that asks what is in the way takes what is near first (`src/editor/nearby.ts`): one look at where each thing is costs a few ms in the largest level, working out what each one covers costs seconds.
 - **A stroke says which land it touched** (`doc.touch(part)` in `document.ts`), and then the places, the land, the pictures of the plants and Undo look at that part alone. Leave `part` out when anything else changed than land in it and things that were taken away: then everything is compared, once.
 - **Saving a level above 100 × 100 goes a little at a time** (`saving` in `store.ts`, `writeSteps` in `levelFile.ts`), and starts over when the level changes. Closing the window, opening another level and Save now still write all of it at once.

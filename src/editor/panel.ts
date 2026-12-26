@@ -47,7 +47,7 @@ export interface Options {
   mode: Mode;
   side?: 'level' | 'checks'; // the panel shows this in place of the tool's options
   settings: SettingsTab;
-  growBy?: number; // tiles that Make it bigger adds to a side
+  growBy?: number; // tiles that a button under Size adds to a side or cuts from it
   ground: Ground;
   piece: number; // the piece picked by hand, 0–15
   auto: boolean; // automatic edges

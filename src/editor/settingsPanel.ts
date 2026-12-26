@@ -1,6 +1,6 @@
 // Level settings: what is true for the whole level, and not for one spot in it. While the game runs the same panel changes it live.
 
-import { roomFor, SIDES, type Side } from './enlarge';
+import { roomFor, SIDES, spare, type Side } from './enlarge';
 import { LOOKS, mostFor, type Level, type Look } from '../world/levelFile';
 import type { SettingsTab } from './find';
 import { brightness, skyPanel } from './lightPanel';
@@ -26,11 +26,12 @@ const lookPanel = (l: Level) => `<section>${seg('level-look', l.look, LOOKS.filt
 
 const TO: Record<Side, [name: string, arrow: string]> = { W: ['Up left', 'M17 17 7 7M7 15V7h8'], N: ['Up right', 'M7 17 17 7M9 7h8v8'], S: ['Down left', 'M17 7 7 17M7 9v8h8'], E: ['Down right', 'M7 7l10 10M17 9v8H9'] };
 function sizePanel(o: Options, l: Level): string {
-  const most = mostFor(l.look), full = SIDES.every((s) => !roomFor(l, s));
-  return `<section><h3>Make it bigger</h3><p>This level is ${l.grid.w} × ${l.grid.h} tiles. ${full ? 'It can\'t get any bigger.' : `It can be ${most}&nbsp;×&nbsp;${most}.`}</p>
-    ${full ? '' : `${seg('grow-by', o.growBy ?? 16, (l.look === 'painterly' ? [8, 16, 32, 64, 128] : [8, 16, 32]).map((n) => [n, `${n}`] as [number, string]), 'How many tiles')}
-    <div class="grid two sides">${SIDES.map((s) => `<button class="wide" data-act="enlarge" data-v="${s}"${roomFor(l, s) ? '' : ' disabled'}><svg viewBox="0 0 24 24"><path d="${TO[s][1]}"/></svg>${TO[s][0]}</button>`).join('')}</div>
-    <button class="wide" data-act="enlarge" data-v="all">All the way round</button>
-    <p>Everything you have made stays. Rivers, paths and hills run on into the new land.</p>`}
-    ${l.look === 'painterly' ? '' : '<p>Levels in the newest art can be much bigger.</p>'}</section>`;
+  const most = mostFor(l.look), can = { enlarge: (s: Side) => !!roomFor(l, s), cut: (s: Side) => !!spare(l, s) };
+  const button = (act: 'enlarge' | 'cut', v: Side | 'all', name: string) => { const says = `${act === 'cut' ? 'Cut land away' : 'Add land'}: ${name.toLowerCase()}`; return `<button data-act="${act}" data-v="${v}" title="${says}" aria-label="${says}"${(v === 'all' ? SIDES : [v]).some(can[act]) ? '' : ' disabled'}><svg viewBox="0 0 24 24"><path d="${act === 'cut' ? 'M6 12h12' : 'M6 12h12M12 6v12'}"/></svg></button>`; };
+  const row = (v: Side | 'all', name: string, icon: string) => `<div class="side"><svg viewBox="0 0 24 24"><path d="${icon}"/></svg><span>${name}</span>${button('cut', v, name)}${button('enlarge', v, name)}</div>`;
+  return `<section><b class="measure">${l.grid.w} × ${l.grid.h} tiles</b><p>Drag an edge or a corner in the level. Out adds land, in cuts it away.</p></section>
+    <section><h3>Or one step at a time</h3>${seg('grow-by', o.growBy ?? 16, (l.look === 'painterly' ? [1, 8, 16, 64] : [1, 8, 16]).map((n) => [n, `${n}`] as [number, string]), 'How many tiles')}
+    <div class="edges">${SIDES.map((s) => row(s, ...TO[s])).join('')}${row('all', 'All the way round', 'M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4')}</div></section>
+    <section><p>Rivers, paths and hills run on into new land. What stands on land you cut away goes with it, and Undo brings it back.</p>
+    <p>${most}&nbsp;×&nbsp;${most} is the most.${l.look === 'painterly' ? '' : ' Levels in the newest art can be much bigger.'}</p></section>`;
 }

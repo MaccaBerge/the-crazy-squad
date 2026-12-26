@@ -1,8 +1,8 @@
-// Making a level bigger: new land along one side or all the way round. Nothing in the level is lost, and what runs off the
-// edge runs on. No screen, so every rule has a test (enlarge.test.ts).
+// Making a level bigger or smaller, on one side or more. New land: nothing in the level is lost, and what runs off the edge runs
+// on. Cutting land away takes what stands on it, and never the squad's start. No screen, so every rule has a test (enlarge.test.ts).
 
 import { tileAt, type IsoTile } from '../world/iso';
-import { mostFor, type Level } from '../world/levelFile';
+import { footprint, MIN_SIZE, mostFor, type Level, type Thing } from '../world/levelFile';
 import { relink } from '../world/story';
 import { tidyStairs } from './edit';
 
@@ -66,4 +66,53 @@ export function enlarge(l: Level, side: Side, rows: number): number {
   for (const g of l.groves ?? []) g.cells = g.cells.map((c) => (Math.floor(c / old.w) + dy) * w + c % old.w + dx);
   tidyStairs(l.grid);
   return n;
+}
+
+/** How many rows a thing is from a side, 0 at the edge. The nearest of its tiles counts. */
+function depth(l: Level, t: Thing, side: Side) {
+  const { w, h } = l.grid;
+  return Math.max(0, Math.min(...footprint(t).map(([x, y]) => (side === 'W' ? x : side === 'E' ? w - 1 - x : side === 'N' ? y : h - 1 - y))));
+}
+/** How many rows can be cut from a side: as far as the squad's start. */
+export function spare(l: Level, side: Side): number {
+  const start = l.things.find((t) => t.kind === 'start');
+  return Math.max(0, Math.min((across(side) ? l.grid.w : l.grid.h) - MIN_SIZE, start ? depth(l, start, side) : Infinity));
+}
+
+/** Cuts up to `rows` rows from a side, with what stands on them. Returns how many went. */
+export function cut(l: Level, side: Side, rows: number): number {
+  const n = Math.min(rows, spare(l, side)), old = l.grid;
+  if (n <= 0) return 0;
+  const wide = across(side), w = old.w - (wide ? n : 0), h = old.h - (wide ? 0 : n), dx = side === 'W' ? n : 0, dy = side === 'N' ? n : 0;
+  const part = <T>(all: T[], more: number) => Array.from({ length: h + more }, (_, y) => all.slice((y + dy) * (old.w + more) + dx, (y + dy) * (old.w + more) + dx + w + more)).flat();
+  const cell = (x: number, y: number) => (x >= dx && y >= dy && x < dx + w && y < dy + h ? { x: x - dx, y: y - dy } : undefined);
+  l.things = l.things.filter((t) => depth(l, t, side) >= n);
+  for (const t of l.things) {
+    (t.x -= dx), (t.y -= dy);
+    relink(t, (id) => id, (c) => cell(c.x, c.y));
+  }
+  for (const g of l.groves ?? []) g.cells = g.cells.flatMap((c) => { const at = cell(c % old.w, Math.floor(c / old.w)); return at ? [at.y * w + at.x] : []; });
+  l.grid = { w, h, tiles: part(old.tiles, 0), ...(old.soil ? { soil: part(old.soil, 1) } : {}) };
+  tidyStairs(l.grid);
+  return n;
+}
+
+/** Rows to add to each side, or to cut from it when below 0. */
+export type By = Partial<Record<Side, number>>;
+export function resize(l: Level, by: By) {
+  for (const s of SIDES) cut(l, s, -(by[s] ?? 0));
+  for (const s of SIDES) enlarge(l, s, by[s] ?? 0);
+}
+
+/** Counts once how far everything stands from one or two sides that meet, and then tells at once how many things a cut there takes. */
+export function losses(l: Level, sides: readonly Side[]): (by: By) => number {
+  const [a, b] = sides, most = (s?: Side) => (s ? (across(s) ? l.grid.w : l.grid.h) : 1), wide = most(a) + 1, high = most(b) + 1, stays = new Int32Array(wide * high);
+  for (const t of l.things) stays[Math.min(high - 2, b ? depth(l, t, b) : 0) * wide + Math.min(wide - 2, depth(l, t, a))]++;
+  // From there on: how many stand at least so far from both.
+  for (let y = high - 1; y >= 0; y--) for (let x = wide - 1; x >= 0; x--) {
+    const k = y * wide + x, right = x + 1 < wide, under = y + 1 < high;
+    stays[k] += (right ? stays[k + 1] : 0) + (under ? stays[k + wide] : 0) - (right && under ? stays[k + wide + 1] : 0);
+  }
+  const cutOf = (by: By, s?: Side) => Math.max(0, -((s && by[s]) ?? 0));
+  return (by) => l.things.length - stays[cutOf(by, b) * wide + cutOf(by, a)];
 }
