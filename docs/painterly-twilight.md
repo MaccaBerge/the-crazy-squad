@@ -82,13 +82,15 @@ Marcus wants realistic water in the same palette, and to compare ways of making 
 
 ### Pure water (what shows unless another is picked)
 
-Marcus found the clear water "a bit messy" at night and asked for "clear and pure" water, with the clear one kept to go back to (2026-12-26). Pure water is clear water with nearly everything taken away: the same depth, ripples and mirror, but its own colours in `glsl.ts` (`pure`).
+Marcus found the clear water "a bit messy" at night and asked for "clear and pure" water, with the clear one kept to go back to (2026-12-26). The same day he sent a video of a forest lake in another game as the look he wants: "clear and reflective while still being calm and romantic (nasjonalromantisk)". Pure water shares depth, ripples and mirror with clear water, and has its own colours in `glsl.ts` (`pure`).
 
-- **One clean colour** that deepens evenly from the shore, in two or three smooth bands. No stones, net of light, clouds, stars or strokes of wind.
-- **One family of colours:** red and blue are held down after the green, or the palette gives purple here and teal there. That was most of the mess at night.
-- **Softened reflections:** each px is the mean of six, so the dots that plants are painted with don't speckle the water. Rows sway by at most 1 px.
-- **Kept:** thin rings, the puddles' small rings in rain, floating leaves, lamps in the water, a thin wave along the shore, and a third as many drifting lights.
-- **Cost,** headless and without a graphics card, 960 × 540 in the game: 26 frames a second against 22 for clear water and 29 for the puddles' in clear weather, and 20 against 17 and 20 in heavy rain. Not measured on a Mac.
+- **A deep, clean blue** that lightens evenly to the shore. It takes the brightness of the hour but little of its tint, which would muddy it. No stones and no net of light.
+- **It isn't held to the 64 colours.** Its shades lie between them, because steps showed as patches and hard bands. Everything else still goes to the nearest of the 64. The shader leaves a mark in the lowest bits of the colour (`SMOOTH`, `LEFT`), and `squad64` lets what has it through, in the game and the editor alike.
+- **Reflections are the main thing:** whole trees as dark, soft shapes with a little of their own colour. Each px is a mean of nine, so the dots that plants are painted with don't speckle the water. Rows sway by at most 1 px.
+- **A few long, thin lines of light** that drift slowly, and a pale sheen of sky. Both stay faint.
+- **Rain** makes it paler and the reflections fainter, with the puddles' small rings.
+- **Kept:** thin rings, floating leaves, lamps, lit windows and fireflies in the water, and a third as many drifting lights.
+- **Cost,** headless and without a graphics card, 960 × 540: 25 frames a second in the game against 23 for clear water and 33 for the puddles', and in the editor at 512 × 512 between 23 and 30 against 23 to 26 and 28 to 33. Not measured on a Mac.
 
 ### Clear water
 
