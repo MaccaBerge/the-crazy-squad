@@ -125,6 +125,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/terrain.ts`, `links.ts` | its hills, rivers and lakes, and the stairs and bridges that join every place |
 | `src/editor/landTool.ts`, `landPanel.ts` | the Random tab: its state, its options and the pictures of the ideas |
 | `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |
+| `src/editor/doomed.ts` | what a drawn shape takes, in red, in squares that are kept |
+| `src/editor/areaLine.ts` | the line round an area of tiles and the light over it |
 | `src/editor/plots.ts` | the same for a wide eraser that hovers, in plots of 8 × 8 tiles, so only its rim is looked at closely |
 | `src/editor/brushSize.ts` | the sizes a brush slider goes through |
 | `src/editor/plantPanel.ts` | Nature's options in the older looks, and a picked plant's |
@@ -330,6 +332,7 @@ The same keys as in the art library:
 - **The ring is what it reaches, and red is what goes**, before the click. At its smallest it takes the one thing that is pointed at.
 - **Round or square.** The square covers whole tiles, as many each way as its size says, so it makes straight edges along the grid. On the screen it lies on the land like a tile does.
 - **Shift changes its size without the panel**: hold it and drag up for bigger, down for smaller, with one finger pressed or two fingers swiping (a wheel does too). The ring stays where it is and nothing is erased. What a trackpad rolls on after the fingers left never moves the view (`SizeSwipe` in `brushSize.ts`).
+- **Draw** erases by a shape instead of a brush. Clicks set corners, holding the button draws by hand, and the two can be mixed. A click on the first corner, a double click or Return closes it, and a shape drawn by hand in one go closes itself. Only then is what goes red, and nothing is erased yet: corners can be dragged first. A click inside, Return or the button erases it as one step to undo. ⌫ or undo takes back a corner, Esc lets the shape go, and a click outside a closed shape only moves the view. Where the line crosses itself, what it goes round twice stays.
 - **A thing goes when its foot is in the ring**, not its leaves. A building goes when the ring touches any part of it.
 - **Only some** lists the kinds there are in the level, with how many. What is not chosen stays, and is looked past. Deselect all at the top lets go of every kind at once. ⌥ click chooses only the kind under the pointer.
 - **Ground leaves a hole.** What stands on it goes too, but for light, sounds and the squad's start, which keeps its tile. Nobody can walk or stand there; shots pass over. Painting any ground with Land fills it, as high as the land beside it. Inside a building it takes up the floor.

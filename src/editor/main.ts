@@ -25,7 +25,7 @@ import { joined, LevelDoc, landAt, type Part } from './document';
 import { aboutAll } from './nearby';
 import { blendIn, blocked, brush, canErase, canFlip, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText } from './brushSize';
-import { builtOn, choose, edgeOf, kindOf, kindsIn, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
+import { builtOn, choose, edgeOf, fewer, kindOf, kindsIn, reachOf, startEraser, takenBy, takeOut, sidesOf, wants, type Drawn, type Eraser, type Taken } from './eraser';
 import { isFloor } from '../world/twilight';
 import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
@@ -81,7 +81,7 @@ import { check, checkPanel, checkSteps, drawCheck, VIEWS, viewSwitches, type Che
 import { DesktopStore } from './desktop';
 import { News, offerUpdate, type AppNow } from './news';
 import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, saveLost, slug, type LevelStore } from './store';
-import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
+import { CATALOGUE, drawHint, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey, type Row } from './chrome';
 import { clicked, type Choice, type Held } from './listChoice';
@@ -93,6 +93,8 @@ import { Heights } from './heights';
 import { Kept } from './kept';
 import { Chosen, footRings } from './chosen';
 import { Plots, type Found } from './plots';
+import { drawArea } from './areaLine';
+import { Doomed, RED_LINE } from './doomed';
 import { hintHtml } from './hint';
 import { keepLately, readLately, used, type Chip } from './palette';
 import { SettingsDialog, type PageId } from './settingsDialog';
@@ -409,6 +411,7 @@ function run(art: Art) {
   }
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };
   function travel(step: 'undo' | 'redo') {
+    if (free() && step === 'undo' && o.eraser.drawn) return void drawnAct('back');
     if (random() && step === 'undo' && (o.land.chosen !== undefined || o.land.cells.size)) {
       const { land } = o;
       if (land.chosen !== undefined) land.chosen = undefined; else land.cells = new Set(land.past.pop() ?? []);
@@ -702,37 +705,8 @@ function run(art: Art) {
 
   /** The outline round a whole area, so what stands in it stays easy to see. */
   function border(origin: Vec, cells: readonly Cell[], line: string, fill: string, width: number) {
-    const { grid: g } = doc.level, inside = new Set(cells.map((c) => c.y * g.w + c.x)), s = cam.scale, edges = new Path2D(), tiles = new Path2D();
-    // Tiles in a row at one height are one shape, and so are their sides: a path of thousands of tiles takes far longer than a frame.
-    const at = (x: number, y: number, h: number) => { const p = project(x * TILE, y * TILE, h * STEP); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
-    const has = (x: number, y: number) => x >= 0 && y >= 0 && x < g.w && y < g.h && inside.has(y * g.w + x), level = (x: number, y: number, h: number) => has(x, y) && tileAt(g, x, y)!.h === h;
-    const seen = (...p: (readonly [number, number])[]) => p.some(([x]) => x >= 0) && p.some(([x]) => x <= cam.w) && p.some(([, y]) => y >= 0) && p.some(([, y]) => y <= cam.h);
-    for (const { x, y } of cells) {
-      const { h } = tileAt(g, x, y)!;
-      if (!level(x - 1, y, h)) {
-        let n = x + 1;
-        while (level(n, y, h)) n++;
-        const all = [at(x, y, h), at(n, y, h), at(n, y + 1, h), at(x, y + 1, h)];
-        if (seen(...all)) all.forEach((p, i) => (i ? tiles.lineTo(...p) : tiles.moveTo(...p))), tiles.closePath();
-      }
-      // Its four sides: along x above and below, along y left and right.
-      for (const by of [-1, 1]) {
-        if (!has(x, y + by) && !(level(x - 1, y, h) && !has(x - 1, y + by))) {
-          let n = x + 1;
-          while (level(n, y, h) && !has(n, y + by)) n++;
-          const a = at(x, y + (by > 0 ? 1 : 0), h), b = at(n, y + (by > 0 ? 1 : 0), h);
-          if (seen(a, b)) edges.moveTo(...a), edges.lineTo(...b);
-        }
-        if (!has(x + by, y) && !(level(x, y - 1, h) && !has(x + by, y - 1))) {
-          let n = y + 1;
-          while (level(x, n, h) && !has(x + by, n)) n++;
-          const a = at(x + (by > 0 ? 1 : 0), y, h), b = at(x + (by > 0 ? 1 : 0), n, h);
-          if (seen(a, b)) edges.moveTo(...a), edges.lineTo(...b);
-        }
-      }
-    }
-    (ctx.fillStyle = fill), ctx.fill(tiles);
-    (ctx.strokeStyle = line), (ctx.lineWidth = width * cam.dpr), ctx.stroke(edges);
+    const { w } = doc.level.grid, inside = new Set(cells.map((c) => c.y * w + c.x));
+    drawArea(ctx, doc.level.grid, cells, inside, inside, { left: -origin.x, top: -origin.y, scale: cam.scale, dpr: cam.dpr }, cam.w, cam.h, line, fill, width);
   }
 
   function label(origin: Vec, t: Thing, text: string) {
@@ -789,6 +763,8 @@ function run(art: Art) {
       if (a || !hover) return;
     }
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
+    if (o.eraser.drawn && o.eraser.drawn.of !== doc.level) delete o.eraser.drawn; // another level, or the inside of a building
+    if (free() && o.eraser.drawn) return shape(origin, round, o.eraser.drawn);
     if (!hover || on || gripped(mouse) || drag?.kind === 'move' || drag?.kind === 'turn' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
@@ -809,8 +785,8 @@ function run(art: Art) {
   /** The Size page is open, so the level's edges can be dragged. */
   const edging = () => o.side === 'level' && o.settings === 'size' && !indoors() && !o.live;
   /** The part of the window the panels leave free, in CSS px from each side. */
-  const free = () => (small() ? { l: 8, r: 8, t: 70, b: 70 } : { l: $('rail').offsetWidth + 24, r: ($('side').offsetWidth || 320) + 24, t: 76, b: 76 });
-  const inFree = () => { const f = free(), a = cam.toLevel({ x: f.l, y: f.t }), b = cam.toLevel({ x: innerWidth - f.r, y: innerHeight - f.b }); return (p: Vec) => p.x > a.x && p.x < b.x && p.y > a.y && p.y < b.y; };
+  const clear = () => (small() ? { l: 8, r: 8, t: 70, b: 70 } : { l: $('rail').offsetWidth + 24, r: ($('side').offsetWidth || 320) + 24, t: 76, b: 76 });
+  const inFree = () => { const f = clear(), a = cam.toLevel({ x: f.l, y: f.t }), b = cam.toLevel({ x: innerWidth - f.r, y: innerHeight - f.b }); return (p: Vec) => p.x > a.x && p.x < b.x && p.y > a.y && p.y < b.y; };
   const edgesAt = (at: Vec | undefined) => {
     if (!at || !edging() || space || drag) return;
     const { grid: g } = doc.whole, px = cam.dpr / cam.scale;
@@ -843,7 +819,7 @@ function run(art: Art) {
   let pushed = 0;
   /** An edge held against the side of the window: the view goes on that way, so the level can get bigger than what shows. */
   function pushOn(now: number) {
-    const ms = Math.min(50, now - pushed), f = free(), at = mouse;
+    const ms = Math.min(50, now - pushed), f = clear(), at = mouse;
     pushed = now;
     if (drag?.kind !== 'edges' || !at) return;
     const past = (a: number, low: number, high: number) => Math.max(-60, Math.min(60, a < low ? a - low : a > high ? a - high : 0)) / 60, x = past(at.x, f.l, innerWidth - f.r), y = past(at.y, f.t, innerHeight - f.b);
@@ -858,7 +834,7 @@ function run(art: Art) {
   function sizeLevel(by: By) {
     if (!EDGES.some((s) => by[s])) return;
     const { grid: { w, h }, things: { length } } = doc.whole;
-    letGo(o.nature), letLandGo(o.land), delete o.copying.area, (picked = undefined), (o.group = new Set()), (hover = undefined); // they know their tiles by number
+    letGo(o.nature), letLandGo(o.land), delete o.copying.area, delete o.eraser.drawn, (picked = undefined), (o.group = new Set()), (hover = undefined); // they know places by number
     keepView(() => doc.edit((_, l) => resizeLevel(l, by)));
     if (doc.whole.grid.w === w && doc.whole.grid.h === h) return refresh(); // it may not be changed
     showEdges(), refresh();
@@ -871,7 +847,7 @@ function run(art: Art) {
   type Round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => boolean;
   /** How far the eraser reaches, lying on the land, and what goes with a click here. */
   function rub(origin: Vec, round: Round) {
-    if (!hover) return;
+    if (!hover || free()) return;
     const v = drag && drag.kind !== 'size' ? undefined : goingNow();
     if (!brushing()) return outline(origin, hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : '');
     const { grid: g } = doc.level;
@@ -887,6 +863,25 @@ function run(art: Art) {
     }
     ctx.closePath();
     for (const [colour, width] of [['#241520', 4], ['#fff', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke();
+  }
+  const red = new Kept();
+  /** The shape that is drawn. Once it is closed, what goes is red, but not while a corner is moved. */
+  function shape(origin: Vec, round: Round, { at, closed }: Drawn) {
+    const { grid: g } = doc.level, s = cam.scale, on = (p: Vec) => { const q = project(p.x, p.y, surfaceZ(g, p.x, p.y)); return [origin.x + q.x * s, origin.y + q.y * s] as const; };
+    if (closed && drag?.kind !== 'corner') {
+      const { v, all } = doomed();
+      if (red.draw(ctx, all, [all], g, origin, cam, moving())) redraw();
+      if (v && v.things.length <= FEW) ring(origin, round, v.things, RED, RED_LINE);
+    }
+    const line = new Path2D(), next = !closed && !drag && hover ? [spotAt(hover)] : [];
+    for (const p of sidesOf([...at, ...next], closed)) line.lineTo(...on(p));
+    if (closed) line.closePath();
+    else (ctx.fillStyle = '#ffffff14'), ctx.fill(line, 'evenodd');
+    for (const [colour, width] of [['#241520', 4], ['#fff', 2]] as const) (ctx.strokeStyle = colour), (ctx.lineWidth = width * cam.dpr), ctx.stroke(line);
+    // The corners that can be taken hold of. The first one is larger while a click there closes the shape.
+    const dots = new Path2D(), dot = (p: Vec, r: number) => { const [x, y] = on(p); dots.moveTo(x + r, y), dots.arc(x, y, r, 0, 7); };
+    (drag?.kind === 'draw' ? at.slice(0, drag.had + 1) : at).forEach((p, i) => dot(p, (i || closed || at.length < 3 ? 3.5 : 6) * cam.dpr));
+    (ctx.fillStyle = '#fff'), ctx.fill(dots), (ctx.strokeStyle = '#241520'), (ctx.lineWidth = 1.5 * cam.dpr), ctx.stroke(dots);
   }
   /** The line round each of those that are chosen. A great many get a ring at their foot instead, which is quicker to draw. */
   let lines = new Map<Thing, Outline>();
@@ -1051,6 +1046,8 @@ function run(art: Art) {
     | { kind: 'turn'; thing: Thing; way: Side; from: number; was: number }
     | { kind: 'size'; y: number; from: number } // the eraser gets bigger or smaller
     | { kind: 'edges'; sides: readonly Edge[]; from: Vec; limits: ReturnType<typeof limitsOf>; lost: ReturnType<typeof losses>; by: By; why?: string } // the level does, `from` in px of the level
+    | { kind: 'draw'; last: Vec; had: number; free: boolean } // corners are set. `had`: how many there were, `free`: it is drawn by hand
+    | { kind: 'corner'; n: number }
     | { kind: 'done' };
   /** The tile a thing stands on, when only its picture reaches past the edge of the level. */
   const foot = (at: Vec): Hover | undefined => { const t = o.mode === 'select' ? under(at) : undefined; return t && { x: t.x, y: t.y, corner: { x: t.x, y: t.y }, off: { x: 0, y: 0 } }; };
@@ -1116,7 +1113,9 @@ function run(art: Art) {
   const onOwn = () => !drag && own(aimed());
   // ---------- the eraser ----------
   /** It has a size, or takes the ground: then it goes by the land under it. Otherwise it takes the one thing that is pointed at. */
-  const brushing = () => o.eraser.size > 0 || o.eraser.what === 'ground';
+  const brushing = () => free() || o.eraser.size > 0 || o.eraser.what === 'ground';
+  /** It goes by a shape that is drawn. */
+  const free = () => o.mode === 'erase' && o.eraser.shape === 'drawn';
   let sampling = false; // the pointer asks what is there, whatever the eraser is set to
   const spotAt = (h: Hover): Vec => ({ x: (h.x + 0.5) * TILE + h.off.x, y: (h.y + 0.5) * TILE + h.off.y });
   /** What goes at these spots, or undefined when that is nothing. */
@@ -1129,7 +1128,7 @@ function run(art: Art) {
       if (!v.things.length && hover && built && wants(e, built)) v.built.push({ x: hover.x, y: hover.y });
     } else {
       // Only what is near is looked at, so a stroke in a gigantic level costs no more than in a small one.
-      const r = (e.size / 2 + 2) * TILE, around = spots.flatMap((s) => [-1, 1].flatMap((i) => [-1, 1].map((j) => project(s.x + i * r, s.y + j * r)))), xs = around.map((p) => p.x), ys = around.map((p) => p.y);
+      const r = 2 * TILE, around = spots.flatMap((s) => { const { left, top, right, bottom } = reachOf(e, s); return [left - r, right + r].flatMap((x) => [top - r, bottom + r].map((y) => project(x, y))); }), xs = around.map((p) => p.x), ys = around.map((p) => p.y);
       v = takenBy(doc.level, e, spots, painterly() ? scene().places.near({ left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }) : doc.level.things);
     }
     return v.things.length + v.built.length + v.ground.length ? v : undefined;
@@ -1138,6 +1137,7 @@ function run(art: Art) {
   /** What a click here would take. `whole`: plots of which all goes, beside the rest. `count`: how many things that is. */
   type Soon = Taken & Pick<Found, 'whole' | 'count'>;
   function soon(at: Vec): Soon | undefined {
+    if (free()) return;
     if (!brushing() || !painterly()) { const v = going([at]); return v && { ...v, whole: [], count: v.things.length }; }
     const { whole, rest, count } = plots.find(doc.level, o.eraser, at, (r) => scene().places.near(r), doc.version, (v) => doc.since(v));
     return count + rest.built.length + rest.ground.length ? { ...rest, whole, count } : undefined;
@@ -1150,8 +1150,55 @@ function run(art: Art) {
     return foreseen.v;
   }
   function erase(spots: Vec[]) {
-    const v = spots.length ? going(spots) : undefined;
+    takeAway(spots.length ? going(spots) : undefined);
+  }
+  function takeAway(v?: Taken) {
     if (v && takeOut(doc.level, v)) doc.touch(painterly() ? landAt([...v.things, ...v.built, ...v.ground]) : undefined);
+  }
+  // ---------- a shape that is drawn ----------
+  let doom: { key: string; at: Vec[]; v?: Taken; all: Doomed } | undefined;
+  /** What the closed shape takes. Worked out again only when the shape, what goes or the level is another. */
+  function doomed() {
+    const e = o.eraser, at = e.drawn!.at, key = [nameNow(), e.what, ...e.only].join();
+    if (doom?.key !== key || doom.at.length !== at.length || doom.at.some((p, i) => p !== at[i])) {
+      const v = going([at[0]]), { level } = doc;
+      doom = { key, at: at.slice(), v, all: new Doomed(level.grid, v ?? { things: [], built: [], ground: [] }, (r) => (painterly() ? scene().places.near(r) : level.things), !!v && v.things.length > FEW) };
+    }
+    return doom;
+  }
+  /** Is the pointer on this corner? */
+  const onCorner = (p: Vec, at: Vec, px = 10) => { const c = cam.toLevel(at), q = project(p.x, p.y, surfaceZ(doc.level.grid, p.x, p.y)), k = cam.scale / cam.dpr; return Math.hypot(q.x - c.x, q.y - c.y) * k <= px; };
+  function pressDrawn(at: Vec, h: Hover): Drag {
+    const e = o.eraser, d = e.drawn, here = spotAt(h);
+    if (d?.closed) {
+      let n = -1, near = Infinity;
+      const c = cam.toLevel(at);
+      d.at.forEach((p, i) => { if (!onCorner(p, at)) return; const q = project(p.x, p.y, surfaceZ(doc.level.grid, p.x, p.y)), far = Math.hypot(q.x - c.x, q.y - c.y); if (far < near) (near = far), (n = i); });
+      if (n >= 0) return { kind: 'corner', n };
+      if (reachOf(e, here).has(here)) return drawnAct('take'), { kind: 'done' };
+      return { kind: 'pan', last: at }; // a miss moves the view, so a shape is never lost by one
+    }
+    // The first corner closes it, and so does a double click.
+    if (d && d.at.length > 2 && (onCorner(d.at[0], at) || onCorner(d.at.at(-1)!, at, 5))) return drawnAct('close'), { kind: 'done' };
+    const had = d?.at.length ?? 0;
+    if (!d) e.drawn = { at: [here], closed: false, of: doc.level }; else if (!onCorner(d.at.at(-1)!, at, 3)) d.at.push(here);
+    return { kind: 'draw', last: at, had, free: false };
+  }
+  /** Lets go of the pointer: one that drew a shape of its own by hand closes it. */
+  function endDrawn(g: Extract<Drag, { kind: 'draw' }>) {
+    const d = o.eraser.drawn;
+    if (d && g.free) d.at.push(...fewer(d.at.splice(g.had), (3 * cam.dpr) / cam.scale));
+    if (d && g.free && d.at.length > 2 && (!g.had || (mouse && onCorner(d.at[0], mouse, 14)))) d.closed = true;
+    refresh();
+  }
+  function drawnAct(v: string): boolean {
+    const e = o.eraser, d = e.drawn;
+    if (!d) return false;
+    if (v === 'close') { if (d.closed || d.at.length < 3) return false; d.closed = true; }
+    if (v === 'back') { if (d.closed) d.closed = false; else if (d.at.length > 1) d.at.pop(); else delete e.drawn; }
+    if (v === 'drop') delete e.drawn;
+    if (v === 'take') { if (!d.closed) return false; const { v: all } = doomed(); delete e.drawn, (doom = undefined), red.forget(), doc.begin(), takeAway(all), doc.commit(); }
+    return refresh(), sayHint(), true;
   }
   /** A click with ⌥: from now on it takes only what is under the pointer. */
   function onlyThis(at: Vec, h: Hover) {
@@ -1162,7 +1209,7 @@ function run(art: Art) {
     refresh();
   }
   /** Shift is for its size, but not where a page of settings covers the tool. */
-  const resizing = () => o.mode === 'erase' && !o.side;
+  const resizing = () => o.mode === 'erase' && !o.side && !free();
   /** Only the slider follows, so it keeps up with the hand. The panel is made anew when what it says changes. */
   function sizeEraser(size: number) {
     const e = o.eraser, was = e.size, slide = document.getElementById('eraser-size') as HTMLInputElement | null;
@@ -1174,7 +1221,8 @@ function run(art: Art) {
   function eraserAct(what: string, v: string, held: boolean) {
     const e = o.eraser;
     if (what === 'eraser-size') e.size = SIZES[+v] ?? 0;
-    if (what === 'eraser-shape') (e.shape = v as Eraser['shape']), (e.size ||= 3); // one thing at a time has no shape
+    if (what === 'eraser-shape') (e.shape = v as Eraser['shape']), delete e.drawn, v === 'drawn' || (e.size ||= 3), sayHint(); // one thing at a time has no shape
+    if (what === 'eraser-drawn') return void drawnAct(v);
     if (what === 'eraser-what') e.what = v as Eraser['what'];
     if (what === 'eraser-kind') choose(e, [v as Options['thing']]);
     if (what === 'eraser-none') e.only.clear();
@@ -1334,7 +1382,7 @@ function run(art: Art) {
     if (edges) return void (view.style.cursor = cursorOf(edges));
     const t = !drag && o.mode === 'select' && !choosing && centred && mouse ? target() : undefined;
     if (drag?.kind === 'turn' || gripped(mouse)) return void (view.style.cursor = TURNING);
-    view.style.cursor = drag ? (drag.kind === 'group' && drag.copy ? 'copy' : '') : o.mode === 'select' && choosing ? 'crosshair' : t && canCopy(t) ? 'copy' : '';
+    view.style.cursor = drag ? (drag.kind === 'group' && drag.copy ? 'copy' : '') : o.mode === 'select' && choosing || (free() && !o.eraser.drawn?.closed) ? 'crosshair' : t && canCopy(t) ? 'copy' : '';
   }
   function press(e: PointerEvent, h: Hover) {
     const at = { x: e.clientX, y: e.clientY }, height = tileAt(doc.level.grid, h.x, h.y)!.h;
@@ -1372,6 +1420,7 @@ function run(art: Art) {
     if (random()) return o.land.past.push([...o.land.cells]), lay(h), void (drag = { kind: 'paint', last: at, height }), redraw();
     if (o.mode === 'plants' && !planter() && !nature()) return void (drag = { kind: 'pan', last: at });
     if (picked) (picked = undefined), refresh();
+    if (free()) return (drag = pressDrawn(at, h)), refresh(), sayHint();
     doc.begin();
     dries = !!tileAt(doc.level.grid, h.x, h.y)!.water;
     let part: Part | undefined;
@@ -1412,6 +1461,8 @@ function run(art: Art) {
       if (hover) o.copying.area = between(drag.from, hover);
     } else if (drag.kind === 'group') moveAllTo(at);
     else if (drag.kind === 'turn') return;
+    else if (drag.kind === 'corner') { if (hover && o.eraser.drawn) o.eraser.drawn.at[drag.n] = spotAt(hover); }
+    else if (drag.kind === 'draw') { if (hover && Math.hypot(at.x - drag.last.x, at.y - drag.last.y) > 7) (drag.free = true), (drag.last = at), o.eraser.drawn?.at.push(spotAt(hover)); }
     else if (drag.kind === 'move') {
       drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
       // What stands free of the grid is held where it was grabbed, so it can be moved a little. Anything else goes to the pointer's tile.
@@ -1442,6 +1493,7 @@ function run(art: Art) {
     const placed = drag?.kind === 'turn' || (drag?.kind === 'move' && !!drag.grab); // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
     if (drag?.kind === 'pan' && drag.from && (picked || o.group.size) && Math.hypot(drag.last.x - drag.from.x, drag.last.y - drag.from.y) <= 5) typed(), gather([]);
+    if (drag?.kind === 'draw') endDrawn(drag);
     if (drag?.kind === 'band') {
       const { far, before, at } = drag, t = far ? undefined : under(at);
       if (!far && t) gather(before.includes(t) ? before.filter((b) => b !== t) : [...before, t]);
@@ -1460,7 +1512,7 @@ function run(art: Art) {
     if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || o.mode === 'random' || o.mode === 'erase' || placed) refresh();
     redraw();
   }
-  function cancel() { typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; showEdges(); picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
+  function cancel() { if (drag?.kind === 'draw' && o.eraser.drawn) { if (drag.had) o.eraser.drawn.at.length = drag.had; else delete o.eraser.drawn; } typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; showEdges(); picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
     if (o.mode === 'snow') return (o.snow = tile.snow ?? 0), refresh();
@@ -1789,7 +1841,7 @@ function run(art: Art) {
   /** `again`: also when it says the same, over a message that is shown there. */
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
-    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : random() ? landHint(o.land, keys.first('plant')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
+    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : random() ? landHint(o.land, keys.first('plant')) : free() ? drawHint(o.eraser.drawn?.at.length ?? 0, !!o.eraser.drawn?.closed, keys.first('plant')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : edging() ? 'Drag an edge or a corner to change the size|Esc closes' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
   }
@@ -1835,7 +1887,7 @@ function run(art: Art) {
   let tucked = false; // Select's panel was folded away, and stays that way
   function setMode(mode: Mode, keepsCopy = false) {
     if (o.mode === 'select') tucked = o.mini === 'by hand';
-    if (mode !== o.mode) (planting = undefined), letGo(o.nature), letLandGo(o.land), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
+    if (mode !== o.mode) (planting = undefined), delete o.eraser.drawn, letGo(o.nature), letLandGo(o.land), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
     quiet(), (o.watching = false), (o.side = undefined);
     if (!keepsCopy) o.copying = { ground: o.copying.ground };
     o.mode = mode;
@@ -1864,7 +1916,7 @@ function run(art: Art) {
   }
   function fit() {
     if (indoors()) return home();
-    const f = free(), more = edging() ? 24 : 0; // room round the handles
+    const f = clear(), more = edging() ? 24 : 0; // room round the handles
     cam.fit(doc.level.grid, { l: f.l + more, r: f.r + more, t: f.t + more, b: f.b + more }), showZoom();
   }
   function resize() {
@@ -2413,6 +2465,7 @@ function run(art: Art) {
   const tap = (selector: string) => { const b = $('side').querySelector<HTMLElement>(selector); b?.click(); return !!b; };
   const step = (now: number, by: number) => [1, 3, 5, 9][Math.max(0, Math.min(3, [1, 3, 5, 9].indexOf(now) + by))];
   function resizeBrush(by: number) {
+    if (free()) return;
     if (o.mode === 'erase') o.eraser.size = sizeBeside(o.eraser.size, by);
     else if (random()) o.land.wide = step(o.land.wide, by);
     else if (o.mode === 'plants') { const n = nature() ? o.nature : o.plants; n.wide = step(n.wide, by); }
@@ -2431,8 +2484,8 @@ function run(art: Art) {
     'tool-goals': tool('goals'), 'tool-story': tool('story'), 'tool-effects': tool('effects'), 'tool-erase': tool('erase'),
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
-    plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : false),
-    duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: flipNow, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else removePicked(); },
+    plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : free() ? drawnAct(o.eraser.drawn?.closed ? 'take' : 'close') : false),
+    duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: flipNow, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else if (free() && o.eraser.drawn && !drag) drawnAct('back'); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
@@ -2470,6 +2523,7 @@ function run(art: Art) {
     else if (random() && !drag && o.land.chosen !== undefined) (o.land.chosen = undefined), refresh();
     else if (random() && !drag && o.land.cells.size) letLandGo(o.land), refresh();
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
+    else if (free() && o.eraser.drawn && !drag) drawnAct('drop');
     else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), takeUp(false)), refresh();
   });
   // ---------- the menus of the Mac app ----------

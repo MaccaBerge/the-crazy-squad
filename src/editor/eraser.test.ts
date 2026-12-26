@@ -7,7 +7,7 @@ import { surveyWay } from '../world/way';
 import { placeOf, sizeBeside, sizeText, SIZES } from './brushSize';
 import { LevelDoc } from './document';
 import { blocked, fillHoles, paint, place, setHeights, type Cell } from './edit';
-import { choose, kindsIn, startEraser, takenBy, takeOut, type Eraser } from './eraser';
+import { choose, fewer, kindsIn, startEraser, takenBy, takeOut, type Eraser } from './eraser';
 
 const mid = (x: number, y: number) => ({ x: (x + 0.5) * 16, y: (y + 0.5) * 16 });
 const rub = (l: Level, e: Partial<Eraser>, ...at: [number, number][]) => takeOut(l, takenBy(l, { ...startEraser(), ...e }, at.map(([x, y]) => mid(x, y))));
@@ -129,4 +129,28 @@ test('a square reaches into its corners, where the round one does not', () => {
     rub(l, { shape, size: 5 }, [11, 11]);
     expect(has(l, 'twilight-fern')).toBe(left);
   }
+});
+
+test('a drawn shape takes what is inside it, also with a bay in it, and never what is in the bay', () => {
+  // A U: 20 wide, open at the top between 6 and 14.
+  const l = newPainterly('t', 64), u: [number, number][] = [[10, 10], [16, 10], [16, 24], [24, 24], [24, 10], [30, 10], [30, 30], [10, 30]];
+  const e = { ...startEraser(), what: 'ground' as const, shape: 'drawn' as const, drawn: { at: u.map(([x, y]) => ({ x: x * 16, y: y * 16 })), closed: true, of: l } };
+  const cells = takenBy(l, e, [{ x: 0, y: 0 }]).ground, on = (x: number, y: number) => cells.some((c) => c.x === x && c.y === y);
+  expect(cells.length).toBe(20 * 20 - 8 * 14);
+  expect([on(10, 10), on(15, 12), on(16, 12), on(23, 20), on(24, 12), on(20, 24), on(29, 29), on(30, 29), on(9, 15)]).toEqual([true, true, false, false, true, true, true, false, false]);
+  l.things = l.things.filter((t) => t.kind === 'start');
+  for (const [x, y] of [[12, 12], [20, 12], [20, 26], [40, 12]]) expect(place(l, 'twilight-spruce', x, y)).toBeTruthy();
+  expect(takenBy(l, { ...e, what: 'things' }, [{ x: 0, y: 0 }]).things.map((t) => [t.x, t.y])).toEqual([[12, 12], [20, 26]]);
+});
+
+test('two corners hold nothing, and a line that crosses itself leaves out what it goes round twice', () => {
+  const l = newPainterly('t', 64), take = (at: [number, number][]) => takenBy(l, { ...startEraser(), what: 'ground', shape: 'drawn', drawn: { at: at.map(([x, y]) => ({ x: x * 16, y: y * 16 })), closed: true, of: l } }, [{ x: 0, y: 0 }]).ground.length;
+  expect(take([[10, 10], [30, 30]])).toBe(0);
+  expect(take([[10, 10], [20, 10], [20, 20], [10, 20], [10, 10], [20, 10], [20, 20], [10, 20]])).toBe(0);
+});
+
+test('a line drawn by hand keeps only the corners it needs', () => {
+  const side = (x0: number, y0: number, x1: number, y1: number) => Array.from({ length: 20 }, (_, i) => ({ x: x0 + ((x1 - x0) * i) / 20, y: y0 + ((y1 - y0) * i) / 20 + (i % 2) * 0.4 }));
+  expect(fewer([...side(0, 0, 100, 0), ...side(100, 0, 100, 100), { x: 0, y: 100 }], 3)).toHaveLength(4);
+  expect(fewer([{ x: 1, y: 1 }], 3)).toHaveLength(1);
 });
