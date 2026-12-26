@@ -34,7 +34,7 @@ An approval is for one version: a change to the level takes it away. A level wit
 | `server/plan.ts` | what a game plan is, and how two people's changes to it are put together. The editor uses it too |
 | `server/pack.ts` | packs levels, for the service and the editor: [how levels are packed](level-packing.md) |
 | `server/worker.ts`, `wrangler.jsonc` | the service on Cloudflare: one Durable Object with the whole project in it |
-| `server/joinPage.ts` | the page an invite link opens |
+| `server/pages.ts` | the page an invite link opens, and `/app`, the page with the newest Mac app |
 | `server/local.mjs` | the same service on this computer: `npm run service` |
 | `src/project/sync.ts` | keeps the levels and the approved art here and there the same |
 | `src/project/packer.ts` | packs levels without the page waiting |

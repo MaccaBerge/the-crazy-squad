@@ -1,13 +1,19 @@
 name: Mac app
 
-# Builds the level editor app. Download it from the run's page, under Artifacts.
+# Builds the level editor app. From main it goes on the `editor` release, where the download page finds it (server/pages.ts).
+# From a pull request, download it from the run's page, under Artifacts.
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['desktop/**', '!desktop/review/**', '!desktop/*.test.mjs', '.github/workflows/mac-app.yml']
   pull_request:
     paths: ['desktop/**', '.github/workflows/mac-app.yml']
 
 permissions:
   contents: read
+
+concurrency: mac-app-${{ github.ref }} # one at a time, so an older app never lands on top of a newer one
 
 jobs:
   app:
@@ -42,3 +48,18 @@ jobs:
           name: Crazy-Squad-Editor
           path: desktop/release/*.dmg
           if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: app
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: Crazy-Squad-Editor
+      - run: gh release upload editor Crazy-Squad-Editor.dmg --clobber

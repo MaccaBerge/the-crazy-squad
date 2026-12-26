@@ -68,7 +68,7 @@ async function lookNow() {
   if (sites.waiting || news.newApp) say('There is a new version.', 'Press the button at the top left of the editor when it suits you.');
   else say('You have the newest version.', `Build ${sites.build}`);
 }
-const update = () => (sites.waiting ? turnTo() : news.newApp && shell.openExternal(RELEASE));
+const update = () => (sites.waiting ? turnTo() : news.newApp && shared.address().then((at) => shell.openExternal(at ? `${at}/app` : RELEASE)));
 const settingsFile = () => join(app.getPath('userData'), 'settings.json');
 const settings = () => { try { return JSON.parse(readIf(settingsFile()) ?? '{}'); } catch { return {}; } };
 
