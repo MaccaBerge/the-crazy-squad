@@ -1,11 +1,13 @@
-// Rain and snow in the editor while the Weather settings are open, worked out by the game's own rain.ts and snowfall.ts.
+// Rain and snow in the editor while the Weather settings are open, worked out by the game's own rain.ts and snowfall.ts, and
+// the gusts of a storm.
 // They have a canvas of their own at one px for each px of the level, so they can fall on every frame while the level behind them
 // is drawn ten times a second, and the graphics card draws all of a frame's drops at once. Weather that comes and goes is left to Play.
 // How hard it rains is given to it, so it can start and stop bit by bit (turning.ts).
 
 import type { Vec } from '../movement';
-import { ofWind } from '../nature/wind';
+import { ofWind, windFrame } from '../nature/wind';
 import type { WindParams } from '../nature/weather';
+import { gustLines } from '../world/painterly/gusts';
 import { rainDrops, type RainPen } from '../world/rain';
 import { snowfall } from '../world/snowfall';
 
@@ -92,10 +94,10 @@ export class WeatherScreen {
   /** Another level is shown, or nobody watched: what fell is gone, and what falls now has done so for a while. */
   fresh() { (this.rain = rainDrops()), (this.snow = snowfall()), (this.rects.count = 0); }
 
-  /** `amount`: how hard it rains now, or snows when it is `snowy`. `origin` and `scale`: where the level is in a window of this size, as for everything else. */
-  draw(size: { width: number; height: number }, dpr: number, amount: number, snowy: () => boolean, blows: WindParams, origin: Vec, scale: number, seconds: number) {
+  /** `amount`: how hard it rains now, or snows when it is `snowy`. `origin` and `scale`: where the level is in a window of this size, as for everything else. `gusts`: the lines of hard wind show, over a level of so many tiles. */
+  draw(size: { width: number; height: number }, dpr: number, gusts: { w: number; h: number } | undefined, amount: number, snowy: () => boolean, blows: WindParams, origin: Vec, scale: number, seconds: number) {
     const { canvas, rects } = this, { style } = canvas;
-    const falls = amount > 0 || rects.count > 0; // the last drops still fall to the ground
+    const falls = amount > 0 || rects.count > 0 || !!gusts; // the last drops still fall to the ground
     if (canvas.hidden !== !falls) canvas.hidden = !falls;
     if (!falls) return void (this.last = seconds);
     if (this.gl === undefined) this.start();
@@ -106,6 +108,7 @@ export class WeatherScreen {
     rects.count = 0;
     if (snowy()) this.snow(rects as unknown as Pen, { x, y, width, height } as Box, amount, wind, dt, x - this.corner.x, y - this.corner.y);
     else this.rain({ x, y, width, height }, amount, wind, dt, rects);
+    if (gusts) gustLines(gusts, { x, y, w: width, h: height }, seconds, windFrame(seconds, blows), (px, py, w, a) => rects.dot(px, py, w, 1, a));
     (this.last = seconds), (this.corner = { x, y });
     if (canvas.width !== width || canvas.height !== height) (canvas.width = width), (canvas.height = height);
     gl.viewport(0, 0, width, height);

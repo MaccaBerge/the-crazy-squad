@@ -48,8 +48,8 @@ export function writeWeather(w: LevelWeather): Partial<LevelWeather> | undefined
 const LIKE = { still: WEATHER.calm, breeze: WEATHER.sunny, windy: WEATHER.breezy, storm: WEATHER.storm } satisfies Record<Wind, WindParams>;
 /** The wind as everything that sways reads it. */
 export function windOf({ wind, blows }: LevelWeather): WindParams {
-  const { windBase, windGust, gustEvery, windDir, windVeer } = LIKE[wind];
-  return { windBase, windGust, gustEvery, windDir: blows === 'left' ? 180 - windDir : windDir, windVeer };
+  const { windBase, windGust, gustEvery, windDir, windVeer, windHold, windRush } = LIKE[wind];
+  return { windBase, windGust, gustEvery, windDir: blows === 'left' ? 180 - windDir : windDir, windVeer, windHold, windRush };
 }
 
 /** How much falls in weather that lasts. Undefined when it comes and goes. */

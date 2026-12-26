@@ -19,20 +19,20 @@ export const effectsOn = (a: Flora, at: { x: number; y: number; z: number }, fli
 const wrap = (n: number) => n - Math.floor(n);
 const SMOKE = [nearest(0x9b81a9), nearest(0x7882bb)], EMBER = [nearest(0xfeee80), nearest(0xfc9831), nearest(0xcb4d28)], WATER = nearest(0x9fdcf0);
 /** How far any of them gets from where it starts, in px. */
-export const REACH = 60;
+export const REACH = 110;
 
 /** What there is to draw of it now. `wind`: how hard it blows to the right, -1 to 1. `flies`: how many fireflies the hour brings, 0 to 1. */
 export function effectDots(e: Placed, t: number, wind: number, flies: number): Dot[] {
-  const out: Dot[] = [], many = (n: number) => Math.max(1, Math.round((n * e.amount) / 100));
+  const blown = wind * (1 + 2.5 * wind * wind), out: Dot[] = [], many = (n: number) => Math.max(1, Math.round((n * e.amount) / 100));
   // Each of them starts over at its own time, a little differently every time round.
   const each = (n: number, last: number, draw: (age: number, luck: number, i: number) => void) => { for (let i = 0; i < n; i++) { const turn = t / (last * (0.85 + (i % 4) * 0.1)) + i * 0.618 + e.seed * 0.137; draw(wrap(turn), wrap(Math.sin(i * 12.9 + Math.floor(turn) * 78.2 + e.seed) * 437.5), i); } };
   if (e.kind === 'smoke') each(many(9), 3.6, (age, luck, i) => {
-    const size = 2 + Math.round(age * 4), x = e.x + (luck - 0.5) * 4 + Math.sin(age * 5 + i) * 2 + wind * 26 * age * age;
+    const size = 2 + Math.round(age * 4), x = e.x + (luck - 0.5) * 4 + Math.sin(age * 5 + i) * 2 + blown * 26 * age * age;
     out.push({ x: Math.round(x - size / 2), y: Math.round(e.y - age * 36 - size), w: size + 1, h: size, c: SMOKE[i % 2], a: 0.34 * Math.min(1, age * 6) * (1 - age) });
   });
   if (e.kind === 'sparks') each(many(7), 1.3, (age, luck, i) => {
     if (luck < 0.25) return; // they come in fits
-    out.push({ x: Math.round(e.x + (luck - 0.6) * 18 * age + Math.sin(age * 9 + i * 2) * 2 + wind * 20 * age * age), y: Math.round(e.y - (14 + luck * 20) * age), w: 1, h: age < 0.3 && i % 3 === 0 ? 2 : 1, c: EMBER[Math.min(2, Math.floor(age * 3))], a: Math.min(1, 2.4 * (1 - age)) });
+    out.push({ x: Math.round(e.x + (luck - 0.6) * 18 * age + Math.sin(age * 9 + i * 2) * 2 + blown * 20 * age * age), y: Math.round(e.y - (14 + luck * 20) * age), w: 1, h: age < 0.3 && i % 3 === 0 ? 2 : 1, c: EMBER[Math.min(2, Math.floor(age * 3))], a: Math.min(1, 2.4 * (1 - age)) });
   });
   if (e.kind === 'drips') each(many(2), 1.7, (age, luck) => {
     const fall = Math.sqrt(e.ground / 150) / 1.7, hang = 0.35, x = Math.round(e.x + (luck - 0.5) * Math.min(6, e.amount / 30));

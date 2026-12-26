@@ -62,11 +62,11 @@ export function writeVoice(kind: SoundKind, data: unknown): Partial<Voice> | und
 export interface Source extends Vec, Voice { loop: Loop; of?: number }
 /** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. */
 export type Heard = Record<Loop, { loud: number; pan: number }>;
-export interface Air { night: number; rain: number; wind: Wind; snowy: boolean; indoors?: boolean }
+export interface Air { night: number; rain: number; wind: Wind; /** How hard it blows at this moment, 0 to 1, where that is known: gusts are heard. */ gust?: number; snowy: boolean; indoors?: boolean }
 
 /** How much of the weather and the animals outside is heard inside a building. */
 const THROUGH_WALLS = 0.3;
-const BREATH: Record<Wind, number> = { still: 0, breeze: 0.2, windy: 0.6, storm: 1 };
+const BREATH: Record<Wind, number> = { still: 0, breeze: 0.2, windy: 0.6, storm: 1.4 };
 const WATER = { reach: 7, enough: 8 }; // tiles; a pool with fewer tiles than `enough` in earshot is quieter
 
 /** What a level sounds like from where the squad stands. */
@@ -96,7 +96,7 @@ export class Soundscape {
       for (const w of this.water) { const d = Math.hypot(w.x - at.x, w.y - at.y); if (d < WATER.reach) count++; if (d < far) (far = d), (first = w); }
       if (first) near({ ...first, loop: 'river', reach: WATER.reach, loud: 100 }, Math.min(1, count / WATER.enough));
       const dry = 1 - Math.min(1, air.rain * 1.5), alive = air.snowy ? 0 : dry;
-      out.wind.loud = BREATH[air.wind];
+      out.wind.loud = BREATH[air.wind] * (air.gust === undefined ? 1 : 0.6 + 0.6 * air.gust);
       out.rain.loud = air.snowy ? 0 : air.rain ** 0.6; // snow falls without a sound
       out.birds.loud = alive * Math.max(0, 1 - air.night * 1.6);
       out.crickets.loud = alive * Math.max(0, air.night * 1.6 - 0.6);

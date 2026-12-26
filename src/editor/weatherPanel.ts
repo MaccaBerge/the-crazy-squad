@@ -17,7 +17,7 @@ const WIND: Record<Wind, [string, string]> = {
   still: ['Still', 'Hardly a leaf moves.'],
   breeze: ['Breeze', 'Trees and grass sway a little.'],
   windy: ['Windy', 'Gusts run through the trees.'],
-  storm: ['Storm', 'Hard gusts, close together.'],
+  storm: ['Storm', 'Trees bend and shake, and leaves fly past.'],
 };
 const PUDDLE: Record<Puddles, [string, string]> = {
   rain: ['In rain', 'They fill in the rain and dry up after it.'],

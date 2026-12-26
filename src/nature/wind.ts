@@ -38,20 +38,20 @@ type Puff = { cx:number; cy:number; cos:number; sin:number; strength:number };
 // Prepare the moving centres once. Keep the original evaluation order so
 // individual blades and tree crowns still get the exact wind at their roots.
 function neighbourhood(ci:number, cj:number, t:number, p:WindParams) {
-  const active:Puff[]=[];
+  const active:Puff[]=[], life = PUFF_LIFE / p.windRush; // a fast one gets as far, so REACH holds for all
   const period = p.gustEvery * 1.6; // each cell's clock; neighbouring cells' puffs overlap to about one gust per gustEvery
   for (let i = ci - REACH; i <= ci + REACH; i++)
     for (let j = cj - REACH; j <= cj + REACH; j++)
-      for (let n = Math.floor((t - PUFF_LIFE) / period) - 1; n <= Math.floor(t / period); n++) {
+      for (let n = Math.floor((t - life) / period) - 1; n <= Math.floor(t / period); n++) {
         const born = (n + hash(i, j, n) * 0.9) * period;
         const age = t - born;
-        if (age < 0 || age > PUFF_LIFE) continue;
+        if (age < 0 || age > life) continue;
         const heading = prevailing(born, p) + (hash(j, n, i) * 2 - 1) * PUFF_SPREAD;
         const cos = Math.cos(heading), sin = Math.sin(heading);
-        const speed = GUST_SPEED * (0.8 + 0.4 * hash(n, i, j));
+        const speed = GUST_SPEED * p.windRush * (0.8 + 0.4 * hash(n, i, j));
         const cx = (i + hash(i, n, j)) * CELL + cos * speed * age;
         const cy = (j + hash(n, j, i)) * CELL + sin * speed * age;
-        active.push({cx,cy,cos,sin,strength:Math.sin((Math.PI * age) / PUFF_LIFE) ** 2});
+        active.push({cx,cy,cos,sin,strength:Math.sin((Math.PI * age) / life) ** 2});
       }
   return active;
 }
@@ -108,11 +108,11 @@ function sample(x:number, y:number, t:number, p:WindParams, active:Puff[]): Wind
   const along = x * Math.cos(d) + y * Math.sin(d);
   const across = -x * Math.sin(d) + y * Math.cos(d);
 
-  // Steady sway: waves rolling downwind, two speeds so it never looks like a loop. Mostly forwards, a little back.
-  const sway = 0.6 * Math.sin(t * 1.9 - along * 0.045) + 0.4 * Math.sin(t * 0.8 - along * 0.018 + across * 0.01 + 1.7);
-  const strength = p.windBase * (0.4 + 0.6 * sway);
+  // Steady sway: waves rolling downwind, two speeds so it never looks like a loop. Mostly forwards, a little back in light wind.
+  const fast = t * p.windRush, sway = 0.6 * Math.sin(fast * 1.9 - along * 0.045) + 0.4 * Math.sin(fast * 0.8 - along * 0.018 + across * 0.01 + 1.7);
+  const strength = p.windBase * (p.windHold + (1 - p.windHold) * sway);
   // Eddies: a slow swirl field, about a screen across, bending the direction by up to 60% of windVeer.
-  const drifted = along - EDDY_DRIFT * t;
+  const drifted = along - EDDY_DRIFT * fast;
   const eddy = 0.6 * p.windVeer * DEG * (0.6 * Math.sin(drifted * 0.007 + across * 0.004) + 0.4 * Math.sin(-drifted * 0.003 + across * 0.009 + 2.1));
   const dir = prevailing(t, p) + eddy;
 

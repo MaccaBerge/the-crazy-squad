@@ -2438,14 +2438,14 @@ function run(art: Art) {
   // ---------- go ----------
   function frame(now: number) {
     requestAnimationFrame(frame); // first, so that something that can't be drawn once doesn't stop the editor for good
-    const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
+    const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : painterly() && !isFar && sky.now.wind.windRush > 1 ? 50 : 100)); // a storm looks jerky at ten pictures a second
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
     onward(now);
     const covered = playing || artBox.open || plan.isOpen;
     if (!covered) turnWeather(now);
     if (!covered && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
-    if (!covered) weather.draw(view, cam.dpr, falls, () => hasSnow(doc.level.grid), sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (!covered) weather.draw(view, cam.dpr, painterly() && !calm.matches && sky.now.wind.windRush > 1 ? doc.level.grid : undefined, falls, () => !painterly() && hasSnow(doc.level.grid), sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
   }
   title();
   history();

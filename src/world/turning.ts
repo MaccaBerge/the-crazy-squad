@@ -23,7 +23,7 @@ export function turning(seconds: number) {
   };
 }
 
-const sameWind = (a: WindParams, b: WindParams) => a.windBase === b.windBase && a.windGust === b.windGust && a.gustEvery === b.gustEvery && a.windDir === b.windDir && a.windVeer === b.windVeer;
+const sameWind = (a: WindParams, b: WindParams) => a.windBase === b.windBase && a.windGust === b.windGust && a.gustEvery === b.gustEvery && a.windDir === b.windDir && a.windVeer === b.windVeer && a.windHold === b.windHold && a.windRush === b.windRush;
 /** The old wind dies down while the new one rises. Turning the direction round instead would sweep every plant through all of it. */
 export class TurningWind {
   private at = 1;

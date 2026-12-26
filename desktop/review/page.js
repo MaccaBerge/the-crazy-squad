@@ -37,7 +37,7 @@ window.review = (() => {
   const dice = (s) => () => ((s = Math.imul(s ^ (s >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 0) / 2 ** 32;
 
   /** A level as the Random tab makes it, with dogs, lamps, sounds and gates as wished. */
-  async function level({ size = 128, kind = 'Deep forest', dogs = 0, near = 0, lamps = 0, rain, hour, sounds = 0, treats = 0, walk = false }) {
+  async function level({ size = 128, kind = 'Deep forest', dogs = 0, near = 0, lamps = 0, rain, wind, hour, sounds = 0, treats = 0, walk = false }) {
     const [lf, ls] = await Promise.all([mod('/src/world/levelFile.ts'), mod('/src/editor/landscape.ts')]);
     const l = lf.newPainterly(`${kind} ${size}`, size), a = performance.now();
     ls.settleIn(l, ls.landscape(l, ls.lookFor(kind, 11, true, true)));
@@ -58,6 +58,7 @@ window.review = (() => {
     put(treats, 0, () => ({ kind: 'treat' }));
     if (hour !== undefined) l.light = { ...l.light, time: hour };
     if (rain) l.weather = { ...l.weather, rain };
+    if (wind) l.weather = { ...l.weather, wind };
     return { l, lf, made };
   }
   async function keep(how) {

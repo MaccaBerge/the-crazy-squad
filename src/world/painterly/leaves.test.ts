@@ -80,7 +80,7 @@ test('on clear water it floats inside the shore, is pushed away from what lands 
   const g = level(), water = new Ripples(g), l = new Leaves(seeded());
   g.tiles.forEach((t, i) => { const x = i % g.w, y = Math.floor(i / g.w); if (x > 2 && y > 2 && x < g.w - 3 && y < g.h - 3) (t.water = true), (t.ground = 'water'); });
   const live = (l as unknown as { live: { x: number; y: number; on: number; z: number; afloat?: object }[] }).live;
-  run(l, g, [crown(8, 8)], 0.6, 25, 4, () => water);
+  run(l, g, [crown(8, 8)], 0.4, 25, 4, () => water);
   const on = live.filter((b) => b.afloat);
   expect(on.length).toBeGreaterThan(2);
   expect(on.every((b) => afloat(g, b.x, b.y, b.on))).toBe(true);

@@ -72,7 +72,7 @@ The wind is alive in three layers, so it never looks like one pulse marching one
   - It grows, travels at 70–110 px/s along its own heading (the prevailing wind give or take 50°), and dies out within 5 s.
   - Every 320 px square of the world releases puffs on its own deterministic clock, so puffs cover a level of any size, and a spot feels about one gust every `gustEvery` seconds.
   - Gusts push the way their puff heads, so they cross a field at angles.
-- **Weather settings:** `windBase`, `windGust`, `gustEvery`, `windDir` and `windVeer` come from the preset (section 2), and each has a slider in the T panel.
+- **Weather settings:** `windBase`, `windGust`, `gustEvery`, `windDir` and `windVeer` come from the preset (section 2), and each has a slider in the T panel. `windHold` (how much blows all the time) and `windRush` (how fast it all runs) come from it too.
 - **Debug view:** V draws one arrow per tile pointing where the wind blows there (orange where a gust is passing).
 - **Who uses what:**
   - grass, tree clumps and hanging things lean with the sideways part of the wind (`x`);
