@@ -62,7 +62,7 @@ uniform vec2 uGrid; // tiles of the level, across and down
 uniform vec4 uRing[${RINGS}]; // x, y, radius, strength
 uniform sampler2D uNoise;
 uniform sampler2D uSheet; // waves.ts: how clear water slopes
-uniform vec4 uWaves; // whether lakes are clear water, px across its sheet or 0, which way it blows, how bright the sun is
+uniform vec4 uWaves; // whether lakes are clear water (1) or pure water (2), px across its sheet or 0, which way it blows, how bright the sun is
 varying vec2 vUv;
 varying vec2 vAt;
 varying vec3 vHigh;
@@ -202,15 +202,27 @@ vec2 landing(vec2 at, bool water, float layers) {
 }
 /** As noise(), from a texture: clear water asks for it many times. */
 float soft(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }
+/** Small lights that drift in the water, one in so many places. */
+vec3 lightsAt(vec2 at, float depth, float share) {
+  vec2 q = at + 4096.0 + vec2(uTime * 1.3 * uWaves.z, 2.0 * sin(uTime * 0.21)), cell = floor(q / vec2(46.0, 27.0));
+  float own = hash(cell + 21.0);
+  if (own >= share) return vec3(0.0);
+  vec2 d = q - (cell + 0.5) * vec2(46.0, 27.0) - (vec2(hash(cell + 2.0), hash(cell + 9.0)) - 0.5) * vec2(30.0, 16.0);
+  float glow = (0.25 + 0.75 * uDark) * smoothstep(6.0, 16.0, depth) * smoothstep(0.1, 0.9, sin(uTime * (0.25 + own * 0.5) + own * 60.0)), r = length(d * vec2(1.0, 1.7));
+  return vec3(46.0, 190.0, 186.0) * glow * (step(r, 1.1) + 0.32 * smoothstep(7.0, 1.5, r));
+}
 /** How clear water slopes at a spot of the world, along both its sides. x, y: all of it, z: how much of that is ripples. */
-vec3 slopeAt(vec2 w, float depth) {
+vec3 slopeAt(vec2 w, float depth, bool swell) {
+  vec2 s = vec2(0.0);
+  if (swell) {
   float t = uTime, wind = 0.2 + 0.6 * uRain.w;
   // A slow swell, and small waves that run before the wind. What bends them is noise, so that they never lie in rows.
   float bend = 7.0 * soft(w * 0.024 + t * 0.03), fine = 7.0 * soft(w * 0.05 - t * 0.07);
   vec2 way = vec2(0.42 * uWaves.z + 0.75, 0.75 - 0.42 * uWaves.z), side = vec2(-way.y, way.x);
-  vec2 s = 0.05 * way * cos(dot(w, way) * 0.11 - t * 0.8 + bend) + 0.04 * normalize(way + side) * cos(dot(w, way + side) * 0.13 - t * 0.7 + bend * 1.3);
+  s = 0.05 * way * cos(dot(w, way) * 0.11 - t * 0.8 + bend) + 0.04 * normalize(way + side) * cos(dot(w, way + side) * 0.13 - t * 0.7 + bend * 1.3);
   s += wind * (0.075 * way * cos(dot(w, way) * 0.34 - t * 1.9 + fine + bend) + 0.055 * normalize(way - 0.7 * side) * cos(dot(w, way - 0.7 * side) * 0.47 - t * 2.3 + fine * 1.4));
   s *= 0.35 + 0.65 * smoothstep(0.0, 14.0, depth);
+  }
   if (uWaves.y < 1.0) return vec3(s, 0.0);
   vec2 own = texture2D(uSheet, w / uWaves.y).ba;
   own *= 0.14 / (0.14 + length(own)); // however hard it is hit, a ring stays a faint line
@@ -258,7 +270,7 @@ void main() {
     float z = clamp(vHigh.x, vHigh.y, vHigh.z);
     vec3 o = c.rgb * 255.0;
     // Puddles lie on level ground only: never on a cliff, stairs or a bridge.
-    bool level = kind < 1.5 && vHigh.y == vHigh.z, clear = lake && uWaves.x > 0.5;
+    bool level = kind < 1.5 && vHigh.y == vHigh.z, clear = lake && uWaves.x > 0.5, pure = lake && uWaves.x > 1.5;
     vec3 slope = vec3(0.0);
     vec2 tilt = vec2(0.0); // how far the water moves what one sees in it, in px
     float under = -1.0, sway = 0.0, depth = 0.0, swell = 0.0;
@@ -266,17 +278,27 @@ void main() {
     if (lake) {
       depth = deepAt(at, z), under = depth * 0.02;
       if (clear) {
-        if (depth > 0.0) slope = slopeAt(vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5), depth), tilt = clamp(vec2(slope.x - slope.y, slope.x + slope.y) * vec2(16.0, 12.0), -9.0, 9.0);
+        if (depth > 0.0) slope = slopeAt(vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5), depth, !pure), tilt = clamp(vec2(slope.x - slope.y, slope.x + slope.y) * vec2(16.0, 12.0), -9.0, 9.0);
       } else if (depth > 0.0) swell = noise(at * vec2(0.045, 0.17) + vec2(uTime * 0.11, uTime * 0.2)) + 0.6 * noise(at * vec2(0.09, 0.31) - vec2(uTime * 0.16, uTime * 0.13)); // 0 to 1.6, slow
     } else if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
     vec2 rain = vec2(0.0);
     if (uRain.x > 0.0 && (level || river)) rain = landing(at, under > 0.0 || kind > 1.5, clear && depth > 0.0 ? 1.0 : 2.0);
     if (under > 0.0) {
       sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + (lake ? (swell - 0.8) * (4.0 + 5.0 * uRain.w) : 0.0) + 0.5);
-      if (clear) sway = floor(tilt.x + 0.5);
+      if (clear) sway = floor(tilt.x + (pure ? 0.75 * sin(at.y * 0.55 + uTime * 1.1) : 0.0) + 0.5);
       vec2 m = (at + vec2(sway, clear ? floor(tilt.y * 0.6 + 0.5) : 0.0) - uView.xy) / uView.zw;
       seen = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
       if (abs(seen.a * 255.0 - 1.0 - z) > 1.5) seen = vec4(0.0);
+      else if (pure && depth > 0.0) { // softened, or the dots that plants are painted with would speckle the water
+        vec2 e = uMirrorPart.xy / uView.zw, p = vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y);
+        vec3 sum = seen.rgb;
+        float n = 1.0;
+        for (int i = 1; i < 6; i++) {
+          vec4 more = texture2D(uMirror, p + vec2(i == 2 || i == 4 ? -e.x : i == 5 ? 0.0 : e.x, i < 3 ? 0.0 : i == 5 ? -e.y : e.y));
+          if (abs(more.a - seen.a) < 0.006) sum += more.rgb, n += 1.0;
+        }
+        seen.rgb = sum / n;
+      }
     }
     float rings = 0.0;
     if (under > 0.0 && !clear) for (int i = 0; i < ${RINGS}; i++) {
@@ -348,7 +370,27 @@ void main() {
       }
     }
     if ((lake || uRain.z > 0.0) && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
-    if (clear && depth > 0.0) {
+    if (pure && depth > 0.0) {
+      // Pure water: one clean colour that deepens evenly from the shore, and above it only what it mirrors, rings and the light of lamps.
+      vec3 bed = opened(mix(vec3(84.0, 186.0, 196.0), o, 0.4 * smoothstep(5.0, 1.0, depth))) * gain + uLift;
+      vec3 body = opened(vec3(10.0, 90.0, 142.0)) * gain + uLift + vec3(0.0, 9.0, 14.0) * uDark;
+      vec3 pool = mix(bed, body, smoothstep(0.0, 34.0, depth)) * mix(1.0, dim, 0.2); // little of the shade of clouds: it would lie as patches
+      pool += max(vec3(0.0), lit - (opened(o) * gain + uLift)) * 0.45;
+      pool = mix(pool, uSkyDeep, 0.12 + 0.1 * uRain.x);
+      pool.rb = min(pool.rb, pool.g * vec2(0.3, 1.35) + vec2(0.0, 20.0)); // or it would snap to purple here and teal there
+      if (seen.a > 0.0) {
+        vec3 s = seen.rgb * 255.0;
+        bool shining = s.r > 247.0 && s.g > 140.0 && s.r - s.b > 107.0; // windows, flames and fireflies
+        pool = mix(pool, shining ? mix(s * uStand.rgb, s, uRaise.a) : opened(s) / 255.0 * uStand.rgb * vec3(140.0, 195.0, 215.0), (shining ? 0.85 : 0.45) * (1.0 - 0.3 * uRain.x));
+      }
+      if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.7, glint.a));
+      pool += (vec3(20.0, 150.0, 150.0) * uDark * 0.2 + uSkyPale * 0.16) * smoothstep(0.045, 0.1, slope.z) + lightsAt(at - tilt * 0.3, depth, 0.14);
+      if (depth < 4.5 && abs(depth - 2.8 - 1.2 * sin(uTime * 0.5 + at.x * 0.02)) < 0.5) pool = mix(pool, uSkyPale, 0.25); // a thin wave runs up the shore and back
+      if (depth < 3.0 && deepAt(at - vec2(0.0, 1.0), z) < 0.0) pool = lit * 0.45; // the far bank throws a line of shade
+      else if (depth < 1.0) pool = mix(pool, uSkyPale, 0.42);
+      if (rain.x > 0.0) pool = mix(pool, uSkyPale * 0.5 + vec3(40.0, 120.0, 130.0), rain.x * 0.35);
+      lit = pool;
+    } else if (clear && depth > 0.0) {
       vec2 bed = floor(at + tilt * min(1.0, depth / 9.0)) + 0.5;
       float edge = smoothstep(5.0, 1.0, depth), sunny = uWaves.w * (1.0 - shade), still = 1.0 - 0.6 * uRain.x;
       vec3 sand = mix(bedAt(bed, depth), o, edge * 0.55), low = opened(sand) * gain + uLift;
@@ -386,13 +428,7 @@ void main() {
       // At night the water glows where it is moved, and small lights drift in it at any hour.
       float moved = smoothstep(0.045, 0.1, slope.z);
       pool += (vec3(20.0, 150.0, 150.0) * uDark * 0.26 + uSkyPale * 0.16) * moved;
-      vec2 q = at + 4096.0 + vec2(uTime * 1.3 * uWaves.z, 2.0 * sin(uTime * 0.21)), cell = floor(q / vec2(46.0, 27.0));
-      float own = hash(cell + 21.0);
-      if (own < 0.4) {
-        vec2 d = q - (cell + 0.5) * vec2(46.0, 27.0) - (vec2(hash(cell + 2.0), hash(cell + 9.0)) - 0.5) * vec2(30.0, 16.0) - tilt * 0.3;
-        float glow = (0.25 + 0.75 * uDark) * smoothstep(6.0, 16.0, depth) * smoothstep(0.1, 0.9, sin(uTime * (0.25 + own * 0.5) + own * 60.0)), r = length(d * vec2(1.0, 1.7));
-        pool += vec3(46.0, 190.0, 186.0) * glow * (step(r, 1.1) + 0.32 * smoothstep(7.0, 1.5, r));
-      }
+      pool += lightsAt(at - tilt * 0.3, depth, 0.4);
       // A thin wave runs up the shore and back.
       if (depth < 5.0 && abs(depth - 2.6 - 1.5 * sin(uTime * 0.6 + 6.0 * soft(at * vec2(0.02, 0.04)))) < 0.5) pool = mix(pool, uSkyPale, 0.3);
       if (depth < 3.0 && deepAt(at - vec2(0.0, 1.0), z) < 0.0) pool = lit * 0.45; // the far bank throws a line of shade

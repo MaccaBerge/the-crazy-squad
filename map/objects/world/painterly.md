@@ -27,10 +27,10 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `lampMap.ts`: which lamps reach which cell of the ground, so a pixel looks only at those. The cells lie still in the level, or lamps would go on and off as the view moves
 - `poses.ts`: one sheet with every plant in every bend, and the library's pictures
 - `soil.ts`, `slabs.ts`: the ground on tile corners, and the land as pictures in order
-- `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as clear water (`clear`) or a large puddle (`lake`)
+- `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as pure water (`pure`), clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
 - `ripples.ts`: what hits the water and makes waves: waterfalls, fish, leaves and shots. The game (`drops.ts`) and the editor both ask it, and `waves.ts` takes it in
-- `river.ts`: which of the three waters is drawn (`waterWay`), and for Codex's: how deep it is at each corner, and the picture for it. The sheet comes from `art/packWater.mjs`, and its alpha tells the shader what is water, a fleck or the stone edge
+- `river.ts`: which of the four waters is drawn (`waterWay`), and for Codex's: how deep it is at each corner, and the picture for it. The sheet comes from `art/packWater.mjs`, and its alpha tells the shader what is water, a fleck or the stone edge
 - `ledges.ts`: edges that face away from the viewer, their shade and rim, and where plants would cover them
 - `land.ts`: the land and its puddles in squares of 32 × 32 tiles, made when they come into view and again when they change
 - `src/world/near.ts`: finds what is drawn in a part of the picture, for things and tiles
