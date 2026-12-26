@@ -35,7 +35,7 @@ body.indoors :is(#map,#mapbtn){display:none}
 #tr :is(#play,#morebtn){background:var(--go);color:var(--goink);font-weight:600;border-radius:8px 0 0 8px}
 #tr #morebtn{border-radius:0 8px 8px 0;min-width:36px;padding:0 8px;margin-left:-3px}
 #tr :is(#play,#morebtn):hover{background:#97d671}#play svg{fill:currentColor;stroke:none}
-.b1 #checks .lab,.b2 #saved:not(.no),.b3 #settings .lab,.b4 #libbtn .lab,.b5 #sharebtn .lab,.b5 :is(#update,#news) .lab,.b6 #findbtn,.b6 #prefsbtn,.b7 #undo,.b7 #redo,.b7 #tl .sep,.b9 #settings,.b9 #libbtn,.b10 #sharebtn{display:none!important}
+.b1 #checks .lab,.b2 #saved:not(.no),.b3 #settings .lab,.b4 :is(#libbtn,#planbtn) .lab,.b5 #sharebtn .lab,.b5 :is(#update,#news) .lab,.b6 #findbtn,.b6 #prefsbtn,.b7 #undo,.b7 #redo,.b7 #tl .sep,.b9 #settings,.b9 :is(#libbtn,#planbtn),.b10 #sharebtn{display:none!important}
 #tl #barmore{display:none}.b6 #tl #barmore{display:flex}.b8 #lvlname{max-width:96px}.b8 #back span{display:none}
 
 #rail{left:12px;top:76px;width:84px;padding:4px;display:flex;flex-direction:column;gap:4px;max-height:calc(100% - 88px);overflow:auto;scrollbar-width:none}
@@ -62,6 +62,7 @@ body.indoors :is(#map,#mapbtn){display:none}
 .seg:has(button:nth-child(5)) button{flex:auto;font-size:13px}
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-top:-8px;flex:none}
 .tabs button{flex:1;height:40px;border-radius:8px 8px 0 0;color:var(--soft);font-weight:500;border-bottom:2px solid transparent}.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+.tabs:has(:nth-child(5)) button{flex:auto;padding:0 4px;font-size:14px}
 details{border-top:1px solid var(--line);flex:none}summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-weight:600;list-style:none}summary::-webkit-details-marker{display:none}
 summary::after{content:"";width:8px;height:8px;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 4px 4px 0;flex:none}details[open] summary::after{transform:rotate(225deg);margin-bottom:-4px}details>div{display:flex;flex-direction:column;gap:8px;padding-bottom:16px}
 #side>*{flex:none}#side .fine{color:#a9dd8a}
@@ -89,7 +90,7 @@ body:has(#views:not([hidden])):not(.playing) #side{display:none}
 .end{border-top:1px solid var(--line);padding-top:8px;margin-bottom:-8px}
 .moremenu{z-index:20;width:240px;padding:8px;gap:4px;max-height:calc(100% - 16px)}
 .moremenu hr{border:0;border-top:1px solid var(--line);margin:4px 0;width:100%}.moremenu h3{padding:4px 8px}.inks{display:flex;gap:4px;padding:0 4px 4px}.inks button{width:32px;height:32px;border-radius:50%;display:grid;place-items:center}.inks button::before{content:"";width:20px;height:20px;border-radius:50%;background:var(--mark)}.inks [aria-checked=true]{box-shadow:inset 0 0 0 2px #f0efec}
-.mark{fill:var(--mark);stroke:var(--mark)}.moremenu .lv>.ink{flex:none}
+.mark{fill:var(--mark);stroke:var(--mark)}.moremenu .lv img{width:48px;height:32px;border-radius:4px;object-fit:cover;flex:none}.moremenu .lv>.ink{flex:none}
 
 /* The level menu: search, folders with their levels, and what can be done, which stays in sight. */
 #menu{width:384px;max-height:calc(100% - 88px);padding:0;gap:0;overflow:hidden}#menu>.levels{flex:0 1 auto;overflow:auto;padding:0 8px 8px;display:flex;flex-direction:column;gap:4px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}#menu>.levels>*{flex:none}
@@ -102,6 +103,8 @@ body:has(#views:not([hidden])):not(.playing) #side{display:none}
 .naming{display:flex;gap:8px;padding:8px}.naming .wide{flex:none}
 .alone{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0 8px 8px;margin-top:4px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}.alone .wide{color:#f0efec;font-size:15px}
 #menu .folds{border:0;padding:0 8px}
+/* The episodes of the game plan are folders here too, with their number on their own colour. */
+#menu .tag{font-style:normal;flex:none;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;background:var(--mark);color:#17181a;font-weight:700;font-size:13px}#menu .levels>h3{padding:12px 8px 4px}#menu .levels>h3:first-child{padding-top:4px}#menu .lv .nr{font-size:inherit;margin-right:6px}
 /* Choosing several: a box on every level's picture. It is always there, so nothing moves when it shows. */
 #menu .find{display:flex;gap:8px}#menu .find input{flex:1;min-width:0}#menu .find .tiny{width:40px;height:auto;flex:none}#menu .find .tiny svg{position:static;color:inherit}#menu .find .tiny[aria-pressed=true]{background:var(--raise);color:var(--go)}
 .lev .lv{position:relative}.lev .tick{position:absolute;left:11px;top:11px}#menu:not(.picking) .tick{display:none}.picking .lev .tiny{visibility:hidden}.picking .lev:has([aria-pressed=true]){background:#86c95f2b}.told small{display:block}.told>h3{flex:1}.told .small{flex:none}

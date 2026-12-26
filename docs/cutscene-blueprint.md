@@ -119,6 +119,8 @@ Every step has two ways to run: **play** (animated, over time) and **finish** (j
 
 ## 7. Comic cutscenes
 
+**2026-12-26:** they are now made in the editor's [game plan](game-plan.md), as pages with layouts, transitions, movement, texts and sound (`src/plan/film.ts`). That goes further than the plan below, which is from before it: when the game gets them, build on the pages. Still true: they are shown as HTML over the canvas, and skip ends the whole run.
+
 - **One image per panel**, cut out of Christian's pages: `public/assets/cutscenes/<episode>/<page>-<nn>.png`. A cutscene lists them in order with one `panels` step.
 - **Shown as an HTML `<img>` over the canvas, not inside Phaser.** The game canvas is only 240 px tall with `pixelArt` on, so the comic art would be shrunk to 240 px and lose its detail. The overlay is fit to the window and fades between panels (about 200 ms).
 - Press to go to the next panel; skip (§6) ends the whole run.

@@ -26,7 +26,9 @@ export const HOLDS = MINUTE;
 /** Changes by one person within this time are one older version. */
 export const ONE_SITTING = 10 * MINUTE;
 /** `BIGGEST`: letters of a level that comes as text, and bytes of one that comes packed. A row can hold 2 million. */
-const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000, MOST_STEPS = 6000;
+const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000, MOST_STEPS = 6000, MOST_FILES = 1000;
+/** Letters of base64 in a picture or a sound for the plan: 1.3 MB of file. */
+export const BIGGEST_FILE = 1_800_000;
 
 const TABLES = [
   'CREATE TABLE IF NOT EXISTS people (id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, access TEXT NOT NULL, joined INTEGER NOT NULL)',
@@ -45,6 +47,9 @@ const TABLES = [
   'CREATE TABLE IF NOT EXISTS again (invite TEXT PRIMARY KEY, person TEXT NOT NULL)',
   // One row: all the folders, as JSON (folders.ts).
   'CREATE TABLE IF NOT EXISTS folders (id INTEGER PRIMARY KEY, text TEXT NOT NULL, turn INTEGER NOT NULL)',
+  // One row: the game plan, as JSON (plan.ts). And the pictures and sounds in it that came from a computer: base64, and never changed.
+  'CREATE TABLE IF NOT EXISTS plan (id INTEGER PRIMARY KEY, text TEXT NOT NULL, turn INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS planfiles (id TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL)',
 ];
 
 class No extends Error { readonly status: number; readonly held: boolean; constructor(status: number, message: string, held = false) { super(message); (this.status = status), (this.held = held); } }
@@ -99,6 +104,11 @@ export class Project {
       case 'POST levels/:id/review': return this.db.together(() => this.review(me, id, body));
       case 'GET folders': return this.folders();
       case 'POST folders': return this.db.together(() => this.tidy(body));
+      case 'GET plan': return this.plan();
+      case 'PUT plan': return this.db.together(() => this.writePlan(body));
+      case 'GET planfiles': return this.db.run('SELECT id FROM planfiles').map((f) => f.id);
+      case 'GET planfiles/:id': return this.db.run('SELECT type, data FROM planfiles WHERE id = ?', id)[0] ?? no(404, 'That file is not in the shared project.');
+      case 'PUT planfiles/:id': return this.addFile(me, id, body);
       case 'GET art': return this.db.run('SELECT id, rev, sum FROM art ORDER BY id') as ArtListed[];
       case 'GET art/:id': return this.db.run('SELECT id, rev, text, png FROM art WHERE id = ?', id)[0] ?? no(404, 'That art is not in the shared project.');
       case 'PUT art/:id': return this.addArt(me, id, body);
@@ -199,7 +209,7 @@ export class Project {
         ...(s ? { sent: { version: s.version, file: s.file, at: s.at, ...(s.number ? { number: s.number } : {}) } satisfies Sent } : {}) };
     });
     const { mac: _, ...known } = me;
-    return { me: known, levels, yours, packs: true, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0, folders: this.db.run('SELECT turn FROM folders')[0]?.turn ?? 0 };
+    return { me: known, levels, yours, packs: true, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0, folders: this.db.run('SELECT turn FROM folders')[0]?.turn ?? 0, plan: this.db.run('SELECT turn FROM plan')[0]?.turn ?? 0 };
   }
 
   /** Everyone in the project may tidy: it changes no level, and nothing is lost by it. */
@@ -213,6 +223,33 @@ export class Project {
     const [f] = this.db.run('SELECT text, turn FROM folders');
     return f ? { turn: f.turn, folders: JSON.parse(f.text) } : { turn: 0, folders: noFolders() };
   }
+
+  // ---------- the game plan ----------
+  /** `text` '': nobody has planned anything yet. */
+  private plan(): { turn: number; text: string } { return (this.db.run('SELECT turn, text FROM plan')[0] as { turn: number; text: string } | undefined) ?? { turn: 0, text: '' }; }
+  /** Everyone in the project may plan. It has to be made from the newest one: the editor puts two together, and tries again. */
+  private writePlan({ base, text }: Row) {
+    let ok = false;
+    try { const p = JSON.parse(text); ok = typeof p.format === 'number' && Array.isArray(p.eps); } catch { /* below */ }
+    if (typeof text !== 'string' || !ok) return no(400, 'That is not a game plan.');
+    if (text.length > BIGGEST) no(413, 'The game plan is too big for the shared project.');
+    const { turn } = this.plan();
+    if (base !== turn) no(409, 'Someone else has changed the game plan.');
+    this.db.run('INSERT OR REPLACE INTO plan (id, text, turn) VALUES (1, ?, ?)', text, turn + 1);
+    return { turn: turn + 1 };
+  }
+  /** Its id is made from what is in it, so there is nothing to change later. */
+  private async addFile(me: Caller, id: string, { type, data }: Row) {
+    if (typeof type !== 'string' || !/^(image\/(webp|jpeg|png)|audio\/[\w.+-]{1,40})$/.test(type) || typeof data !== 'string' || !/^[\w+/]+={0,2}$/.test(data)) return no(400, 'That is not a picture or a sound.');
+    if (data.length > BIGGEST_FILE) no(413, 'The file is too big for the shared project.');
+    if (id !== (await sealed(data)).slice(0, 40)) no(400, 'The file changed on its way.');
+    this.db.together(() => {
+      if (this.db.run('SELECT id FROM planfiles WHERE id = ?', id).length) return;
+      if (this.db.run('SELECT count(*) AS n FROM planfiles')[0].n >= MOST_FILES) no(413, 'The shared project is full.');
+      this.db.run('INSERT INTO planfiles (id, type, data, by, at) VALUES (?, ?, ?, ?, ?)', id, type, data, me.name, this.now());
+    });
+  }
+
   private each(table: 'reviews' | 'sent') { return new Map(this.db.run(`SELECT * FROM ${table}`).map((r) => [r.level as string, r])); }
 
   private level(id: string) { const { name, version, text, by, at } = this.row(id); return { name, version, text, by, at }; }

@@ -13,6 +13,7 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 - **Nothing is lost.** If two people changed the same level, the later one to arrive becomes a copy beside it. A level is put away, never deleted. Someone who loses access keeps what they had changed, on their Mac.
 - **Older versions** are one per sitting: what one person does within 10 minutes. Going back adds a version and removes none.
 - **The folders are everybody's.** Anyone in the project may tidy them: it changes no level, and removing a folder keeps what was in it.
+- **The [game plan](game-plan.md) is everybody's.** Two people can change it at once, and it holds the story, which isn't in the repo.
 - **Approved art is everybody's.** What one adds to the [art library](art-library.md) is with the others in half a minute, before it is in the game.
 
 ## From a level to the game
@@ -30,6 +31,7 @@ An approval is for one version: a change to the level takes it away. A level wit
 | `server/access.ts` | what a person may do, and what the service answers. The editor uses it too |
 | `server/project.ts` | every rule, and the database. Knows nothing of Cloudflare |
 | `server/folders.ts` | the folders, and the steps that change them. The editor uses it too |
+| `server/plan.ts` | what a game plan is, and how two people's changes to it are put together. The editor uses it too |
 | `server/pack.ts` | packs levels, for the service and the editor: [how levels are packed](level-packing.md) |
 | `server/worker.ts`, `wrangler.jsonc` | the service on Cloudflare: one Durable Object with the whole project in it |
 | `server/joinPage.ts` | the page an invite link opens |

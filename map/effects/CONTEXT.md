@@ -46,6 +46,7 @@ A catalog: find the change you're about to make, then open the cards listed. The
 | sprites or animation names | [sprites](../objects/look/sprites.md), [combat](../objects/play/combat.md) (swing `anim`) |
 | sounds, music, or what a level sounds like | [sound](../objects/look/sound.md), [level-file](../objects/world/level-file.md), [level-editor](../objects/world/level-editor.md) |
 | shared levels, how levels are packed, accounts or access | [shared-project](../objects/world/shared-project.md), [level-editor](../objects/world/level-editor.md) |
+| the game plan, or making cutscenes in it | [game-plan](../objects/world/game-plan.md), [shared-project](../objects/world/shared-project.md) |
 | menus or the font | [ui](../objects/look/ui.md) (every screen uses it) |
 | a feel number | [tuning](../objects/play/tuning.md) |
 

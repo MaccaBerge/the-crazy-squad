@@ -1,0 +1,236 @@
+/* The game plan's window (window.ts), and the page of a cutscene (film.ts, maker.ts). It is loaded with them, the first time the plan is opened.
+   On top of editor.css, with the same spacing: 4, 8, 12, 16. Everything in the window has an id that begins with gp-.
+   In an @scope a rule for the window itself has to say :scope. */
+@keyframes gp-fade{from{opacity:0}}
+@keyframes gp-push{from{opacity:0;transform:translateX(32px)}}
+@keyframes gp-pull{from{opacity:0;transform:translateX(-32px)}}
+@keyframes gp-here{0%,40%{background:#ffffff1f;box-shadow:0 0 0 2px #ffffff1f}}
+@keyframes gp-slide{from{opacity:0;transform:translateX(16px)}}
+@keyframes gp-pop{from{opacity:0;transform:scale(.97)}}
+@keyframes gp-boom{from{opacity:0;scale:.3}}
+@keyframes gp-say{from{opacity:0;transform:translateY(.4em)}}
+@keyframes gp-come{from{opacity:0;transform:scale(.94)}}
+@keyframes gp-infar{to{transform:scale(1.05)}}
+@keyframes gp-leftfar{from{transform:translateX(1.5%)}to{transform:translateX(-1.5%)}}
+@keyframes gp-leftnear{from{transform:translateX(8%)}to{transform:translateX(-8%)}}
+@keyframes gp-in{from{transform:none}to{transform:scale(1.16)}}
+@keyframes gp-left{from{transform:scale(1.14) translateX(5%)}to{transform:scale(1.14) translateX(-5%)}}
+@keyframes gp-shake{0%,100%{transform:scale(1.05)}15%{transform:scale(1.05) translate(-1.8%,1%)}30%{transform:scale(1.05) translate(1.6%,-1.2%)}45%{transform:scale(1.05) translate(-1.2%,-.8%)}60%{transform:scale(1.05) translate(1%,.8%)}80%{transform:scale(1.05) translate(-.5%,.3%)}}
+@scope (#gameplan,.gpside){
+.grow{flex:1}img[src=""]{visibility:hidden} /* one that is on its way */
+.tiny{width:40px;height:40px;color:var(--soft)}.tiny:hover,.tiny[aria-expanded=true]{color:var(--ink);background:var(--over)}.tiny svg{width:20px;height:20px}
+textarea,select{font:inherit;color:inherit;background:var(--back);border:1px solid var(--line);border-radius:8px;width:100%;padding:9px 12px}
+textarea{resize:none;field-sizing:content;max-height:240px;display:block;user-select:text;-webkit-user-select:text;scrollbar-width:none}
+select{height:40px;appearance:none;padding-right:32px;background:var(--back) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b3b2ae' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center/16px}
+/* How far something has come: a plain dot, always with the word beside it */
+.st::before,#gp-stages i{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--s)}.st::before{margin-right:8px;vertical-align:1px}.st.no::before,#gp-stages i{--s:#8a8b8e}#gp-stages i.works{--s:var(--gold)}#gp-stages i.done{--s:var(--go)}
+button:not(:disabled):active{filter:brightness(.88)}
+.tick{cursor:pointer}
+
+/* The window: one bar, one quiet line, and the plan. When something is picked, the panel lies on top and nothing behind it moves. */
+:scope#gameplan{inset:12px;margin:0;padding:0;width:auto;height:auto;max-width:none;max-height:none;border:0;color:inherit;box-shadow:0 12px 48px #000a;outline:0;user-select:none;-webkit-user-select:none}:scope#gameplan[open]{display:grid;grid-template:56px minmax(0,1fr)/minmax(0,1fr)}
+:scope#gameplan.whole #gp-card{display:none}
+:scope#gameplan>header{grid-column:1/-1;display:flex;align-items:center;gap:4px;padding:0 12px}
+:scope#gameplan h2{white-space:nowrap}#gp-looks{margin-left:16px;flex:none}#gp-looks button{width:88px;white-space:nowrap;flex:none}
+#gp-findbox{position:relative;flex:0 1 200px;min-width:96px}#gp-findbox>svg{position:absolute;left:12px;top:10px;color:var(--soft);pointer-events:none}#gp-findbox input{padding:0 36px 0 40px;text-overflow:ellipsis}#gp-findbox .tiny{position:absolute;right:4px;top:4px;width:32px;height:32px;display:none}#gp-findbox.on .tiny{display:grid}#gp-findbox .tiny svg{width:16px;height:16px}
+.word{height:40px;padding:0 12px;display:flex;align-items:center;gap:8px;color:var(--soft)}.word:is(:hover,[aria-expanded=true]){color:var(--ink)}.word:is([aria-pressed=true],[aria-expanded=true]){background:var(--raise);color:var(--ink)}#gp-findbox{margin:0 8px 0 4px}
+#gp-mid{display:flex;flex-direction:column}#gp-mid.under #gp-sum{box-shadow:0 1px var(--line)}
+#gp-sum{position:relative;z-index:2;display:flex;align-items:center;gap:16px;padding:0 12px 0 20px;min-height:40px;font-size:14px;color:var(--soft)}#gp-stages{font-variant-numeric:tabular-nums}#gp-total{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#gp-stages{display:flex;gap:4px;flex:none}#gp-stages button{height:32px;padding:0 8px;white-space:nowrap;color:var(--soft);display:flex;align-items:center;gap:8px}#gp-stages button:hover,#gp-stages button[aria-pressed=true]{color:var(--ink)}#gp-stages button[aria-pressed=true]{background:var(--over)}
+#gp-board{flex:1;overflow:auto;padding:0 20px 24px;scrollbar-width:thin;scrollbar-color:var(--over) transparent;outline:0}
+
+/* The list of episodes. One row is one button, and it opens the episode's own screen. */
+.ep{position:relative;border-radius:12px}
+.ep .nm{display:flex;align-items:center;gap:16px;width:100%;min-height:80px;padding:12px 16px;margin-bottom:8px;text-align:left;background:var(--raise);border-radius:12px}.ep .nm:hover{background:var(--over)}
+.nm .who1{flex:1;min-width:0;display:grid;gap:4px}.nm b{font-size:16px;line-height:20px;font-weight:600}.nm :is(b,small){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nm>svg{width:16px;height:16px;color:var(--soft);flex:none}
+.ep:first-child:not(.one){margin-top:4px}.far{flex:none;width:240px;display:grid;gap:4px}
+.tag{font-style:normal;flex:none;width:40px;height:40px;border-radius:10px;display:grid;place-items:center;background:var(--c);color:#17181a;font-weight:700;font-size:18px}
+/* A box for each level and cutscene: green is in the game, yellow is being made */
+.meter{display:flex;gap:4px;height:20px;align-items:center}.meter i{flex:0 1 16px;height:8px;border-radius:3px;background:#5e5f63}.meter i.works{background:var(--gold)}.meter i.done{background:var(--go)}
+.ep[data-sel=true] .nm{box-shadow:0 0 0 2px var(--ink)}
+/* One episode */
+#gp-title{display:flex;align-items:center;gap:12px;overflow:hidden;text-overflow:ellipsis}#gp-title .tag,.res .tag{width:28px;height:28px;border-radius:8px;font-size:14px}:scope.one #gp-title{flex:0 1 auto!important}
+.ep.one{padding:4px 0 12px}.ep.res{padding:0 0 20px}.res .nm{min-height:40px;padding:0 8px;margin:0;flex:1;min-width:0;gap:12px;background:none;border-radius:8px}.res .nm:hover{background:var(--raise)}.res .nm>svg{transition:transform .12s}.res .nm[aria-expanded=true]>svg{transform:rotate(90deg)}
+/* the name stays in sight while you go through a long episode, and folds it away */
+.rhead{position:sticky;top:0;z-index:1;display:flex;gap:4px;align-items:center;background:var(--panel);margin:0 -12px 0 -8px;padding:4px 0 8px}.ep:has(.flow.down) .rhead{margin-right:0}.res:has(.flow:not(.side,.down)) .rhead{margin-right:calc(var(--pad) - 12px)}.ep:not(:has(.flow)).res{padding-bottom:0}.rhead .word{flex:none;font-size:14px}.rhead .word:hover{background:var(--raise)}
+#gp-steps{display:flex;flex:none;margin:0 12px 0 4px;background:var(--raise);border-radius:8px}#gp-steps .tiny{margin:0}#gp-steps .tiny:first-child{border-radius:8px 0 0 8px}#gp-steps .tiny+.tiny{border-radius:0 8px 8px 0;box-shadow:inset 1px 0 var(--panel)}#gp-steps[hidden]{display:none}#gp-steps [aria-disabled=true]{opacity:.35;cursor:default;background:none}
+#gp-board.in>*{animation:gp-push .2s ease-out}#gp-board.out>*{animation:gp-pull .2s ease-out}#gp-board.fade>*{animation:gp-fade .2s ease-out}
+/* Every card is the same size: in rows they stand in equal columns, so the line runs from middle to middle */
+.pair{display:flex;flex:none;position:relative}.flow:not(.side,.down) .pair{display:block;padding-right:32px}.flow:not(.side,.down) .back{padding:0 0 0 32px}/* rows end where the line above them ends: the last space of a row goes under the window's edge */
+#gp-board{--pad:20px}.ep:has(.flow){margin-right:-12px}.ep:has(.flow:not(.side,.down)){margin:0 calc(-1*var(--pad)) 0 -4px;padding-left:4px;overflow-x:clip}.flow:not(.side,.down){margin-right:calc(var(--pad) - 32px)}
+.wire{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible;z-index:-1;pointer-events:none;fill:none;stroke:var(--line2);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.flow{--line2:#7b7c82;position:relative;isolation:isolate;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(248px,50%),1fr));row-gap:48px}
+
+/* Levels are the big cards with a picture. Cutscenes are the small ones between them. */
+.it{position:relative;border-radius:10px;text-align:left;display:flex;flex-direction:column;background:var(--raise);touch-action:pan-y;overflow:hidden;height:248px;flex:none}
+.it:hover{background:var(--over)}.it[aria-pressed=true]{box-shadow:0 0 0 2px var(--ink)}
+.it{width:100%}.it.cut{background:#302c39}.it.cut:hover{background:#3b3647}.it.cut:hover .film{background:#474155}.flow:not(.side,.down) .film{background:none!important}
+.shot{height:112px;flex:none;position:relative;background:#202122;width:100%;overflow:hidden}
+.shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.shot>b{position:absolute;left:8px;top:8px;background:#17181ae0;border-radius:6px;padding:0 8px;font-size:14px;line-height:24px;font-weight:600}.it.level:not(.has) .shot>b{color:var(--soft)}
+.film{padding:12px 12px 0;color:#9a90b0}.film svg{width:18px;height:18px}
+.txt{padding:8px 12px 10px;display:flex;flex-direction:column;gap:4px;flex:1;width:100%}
+.txt strong{font-weight:600;line-height:18px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14px}.txt strong{flex:none}.what{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;line-height:18px;flex:none}.cut .what{-webkit-line-clamp:6}.cut .txt strong:has(+.what){font-size:14px}
+.foot{margin-top:auto;display:flex;align-items:center;gap:4px 8px;font-size:13px;line-height:18px;color:var(--soft);white-space:nowrap;flex-wrap:wrap}.foot i{font-style:normal}.level .foot i{margin-left:auto}.foot .st{overflow:hidden;text-overflow:ellipsis}
+.none{display:grid;place-items:center;align-content:center;gap:8px;height:100%;text-align:center}.none .wide{padding:0 16px;margin-top:8px}
+.gap{width:32px;flex:none;position:relative;border-radius:6px;display:grid;place-items:center}.gap:hover{background:none}
+.flow:not(.side,.down) .gap{position:absolute;top:0;right:0;height:100%}.flow:not(.side,.down) .back .gap{right:auto;left:0}.flow:not(.side,.down) .turn .gap{top:100%;right:auto;left:calc(var(--mid) - 16px);height:48px}
+.gap span{position:relative;width:22px;height:22px;border-radius:50%;background:var(--ink);color:#17181a;display:grid;place-items:center;opacity:0;transform:scale(.6);transition:.1s}.gap span svg{width:14px;height:14px;stroke-width:2.600}.gap:is(:hover,:focus-visible,[aria-expanded=true]) span{opacity:1;transform:none}.gap:is(:hover,[aria-expanded=true]){z-index:1}
+.last1{width:100%;height:248px;border-radius:10px;color:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0 12px;font-size:14px;box-shadow:inset 0 0 0 1px var(--line)}.last1:hover,.last1[aria-expanded=true]{color:var(--ink);background:var(--raise)}
+.seg#gp-ways{flex:none;margin-right:8px;width:112px}#gp-ways button{display:grid;place-items:center;padding:0}#gp-ways svg{width:18px;height:18px;pointer-events:none}#gp-ways[hidden]{display:none}
+/* One line sideways */
+.flow.side{display:flex;width:max-content;height:100%;padding-right:12px}.side .last1{width:48px;height:100%}.side .last1:has(span){width:272px}
+/* and as tall as the window, with everything that is planned on the card */
+.ep.one:has(.flow.side){height:100%;min-height:264px;box-sizing:border-box}.side .it{height:100%;width:272px}
+.side :is(.shot,.film){height:34%;max-height:320px}.side .film{flex:none;display:grid;place-items:center;padding:0;background:#3b3647}.side .film svg{width:28px;height:28px}.shot>i{position:absolute;inset:0;display:grid;place-items:center;font-style:normal;font-size:13px;color:var(--soft)}
+.side .txt{min-height:0;padding:12px 12px 12px;gap:8px}.side .it .txt strong:nth-child(1){font-size:16px;line-height:20px}.side .what{-webkit-line-clamp:6}
+.deep{display:flex;flex-direction:column;gap:8px;flex:0 1 auto;min-height:0;overflow:hidden;margin-top:4px;font-size:13px;line-height:20px}.deep.cut{mask-image:linear-gradient(#000 calc(100% - 20px),#0000)}.deep>span{display:flex;flex-direction:column;gap:8px;flex:none;min-width:0}.deep>span:empty{display:none}
+.fact{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:4px;line-height:20px}.fact small{line-height:20px}.fact>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* Found in several episodes: a line each, and each scrolls on its own */
+.lane{overflow:auto hidden;margin:-4px calc(-1*var(--pad)) 0;padding:4px 0 8px var(--pad);scrollbar-width:thin;scrollbar-color:var(--over) transparent}.ep.res:has(.lane){margin-right:0}.lane .flow.side{padding-right:var(--pad)}.res .flow.side{height:400px}:is(.res .side,.side.found) :is(.shot,.film){height:112px}
+/* One line down: as wide as the window. Picture, text, and beside them where, who and the rest */
+.flow.down{display:block;margin-right:12px}.down .pair{flex-direction:column;align-items:center;container-type:inline-size}
+.down .it{flex-direction:row;height:104px}.down :is(.shot,.film){width:168px;height:auto;flex:none}.lift.down{container-type:inline-size}.down .film{display:grid;place-items:center;padding:0;background:#3b3647}.down .film svg{width:24px;height:24px}
+.down .txt{min-width:0;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 88px;grid-template-rows:auto minmax(0,1fr);gap:4px 24px}.down .txt>*{grid-column:1}.down .it .txt strong:nth-child(1){font-size:16px;line-height:20px}.down .it .txt strong:nth-child(1){-webkit-line-clamp:1}.down .what{-webkit-line-clamp:3}.down .foot{grid-column:3;grid-row:1/-1;margin:0;flex-direction:column;align-items:flex-start;gap:4px;line-height:20px}.down .foot i{margin:0}
+.down .deep{grid-column:2;grid-row:1/-1;margin:0}.down .deep,.down .deep>span{gap:0}.down .fact>span{-webkit-line-clamp:1;word-break:break-all}
+@container (min-width:820px){.down .txt{grid-template-columns:minmax(0,4fr) minmax(0,7fr) 88px}.down .deep{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,4fr);gap:0 24px;align-content:start}}
+@container (max-width:819px){.down .it{height:144px}.down .txt{grid-template-columns:minmax(0,5fr) minmax(0,6fr) 88px}}
+@container (max-width:640px){.down .it{height:176px}.down .what{-webkit-line-clamp:2}.down :is(.shot,.film){width:120px}.down .txt{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}.down .txt>.deep{grid-column:1;grid-row:3;padding-top:4px}.down .foot{grid-column:1;grid-row:4;flex-direction:row}}
+.down .gap{width:48px;height:32px}.down .last1{height:48px;flex-direction:row}
+.newep{height:40px;padding:0 12px 0 8px;margin:4px 0 0 -8px;color:var(--soft);display:flex;align-items:center;gap:8px}.newep:hover{color:var(--ink)}
+/* Levels that are not in the plan yet */
+#gp-tray{padding:8px 20px;display:flex;align-items:center;gap:12px;color:var(--soft);font-size:14px;background:#202122}#gp-tray>span{flex:none}
+#gp-tray .loose{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
+.lv1{display:flex;align-items:center;gap:8px;background:var(--raise);color:var(--ink);padding:4px 12px 4px 4px;height:40px;white-space:nowrap;flex:none;cursor:grab}.lv1:hover{background:var(--over)}.lv1 img{width:48px;height:32px;object-fit:cover;border-radius:5px;pointer-events:none}
+
+/* The panel: reads like a page, and each line turns into a field when you click it */
+#gp-card{position:absolute;right:12px;top:56px;bottom:12px;width:min(344px,100% - 24px);z-index:5;display:flex;flex-direction:column;background:var(--panel);border-radius:12px;overflow:hidden;box-shadow:0 0 0 1px #ffffff1f,0 16px 48px 8px #000c}
+:scope#gameplan:not(.whole) #gp-stages{visibility:hidden}
+/* what lies under it at the far end can still be scrolled out */
+:scope#gameplan:not(.whole) :is(.flow.side,.loose){padding-right:372px}:scope#gameplan:not(.whole) :is(.lane,#gp-board:has(.side)){scroll-padding-right:376px}
+.top{display:flex;align-items:center;gap:8px;padding:0 8px 0 20px;flex:none;height:48px}.top span{flex:1;font-size:14px;color:var(--soft)}
+.body{flex:1;overflow:auto;padding:0 20px 16px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}.body>*{flex:none}
+.plain{background-color:transparent;border-color:transparent;padding-inline:7px;margin-inline:-8px;width:calc(100% + 16px)}.plain:hover{background-color:var(--raise)}.plain:focus{background-color:var(--back);border-color:var(--line);outline:0}
+select.plain{background-image:none;cursor:pointer}
+#gp-name{font-size:20px;font-weight:600;height:40px;margin-bottom:-4px}
+.lvbox{background:var(--raise);border-radius:10px;overflow:hidden}.lvbox>img{width:100%;height:120px;object-fit:cover;display:block;background:#202122}.lvbox>div{padding:8px 8px 8px 12px;display:flex;align-items:center;gap:8px}.lvbox span{flex:1}.lvbox b{font-weight:600;display:block}.lvbox small{display:block}.lvbox .st{display:inline}.lvbox .wide{padding:0 16px;flex:none}
+.wide{white-space:nowrap}.row .wide{flex:1}
+.props{display:flex;flex-direction:column}
+.prop{display:grid;grid-template-columns:72px minmax(0,1fr);align-items:start}.prop>span:first-child{color:var(--soft);font-size:14px;line-height:41px}.prop>div{display:flex;flex-direction:column}
+.props{row-gap:4px}.val{min-height:40px;padding:10px 8px;margin:0 -8px;text-align:left;width:calc(100% + 16px);line-height:20px}.soft{color:#94938f}
+.learn{display:flex;align-items:flex-start;gap:8px;font-size:14px;line-height:20px;padding:9px 0}.learn>span:nth-child(2){flex:1}.learn .tiny,.note .tiny{width:28px;height:28px;margin:-4px -4px -4px 0;opacity:0}.learn .tiny svg,.note .tiny svg{width:16px;height:16px}:is(.learn,.note):hover .tiny,:is(.learn,.note) .tiny:focus-visible{opacity:1}
+.kind{font-size:13px;font-weight:600;border-radius:6px;padding:0 8px;line-height:20px;background:#4a4b4e;flex:none}.kind.shown{background:#dedcd6;color:#1c1c1c}
+.newlearn{background:var(--back);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:8px}.newlearn :is(input,select){background-color:var(--panel)}.newlearn .seg{background:var(--panel)}
+.nlist{display:flex;flex-direction:column;gap:4px}.nlist h3{margin:0}.nlist:not(.nlist~.nlist){border-top:1px solid var(--line);padding-top:12px;margin-top:4px}.nlist~.nlist{margin-top:12px}
+.note{display:flex;gap:12px;align-items:flex-start;font-size:14px;padding:6px 0}.note>div{flex:1;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}.note small{display:block}.note.done>div{color:var(--soft)}.note.done>div>span{text-decoration:line-through}
+.to{text-align:left;flex:1;font-size:14px;padding:4px 8px;margin:-4px -8px}.body h3{margin:8px 0 4px}.top span.big{font-size:17px;font-weight:600;color:var(--ink)}
+.note textarea{padding:5px 7px;font-size:14px;line-height:20px;max-height:none}.note .tick+div textarea{margin-left:-8px}.nlist .note{padding:0}.nlist .note small{margin:-3px 0 5px}.nlist .note>.tick{margin-top:6px}.nlist .note .tiny{margin:1px -4px 1px 0}.note.done textarea{color:var(--soft);text-decoration:line-through}.note.done .to span{color:var(--soft);text-decoration:line-through}
+.write textarea{scroll-margin-block:16px}.write i.tick{opacity:.45;border-style:dashed;pointer-events:none}.write:focus-within i.tick{opacity:1;border-style:solid}.write .tiny{visibility:hidden}.write:has(textarea:not(:placeholder-shown)) .tiny{visibility:visible;opacity:1;background:var(--raise)}
+.olds{color:var(--soft);font-size:14px;min-height:32px;padding:0 8px;margin:0 -8px;width:auto;align-self:flex-start;display:flex;align-items:center;gap:4px}.olds svg{width:16px;height:16px;rotate:90deg;transition:rotate .15s}.olds[aria-expanded=true] svg{rotate:-90deg}
+.note.here{animation:gp-here 1.6s ease-out;border-radius:8px}
+.check{height:32px;padding:0 8px 0 0;display:flex;align-items:center;gap:12px;font-size:14px}.check:hover{background:none}.check .tick{pointer-events:none}
+
+/* What the player learns */
+#gp-grid{display:grid;min-width:900px}#gp-grid>div{padding:12px 0 12px 8px;display:flex;flex-direction:column;gap:8px;border-top:1px solid var(--line)}#gp-grid .hd{font-size:14px;color:var(--soft);border:0;padding-block:8px;position:sticky;top:0;background:var(--panel);z-index:1}
+#gp-grid :is(.th,.hd:first-child){padding-left:0}#gp-grid .hd:not(:first-child){padding-left:16px}#gp-grid .th{font-weight:600;padding-block:18px 12px;line-height:20px}#gp-grid .thname{text-align:left;margin:-6px 8px -6px -8px;padding:6px 8px;font-weight:600}#gp-grid .th small{font-weight:400;color:#ffb3a3}
+/* A clue is quiet, a reveal is the bright one: follow a row and you see where the answer comes */
+.hint{text-align:left;padding:8px;border-radius:8px;background:var(--raise);font-size:14px;line-height:18px}.hint:hover{background:var(--over)}.hint :is(b,small){display:block}.hint b{font-size:13px;font-weight:500;color:var(--soft);margin-bottom:2px}.hint small{margin-top:4px;font-size:13px}
+.hint.shown{background:#dedcd6;color:#1c1c1c}.hint.shown:hover{background:#eceae5}.hint.shown :is(b,small){color:#4c4b48}.hint[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+
+/* Dragging */
+:scope#gameplan.lifting,:scope.lifting *{cursor:grabbing!important}:scope.lifting :is(#gp-board,#gp-tray)>*{pointer-events:none}
+.lift{position:fixed;left:0;top:0;z-index:60;pointer-events:none;will-change:transform}
+.lift>*{width:100%;height:100%;margin:0!important;border-radius:10px;background:var(--over)!important;transition:transform .18s cubic-bezier(.2,.8,.2,1),box-shadow .18s;box-shadow:0 0 0 #0000}.lift .nm{margin:0;height:100%;background:none!important}
+.lift>.it.cut{background:#3b3647!important}
+.lift.up>*{transform:scale(1.02);box-shadow:0 12px 32px #000a,0 2px 8px #0006}
+/* Over something it can go into: smaller and see-through, so that shows */
+.lift>*{transition-property:transform,box-shadow,opacity}.lift.in>*{transform:scale(.9);opacity:.85}
+/* The place it came from, or would land in, stays open */
+.slot{background:#ffffff0a!important;border-radius:10px;box-shadow:none!important}.slot>*{visibility:hidden}.slot.quiet,.quiet .slot{background:none!important}#gp-tray .slot{opacity:.4;background:var(--raise)!important}#gp-tray .slot>*{visibility:visible}
+.landing{visibility:hidden!important}.landing *{visibility:hidden!important}
+.into>.nm{box-shadow:inset 0 0 0 2px var(--go);border-radius:10px;background:#86c95f2b}.it.join{box-shadow:0 0 0 3px var(--go)}
+
+
+.face{width:24px;height:24px;border-radius:50%;background:#5a5268;display:grid;place-items:center;font-size:11px;font-weight:600;overflow:hidden;flex:none!important}.face img{width:100%;height:100%;border-radius:0}
+.cols{display:flex;gap:4px;flex-direction:row!important;margin-left:-6px;height:40px;align-items:center}.cols button{width:32px;height:32px;display:grid;place-items:center;border-radius:50%}.cols button::before{content:"";width:18px;height:18px;border-radius:50%;background:var(--c)}.cols [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
+#gp-toast{left:var(--mid,50%);bottom:var(--low,136px);transform:translateX(-50%);padding:8px 8px 8px 16px;display:flex;gap:12px;align-items:center;z-index:40;background:var(--over);white-space:nowrap;max-width:calc(100% - 24px);min-height:52px}#gp-toast span{overflow:hidden;text-overflow:ellipsis}#gp-toast .wide{background:#5b5c5e}#gp-toast .tiny{margin-left:-8px;flex:none}
+
+/* Soft, short, and only where something changes under the pointer or comes into view */
+button,.it,.nm,.lv1,.hint,.tiny{transition:background-color .12s,color .12s}
+#gp-card{animation:gp-slide .18s ease-out}.moremenu{animation:gp-pop .12s ease-out}
+#gp-findbox input:focus-visible{outline-offset:-1px}
+/* The plan beside an open level, in Level settings */
+:scope.gpside{display:flex;flex-direction:column;gap:12px}:scope.gpside .say{font-size:14px;line-height:20px;color:var(--soft)}:scope.gpside .learn{padding:4px 0}.sidetop{display:flex;align-items:center}.sidetop h3{flex:1;margin:0;color:var(--ink);font-size:15px}.sidetop .tiny{margin:-8px -8px -8px 0}
+
+@media(max-width:900px){#gp-findbox{flex-basis:140px}}
+@media(max-width:1000px){#gp-notes span{display:none}#gp-looks{margin-left:8px}}
+@media(max-width:640px){
+  :scope#gameplan[open]{inset:0;border-radius:0;grid-template-rows:auto minmax(0,1fr)}:scope#gameplan h2{display:none}:scope#gameplan>header{padding:8px;gap:4px;flex-wrap:wrap}#gp-looks{margin:0}#gp-looks button{padding:0 8px}#gp-findbox{flex:1 1 160px;order:2}#gp-undo,#gp-redo{order:1}#gp-notes{order:3}#gp-card{inset:0;width:auto;border-radius:0}
+  #gp-board{padding-inline:12px;--pad:12px}#gp-sum{padding:0 4px 0 12px;gap:0}#gp-total{display:none}#gp-stages button{padding:0 6px;font-size:13px;gap:6px}.ep .nm{flex-wrap:wrap;gap:12px;position:relative}.nm .who1{flex-basis:60%}.far{width:100%}.ep:not(.res)>.nm>svg{position:absolute;right:12px;top:24px}:scope.one h2#gp-title{display:flex}.down :is(.shot,.film){width:88px!important}#gp-tray{padding:8px 12px}
+}
+@media(hover:none){.gap span{opacity:.9;transform:scale(.7)}.learn .tiny,.note .tiny{opacity:1}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@media(max-width:860px){:scope#gameplan>header{gap:4px}#gp-steps{margin:0 4px 0 0}#gp-title{gap:8px}.seg#gp-ways,#gp-findbox{margin:0}#gp-looks{margin:0 8px 0 12px}}@media(max-width:640px){#gp-looks{margin:0 4px}#gp-looks button{width:auto}#gp-findbox{margin:0 4px 0 0}}
+@media(prefers-contrast:more){:scope#gameplan,:scope.gpside{--soft:#dddcd8;--line:#8a8b8e;--raise:#3b3c3e}.it,.hint,.lvbox{box-shadow:inset 0 0 0 1px var(--line)}}
+/* a ring stays inside its button, so it never touches the one beside it. While a menu is open its button is lit, and nothing else answers: a click beside it only closes it */
+:is(button,input,textarea,select):focus-visible{outline-offset:-2px}:scope#gameplan:has(>.moremenu) [aria-expanded=true]:focus-visible{outline:0}
+:scope#gameplan:has(>.moremenu)>:not(.moremenu){pointer-events:none}
+#gp-title span{min-width:0;overflow:hidden;text-overflow:ellipsis}#gp-board,.lane{scroll-padding-left:20px}
+.cols button:focus-visible{border-radius:8px} /* not the round ring of the one that is picked */
+@media(max-width:860px){:scope.one #gp-title{flex:0 .001 auto!important}}
+
+/* A cutscene's page. Everything on it is measured in shares of the page, so it looks the same small, big and in the game. */
+.page{position:relative;aspect-ratio:16/9;overflow:hidden;background:#0b0a10;container-type:size}
+.pan{position:absolute;overflow:hidden;background:#24222c}.pan img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--ox) var(--oy);transform-origin:var(--ox) var(--oy);scale:var(--z);max-width:none}
+.pan p{position:absolute;inset:0;display:grid;place-content:center;text-align:center;padding:8%;font-size:max(10px,2.1cqw);line-height:1.35;color:#c9c5d3;overflow:hidden}.pan.bare{box-shadow:inset 0 0 0 1px #ffffff1f}
+.pan.two .near{object-fit:contain}.pan.two .far{object-position:50% 50%;transform-origin:50% 50%;scale:1.08}
+.mini .pan p{font-size:6cqw;line-height:1.25;padding:0 13%}.mini .pan.bare{background:#3b3647}
+.page .air{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.page[data-fx=film] .pan img{filter:sepia(.55) contrast(1.05)}.page[data-fx=film]::after{content:"";position:absolute;inset:0;background:radial-gradient(#0000 55%,#0009);pointer-events:none}
+.word1{position:absolute;z-index:2;max-width:38%;width:max-content;font-size:max(9px,2.2cqw);line-height:1.3;padding:.5em .8em;color:#17161b;background:#fff;font-weight:550;overflow-wrap:anywhere;text-align:left;border-radius:1em}.word1 i{font-style:normal;opacity:0}.word1 b{display:block;font-size:.78em;font-weight:650;color:#5a5268}
+.word1.box{background:#f6e7b4;border-radius:.15em}.word1.say{border-bottom-left-radius:.1em}
+.word1.think{border-radius:2em;padding:.7em 1.2em;font-style:italic}.word1.think::before,.word1.think::after{content:"";position:absolute;background:#fff;border-radius:50%;left:1.4em;bottom:-.65em;width:.7em;height:.7em}.word1.think::after{left:.9em;bottom:-1.15em;width:.4em;height:.4em}
+.word1.shout{background:none;padding:1.5em 2.2em;font-weight:800;text-transform:uppercase;text-align:center;isolation:isolate;max-width:46%}.word1.shout::before{content:"";position:absolute;inset:0;z-index:-1;background:#fff;clip-path:polygon(50% 12%,60% 0,64% 14%,80% 4%,79% 20%,97% 18%,89% 34%,100% 48%,89% 60%,98% 80%,81% 78%,79% 96%,64% 84%,54% 100%,45% 85%,30% 98%,28% 81%,8% 88%,14% 68%,0 58%,11% 44%,2% 24%,20% 26%,20% 6%,36% 16%)}
+.word1.whisper{background:#ffffffd9;border:.1em dashed #8d8799;font-size:max(8px,1.75cqw);font-weight:450;color:#45414f}
+.word1.boom{background:none;padding:0;max-width:80%;font-size:calc(7cqw*var(--s,1));line-height:1;font-weight:900;font-style:italic;letter-spacing:-.02em;text-transform:uppercase;color:#ffd21f;-webkit-text-stroke:.16em #17161b;paint-order:stroke fill;rotate:-7deg;filter:drop-shadow(.05em .07em 0 #e2341d)}
+/* in the game: things come one by one, and pictures can move while you look */
+.live .word1,.live.each .pan{opacity:0}.live .word1.on,.live.each .pan.on,.live.still *{opacity:1}.live .word1.on{animation:gp-say .22s ease-out}.live .word1.boom.on{animation:gp-boom .34s cubic-bezier(.2,1.6,.4,1)}.live .word1.shout.on{animation:gp-boom .26s cubic-bezier(.2,1.5,.4,1)}.live.each .pan.on{animation:gp-come .32s cubic-bezier(.2,.8,.2,1)}
+
+.live .pan.on[data-move] img,.pan.try img{animation:9s ease-out both}.pan.try img{animation-duration:2.6s}
+:is(.live .pan.on,.pan.try)[data-move=still] img{animation:none}:is(.live .pan.on,.pan.try)[data-move=in] img{animation-name:gp-in}:is(.live .pan.on,.pan.try)[data-move=out] img{animation-name:gp-in;animation-direction:reverse}:is(.live .pan.on,.pan.try)[data-move=left] img{animation-name:gp-left}:is(.live .pan.on,.pan.try)[data-move=right] img{animation-name:gp-left;animation-direction:reverse}:is(.live .pan.on,.pan.try)[data-move=shake] img{animation:gp-shake .5s linear}
+/* what is behind moves less than what is in front */
+:is(.live .pan.on,.pan.try).two[data-move=in] .far{animation-name:gp-infar}:is(.live .pan.on,.pan.try).two[data-move=out] .far{animation-name:gp-infar}:is(.live .pan.on,.pan.try).two:is([data-move=left],[data-move=right]) .far{animation-name:gp-leftfar}:is(.live .pan.on,.pan.try).two:is([data-move=left],[data-move=right]) .near{animation-name:gp-leftnear}
+
+.still .pan img{animation:none!important}
+
+/* making it */
+#gp-mid{grid-area:2/1}
+#gp-film{grid-area:2/1/3/-1;position:relative;z-index:6;background:var(--panel);display:grid;grid-template:minmax(0,1fr) 124px/minmax(0,1fr) 320px;min-height:0}#gp-film[hidden]{display:none}
+:scope#gameplan.making :is(#gp-findbox,#gp-notes){visibility:hidden}:scope#gameplan.making :is(#gp-card,#gp-mid){visibility:hidden}#gp-fplay{position:absolute;right:12px;top:8px;height:40px;padding:0 16px;display:flex;align-items:center;gap:8px}#gp-fplay svg{fill:currentColor;stroke:none;width:18px;height:18px}#gp-fplay[hidden]{display:none}
+:scope.making #gp-title .tag{background:#3b3647;color:#cfc6e4}:scope.making #gp-title .tag svg{width:18px;height:18px}
+#gp-stage{container-type:size;display:grid;place-items:center;margin:8px 16px 8px 20px;min-width:0;touch-action:none}#gp-stage>.page{width:min(100cqw,177.77cqh);border-radius:4px;overflow:visible;container-type:size}#gp-stage .pan{cursor:pointer}#gp-stage .pan:not(.bare).picked{cursor:grab}#gp-stage .word1{cursor:grab}#gp-stage .word1:hover{box-shadow:0 0 0 2px var(--ink)}#gp-stage .pan.into{filter:brightness(1.4)}
+.ring{position:absolute;inset:0;pointer-events:none;z-index:1}.ring svg{width:100%;height:100%;overflow:visible;fill:none;stroke:var(--ink);stroke-width:2.500}.ring path{vector-effect:non-scaling-stroke}
+.trying{position:absolute;inset:0;z-index:5;overflow:hidden;background:#0b0a10}.trying>.page,.frame>.page{position:absolute;inset:0}.flash{position:absolute;inset:0;background:#fff;z-index:9}
+#gp-line{grid-row:2;grid-column:1;display:flex;align-items:center;min-width:0;padding-right:16px}#gp-line .new{width:84px;margin-left:12px}#gp-reel{flex:1;height:100%;box-sizing:border-box;display:flex;align-items:center;overflow-x:auto;padding:0 12px 8px 20px;scrollbar-width:thin;scrollbar-color:var(--over) transparent;min-width:0}
+.pg{display:flex;align-items:center;flex:none}.thumb{position:relative;width:128px;height:72px;border-radius:6px;overflow:hidden;flex:none;display:block;touch-action:pan-x}.thumb .page{width:100%;pointer-events:none}.thumb b{position:absolute;left:4px;top:4px;min-width:20px;height:20px;border-radius:5px;background:#17181acc;font-size:12px;font-weight:600;line-height:20px;text-align:center;padding:0 5px}#gp-reel{padding-top:4px}.thumb[aria-pressed=true]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+.thumb>i{position:absolute;right:4px;bottom:4px;display:flex;gap:2px;pointer-events:none}.thumb>i svg{width:20px;height:20px;padding:3px;border-radius:5px;background:#17181acc;color:#fff}.thumb.end{background:#0b0a10;opacity:.75;width:104px;height:58px}.thumb.end img{width:100%;height:100%;object-fit:cover}.thumb.end small{position:absolute;inset:auto 0 0;padding:12px 6px 4px;font-size:11px;line-height:14px;color:#fff;background:linear-gradient(#0000,#000c);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.knob{position:absolute;z-index:3;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:50%;display:grid;place-items:center;cursor:move;touch-action:none}.knob::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 2px #17181a,0 2px 6px #000a;transition:scale .12s}.knob:hover::before{scale:1.3}.knob:focus-visible{outline-offset:-4px!important}.knob.v{cursor:ew-resize}.knob.h{cursor:ns-resize}.knob.v.mid::before{width:8px;height:24px;border-radius:4px}.knob.h.mid::before{width:24px;height:8px;border-radius:4px}
+.thumb.new{background:var(--raise);color:var(--soft);display:flex;align-items:center;justify-content:center;gap:4px;margin-left:16px}.thumb.new:hover{background:var(--over);color:var(--ink)}.thumb.new svg{width:18px;height:18px}
+.way{width:76px;margin:0 8px;height:56px;border-radius:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;line-height:14px;color:var(--soft);flex:none;text-align:center}.way svg{width:18px;height:18px}.way:is(:hover,[aria-expanded=true]){background:var(--raise);color:var(--ink)}
+.lift:has(.pg)>*{background:none!important;box-shadow:none!important}.pg.slot{background:none!important}.pg.slot .thumb{visibility:visible;opacity:.25}.lift .way{visibility:hidden}
+#gp-fset{grid-row:1/3;grid-column:2;display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--line)}#gp-fset .top{height:56px;padding:0 8px 0 16px}#gp-fset .top .seg{flex:1}#gp-fset .body{padding:8px 16px 16px;gap:20px}#gp-fset section{display:flex;flex-direction:column;gap:8px}#gp-fset h3{margin:0}#gp-fset p{font-size:13px;color:var(--soft);line-height:18px}
+.lays{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.lays button{height:56px;border-radius:8px;background:var(--raise);padding:8px;display:grid;place-items:center}.lays button:hover{background:var(--over)}.lays svg{width:100%;height:100%;fill:#8f8d97;stroke:none}.lays [aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}.lays [aria-pressed=true] svg{fill:var(--ink)}.lays path:nth-child(2){opacity:.8}.lays [aria-label^="One on"] path:first-child{opacity:.45}.lays [aria-label^="One on"] path{opacity:1}
+.slide{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--soft)}.slide span{flex:none;min-width:72px}.slide b{color:var(--ink);font-weight:500}.slide input{flex:1;min-width:0}.say1 .slide span{min-width:32px;padding-left:4px}.say1 .check{color:var(--soft)}#gp-fset .prop>span{width:64px}
+#gp-fset input[type=range]{width:100%;height:32px;accent-color:var(--ink);padding:0}.say1{display:flex;flex-direction:column;gap:4px;background:var(--back);border-radius:10px;padding:8px}.say1>div{display:flex;gap:4px}.say1 :is(select,textarea){background-color:var(--panel)}.say1 select{flex:1;min-width:0}
+/* small pictures of a cutscene, on its card and in the panel */
+.film .mini{height:100%;max-width:100%;margin:auto;aspect-ratio:16/9;border-radius:4px}.side .film.has,.down .film.has{padding:0!important;background:#0b0a10!important;overflow:hidden}.lvbox .mini{width:100%}
+/* playing it, as in the game */
+#gp-player{position:fixed;inset:0;z-index:90;background:#000;display:grid;place-items:center;outline:0;cursor:pointer;container-type:size}#gp-player[hidden]{display:none}.frame{position:relative;width:min(100cqw,177.77cqh);aspect-ratio:16/9;overflow:hidden}
+.tools{position:absolute;right:16px;top:16px;display:flex;gap:8px;cursor:default}.tools button{width:auto!important;padding:0 16px;background:#17181add!important;box-shadow:0 0 0 1px #ffffff2e;color:#fff;height:40px}.tools button:hover{background:#000!important}.plate{position:absolute;left:0;right:0;bottom:9%;text-align:center;color:#fff;font-size:max(14px,4cqw);line-height:1.2;font-weight:700;text-shadow:0 2px 12px #000}.plate small{display:block;font-size:.5em;font-weight:500}
+.where{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:6px;pointer-events:none}.where i{width:8px;height:8px;border-radius:50%;background:#fff5;box-shadow:0 0 4px #0008}.where i.on{background:#fff}
+.tellme{position:absolute;bottom:32px;padding:8px 16px;border-radius:8px;background:#0009;color:#fff;font-size:14px;pointer-events:none;animation:gp-say .3s 1.2s both}
+@media(max-width:900px){#gp-film{grid-template-columns:minmax(0,1fr) 280px}}
+@media(max-width:640px){#gp-film{grid-template:auto 104px minmax(0,1fr)/minmax(0,1fr)}#gp-stage{height:56vw;margin:0 12px}#gp-fset{grid-row:3;grid-column:1;border-left:0}#gp-reel{padding-inline:12px}}
+@media(prefers-reduced-motion:reduce){.live *,.pan.try img{animation:none!important}}
+:scope#gameplan{overflow:clip} /* never scrolled sideways by something that comes into sight */
+#gp-fset .nlist:not(.nlist~.nlist){border:0;padding-top:0;margin-top:0}#gp-fset .nlist{gap:4px}
+#gp-card section>.note+.wide{margin-top:8px}
+}

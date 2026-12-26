@@ -24,6 +24,7 @@ Nothing that runs in a frame or a stroke may go through the whole level, which c
 
 - **joins:** [level-file](level-file.md) (reads and writes it, and shares `tileLook.ts`), [nature](../look/nature.md) (`valleyNature.ts` plant sizes, tufts and undergrowth), [story](story.md)
 - **starts:** the game, in a frame, at `?map=iso&level=draft`, with `&scene=<place>` to watch one scene. While it runs, `tellGame` in `main.ts` posts changed light, weather and sound, which `LevelScene.listenToEditor` applies
+- **joins:** the [game plan](game-plan.md) (`plan` in `main.ts`, through `src/plan/door.ts`)
 
 ## If you change this
 
@@ -37,6 +38,7 @@ Nothing that runs in a frame or a stroke may go through the whole level, which c
 - **Hits:** `started()` at the end of `main.ts` tells the app the editor is up. Without it the app takes the update for broken and goes back.
 - **Hits:** what people read about it. A change they will notice needs a release note ([notes/AGENTS.md](../../../notes/AGENTS.md)), shown by `src/editor/news.ts` from `build.json` and `notes.json`, which `desktop/pack.mjs` writes.
 - **Hits:** `Desktop` in `src/editor/desktop.ts` must match `desktop/preload.cjs`. `desktop/check.mjs` tries the built app out (`npm run check` in `desktop/`): it shares, paints, saves, reopens, plays, updates and goes back from a broken update, in a folder of its own. `SQUAD_PICTURES=<folder>` keeps pictures of the game too.
+- **Hits:** the plan, the folders and choosing several, if what stands in the level menu changes: `foldersNow` in `main.ts` is the episodes of the [game plan](game-plan.md) and then the folders, and only the folders are `FolderShelf`'s.
 - **Hits:** the buttons `desktop/check.mjs` clicks, by their `data-` names.
 - **Hits:** a list that people can put in order uses `sortable` (`sort.ts`), and keeps its buttons for moving up and down: a finger or the keys can't always drag. Choosing several there goes by `listChoice.ts`, and `along` in `sortable` says which go together.
 - **Hits:** chosen shortcuts live under `localStorage` key `crazy-squad/editor-keys`, by the names in `LIST` (`shortcuts.ts`), also in the Mac app. Renaming a shortcut there forgets the keys chosen for it.

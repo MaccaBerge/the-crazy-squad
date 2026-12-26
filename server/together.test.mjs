@@ -2,6 +2,7 @@
 
 import { beforeEach, expect, test, vi } from 'vitest';
 import { Shared } from '../src/project/sync.ts';
+import { PlanShelf } from '../src/plan/shelf.ts';
 import { localProject } from './local.mjs';
 import { HOLDS } from './project.ts';
 
@@ -25,6 +26,7 @@ async function editor(way, how) {
     tags: [], open: () => e.open, read: (i) => ({ name: e.levels[i].name, text: text(e.levels[i].n) }), busy: () => e.busy, changed() {},
     write: (i, t) => Object.assign(e.levels[i], remake(t), { name: e.s.list.find((l) => l.id === e.shelf.tags[i].id).name }),
     add(t, tag, name) { e.levels.push({ name: name ?? e.s.list.find((l) => l.id === tag.id).name, ...remake(t) }), e.shelf.tags.push(tag); },
+    plan: new PlanShelf(),
     remove(i) { e.levels.splice(i, 1), e.shelf.tags.splice(i, 1), (e.open = Math.max(0, Math.min(e.open, e.levels.length - 1))); },
   };
   e.art = {}, e.game = {}, e.came = 0; // approved here, and in the game: rev and picture by id
@@ -321,4 +323,38 @@ test('a level that is only here keeps its place when it is shared, and steps tha
   expect(f.kept.steps.length).toBeLessThan(302);
   await boss.make('Mine', 1);
   expect([boss.shelf.tags[0].id, f.now.list[0].levels, f.kept]).toEqual([ID, [ID], { base: f.now, turn: 1, steps: [] }]);
+});
+
+const episode = (id, ...items) => ({ id, name: id, place: '', goal: '', c: '#ffa62b', notes: [], items: items.map((name) => ({ id: name, t: 'level', name, what: '', where: '', who: [], learn: [], st: 'Idea', lv: null, notes: [] })) });
+test('the game plan is the same for everyone, also when both change it at once', async () => {
+  const c = await friend(), a = boss.shelf.plan, b = c.shelf.plan, seen = (p) => p.now.eps.map((e) => `${e.name}: ${e.items.map((k) => k.name + k.what).join(' ')}`);
+  a.now.eps.push(episode('One', 'mill', 'yard'));
+  await boss.s.now(), await c.s.now();
+  expect(seen(b)).toEqual(['One: mill yard']);
+  // both at once, and one of them offline
+  c.online = false;
+  b.now.eps[0].items[0].what = '!', b.now.eps.push(episode('Two', 'road'));
+  await c.s.now();
+  a.now.eps[0].items.reverse(), await boss.s.now();
+  c.online = true, await c.s.now(), await boss.s.now();
+  expect(seen(a)).toEqual(['One: yard mill!', 'Two: road']);
+  expect(b.now).toEqual(a.now);
+  expect([a.changed, b.changed, a.turn, b.turn]).toEqual([false, false, 3, 3]);
+  // the answer got lost: it is not done twice
+  c.lose = true, b.now.eps[1].name = 'City', await c.s.now();
+  expect(c.s.state).toBe('offline');
+  await c.s.now(), await boss.s.now();
+  expect([seen(a)[1], b.changed]).toEqual(['City: road', false]);
+  // in the middle of a word, what others did waits
+  b.busy = () => true, a.now.eps[0].name = 'Later', await boss.s.now(), await c.s.now();
+  expect(b.now.eps[0].name).toBe('One');
+  b.busy = () => false, await c.s.now();
+  expect(b.now.eps[0].name).toBe('Later');
+});
+test('a project that was begun anew gets the plan that is here', async () => {
+  boss.shelf.plan.now.eps.push(episode('One', 'mill')), await boss.s.now();
+  project = localProject({ now: () => now });
+  const c = await editor('admin', { token: 'admin-token-0123456789' });
+  c.shelf.plan = boss.shelf.plan, await c.s.now();
+  expect([c.shelf.plan.now.eps.length, c.shelf.plan.turn, c.shelf.plan.changed]).toEqual([1, 1, false]);
 });

@@ -257,3 +257,14 @@ test('levels from before there were packed ones are still given, and one that is
   expect((await boss('PUT', `levels/${ID}`, { base: 2, name: 'Mill', packed: letters(big) })).status).toBe(413);
   expect((await boss('GET', `levels/${ID}`)).text).toBe(text(2));
 });
+
+test('a picture for the game plan is there once, as it was sent', async () => {
+  const boss = await admin(), c = await builder(boss, { levels: [], create: false }), data = letters(new Uint8Array([1, 2, 3, 4]));
+  const id = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(data)))].map((n) => n.toString(16).padStart(2, '0')).join('').slice(0, 40), send = (at, body) => c('PUT', `planfiles/${at}`, body).then((r) => r.status);
+  expect([await send(id, { type: 'image/webp', data }), await send(id, { type: 'image/webp', data })]).toEqual([200, 200]);
+  expect(await boss('GET', `planfiles/${id}`)).toMatchObject({ type: 'image/webp', data });
+  expect((await boss('GET', 'planfiles')).list).toEqual([id]);
+  for (const [at, body] of [['0'.repeat(40), { type: 'image/webp', data }], [id, { type: 'text/html', data }], [id, { type: 'image/svg+xml', data }], [id, { type: 'image/png', data: '<b>' }], [id, {}]]) expect(await send(at, body)).toBe(400);
+  expect((await nobody('GET', `planfiles/${id}`)).status).toBe(401);
+  expect((await boss('GET', `planfiles/${'0'.repeat(40)}`)).status).toBe(404);
+});

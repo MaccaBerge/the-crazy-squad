@@ -7,7 +7,7 @@ import type { Options } from './panel';
 import { CATALOGUE } from './tools';
 import { acts, heading, slider, toggle } from './widgets';
 
-const MUSIC: Record<Track, [name: string, about: string]> = {
+export const MUSIC: Record<Track, [name: string, about: string]> = {
   valley: ['Quiet valley', 'Guitar and flute, for a calm day.'],
   woods: ['Deep woods', 'Slow and a little strange.'],
   night: ['Night watch', 'A music box in the dark.'],

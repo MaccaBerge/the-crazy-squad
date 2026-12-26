@@ -43,6 +43,14 @@ export async function check(win, home, site) {
     for (let i = -80; i <= 90; i += 10) { mouse('mouseMove', x + i, y); await wait(15); }
     mouse('mouseUp', x + 90, y);
   };
+  const planned = () => ask("JSON.parse(localStorage.getItem('crazy-squad/plan'))?.plan.eps.length === 1");
+  const planning = async () => {
+    await click('#planbtn');
+    await until('the game plan opens', () => ask("!!document.querySelector('#gameplan[open] [data-a=newep]')"));
+    await click('#gameplan [data-a=newep]');
+    await until('an episode is saved', planned);
+    for (let n = 0; n < 5 && await ask("document.querySelector('#gameplan').open"); n++) await click('#gp-shut');
+  };
   /** A pretended GitHub offers a good update, then one that never gets the editor up. */
   const updating = async () => {
     const build = async () => (await ask("fetch('/build.json').then((r) => r.json())")).build;
@@ -213,8 +221,10 @@ export async function check(win, home, site) {
     await click('#from');
     await until('the game plays the level', () => ask("!!document.getElementById('game')?.contentDocument?.querySelector('canvas')"));
     await click('#stop');
+    await planning();
     await updating();
     await click('#stop');
+    if (!await planned()) throw new Error('An update lost the game plan.');
     await joining();
     if (process.env.SQUAD_PICTURES) await pictures(page, process.env.SQUAD_PICTURES, wait);
     console.log(DONE);

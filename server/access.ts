@@ -25,7 +25,7 @@ export interface Listed { id: string; name: string; version: number; by: string;
 export interface Review { state: 'ready' | 'changes' | 'approved'; version: number; by: string; at: number; /** What to change. */ note?: string }
 /** The version that was sent to GitHub, as which file, in which pull request. */
 export interface Sent { version: number; file: string; number?: number; at: number }
-export interface News { me: Me; levels: Listed[]; /** The level asked for is yours to change now. */ yours: boolean; /** Another number than last time: the approved art is not the same. */ art: number; /** The service takes levels packed (pack.ts). One from before that doesn't say so. */ packs?: true; /** Another number than last time: the folders are not the same. A service from before folders doesn't say. */ folders?: number }
+export interface News { me: Me; levels: Listed[]; /** The level asked for is yours to change now. */ yours: boolean; /** Another number than last time: the approved art is not the same. */ art: number; /** The service takes levels packed (pack.ts). One from before that doesn't say so. */ packs?: true; /** Another number than last time: the folders are not the same. A service from before folders doesn't say. */ folders?: number; /** The same for the game plan. */ plan?: number }
 /** `sum`: of its two files, to tell two drawings with the same number apart. */
 export interface ArtListed { id: string; rev: number; sum: string }
 /** A level as it is kept: packed, or as text if it came from an editor from before that. */

@@ -12,6 +12,7 @@
 <div id="tl" class="box strip">
   <button id="lvl" aria-haspopup="true" aria-expanded="false"><span id="lvlname"></span><span id="saved" role="status">Saved</span><svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
   <button id="back" title="Back to the level" hidden><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg><span>Back outside</span></button>
+  <button id="planbtn" title="Every episode, level and cutscene in the game" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M9 5 3.5 7.5v12L9 17l6 2.5 5.5-2.5V5L15 7.5zM9 5v12M15 7.5v12"/></svg><span class="lab">Game plan</span></button>
   <button id="sharebtn" title="Who has this level, and its way into the game" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 13v6h14v-6"/></svg><span class="lab">Share</span><b class="badge" hidden></b></button>
   <span class="sep"></span>
   <button id="settings" aria-pressed="false" title="Sky, weather and sound for the whole level" data-keys="level"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="lab" id="settingsname">Level settings</span></button>
@@ -55,6 +56,7 @@
 <div id="held" class="box" role="status" hidden><span></span><button id="ready" class="wide">Mark as ready</button><button id="take" class="wide">Take over</button><button id="mycopy" class="wide">Make a copy</button><button id="heard" class="wide">OK</button></div>
 <dialog id="project" class="box" aria-labelledby="projecttitle"></dialog>
 <dialog id="artlib" class="box" aria-labelledby="arttitle"></dialog>
+<dialog id="gameplan" class="box" aria-label="Game plan"></dialog>
 <dialog id="prefs" class="box" aria-labelledby="prefstitle"></dialog>
 <dialog id="press" class="box" aria-labelledby="pressname"></dialog>
 <div id="chip" hidden></div>

@@ -14,8 +14,10 @@ export interface LevelRow {
   i: number; /** What it is called in the folders. */ id: string; name: string; /** Where it is on its way, or who has it. */ word: string; shared: boolean;
   /** Who changed it last, in the shared project, and when. */ by?: string; at?: number;
 }
+/** What the menu shows of an episode of the game plan. It is a folder there too, and the plan says which levels are in it. */
+export interface EpisodeRow { id: string; name: string; ink: string; /** Its number, or P. */ tag: string; /** How many levels are planned. */ of: number; /** The levels that are made, in order, with their numbers. */ levels: Map<string, string> }
 export interface MenuShows {
-  rows: LevelRow[]; folders: Folders; /** Folders that are folded in. */ shut: ReadonlySet<string>; /** What is looked for. */ query: string; now: number;
+  rows: LevelRow[]; /** The episodes come first, as a level is shown in the first folder that has it. */ folders: Folders; episodes: ReadonlyMap<string, EpisodeRow>; /** Folders that are folded in. */ shut: ReadonlySet<string>; /** What is looked for. */ query: string; now: number;
   open: number; signedIn: boolean; /** May put levels in the shared project. */ mayShare: boolean;
   /** The id of the level or folder that gets a name. */ naming?: string; /** A new level gets its size, for this folder ('': for none). */ sizing?: string;
   /** The levels that are chosen, by id, while several can be. */ picks?: ReadonlySet<string>;
@@ -25,6 +27,8 @@ export interface MenuShows {
   /** What this editor could not read, in the backup. */ lost: { name: string; when: string }[];
   /** Folded parts that are open. */ unfolded: ReadonlySet<string>;
 }
+/** How big a new level can be, in tiles across. */
+export const SIZES: readonly (readonly [number, string])[] = [[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge'], [96, 'Giant'], [128, 'Enormous'], [256, 'Gigantic'], [512, 'Colossal']];
 export const INKS: Record<Colour, string> = { green: '#86c95f', blue: '#7ba4ff', teal: '#45c4c2', orange: '#f0915a', pink: '#e58acb', yellow: '#ffd75e' };
 /** The dot beside where a level is on its way. */
 const DOT: Record<string, string> = { Ready: INKS.yellow, 'To change': INKS.orange, Approved: INKS.blue, Sent: INKS.green, 'In the game': INKS.green };
@@ -43,6 +47,11 @@ export function sorted<T extends { id: string }>(rows: readonly T[], f: Folders)
   return { folders, loose: [...out(f.loose), ...all.values()] };
 }
 
+/** The folders with the episodes in front. */
+export const withEpisodes = (f: Folders, episodes: Iterable<EpisodeRow>): Folders => ({ ...f, list: [...[...episodes].map((e): Folder => ({ id: e.id, name: e.name, colour: 'yellow', levels: [...e.levels.keys()] })), ...f.list] });
+/** What `shut` calls a folder. An episode where nothing is made yet is folded until it is opened. */
+export const shutKey = (id: string, empty: boolean) => (empty ? `+${id}` : id);
+
 /** The levels by id as they stand in the menu. Without those that are folded in or not found, if `seen`. */
 export function inOrder(s: Pick<MenuShows, 'rows' | 'folders' | 'shut' | 'query'>, seen = false): string[] {
   const { folders, loose } = sorted(s.rows, s.folders), q = s.query.trim().toLowerCase();
@@ -53,21 +62,24 @@ export function inOrder(s: Pick<MenuShows, 'rows' | 'folders' | 'shut' | 'query'
 export function levelList(s: MenuShows): string {
   const { folders, loose } = sorted(s.rows, s.folders), q = s.query.trim().toLowerCase();
   const name = (value: string, label: string) => `<div class="line naming"><input id="lname" aria-label="${label}" maxlength="40" value="${esc(value)}"><button class="wide" data-m="named">Done</button></div>`;
+  const nos = new Map([...s.episodes.values()].flatMap((e) => [...e.levels])), isShut = (f: Folder & { rows: LevelRow[] }) => { const empty = s.episodes.has(f.id) && !f.rows.length; return empty !== s.shut.has(shutKey(f.id, empty)); };
   const row = (r: LevelRow, where = '') => {
     if (r.id === s.naming) return name(r.name, 'Level name');
     const who = r.by && r.at !== undefined && !where ? ` · ${esc(r.by)}, ${ago(r.at, s.now)}` : '', small = `${where ? `${esc(where)} · ` : ''}${r.shared ? `<b style="--dot:${DOT[r.word] ?? '#8f8e8a'}">${esc(r.word)}</b>${who}` : s.signedIn ? 'Only on this Mac' : ''}`.replace(/ · $/, '');
-    return `<div class="lev"${r.i === s.open ? ' data-now' : ''}${q ? '' : ` data-sort="level:${r.id}"`} data-name="${esc(r.name)}"><button class="lv" data-m="open" data-v="${r.i}" data-grab aria-current="${r.i === s.open}"${s.picks ? ` aria-pressed="${s.picks.has(r.id)}"` : ''}><i class="tick"></i><canvas data-pic="${r.i}" width="128" height="80"></canvas><span>${esc(r.name)}${small && `<small>${small}</small>`}</span></button><button class="tiny" data-m="more" data-v="${r.i}" aria-label="More for ${esc(r.name)}" title="More for this level" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`;
+    return `<div class="lev"${r.i === s.open ? ' data-now' : ''}${q ? '' : ` data-sort="level:${r.id}"`} data-name="${esc(r.name)}"><button class="lv" data-m="open" data-v="${r.i}" data-grab aria-current="${r.i === s.open}"${s.picks ? ` aria-pressed="${s.picks.has(r.id)}"` : ''}><i class="tick"></i><canvas data-pic="${r.i}" width="128" height="80"></canvas><span>${nos.has(r.id) ? `<i class="nr">${nos.get(r.id)}</i>` : ''}${esc(r.name)}${small && `<small>${small}</small>`}</span></button><button class="tiny" data-m="more" data-v="${r.i}" aria-label="More for ${esc(r.name)}" title="More for this level" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`;
   };
   if (q) {
     const hits = [...folders, { name: '', rows: loose }].flatMap((f) => f.rows.filter((r) => r.name.toLowerCase().includes(q)).map((r) => row(r, f.name)));
     return hits.length ? `<div class="levs">${hits.join('')}</div>` : `<p>No level is called “${esc(s.query.trim())}”.</p>`;
   }
-  const folder = (f: (typeof folders)[number]) => `<div class="folder" style="--mark:${INKS[f.colour]}" data-sort="folder:${f.id}" data-into="level:${f.id}" data-name="${esc(f.name)}">${f.id === s.naming ? name(f.name, 'Folder name') : `<div class="fhead"><button class="lv" data-m="fold" data-v="${f.id}" data-grab aria-expanded="${!s.shut.has(f.id)}">${CHEVRON}${FOLDER}<span>${esc(f.name)}</span><i>${f.rows.length}</i></button><button class="tiny" data-m="morefolder" data-v="${f.id}" aria-label="More for ${esc(f.name)}" title="More for this folder" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`}${s.shut.has(f.id) ? '' : `<div class="levs">${f.rows.map((r) => row(r)).join('') || '<p>Nothing here yet. Drag a level here.</p>'}</div>`}</div>`;
+  const episode = (f: (typeof folders)[number], e: EpisodeRow) => `<div class="folder" style="--mark:${e.ink}" data-sort="episode:${f.id}" data-into="level:${f.id}" data-name="${esc(f.name)}"><div class="fhead"><button class="lv" data-m="fold" data-v="${f.id}" data-grab aria-expanded="${!isShut(f)}">${CHEVRON}<em class="tag">${e.tag}</em><span>${esc(f.name)}</span><i${e.of ? ` title="${f.rows.length} of ${e.of} planned ${e.of === 1 ? 'level' : 'levels'} made"` : ''}>${e.of ? `${f.rows.length} of ${e.of}` : ''}</i></button><button class="tiny" data-m="moreepisode" data-v="${f.id}" aria-label="More for ${esc(f.name)}" title="More for this episode" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>${isShut(f) ? '' : `<div class="levs">${f.rows.map((r) => row(r)).join('') || '<p>Nothing made yet. Drag a level here.</p>'}</div>`}</div>`;
+  const folder = (f: (typeof folders)[number]) => s.episodes.has(f.id) ? episode(f, s.episodes.get(f.id)!) : `<div class="folder" style="--mark:${INKS[f.colour]}" data-sort="folder:${f.id}" data-into="level:${f.id}" data-name="${esc(f.name)}">${f.id === s.naming ? name(f.name, 'Folder name') : `<div class="fhead"><button class="lv" data-m="fold" data-v="${f.id}" data-grab aria-expanded="${!s.shut.has(f.id)}">${CHEVRON}${FOLDER}<span>${esc(f.name)}</span><i>${f.rows.length}</i></button><button class="tiny" data-m="morefolder" data-v="${f.id}" aria-label="More for ${esc(f.name)}" title="More for this folder" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`}${s.shut.has(f.id) ? '' : `<div class="levs">${f.rows.map((r) => row(r)).join('') || '<p>Nothing here yet. Drag a level here.</p>'}</div>`}</div>`;
   const fold = (id: string, title: string, list: string[]) => (list.length ? `<details data-fold="${id}"${s.unfolded.has(id) ? ' open' : ''}><summary>${title}<i>${list.length}</i></summary><div class="list">${list.join('')}</div></details>` : '');
   const folds = fold('game', 'Levels in the game', s.inGame.map((f) => `<button class="lv" data-m="game" data-v="${f}"><span>${fileName(f)}</span></button>`)) + fold('away', 'Put away', s.away.map((l) => `<div class="line"><span class="lv">${esc(l.name)}</span>${s.mayBring ? `<button class="wide small" data-m="bring" data-v="${l.id}">Bring back</button>` : ''}</div>`)) + fold('lost', 'Could not be opened', s.lost.map((l, i) => `<button class="lv" data-m="lost" data-v="${i}" title="Save the backup as a file"><span>${esc(l.name)}</span><i>${esc(l.when)}</i></button>`));
   const alone = s.signedIn && s.mayShare ? s.rows.filter((r) => !r.shared).length : 0;
-  return `${folders.map(folder).join('')}
-    ${loose.length || folders.length ? `<div class="folder none" data-into="level:">${folders.length ? '<h3>Not in a folder</h3>' : ''}<div class="levs">${loose.map((r) => row(r)).join('') || '<p>Every level is in a folder.</p>'}</div></div>` : ''}
+  const planned = s.episodes.size, own = folders.length - planned;
+  return `${planned ? '<h3>In the game plan</h3>' : ''}${folders.slice(0, planned).map(folder).join('')}${planned && own ? '<h3>Not in the plan</h3>' : ''}${folders.slice(planned).map(folder).join('')}
+    ${loose.length || folders.length ? `<div class="folder none" data-into="level:">${own ? '<h3>Not in a folder</h3>' : planned ? '<h3>Not in the plan</h3>' : ''}<div class="levs">${loose.map((r) => row(r)).join('') || `<p>Every level is in ${own ? 'a folder' : 'the plan'}.</p>`}</div></div>` : ''}
     ${alone ? `<div class="alone"><span>${alone === 1 ? '1 level is' : `${alone} levels are`} only on this Mac</span><button class="wide small" data-m="shareall">${alone === 1 ? 'Share it' : 'Share them'}</button></div>` : ''}
     ${s.unread.length ? `<p>${s.unread.map(esc).join(', ')}: made with a newer editor. Update to open ${s.unread.length === 1 ? 'it' : 'them'}.</p>` : ''}
     ${folds ? `<div class="folds">${folds}</div>` : ''}`;
@@ -81,7 +93,7 @@ export function menuFoot(s: MenuShows): string {
     return `${told}<div class="told"><p role="status">${n === 1 ? '1 level' : `${n} levels`} chosen${hidden ? `<small>${hidden} not in sight</small>` : ''}</p><button class="wide small" data-m="every">${seen.length && n - hidden === seen.length ? 'Choose none' : 'Choose all'}</button><button class="wide small" data-m="several">Done</button></div>
     <div class="row"><button class="wide" data-m="movepicks" aria-haspopup="true" aria-expanded="false"${off}>Move to…</button><button class="wide" data-m="morepicks" aria-haspopup="true" aria-expanded="false"${off}>More…</button></div>`;
   }
-  const size = s.sizing === undefined ? '' : `<section><h3>How big?${s.sizing ? ` It goes in ${esc(s.folders.list.find((f) => f.id === s.sizing)?.name ?? '')}.` : ''}</h3><div class="seg wrap" role="group" aria-label="Size">${[[16, 'Tiny'], [32, 'Medium'], [48, 'Large'], [64, 'Huge'], [96, 'Giant'], [128, 'Enormous'], [256, 'Gigantic'], [512, 'Colossal']].map(([n, name]) => `<button data-m="new" data-v="${n}" title="${n} × ${n} tiles">${name}</button>`).join('')}</div><p>It can be made bigger later.</p></section>`;
+  const size = s.sizing === undefined ? '' : `<section><h3>How big?${s.sizing ? ` It goes in ${esc(s.folders.list.find((f) => f.id === s.sizing)?.name ?? '')}.` : ''}</h3><div class="seg wrap" role="group" aria-label="Size">${SIZES.map(([n, name]) => `<button data-m="new" data-v="${n}" title="${n} × ${n} tiles">${name}</button>`).join('')}</div><p>It can be made bigger later.</p></section>`;
   return `${told}${size}
     <div class="row"><button class="wide" data-m="sizes" aria-pressed="${s.sizing !== undefined}">New level</button><button class="wide" data-m="newfolder">New folder</button><button class="wide" data-m="openmore" aria-haspopup="true" aria-expanded="false">Open…</button></div>`;
 }
