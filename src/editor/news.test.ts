@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { dayOf, News, newsList, type Note } from './news';
+import { dayOf, News, newsList, offerText, type Note } from './news';
 
 const now = new Date(2026, 11, 25, 12).getTime(), at = (days: number) => new Date(now - days * 864e5).toISOString();
 const note = (build: number, days: number, more: Partial<Note> = {}): Note => ({ build, date: at(days), in: 'editor', kind: 'new', title: `Note ${build}`, text: 'Text.', ...more });
@@ -21,6 +21,13 @@ test('with nothing new there is only the list', () => {
   expect(html).not.toContain('last here');
   expect(html).toContain('A &#60;b&#62;');
   expect(html).toContain('In the game, Fixed');
+});
+
+test('an update says what it brings, as far as the app can tell', () => {
+  expect(offerText({ ready: true, newApp: false, build: 9, notes: [note(9, 0), note(8, 0)] }, now).match(/<li>/g)!.length).toBe(2);
+  expect(offerText({ ready: true, newApp: false, build: 9, notes: [] })).toContain('behind the scenes');
+  expect(offerText({ ready: true, newApp: false })).toContain('once it is in'); // an app from before
+  expect(offerText({ ready: false, newApp: true, notes: [] })).toContain('Get the new app');
 });
 
 test('it is unread until someone looks, and again after the next update', async () => {

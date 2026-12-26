@@ -11,7 +11,7 @@ import { check, checkHome } from './check.mjs';
 import { CODE_PAGE, github, REPO } from './github.mjs';
 import { FIRST, template } from './menu.mjs';
 import { inviteIn, project } from './project.mjs';
-import { RELEASE, updates } from './updates.mjs';
+import { nextLook, RELEASE, updates } from './updates.mjs';
 import { ICLOUD_FOLDER, readIf, shareLevel, siteFile, workFiles, writeSafely } from './files.mjs';
 
 const ORIGIN = 'squad://editor', PAGE = `${ORIGIN}/editor.html`;
@@ -26,7 +26,7 @@ if (trial) app.setPath('userData', trial);
 
 let win;
 /** Newer sites from GitHub, one build number at a time. SQUAD_UPDATES=<address of an update.json> looks elsewhere; an app run from the code looks only there. */
-const PATIENCE = trial ? 10_000 : 30_000, HOUR = 3_600_000;
+const PATIENCE = trial ? 10_000 : 30_000;
 const address = process.env.SQUAD_UPDATES ?? (app.isPackaged || trial ? `${RELEASE}/download/editor/update.json` : undefined);
 mkdirSync(join(app.getPath('userData'), 'Updates'), { recursive: true });
 /** A trial only pretends to reach GitHub: check.mjs puts files `online`. */
@@ -34,12 +34,19 @@ const pretend = { online: {}, now: () => sites.site, look: () => look(), menu: (
 const pretended = async (from) => { const f = pretend.online[from.split('/').pop()]; return new Response(f, { status: f ? 200 : 404 }); };
 const sites = updates({ folder: join(app.getPath('userData'), 'Updates'), bundled, url: address, fetch: trial ? pretended : (...a) => net.fetch(...a) });
 let news = {}; // what the last look brought: { newApp } when a newer app is needed
-let looking, patience;
+let looking, patience, told = '', lookTimer, looked = 0, fails = 0;
 
-const offer = () => ({ ready: !!sites.waiting, newApp: !!news.newApp });
+const offer = () => ({ ready: !!sites.waiting, newApp: !!news.newApp, build: sites.waiting, notes: sites.waiting ? sites.notes : [] });
 /** Looks for a newer site, and tells the page when there is one. Being offline is no trouble: it looks again later. */
-const look = () => looking ??= (address ? sites.check() : Promise.resolve({})).then((n) => { news = n; tell(); }).finally(() => { looking = undefined; });
-const quietly = () => look().catch((e) => console.warn(`No update: ${e.message}`));
+const look = () => looking ??= (address ? sites.check() : Promise.resolve({})).then((n) => { news = n; const now = `${sites.waiting} ${!!n.newApp}`; if (now !== told) (told = now), tell(); }).finally(() => { looking = undefined; });
+const quietly = () => look().then(() => { fails = 0; }, (e) => { fails++; console.warn(`No update: ${e.message}`); });
+/** Looks now, and again and again (nextLook). One small request at a time, here and not in the page, so the editor never waits for it. */
+async function keepLooking() {
+  clearTimeout(lookTimer), (looked = Date.now());
+  await quietly();
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(keepLooking, nextLook(!!win?.isFocused(), fails));
+}
 const tell = () => { if (win) win.webContents.send('update', offer()); };
 
 /** Shows the newest site. The page saves the level before it goes. */
@@ -238,7 +245,9 @@ else {
 
     menu();
     open();
-    setTimeout(quietly, 3000);
-    setInterval(quietly, HOUR);
+    if (trial) return; // check.mjs looks when it wants to
+    lookTimer = setTimeout(keepLooking, 3000);
+    // Back in the editor: look at once, but not at every switch between windows.
+    app.on('browser-window-focus', () => { if (looked && Date.now() - looked > (fails ? 60_000 : 5000)) void keepLooking(); });
   });
 }

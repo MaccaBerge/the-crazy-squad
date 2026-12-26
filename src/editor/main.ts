@@ -79,7 +79,7 @@ import { airAt, phaseOf } from '../world/painterly/sky';
 import { setWaterWay, waterWay, type WaterWay } from '../world/painterly/river';
 import { check, checkPanel, checkSteps, drawCheck, VIEWS, viewSwitches, type Checked, type CheckView, type Unfinished } from './checkView';
 import { DesktopStore } from './desktop';
-import { News, type AppNow } from './news';
+import { News, offerUpdate, type AppNow } from './news';
 import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, saveLost, slug, type LevelStore } from './store';
 import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
@@ -2462,7 +2462,10 @@ function run(art: Art) {
   // The Mac app: an update waits here until it suits, or until the app is opened again.
   const fresh = $<HTMLButtonElement>('update');
   void news.start();
-  void window.desktop?.onUpdate?.(({ ready, newApp }) => {
+  const offer = offerUpdate($('offer'), () => fresh.click());
+  void window.desktop?.onUpdate?.((now) => {
+    const { ready, newApp } = now;
+    offer(now);
     fresh.hidden = !ready && !newApp;
     fresh.querySelector('span')!.textContent = ready ? 'Update' : 'Get the new app';
     if (!fresh.hidden) newer = { text: ready ? 'A new version is here. Your work is kept' : 'The next version needs a new app', act: ready ? 'Update' : 'Get the new app' };

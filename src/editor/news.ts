@@ -2,6 +2,7 @@
 // packed beside the build (scripts/notes.mjs). At the start only build.json is read; the notes wait until someone looks.
 
 import { when } from './projectDialog';
+import type { Update } from './desktop';
 import { esc } from './html';
 
 /** /build.json. A site from before the notes has only the number. */
@@ -29,6 +30,29 @@ export function newsList(notes: readonly Note[], since: number, shown = FIRST, n
     }).join('')}</ul></section>`).join('');
   };
   return `${fresh.length ? `<div class="fresh"><h2>New since you were last here</h2>${days(fresh)}</div>` : ''}${fresh.length && rest.length ? '<h2>Before that</h2>' : ''}${days(rest)}${left ? '<button class="wide" data-do="older">Show older</button>' : ''}`;
+}
+
+/** The window that says an update is here. It lies on top but takes no focus and stops nothing: someone may be painting or writing.
+ * It stays with whichever window is open, or that one would cover it. */
+export function offerUpdate(box: HTMLElement, go: () => void) {
+  let last = '', put = false; // which update it told about, and whether it is up
+  const place = () => { const on = [...document.querySelectorAll('dialog[open]')].pop() ?? document.body; if (put && box.parentElement !== on) on.append(box); };
+  for (const d of document.querySelectorAll('dialog')) d.addEventListener('toggle', (e) => { if (e.target === d) place(); });
+  box.addEventListener('click', (e) => {
+    const what = (e.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
+    if (what === 'later') box.hidden = !(put = false);
+    if (what === 'update') go();
+  });
+  return (now: Update) => {
+    const which = now.ready || now.newApp ? `${now.ready} ${now.build}` : '';
+    if (which === last) return; // it was put off, or is up already
+    (last = which), (put = !!which), (box.hidden = !put);
+    if (put) (box.innerHTML = offerText(now)), place();
+  };
+}
+export function offerText({ ready, notes }: Update, now = Date.now()): string {
+  const news = !ready ? '<p>It can\'t come by itself: download the app and put it in Applications, over the old one.</p>' : !notes ? '<p>What is new is shown once it is in.</p>' : notes.length ? newsList(notes, Infinity, Infinity, now) : '<p>Small things behind the scenes this time.</p>';
+  return `<header><h2>${ready ? 'A new update is available' : 'A new app is available'}</h2><small>Your work is kept.</small></header><div class="news">${news}</div><footer><button class="wide" data-do="later">Later</button><button class="wide go" data-do="update">${ready ? 'Update now' : 'Get the new app'}</button></footer>`;
 }
 
 export class News {

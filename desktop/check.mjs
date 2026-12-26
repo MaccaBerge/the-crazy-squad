@@ -69,6 +69,13 @@ export async function check(win, home, site) {
     const next = (await build()) + 1, settled = async () => (await ready()) && (await build()) === next && !(await shown());
     await publish(next);
     await until('an update is offered', shown);
+    await click('#prefsbtn');
+    await until('a window says so, with what it brings, over Settings too', () => ask(`[...document.querySelectorAll('#prefs[open] #offer:not([hidden]) li b')].map((b) => b.textContent).join() === 'Note ${next}'`));
+    await click('#prefs header button');
+    await until('and stays when Settings is closed', () => ask("!!document.querySelector('body > #offer:not([hidden])')"));
+    await click('#offer [data-do=later]');
+    await site.look();
+    if (await ask("!document.getElementById('offer').hidden")) throw new Error('Later did not put the window away.');
     await click('#update');
     await until('the app turns to the update', settled);
     const told = () => ask("!document.getElementById('news').hidden");
@@ -79,7 +86,7 @@ export async function check(win, home, site) {
     await click('#prefs header button');
     await publish(next + 1, (made) => writeFileSync(join(made, 'editor.html'), '<p>Broken'));
     await until('a broken update is offered', shown);
-    await click('#update');
+    await click('#offer [data-do=update]');
     await until('the broken update is shown', () => ask("document.body.textContent === 'Broken'"));
     await until('the app goes back by itself', settled);
     if (JSON.stringify(saved()) !== before) throw new Error('An update changed the level.');
