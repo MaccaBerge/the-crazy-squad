@@ -69,7 +69,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Rain, wind and leaves', 'weather storm snowfall drizzle clouds puddle wet reflection leaf falling blowing autumn', { settings: 'weather' }],
   ['Music', 'song sound track', { settings: 'sound' }],
   ['Nature sounds', 'sound birds crickets water', { settings: 'sound' }],
-  ['Make the level bigger', 'size expand extend grow larger world land add edge', { settings: 'size' }],
+  ['Make the level bigger or smaller', 'size resize expand extend grow larger shrink cut crop trim world map land add edge', { settings: 'size' }],
   ['Look of the level', 'art style valley summer twilight', { settings: 'look' }, 'old'],
   ['Shortcuts', 'keyboard keys hotkeys controls change editor settings', { editor: 'keys' }],
   ['People and access', 'invite christian friend permission admin who may shared project account', { editor: 'people' }],
