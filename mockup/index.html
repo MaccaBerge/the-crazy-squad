@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Eraser and level size mockup</title>
+<meta name="claude:search" content="A mockup to try of two tools in a pixel-art level editor: an eraser with brush, box, free shapes and same-kind patches that shows in red what goes, and a frame round the level to make it bigger or smaller with new land shown before it is made. A twilight forest in a dark tool frame, similar to a tile map editor or a photo crop tool.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+</head><body>
+<div id="loading">Opening the level…</div>
+<canvas id="view" tabindex="0" aria-label="The level"></canvas>
+<div id="tl" class="box strip"><b id="lvlname">Twilight valley</b><span class="sep"></span><button id="sizebtn"></button><span class="sep"></span><button id="undo" aria-label="Undo"></button><button id="redo" aria-label="Redo"></button></div>
+<div id="tr" class="box strip"><button id="trybtn" aria-expanded="true"></button></div>
+<nav id="rail" class="box" aria-label="Tools"></nav>
+<div id="try" class="box"></div>
+<aside id="side" class="box"></aside>
+<div id="act" class="box" hidden></div>
+<div id="map" class="box"><canvas id="mini" aria-label="Level map"></canvas><button id="mapsize"></button></div>
+<div id="hint" class="box" role="status"></div>
+<div id="zoom" class="box strip"><button id="out" aria-label="Zoom out"></button><button id="fit">Fit</button><button id="in" aria-label="Zoom in"></button></div>
+<div id="chip" hidden></div>
+<script type="module" src="./mock.ts"></script>
+</body></html>

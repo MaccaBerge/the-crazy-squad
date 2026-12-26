@@ -10,7 +10,7 @@ import { tidyStairs } from './edit';
 export const SIDES = ['W', 'N', 'S', 'E'] as const;
 export type Side = (typeof SIDES)[number];
 /** What lies along the edge for longer than this is a shore or a road beside the level, not a river or a path that leaves it. */
-const WIDEST = 8;
+const WIDEST = 12;
 
 const across = (side: Side) => side === 'W' || side === 'E';
 /** How many rows can still go on a side. */
