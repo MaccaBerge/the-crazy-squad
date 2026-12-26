@@ -8,6 +8,8 @@ import { DEEPEST, DRY } from './shores';
 
 export const ZONES = 24, RINGS = 12;
 
+/** Pure water keeps its even colours when all else goes to the nearest Squad 64 colour. What it leaves over in these steps tells it apart: one other px in 256 has the same by chance, and looks nearly the same either way. */
+const SMOOTH = 'vec3(8.0, 4.0, 8.0)', LEFT = 'vec3(3.0, 1.0, 5.0)';
 export const SCENE_VERT = `
 attribute vec2 aPos;
 attribute vec4 aTex; // u, v, texture, kind
@@ -289,15 +291,18 @@ void main() {
       vec2 m = (at + vec2(sway, clear ? floor(tilt.y * 0.6 + 0.5) : 0.0) - uView.xy) / uView.zw;
       seen = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
       if (abs(seen.a * 255.0 - 1.0 - z) > 1.5) seen = vec4(0.0);
-      else if (pure && depth > 0.0) { // softened, or the dots that plants are painted with would speckle the water
+      if (pure && depth > 0.0) { // softened inside and at its edges: alpha is then how much of a reflection there is
         vec2 e = uMirrorPart.xy / uView.zw, p = vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y);
-        vec3 sum = seen.rgb;
-        float n = 1.0;
-        for (int i = 1; i < 6; i++) {
-          vec4 more = texture2D(uMirror, p + vec2(i == 2 || i == 4 ? -e.x : i == 5 ? 0.0 : e.x, i < 3 ? 0.0 : i == 5 ? -e.y : e.y));
-          if (abs(more.a - seen.a) < 0.006) sum += more.rgb, n += 1.0;
+        float own = seen.a > 0.0 ? 1.0 : 0.0, n = own * 3.0;
+        vec3 sum = seen.rgb * n;
+        for (int i = 0; i < 8; i++) {
+          if (i == 4 && n == 0.0) break; // open water, nothing near to mirror
+          float turn = float(i) * 1.5708 + (i < 4 ? 1.185 : 0.4);
+          vec4 more = texture2D(uMirror, p + vec2(cos(turn), sin(turn)) * e * (i < 4 ? 1.9 : 1.1));
+          if (abs(more.a * 255.0 - 1.0 - z) < 1.5) sum += more.rgb, n += 1.0;
         }
-        seen.rgb = sum / n;
+        bool bright = own > 0.0 && seen.r > 0.968 && seen.g > 0.549 && seen.r - seen.b > 0.42; // windows, flames and fireflies stay sharp
+        if (!bright && n > 0.0) seen = vec4(sum / n, n / 11.0);
       }
     }
     float rings = 0.0;
@@ -371,24 +376,27 @@ void main() {
     }
     if ((lake || uRain.z > 0.0) && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
     if (pure && depth > 0.0) {
-      // Pure water: one clean colour that deepens evenly from the shore, and above it only what it mirrors, rings and the light of lamps.
-      vec3 bed = opened(mix(vec3(84.0, 186.0, 196.0), o, 0.4 * smoothstep(5.0, 1.0, depth))) * gain + uLift;
-      vec3 body = opened(vec3(10.0, 90.0, 142.0)) * gain + uLift + vec3(0.0, 9.0, 14.0) * uDark;
-      vec3 pool = mix(bed, body, smoothstep(0.0, 34.0, depth)) * mix(1.0, dim, 0.2); // little of the shade of clouds: it would lie as patches
+      // Pure water: a deep, clean blue that lightens to the shore, long soft reflections, a pale sheen of sky and a few thin lines of light.
+      vec3 day = (opened(vec3(110.0)) * gain + uLift) / 110.0;
+      day = mix(day, vec3(dot(day, vec3(0.25, 0.4, 0.35))), 0.7) * mix(1.0, dim, 0.25) + 0.1 * uDark; // the light of the hour, but hardly its tint: that would muddy the blue
+      vec3 pool = mix(vec3(62.0, 158.0, 184.0), vec3(18.0, 82.0, 138.0), pow(smoothstep(0.0, 42.0, depth), 0.7)) * day;
       pool += max(vec3(0.0), lit - (opened(o) * gain + uLift)) * 0.45;
-      pool = mix(pool, uSkyDeep, 0.12 + 0.1 * uRain.x);
-      pool.rb = min(pool.rb, pool.g * vec2(0.3, 1.35) + vec2(0.0, 20.0)); // or it would snap to purple here and teal there
+      float sheen = smoothstep(0.4, 0.95, soft((at + vec2(uTime * 1.6 * uWaves.z, 0.0)) * vec2(0.008, 0.03)));
+      pool = mix(pool, uSkyPale * 0.6 + vec3(96.0, 150.0, 178.0) * day * 0.5, 0.28 * sheen + 0.16 * uRain.x);
       if (seen.a > 0.0) {
         vec3 s = seen.rgb * 255.0;
-        bool shining = s.r > 247.0 && s.g > 140.0 && s.r - s.b > 107.0; // windows, flames and fireflies
-        pool = mix(pool, shining ? mix(s * uStand.rgb, s, uRaise.a) : opened(s) / 255.0 * uStand.rgb * vec3(140.0, 195.0, 215.0), (shining ? 0.85 : 0.45) * (1.0 - 0.3 * uRain.x));
+        bool shining = s.r > 247.0 && s.g > 140.0 && s.r - s.b > 107.0;
+        if (shining) pool = mix(pool, mix(s * uStand.rgb, s, uRaise.a), 0.85);
+        else pool = mix(pool, pool * vec3(0.2, 0.3, 0.4) + opened(s) / 255.0 * uStand.rgb * vec3(62.0, 54.0, 56.0), 0.94 * seen.a * (1.0 - 0.35 * uRain.x));
       }
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.7, glint.a));
-      pool += (vec3(20.0, 150.0, 150.0) * uDark * 0.2 + uSkyPale * 0.16) * smoothstep(0.045, 0.1, slope.z) + lightsAt(at - tilt * 0.3, depth, 0.14);
-      if (depth < 4.5 && abs(depth - 2.8 - 1.2 * sin(uTime * 0.5 + at.x * 0.02)) < 0.5) pool = mix(pool, uSkyPale, 0.25); // a thin wave runs up the shore and back
+      // Long, thin lines of light, one in some of the rows. They bend a little, drift slowly, and come and go.
+      float bent = at.y + 4.0 * soft(vec2(at.x * 0.04, floor(at.y / 40.0))), row = floor(bent / 13.0), own = hash(vec2(row, 47.0));
+      if (floor(mod(bent, 13.0)) == floor(own * 13.0)) pool = mix(pool, uSkyPale * 0.7 + vec3(50.0, 78.0, 86.0), 0.4 * smoothstep(0.6, 0.85, soft(vec2((at.x + uTime * (1.5 + 2.0 * own) * uWaves.z) * 0.032 + own * 90.0, row * 7.0 + uTime * 0.03))) * smoothstep(3.0, 9.0, depth));
+      pool += (vec3(20.0, 150.0, 150.0) * uDark * 0.12 + uSkyPale * 0.13) * smoothstep(0.04, 0.13, slope.z) + lightsAt(at - tilt * 0.3, depth, 0.14);
       if (depth < 3.0 && deepAt(at - vec2(0.0, 1.0), z) < 0.0) pool = lit * 0.45; // the far bank throws a line of shade
       else if (depth < 1.0) pool = mix(pool, uSkyPale, 0.42);
-      if (rain.x > 0.0) pool = mix(pool, uSkyPale * 0.5 + vec3(40.0, 120.0, 130.0), rain.x * 0.35);
+      if (rain.x > 0.0) pool = mix(pool, uSkyPale * 0.5 + vec3(60.0, 110.0, 125.0), rain.x * 0.35);
       lit = pool;
     } else if (clear && depth > 0.0) {
       vec2 bed = floor(at + tilt * min(1.0, depth / 9.0)) + 0.5;
@@ -470,6 +478,7 @@ void main() {
     lit += mist * uAir.z * vec3(41.0, 48.0, 58.0);
     lit = mix(lit, uLift * 2.0 + uTint * 0.42 + vec3(20.0, 26.0, 44.0), min(0.7, deep * 0.6 * uAir.z));
     c.rgb = clamp(lit / 255.0, 0.0, 1.0);
+    if (pure && depth > 0.0) c.rgb = (floor(c.rgb * 255.0 / ${SMOOTH}) * ${SMOOTH} + ${LEFT}) / 255.0;
   }
   float a = c.a * vIs.z;
   gl_FragColor = vec4(c.rgb * a, a);
@@ -526,6 +535,8 @@ vec3 squadNear(vec3 c) {
   return texture2D(uSquad, vec2((bin.b * 32.0 + bin.r + 0.5) / 1024.0, (bin.g + 0.5) / 32.0)).rgb;
 }
 vec3 squad64(vec3 c, vec2 at) {
+  vec3 mark = abs(mod(floor(c * 255.0 + 0.5), ${SMOOTH}) - ${LEFT});
+  if (mark.r + mark.g + mark.b < 0.5) return c; // pure water, which goes evenly from one colour to the next
   vec3 own = squadNear(c), off = abs(own - c);
   if (max(off.r, max(off.g, off.b)) < 0.006) return own; // already one of the 64: plants and people the light leaves alone
   float lean = 0.8 * squadNoise(at / vec2(52.0, 26.0)) + 0.2 * squadNoise(at / vec2(7.0, 4.0));
