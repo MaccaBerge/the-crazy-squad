@@ -22,7 +22,7 @@ entity: src/plan/window.ts
 
 - **Hits:** every plan there is, if `readPlan` changes: what it doesn't know, it drops, and the next save is without it. A new field needs a line there. If older editors would lose it, raise `PLAN_FORMAT`: they leave a newer plan alone.
 - **Hits:** both people's work, if `merged` changes. It must give the same whichever side it is asked from, or two editors send plans back and forth for ever (`both` in `server/plan.test.ts` tries that).
-- **Hits:** undo too, which takes a step back with `merged`.
+- **Hits:** undo and "Add from a plan file…" too: both use `merged`.
 - **Hits:** a card names its level by the id it has in the folders (`idOf` in `main.ts`). A level that isn't on this Mac shows as not made.
 - **Hits:** the plan is under `localStorage` key `crazy-squad/plan`, and what can't be read under `crazy-squad/plan-unread`. Files are in the browser's database `crazy-squad-plan`.
 - **Hits:** `plan.css` is one `@scope`, so its short names stay inside. A rule for the window itself has to say `:scope`.

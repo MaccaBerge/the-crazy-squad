@@ -54,6 +54,8 @@ export class PlanShelf {
   redo() { return this.back(this.next, this.past); }
   /** Another plan takes its place, from a file. */
   replace(p: Plan) { this.begin('open a plan'), (this.now = p); }
+  /** What this plan lacks comes from a file, and what is written here stays. `was`: the plan the file was made from, so what nobody touched here is brought up to date. */
+  add(p: Plan, was = noPlan()) { this.begin('add a plan'), (this.now = structuredClone(merged(this.now.eps.some((e) => was.eps.some((o) => o.id === e.id)) ? was : noPlan(), this.now, p))); }
 
   // ---------- the shared project ----------
   /** The project has this now. What was done here since is kept. */

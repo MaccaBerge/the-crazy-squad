@@ -84,3 +84,14 @@ test('a clue keeps its thread when the other took the thread away', () => {
   const p = both((m) => { m.threads = []; }, (t) => { t.eps[0].items[0].learn.push(clue); }, told);
   expect([p.threads, cardsOf(p)[0].learn]).toEqual([[{ id: 'secret', name: 'The secret' }], [clue]]);
 });
+test('a plan file adds what is missing, brings the untouched up to date and leaves what was written', () => {
+  const s = new PlanShelf(), file = base(), mine = base();
+  file.eps[0].items[0].what = file.eps[0].items[1].what = 'From the file', file.eps[1].items.push(card('new'));
+  mine.eps[0].items[0].what = 'Mine', mine.eps[0].items[1].lv = 'level-one', mine.eps[0].items.splice(2, 1), mine.eps.push(...plan(['own', card('five')]).eps);
+  s.now = structuredClone(mine), s.add(file, base());
+  expect(shape(s.now)).toEqual(['a: one two', 'b: four new', 'own: five']);
+  expect(s.now.eps[0].items).toMatchObject([{ what: 'Mine' }, { what: 'From the file', lv: 'level-one' }]);
+  s.undo(), expect(s.now).toEqual(mine);
+  s.now = plan(['own', card('five')]), s.add(file, base()); // never had the plan the file was made from: all of it comes
+  expect(shape(s.now).sort()).toEqual(['a: one two three', 'b: four new', 'own: five']);
+});
