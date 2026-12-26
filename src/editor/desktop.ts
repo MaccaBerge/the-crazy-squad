@@ -1,6 +1,7 @@
 // The level store of the Mac app (desktop/): work in progress in the app's own files, and the shared folder.
 
 import type { MenuList } from './appMenu';
+import type { Note } from './news';
 import type { Link } from '../project/link';
 import type { Packer } from '../project/packer';
 import type { Level } from '../world/levelFile';
@@ -16,8 +17,9 @@ export interface Desktop {
   // The first app had no updates, so it may lack these.
   /** The editor is up: an update that never says so is undone. */
   started?(): Promise<void>;
-  /** Calls `show` now and whenever it changes. `ready`: a new version is here. `newApp`: it needs a new app first. */
-  onUpdate?(show: (state: { ready: boolean; newApp: boolean }) => void): Promise<void>;
+  /** Calls `show` now and whenever it changes. `ready`: a new version is here. `newApp`: it needs a new app first. An app from before the window with
+   * the notes tells only those two. */
+  onUpdate?(show: (state: Update) => void): Promise<void>;
   update?(): Promise<void>;
   /** The art folder: an inbox for new art, and the library. An app from before the art library lacks it. */
   art?: ArtFolder;
@@ -45,6 +47,8 @@ export interface Desktop {
     onChange(show: (state: { who?: string; error?: string }) => void): void;
   };
 }
+/** `build` and `notes`: the version that waits, and what it brings. */
+export interface Update { ready: boolean; newApp: boolean; build?: number; notes?: Note[] }
 /** A package as it lies in the art folder. `name`: where its files are in there, without .png or .json. */
 export interface ArtParcel { name: string; stem: string; text?: string; png?: Uint8Array<ArrayBuffer> }
 export interface ArtFolder {

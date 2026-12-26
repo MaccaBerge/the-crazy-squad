@@ -180,9 +180,10 @@ GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the 
 
 ### Updates
 
-Every merge to main that changes the editor or the game puts a new version on the `editor` release on GitHub (`.github/workflows/editor-update.yml`). The app looks there when it opens and once an hour, and fetches a newer version quietly.
+Every merge to main that changes the editor or the game puts a new version on the `editor` release on GitHub (`.github/workflows/editor-update.yml`). That takes about a minute. The app looks there when it opens, when it comes to the front, every 20 seconds while it is in front and every minute while it isn't, and fetches a newer version quietly.
 
-- **Nobody is interrupted.** An Update button appears at the top of the editor. Until it is pressed, or the app is opened again, nothing changes.
+- **A window says that an update is available, with its release notes** (`offerUpdate` in `news.ts`), once it is fetched and ready. It takes no focus and stops nothing, waits while the game is played, and Later puts it away until the next version. The Update button at the top stays. Until one of them is pressed, or the app is opened again, nothing changes.
+- **Looking costs the editor nothing.** It is one request of about a hundred letters, made by the app and not the page, and the page hears only of a change. Unpacking runs off the main thread, so a brush stroke doesn't stutter while an update comes in. GitHub stops answering at about 40 looks a minute from one place; without an answer the app waits longer each time (`nextLook` in `updates.mjs`).
 - **An update swaps the editor and game inside the app, not the app round them.** An app without an Apple signature may not replace itself. A change to the round part (`main.mjs`, `menu.mjs`, `files.mjs`, `art.mjs`, `github.mjs`, `preload.cjs`, or the icon, `icon.png`) needs a new app: raise `APP` in `updates.mjs` when the new editor depends on it.
 - **A damaged download is thrown away.** Its checksum has to match.
 - **A version that doesn't start is dropped.** The app goes back to the one before it by itself, and never tries that one again.
@@ -192,7 +193,7 @@ Every merge to main that changes the editor or the game puts a new version on th
 
 What each update brought, in plain words, is under Settings, What's new. It is in the Help menu and the search too. The page also says which build this is and when it came out.
 
-- **After an update a "What's new" button** stands where the Update button was, until it is pressed. Nothing opens by itself.
+- **After an update a "What's new" button** stands where the Update button was, until it is pressed.
 - **Whoever skipped updates sees all they missed**, first and apart from the rest. The editor remembers the last build this person read about (`localStorage`, `crazy-squad/editor-news`). Someone who never looked gets only the newest as new.
 - **A note is a file in `notes/`**, written as [notes/AGENTS.md](../notes/AGENTS.md) says. Its build and date come from git (`scripts/notes.mjs`): the step on main that brought the file.
 - **GitHub stops a pull request that changes the editor or the game without a note** (`.github/workflows/release-note.yml`), unless its text has a line `No release note: <why>`.

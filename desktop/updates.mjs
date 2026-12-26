@@ -3,9 +3,11 @@
 // No Electron here, so it is tested.
 
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzip, gzipSync } from 'node:zlib';
 import { readIf, writeSafely } from './files.mjs';
 
 /** What this app offers the page (preload.cjs). Raise it when a new site can't run in the apps already out there,
@@ -13,6 +15,11 @@ import { readIf, writeSafely } from './files.mjs';
 export const APP = 1;
 export const RELEASE = 'https://github.com/MaccaBerge/the-crazy-squad/releases';
 const TRIES = 2; // starts that may end before the editor is up: someone can quit at once
+
+const SOON = 20_000, AWAY = 60_000, LONGEST = 900_000;
+/** How long until the next look: soon while the editor is in front. After `fails` looks in a row without an answer it waits
+ * longer each time, so it never hammers GitHub, which stops answering at about 40 looks a minute. */
+export const nextLook = (front, fails) => (fails ? Math.min(LONGEST, AWAY * 2 ** (fails - 1)) : front ? SOON : AWAY);
 
 export const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -26,22 +33,22 @@ export function pack(folder) {
   return gzipSync(Buffer.concat([size, list, ...files]));
 }
 
-/** Writes a packed folder out, whole or not at all. */
-export function unpack(packed, folder) {
-  const all = gunzipSync(packed, { maxOutputLength: 500e6 }), start = 4 + all.readUInt32BE(0), half = `${folder}.part`;
+/** Writes a packed folder out, whole or not at all. In small steps off the main thread: someone may be painting meanwhile. */
+export async function unpack(packed, folder) {
+  const all = await promisify(gunzip)(packed, { maxOutputLength: 500e6 }), start = 4 + all.readUInt32BE(0), half = `${folder}.part`;
   const list = JSON.parse(all.subarray(4, start).toString());
   let at = start;
-  rmSync(half, { recursive: true, force: true });
+  await rm(half, { recursive: true, force: true });
   for (const [path, size] of list) {
     const parts = String(path).split('/');
     if (!parts.every((p) => /^[\w@+-][\w.@+ -]*$/.test(p)) || !Number.isInteger(size) || size < 0 || at + size > all.length) throw new Error(`The update has a file that can't be used: ${path}`);
     const to = join(half, ...parts);
-    mkdirSync(dirname(to), { recursive: true });
-    writeFileSync(to, all.subarray(at, at += size));
+    await mkdir(dirname(to), { recursive: true });
+    await writeFile(to, all.subarray(at, at += size));
   }
   for (const page of ['editor.html', 'index.html']) if (!existsSync(join(half, page))) throw new Error(`The update has no ${page}.`);
-  rmSync(folder, { recursive: true, force: true });
-  renameSync(half, folder);
+  await rm(folder, { recursive: true, force: true });
+  await rename(half, folder);
 }
 
 /** A site's number: how many commits led to it. 0 when it was never given one. */
@@ -60,13 +67,15 @@ export function updates({ folder, bundled, url, fetch }) {
   const usable = () => (existsSync(folder) ? readdirSync(folder) : []).filter((f) => /^\d+$/.test(f)).map(Number)
     .filter((n) => n > buildOf(bundled) && !state.bad.includes(n) && existsSync(join(place(n), 'editor.html'))).sort((a, b) => b - a);
   const giveUp = (build) => { state.bad = [...state.bad, build].slice(-20); delete state.tries[build]; };
-  let build = buildOf(bundled);
+  let build = buildOf(bundled), coming; // the folder that is being written
 
   return {
     get build() { return build; },
     get site() { return build === buildOf(bundled) ? bundled : place(build); },
     /** A newer site that is here and not in use, or undefined. */
     get waiting() { return usable().find((n) => n > build); },
+    /** The release notes the waiting site brings, newest first. */
+    get notes() { try { return JSON.parse(readIf(join(place(this.waiting), 'notes.json')) ?? '[]').filter((n) => n.build > build); } catch { return []; } },
 
     /** Turns to the newest site. Call `started` once it is up, or `failed` if it isn't. */
     use() {
@@ -76,7 +85,7 @@ export function updates({ folder, bundled, url, fetch }) {
       if (newest) state.tries = { [newest]: (state.tries[newest] ?? 0) + 1 };
       keep();
       // The one before stays, to go back to.
-      for (const f of readdirSync(folder)) if (f !== 'state.json' && ![newest, spare].includes(Number(f))) rmSync(join(folder, f), { recursive: true, force: true });
+      for (const f of readdirSync(folder)) if (f !== 'state.json' && f !== coming && ![newest, spare].includes(Number(f))) rmSync(join(folder, f), { recursive: true, force: true });
     },
     started() { if (Object.keys(state.tries).length) { state.tries = {}; keep(); } },
     /** Goes back to the site before. False when there is none: this one came with the app. */
@@ -89,14 +98,16 @@ export function updates({ folder, bundled, url, fetch }) {
 
     /** Fetches a newer site if there is one. `newApp`: it needs a newer app than this. */
     async check() {
-      const get = async (address) => { const r = await fetch(address, { cache: 'no-store' }); if (!r.ok) throw new Error(`No answer from the update page (${r.status}).`); return r; };
-      const next = await (await get(url)).json();
+      const get = async (address, seconds) => { const r = await fetch(address, { cache: 'no-store', signal: AbortSignal.timeout(seconds * 1000) }); // or one lost answer stops the looking for good
+        if (!r.ok) throw new Error(`No answer from the update page (${r.status}).`); return r; };
+      const next = await (await get(url, 20)).json();
       if (!Number.isInteger(next.build) || next.build <= Math.max(build, usable()[0] ?? 0) || state.bad.includes(next.build)) return {};
       if (next.app > APP) return { newApp: true };
       if (!/^site-\d+\.bin$/.test(next.file)) throw new Error('The update page names a file that can\'t be used.');
-      const packed = Buffer.from(await (await get(new URL(next.file, url).href)).arrayBuffer());
-      if (sha256(packed) !== next.sha256) throw new Error('The update did not arrive whole.');
-      unpack(packed, place(next.build));
+      const packed = Buffer.from(await (await get(new URL(next.file, url).href, 600)).arrayBuffer());
+      if (Buffer.from(await crypto.subtle.digest('SHA-256', packed)).toString('hex') !== next.sha256) throw new Error('The update did not arrive whole.');
+      coming = `${next.build}.part`;
+      try { await unpack(packed, place(next.build)); } finally { coming = undefined; }
       return {};
     },
   };
