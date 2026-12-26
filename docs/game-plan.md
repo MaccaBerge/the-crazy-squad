@@ -11,7 +11,7 @@ The plan holds the story, and this repo is public. So the plan lives in the [sha
 - **Reveals** shows each thread of the story from episode to episode, with its clues and reveals, and says when something is shown before there was a clue.
 - **To-dos and notes** can be on episodes, levels, cutscenes and pages. "Notes" gathers what is left to do. A level's own are in Level settings, Plan, too, so they can be read while building.
 - **The level menu has the episodes as folders.** The plan says what is in them. Dragging a level into one puts it in the plan, dragging it out takes it out again, and its card stays if something is written on it. Other folders are for tests and ideas, and "Hide in the game plan" keeps theirs out of "Not in the plan yet".
-- **Save a copy as a file** and **Open a plan file…** are in the "…" beside the title.
+- **Save a copy as a file** and **Open a plan file…** are in the "…" beside the title. Opening one takes the place of the plan. **Add from a plan file…** puts in what the plan lacks and leaves what someone wrote. A file can hold the plan it was made from as `was`: then what nobody touched since is brought up to date too, and what was taken out stays out unless the file has something new about it.
 
 ### Cutscenes
 
