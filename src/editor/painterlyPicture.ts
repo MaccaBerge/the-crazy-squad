@@ -32,7 +32,7 @@ import { disguise, riseOf } from '../world/secrets';
 import { ofWind, windFrame } from '../nature/wind';
 import { curtainsOf } from '../world/painterly/drops';
 import { Ripples } from '../world/painterly/ripples';
-import { waterWay } from '../world/painterly/river';
+import { rippling } from '../world/painterly/river';
 import { findFalls } from '../world/tileLook';
 import type { Art, Cut, Picture } from './art';
 import { roundFoot } from '../world/painterly/turn';
@@ -297,7 +297,7 @@ export class PainterlyScreen {
     // Clear water takes in what falls on it, and leaves blow between the plants, each at its own depth.
     const many = s.calm ? 0 : leavesIn(l.weather), past = t - this.last;
     let water: Ripples | undefined;
-    if (!s.calm && waterWay() === 'clear') {
+    if (!s.calm && rippling()) {
       if (this.rippled?.water.grid !== l.grid) this.rippled = { of: '', water: new Ripples(l.grid) };
       const now = this.rippled, name = `${key},${view.x},${view.y},${view.w},${view.h}`, { w, h } = l.grid, tile = (n: number, most: number) => Math.max(0, Math.min(most, Math.floor(n / TILE)));
       water = now.water;

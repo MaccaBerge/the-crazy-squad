@@ -10,7 +10,7 @@ import { GAP, PER_TILE, waterLine } from './puddles';
 import { CELLS, LampMap } from './lampMap';
 import { SQUARE, squaresIn, type Box, type Land } from './land';
 import type { Air } from './sky';
-import { waterWay } from './river';
+import { rippling, waterWay } from './river';
 import { FLAT, type LandSheet, type Slab } from './slabs';
 import { Waves, wetIn, type Hit, type Wet } from './waves';
 
@@ -346,7 +346,7 @@ export class Stage {
     gl.clearColor(0, 0, 0, 0), gl.clear(gl.COLOR_BUFFER_BIT);
     this.sprites(this.mirror, view, mirrored, (q, a, b, out) => { (out[0] = q.x + a), (out[1] = q.y + b); return q.z; });
     gl.blendEquation(gl.FUNC_ADD);
-    this.rippled = !!m.hits && this.lakes.length > 0 && waterWay() === 'clear';
+    this.rippled = !!m.hits && this.lakes.length > 0 && rippling();
     if (this.rippled) this.waves.step(view, m.time, m.hits!, this.tallest, this.basin!, POOLS * GAP, this.lakes);
   }
 
@@ -411,7 +411,7 @@ export class Stage {
     const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
     gl.uniform2f(p.to('uLevel'), POOLS * GAP, POOLS * GAP);
     gl.uniform4f(p.to('uRain'), m.rain, waterLine(pool), pool, m.blow);
-    gl.uniform1i(p.to('uSheet'), WAVES), gl.uniform1i(p.to('uNoise'), NOISE), gl.uniform4f(p.to('uWaves'), waterWay() === 'clear' ? 1 : 0, this.rippled ? this.waves.now?.size ?? 0 : 0, m.lean ?? 1, air.sun.moon ? 0 : Math.min(1, air.shade));
+    gl.uniform1i(p.to('uSheet'), WAVES), gl.uniform1i(p.to('uNoise'), NOISE), gl.uniform4f(p.to('uWaves'), waterWay() === 'pure' ? 2 : waterWay() === 'clear' ? 1 : 0, this.rippled ? this.waves.now?.size ?? 0 : 0, m.lean ?? 1, air.sun.moon ? 0 : Math.min(1, air.shade));
     gl.uniform3f(p.to('uSkyDeep'), deep[0], deep[1], deep[2]), gl.uniform3f(p.to('uSkyPale'), pale[0], pale[1], pale[2]);
     const middle = { x: view.x + view.w / 2, y: view.y + view.h / 2 }, near = <T extends { x: number; y: number }>(list: readonly T[], most: number) => (list.length <= most ? list : [...list].sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y)).slice(0, most));
     const seen = (a: AirSpot) => a.on && a.power > 0 && AIR[a.kind].zone >= 0 && Math.abs(a.x - middle.x) < view.w / 2 + 3 * a.radius && Math.abs(a.y - middle.y) < view.h / 2 + 2.2 * a.radius;

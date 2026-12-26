@@ -13,7 +13,7 @@ import { usualAir } from './air';
 import { nearest } from './moment';
 import { rectAt, tilesIn } from '../near';
 import { Ripples } from './ripples';
-import { waterWay } from './river';
+import { rippling } from './river';
 import type { Dot, PoolOfLight, Ring, View } from './stage';
 
 /** A row of falls side by side, down one cliff. From `a` to `b` along its foot, in projected px. */
@@ -91,7 +91,7 @@ export class Drops {
   /** A leaf that blew off a tree and came down on the water. In projected px. */
   leafOn = (p: Vec, tile: number) => {
     this.rings.add(p.x, p.y, this.pools[tile], 'leaf', this.t), this.water.land(p.x, p.y, this.grid.tiles[tile].h * STEP, 3, 0.7);
-    return waterWay() === 'clear' ? this.water : undefined;
+    return rippling() ? this.water : undefined;
   };
 
   /** Feet that may be in a puddle: every stride there makes a ring and throws up a few drops. */
@@ -109,7 +109,7 @@ export class Drops {
   /** What there is to draw now, for the part of the level in view. */
   step(dt: number, view: View, rain: number, wind: WindVec, lamps: readonly PoolOfLight[] = []): Dot[] {
     const t = (this.t += dt), out: Dot[] = [];
-    if (waterWay() === 'clear') this.water.step(dt, view);
+    if (rippling()) this.water.step(dt, view);
     if (t >= this.next.fish) {
       const near: { x: number; y: number; z: number; pool: number }[] = [], { grid } = this;
       tilesIn(grid, rectAt(view), (x, y) => { const o = grid.tiles[y * grid.w + x], p = o.water && project((x + 0.5) * TILE, (y + 0.5) * TILE, o.h * STEP); if (p && p.x > view.x && p.x < view.x + view.w && p.y > view.y && p.y < view.y + view.h) near.push({ ...p, z: o.h * STEP, pool: this.pools[y * grid.w + x] }); });

@@ -78,9 +78,19 @@ Land that drops away up the screen, to the north or the west, has its wall on th
 
 ## Water
 
-Marcus wants realistic water in the same palette, and to compare ways of making it (2026-12-25). There are three, and **View > Water** in the editor picks one, for the game on that computer too (`waterWay` in `river.ts`, or `?water=clear`, `puddle` or `codex`). Levels don't store which. When he has chosen, the others can go.
+Marcus wants realistic water in the same palette, and to compare ways of making it (2026-12-25). There are four, and **View > Water** in the editor picks one, for the game on that computer too (`waterWay` in `river.ts`, or `?water=pure`, `clear`, `puddle` or `codex`). Levels don't store which. When he has chosen, the others can go.
 
-### Clear water (what shows unless another is picked)
+### Pure water (what shows unless another is picked)
+
+Marcus found the clear water "a bit messy" at night and asked for "clear and pure" water, with the clear one kept to go back to (2026-12-26). Pure water is clear water with nearly everything taken away: the same depth, ripples and mirror, but its own colours in `glsl.ts` (`pure`).
+
+- **One clean colour** that deepens evenly from the shore, in two or three smooth bands. No stones, net of light, clouds, stars or strokes of wind.
+- **One family of colours:** red and blue are held down after the green, or the palette gives purple here and teal there. That was most of the mess at night.
+- **Softened reflections:** each px is the mean of six, so the dots that plants are painted with don't speckle the water. Rows sway by at most 1 px.
+- **Kept:** thin rings, the puddles' small rings in rain, floating leaves, lamps in the water, a thin wave along the shore, and a third as many drifting lights.
+- **Cost,** headless and without a graphics card, 960 × 540 in the game: 26 frames a second against 22 for clear water and 29 for the puddles' in clear weather, and 20 against 17 and 20 in heavy rain. Not measured on a Mac.
+
+### Clear water
 
 He asked for "clear, clean water, with a magical feel, reflections and realistic ripples" that adapts to the weather, and where leaves and other things can land.
 
