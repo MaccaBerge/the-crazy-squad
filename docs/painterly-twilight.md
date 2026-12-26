@@ -291,6 +291,18 @@ Left then at 512 × 512: strokes at 27 to 56 a second, a stop of about 0.1 s whe
 
 128 and 256 hold 58 to 60 in the same strokes.
 
+**A wide eraser hovering** (2026-12-26, 1440 × 870 at one px a point, 0.5×, thick forest of 512 × 512, on a computer without a graphics card and with the level behind it not drawn, so compare the numbers and don't read them as a Mac's). Ms the script works for a picture, median, and pictures a second. 128 × 128 gave about the same.
+
+| Eraser | Before | After |
+|---|---|---|
+| Things, 8 tiles | 9.5 ms, 50 | 1.2 ms, 57 |
+| Things, 50 tiles | 6.3 ms, 37 | 2.9 ms, 60 |
+| Things, 100 tiles | 10.9 ms, 12 | 4.8 ms, 59 |
+| Ground, 50 tiles | 27.6 ms, 18 | 3.5 ms, 60 |
+| Ground, 100 tiles | 352 ms, 2 | 8.2 ms, 43 |
+
+Thousands of rings and tiles were one path each time. Rings are small pictures now, kept for each plot of the level (`src/editor/plots.ts`), and tiles in a row are one shape. On a Mac: `npx electron review/mac.mjs erase` in `desktop/`. Left: rubbing out with 100 tiles draws the level anew under the brush, about 25 pictures a second here.
+
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
 | Lamps | Frames a second | Processor | Graphics card |

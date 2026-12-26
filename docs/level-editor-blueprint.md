@@ -125,6 +125,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/terrain.ts`, `links.ts` | its hills, rivers and lakes, and the stairs and bridges that join every place |
 | `src/editor/landTool.ts`, `landPanel.ts` | the Random tab: its state, its options and the pictures of the ideas |
 | `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |
+| `src/editor/plots.ts` | the same for a wide eraser that hovers, in plots of 8 × 8 tiles, so only its rim is looked at closely |
 | `src/editor/brushSize.ts` | the sizes a brush slider goes through |
 | `src/editor/plantPanel.ts` | Nature's options in the older looks, and a picked plant's |
 | `src/world/tallGrass.ts` | tall grass: where its tufts stand, how it sways and bends |

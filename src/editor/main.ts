@@ -91,7 +91,8 @@ import { sortable, sorting, type Dropped } from './sort';
 import { back, COLOURS, stepped, type FolderStep } from '../../server/folders';
 import { Heights } from './heights';
 import { Kept } from './kept';
-import { Chosen, footRings, strokeRings } from './chosen';
+import { Chosen, footRings } from './chosen';
+import { Plots, type Found } from './plots';
 import { hintHtml } from './hint';
 import { keepLately, readLately, used, type Chip } from './palette';
 import { SettingsDialog, type PageId } from './settingsDialog';
@@ -701,16 +702,33 @@ function run(art: Art) {
   /** The outline round a whole area, so what stands in it stays easy to see. */
   function border(origin: Vec, cells: readonly Cell[], line: string, fill: string, width: number) {
     const { grid: g } = doc.level, inside = new Set(cells.map((c) => c.y * g.w + c.x)), s = cam.scale, edges = new Path2D(), tiles = new Path2D();
-    const many = cells.length > 12000; // from far away only the line round them then
-    for (const c of cells) {
-      const p = project(c.x * TILE, c.y * TILE, tileAt(g, c.x, c.y)!.h * STEP), X = origin.x + p.x * s, Y = origin.y + p.y * s;
-      if (X < -TILE * s || Y < -TILE * s || X > cam.w + TILE * s || Y > cam.h) continue;
-      const at = [[0, 0], [TILE, TILE / 2], [0, TILE], [-TILE, TILE / 2]].map(([dx, dy]) => [origin.x + (p.x + dx) * s, origin.y + (p.y + dy) * s] as const);
-      if (!many || s >= 1) at.forEach(([x, y], i) => (i ? tiles.lineTo(x, y) : tiles.moveTo(x, y))), tiles.closePath();
-      [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => {
-        if (tileAt(g, c.x + dx, c.y + dy) && inside.has((c.y + dy) * g.w + c.x + dx)) return;
-        edges.moveTo(...at[i]), edges.lineTo(...at[(i + 1) % 4]);
-      });
+    // Tiles in a row at one height are one shape, and so are their sides: a path of thousands of tiles takes far longer than a frame.
+    const at = (x: number, y: number, h: number) => { const p = project(x * TILE, y * TILE, h * STEP); return [origin.x + p.x * s, origin.y + p.y * s] as const; };
+    const has = (x: number, y: number) => x >= 0 && y >= 0 && x < g.w && y < g.h && inside.has(y * g.w + x), level = (x: number, y: number, h: number) => has(x, y) && tileAt(g, x, y)!.h === h;
+    const seen = (...p: (readonly [number, number])[]) => p.some(([x]) => x >= 0) && p.some(([x]) => x <= cam.w) && p.some(([, y]) => y >= 0) && p.some(([, y]) => y <= cam.h);
+    for (const { x, y } of cells) {
+      const { h } = tileAt(g, x, y)!;
+      if (!level(x - 1, y, h)) {
+        let n = x + 1;
+        while (level(n, y, h)) n++;
+        const all = [at(x, y, h), at(n, y, h), at(n, y + 1, h), at(x, y + 1, h)];
+        if (seen(...all)) all.forEach((p, i) => (i ? tiles.lineTo(...p) : tiles.moveTo(...p))), tiles.closePath();
+      }
+      // Its four sides: along x above and below, along y left and right.
+      for (const by of [-1, 1]) {
+        if (!has(x, y + by) && !(level(x - 1, y, h) && !has(x - 1, y + by))) {
+          let n = x + 1;
+          while (level(n, y, h) && !has(n, y + by)) n++;
+          const a = at(x, y + (by > 0 ? 1 : 0), h), b = at(n, y + (by > 0 ? 1 : 0), h);
+          if (seen(a, b)) edges.moveTo(...a), edges.lineTo(...b);
+        }
+        if (!has(x + by, y) && !(level(x, y - 1, h) && !has(x + by, y - 1))) {
+          let n = y + 1;
+          while (level(x, n, h) && !has(x + by, n)) n++;
+          const a = at(x + (by > 0 ? 1 : 0), y, h), b = at(x + (by > 0 ? 1 : 0), n, h);
+          if (seen(a, b)) edges.moveTo(...a), edges.lineTo(...b);
+        }
+      }
     }
     (ctx.fillStyle = fill), ctx.fill(tiles);
     (ctx.strokeStyle = line), (ctx.lineWidth = width * cam.dpr), ctx.stroke(edges);
@@ -793,7 +811,10 @@ function run(art: Art) {
     if (!brushing()) return outline(origin, hover, v ? '#ff8d78' : '#fff', v ? '#d2452f66' : '');
     const { grid: g } = doc.level;
     if (v && v.ground.length + v.built.length) border(origin, v.ground.length ? v.ground : v.built, '#ff8d78', '#d2452f66', 1.5);
-    if (v?.things.length) ring(origin, round, v.things, RED, '#ff7a64');
+    // A great many get their rings from the plots they are in. A few get a line round each.
+    if (v && v.count > FEW) plots.draw(ctx, doc.level, v.whole, origin, partOf(origin, cam.scale, cam.w, cam.h), cam.scale, cam.dpr, '#ff7a64');
+    const them = v && v.count <= FEW ? v.whole.reduce<Thing[]>((all, p) => [...all, ...p.plain], v.things) : v?.things;
+    if (them?.length) ring(origin, round, them, RED, '#ff7a64', v!.count > FEW);
     ctx.beginPath();
     for (const at of edgeOf(o.eraser, spotAt(hover))) {
       const p = project(at.x, at.y, surfaceZ(g, at.x, at.y));
@@ -804,17 +825,17 @@ function run(art: Art) {
   }
   /** The line round each of those that are chosen. A great many get a ring at their foot instead, which is quicker to draw. */
   let lines = new Map<Thing, Outline>();
+  const plots = new Plots(), FEW = 60;
   const many = new Kept(), MANY = 1500;
-  function ring(origin: Vec, round: Round, all: readonly Thing[] | ReadonlySet<Thing> = o.group, tone: readonly [number, number, number] = GOLD, line = '#ffd75e') {
+  function ring(origin: Vec, round: Round, all: readonly Thing[] | ReadonlySet<Thing> = o.group, tone: readonly [number, number, number] = GOLD, line = '#ffd75e', feet = false) {
     const count = 'size' in all ? all.size : all.length, old = lines, { grid: g } = doc.level, s = cam.scale, part = partOf(origin, s, cam.w, cam.h);
     lines = new Map();
     if (count > MANY && painterly() && 'size' in all) {
       const near = (r: Rect) => scene().places.near(r);
       return void (many.draw(ctx, new Chosen(g, all, near, line), [all, count, doc.version], g, origin, cam, moving()) && redraw());
     }
-    const bare = count > 60 ? all : [...all].filter((t) => { const by = old.get(t) ?? new Outline(); return !(lines.set(t, by), round(by, t, tone, 0)); });
-    const path = footRings(g, bare, part, -origin.x, -origin.y, s);
-    if (path) strokeRings(ctx, path, line, cam.dpr);
+    const bare = feet || count > FEW ? all : [...all].filter((t) => { const by = old.get(t) ?? new Outline(); return !(lines.set(t, by), round(by, t, tone, 0)); });
+    footRings(ctx, g, bare, part, { left: -origin.x, top: -origin.y, scale: s, dpr: cam.dpr }, line);
   }
   function square(origin: Vec, a: Vec, b: Vec) {
     const s = cam.scale;
@@ -1017,11 +1038,11 @@ function run(art: Art) {
   let touching = false; // a finger is no fine point
   /** The thing a click here would pick, take away or answer with. */
   function target(): Thing | undefined {
-    if (!mouse || moving() || o.side === 'level' || drag || carry || space || nature() || random() || o.copying.stamp && o.mode === 'select') return;
+    if (!mouse || moving() || o.side === 'level' || drag || carry || space || nature() || random() || (o.mode === 'erase' && brushing()) || o.copying.stamp && o.mode === 'select') return;
     const t = gripped(mouse) ? undefined : aimed();
     if (!t) return;
     if (o.aim) return hover && o.aim.what !== 'walk' && o.aim.what !== 'from' && !cant(hover) ? t : undefined;
-    if (o.mode === 'erase') return !brushing() && canErase(t) && wants(o.eraser, kindOf(t)) ? t : undefined;
+    if (o.mode === 'erase') return canErase(t) && wants(o.eraser, kindOf(t)) ? t : undefined;
     return o.mode === 'select' || setter(t) === o.mode || own(t) ? t : undefined;
   }
   /** The thing under the pointer, for a question the Story or the Enemies tool asked. */
@@ -1047,12 +1068,19 @@ function run(art: Art) {
     }
     return v.things.length + v.built.length + v.ground.length ? v : undefined;
   }
-  let foreseen: { key: string; v?: Taken } | undefined;
+  let foreseen: { key: string; v?: Soon } | undefined;
+  /** What a click here would take. `whole`: plots of which all goes, beside the rest. `count`: how many things that is. */
+  type Soon = Taken & Pick<Found, 'whole' | 'count'>;
+  function soon(at: Vec): Soon | undefined {
+    if (!brushing() || !painterly()) { const v = going([at]); return v && { ...v, whole: [], count: v.things.length }; }
+    const { whole, rest, count } = plots.find(doc.level, o.eraser, at, (r) => scene().places.near(r), doc.version, (v) => doc.since(v));
+    return count + rest.built.length + rest.ground.length ? { ...rest, whole, count } : undefined;
+  }
   /** What a click would take now. Worked out again only when the pointer, the eraser or the level is another. */
-  function goingNow(): Taken | undefined {
+  function goingNow(): Soon | undefined {
     if (!mouse || !hover) return;
     const e = o.eraser, at = spotAt(hover), key = [nameNow(), at.x, at.y, mouse.x, mouse.y, e.size, e.shape, e.what, ...e.only].join();
-    if (foreseen?.key !== key) foreseen = { key, v: going([at]) };
+    if (foreseen?.key !== key) foreseen = { key, v: soon(at) };
     return foreseen.v;
   }
   function erase(spots: Vec[]) {

@@ -29,7 +29,7 @@ export function without(things: Thing[], gone: ReadonlySet<Thing>): Thing[] {
 }
 
 /** What is wide is on its own tile too, though nothing of it may stand there. */
-const tilesOf = (t: Thing): [number, number][] => (isWide(t.kind) ? [[t.x, t.y], ...footprint(t)] : footprint(t));
+export const tilesOf = (t: Thing): [number, number][] => (isWide(t.kind) ? [[t.x, t.y], ...footprint(t)] : footprint(t));
 const keyOf = (x: number, y: number) => (y + 4096) * 65536 + x + 4096;
 
 /** Things by the tiles they are on, for when a great many are tried out. */
