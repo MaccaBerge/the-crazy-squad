@@ -175,8 +175,9 @@ The editor draws with canvas 2D rather than Phaser: it needs no physics or weath
 - **The page decides what is in the menus** at the top of the screen (`appMenu.ts`), so they change with an ordinary update, show the shortcuts each person chose, and have ticks for how things are now. The app only knows the Mac's own items (such as Copy and Quit) and its own three: the shared folder, changing it, and looking for updates.
 - **The page hears a key before the menus do.** The menus get what it leaves, so ⌘Z in a text field undoes the words. Keys without ⌘ are only shown there. `[` and `]` are left out, because the Mac would show other keys on a Norwegian keyboard.
 - **The app is not signed by Apple.** It has a local signature only, so the first open on a Mac goes through System Settings, Privacy & Security, Open Anyway.
+- **One link always has the newest app:** `/app` on the shared project's service (`server/pages.ts`), with the steps to install it. The invite page leads there too, and so does "Get the new app" in the editor.
 
-GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the game in it before handing it over. Build it yourself on a Mac with `npm ci && npm run dist` in `desktop/`.
+GitHub builds it (`.github/workflows/mac-app.yml`) and opens the editor and the game in it before handing it over. When a change to `desktop/` reaches main, it also puts the app on the `editor` release, where the link finds it. GitHub sometimes has no Mac free: the run then fails after 15 minutes, the link keeps the app before it, and the run has to be started again. Build it yourself on a Mac with `npm ci && npm run dist` in `desktop/`.
 
 ### Updates
 

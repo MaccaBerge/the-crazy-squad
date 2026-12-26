@@ -10,8 +10,8 @@ import { promisify } from 'node:util';
 import { gunzip, gzipSync } from 'node:zlib';
 import { readIf, writeSafely } from './files.mjs';
 
-/** What this app offers the page (preload.cjs). Raise it when a new site can't run in the apps already out there,
- * and put the new app on the `editor` release: the page then sends people there. */
+/** What this app offers the page (preload.cjs). Raise it when a new site can't run in the apps already out there: the page then
+ * sends people to the newest app, which mac-app.yml has put on the `editor` release. */
 export const APP = 1;
 export const RELEASE = 'https://github.com/MaccaBerge/the-crazy-squad/releases';
 const TRIES = 2; // starts that may end before the editor is up: someone can quit at once

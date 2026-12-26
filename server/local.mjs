@@ -3,7 +3,7 @@
 
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
-import { joinPage } from './joinPage.ts';
+import { page } from './pages.ts';
 import { Project } from './project.ts';
 
 export function database(file = ':memory:') {
@@ -30,7 +30,7 @@ if (process.argv[1] === import.meta.filename) {
     const parts = [];
     for await (const p of req) parts.push(p);
     const url = `http://localhost:${port}${req.url}`, ask = new Request(url, { method: req.method, headers: req.headers.authorization ? { Authorization: req.headers.authorization } : {}, ...(parts.length ? { body: Buffer.concat(parts) } : {}) });
-    const answer = req.method === 'GET' && new URL(url).pathname === '/join' ? await joinPage() : await project.handle(ask);
+    const answer = (req.method === 'GET' && await page(new URL(url).pathname)) || await project.handle(ask);
     res.writeHead(answer.status, Object.fromEntries(answer.headers)).end(Buffer.from(await answer.arrayBuffer()));
   }).listen(port, '127.0.0.1', () => console.log(`The shared project is at http://localhost:${port}`));
 }

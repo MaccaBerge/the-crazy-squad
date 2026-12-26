@@ -1,7 +1,7 @@
 // The service on Cloudflare: one Durable Object holds the whole project, so changes are taken one at a time.
 
 import { DurableObject } from 'cloudflare:workers';
-import { joinPage } from './joinPage.ts';
+import { page } from './pages.ts';
 import { Project } from './project.ts';
 
 interface Env { PROJECT: { getByName(name: string): { fetch(req: Request): Promise<Response> } }; ADMIN_GITHUB_ID: string; GITHUB_APP_ID: string }
@@ -20,8 +20,7 @@ export class SharedProject extends DurableObject<Env> {
 }
 
 export default {
-  fetch(req: Request, env: Env) {
-    const { pathname } = new URL(req.url);
-    return req.method === 'GET' && pathname === '/join' ? joinPage() : env.PROJECT.getByName('crazy-squad').fetch(req);
+  async fetch(req: Request, env: Env) {
+    return (req.method === 'GET' && await page(new URL(req.url).pathname)) || env.PROJECT.getByName('crazy-squad').fetch(req);
   },
 };
