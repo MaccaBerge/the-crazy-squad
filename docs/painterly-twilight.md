@@ -86,7 +86,8 @@ Marcus found the clear water "a bit messy" at night and asked for "clear and pur
 
 - **A deep, clean blue** that lightens evenly to the shore. It takes the brightness of the hour but little of its tint, which would muddy it. No stones and no net of light.
 - **It isn't held to the 64 colours.** Its shades lie between them, because steps showed as patches and hard bands. Everything else still goes to the nearest of the 64. The shader leaves a mark in the lowest bits of the colour (`SMOOTH`, `LEFT`), and `squad64` lets what has it through, in the game and the editor alike.
-- **Reflections are the main thing:** whole trees as dark, soft shapes with a little of their own colour. Each px is a mean of nine, so the dots that plants are painted with don't speckle the water. Rows sway by at most 1 px.
+- **Reflections are the main thing:** whole trees in their own colours and light, a little darker than what stands on the shore. They were dark shapes at first, and Marcus saw "just shadows, not reflections". Each px is a mean of nine that leans on its middle, so leaves and bark can be made out but the dots that plants are painted with don't speckle the water.
+- **The water is never brighter than the land around it.** Otherwise whatever it mirrors looks like a shadow. Lamps and moonlight brighten the water and its reflections alike. Rows sway by at most 1 px.
 - **A few long, thin lines of light** that drift slowly, and a pale sheen of sky. Both stay faint.
 - **Rain** makes it paler and the reflections fainter, with the puddles' small rings.
 - **Kept:** thin rings, floating leaves, lamps, lit windows and fireflies in the water, and a third as many drifting lights.

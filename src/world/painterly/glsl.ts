@@ -293,13 +293,13 @@ void main() {
       if (abs(seen.a * 255.0 - 1.0 - z) > 1.5) seen = vec4(0.0);
       if (pure && depth > 0.0) { // softened inside and at its edges: alpha is then how much of a reflection there is
         vec2 e = uMirrorPart.xy / uView.zw, p = vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y);
-        float own = seen.a > 0.0 ? 1.0 : 0.0, n = own * 3.0;
+        float own = seen.a > 0.0 ? 1.0 : 0.0, n = own * 5.0;
         vec3 sum = seen.rgb * n;
         for (int i = 0; i < 8; i++) {
           if (i == 4 && n == 0.0) break; // open water, nothing near to mirror
           float turn = float(i) * 1.5708 + (i < 4 ? 1.185 : 0.4);
           vec4 more = texture2D(uMirror, p + vec2(cos(turn), sin(turn)) * e * (i < 4 ? 1.9 : 1.1));
-          if (abs(more.a * 255.0 - 1.0 - z) < 1.5) sum += more.rgb, n += 1.0;
+          if (abs(more.a * 255.0 - 1.0 - z) < 1.5) sum += more.rgb * (i < 4 ? 0.5 : 1.0), n += i < 4 ? 0.5 : 1.0;
         }
         bool bright = own > 0.0 && seen.r > 0.968 && seen.g > 0.549 && seen.r - seen.b > 0.42; // windows, flames and fireflies stay sharp
         if (!bright && n > 0.0) seen = vec4(sum / n, n / 11.0);
@@ -379,15 +379,16 @@ void main() {
       // Pure water: a deep, clean blue that lightens to the shore, long soft reflections, a pale sheen of sky and a few thin lines of light.
       vec3 day = (opened(vec3(110.0)) * gain + uLift) / 110.0;
       day = mix(day, vec3(dot(day, vec3(0.25, 0.4, 0.35))), 0.7) * mix(1.0, dim, 0.25) + 0.1 * uDark; // the light of the hour, but hardly its tint: that would muddy the blue
-      vec3 pool = mix(vec3(62.0, 158.0, 184.0), vec3(18.0, 82.0, 138.0), pow(smoothstep(0.0, 42.0, depth), 0.7)) * day;
-      pool += max(vec3(0.0), lit - (opened(o) * gain + uLift)) * 0.45;
+      vec3 pool = mix(vec3(50.0, 132.0, 160.0), vec3(15.0, 68.0, 120.0), pow(smoothstep(0.0, 42.0, depth), 0.7)) * day;
+      vec3 shone = 1.0 + max(vec3(0.0), lit - (opened(o) * gain + uLift)) / 170.0; // lamps and moonlight here
+      pool *= shone;
       float sheen = smoothstep(0.4, 0.95, soft((at + vec2(uTime * 1.6 * uWaves.z, 0.0)) * vec2(0.008, 0.03)));
-      pool = mix(pool, uSkyPale * 0.6 + vec3(96.0, 150.0, 178.0) * day * 0.5, 0.28 * sheen + 0.16 * uRain.x);
+      pool = mix(pool, uSkyPale * 0.6 + vec3(66.0, 104.0, 124.0) * day * 0.5, 0.28 * sheen + 0.16 * uRain.x);
       if (seen.a > 0.0) {
         vec3 s = seen.rgb * 255.0;
         bool shining = s.r > 247.0 && s.g > 140.0 && s.r - s.b > 107.0;
         if (shining) pool = mix(pool, mix(s * uStand.rgb, s, uRaise.a), 0.85);
-        else pool = mix(pool, pool * vec3(0.2, 0.3, 0.4) + opened(s) / 255.0 * uStand.rgb * vec3(62.0, 54.0, 56.0), 0.94 * seen.a * (1.0 - 0.35 * uRain.x));
+        else pool = mix(pool, pool * vec3(0.12, 0.2, 0.26) + (opened(s) / 255.0 * uStand.rgb * vec3(196.0, 184.0, 188.0) + uRaise.rgb * 0.3) * shone, 0.86 * seen.a * (1.0 - 0.35 * uRain.x));
       }
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.7, glint.a));
       // Long, thin lines of light, one in some of the rows. They bend a little, drift slowly, and come and go.
