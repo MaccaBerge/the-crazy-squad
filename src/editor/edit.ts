@@ -202,11 +202,17 @@ function blockedInside(l: Level, thing: Thing, moving?: Thing): string | undefin
   if (hangs(thing.kind) && !hangsOn(l, thing.x, thing.y, !!thing.flip)) return 'Goes on a wall';
   if (l.things.some((o) => clash(o) && footprint(o).some(([a, b]) => cells.some(([x, y]) => a === x && b === y)))) return 'Something is already here';
 }
-/** Which way a thing faces here: furniture turns its back to the wall beside it. In a corner or out on the floor it stays as it was. */
-export function facing(l: Level, kind: Placeable, x: number, y: number, was = false): boolean {
-  if (!l.room || !furnitureBack(kind)) return was;
+/** What has two sides to choose between, by Flip or Turn. */
+export const canFlip = (k: string) => isPlant(k) || k === 'gate' || furnitureBack(k) || (isFlora(k) && flora(k).card?.mirror !== false);
+/**
+ * Which way a thing faces here: furniture turns its back to the wall beside it. In a corner or out on the floor it stays as it was.
+ * `flipped`: the builder wants the other way, which furniture only gets where it fits.
+ */
+export function facing(l: Level, kind: Placeable, x: number, y: number, was = false, flipped = false): boolean {
+  if (!l.room || !furnitureBack(kind)) return was !== (flipped && canFlip(kind));
   const way = turned(l.grid, kind, x, y) ?? was, fits = (flip: boolean) => !blockedInside({ ...l, things: [] }, { kind: kind as ThingKind, x, y, flip });
-  return fits(way) || !fits(!way) ? way : !way;
+  const best = fits(way) || !fits(!way) ? way : !way;
+  return flipped && fits(!best) ? !best : best;
 }
 
 /** Things off the grid may stand as close together as this, in world px. */
@@ -236,16 +242,17 @@ function within(home: Thing, t: Thing) {
 
 /**
  * Why something can't stand here, or undefined if it can. `moving`: the thing being moved, which is not in its own way.
- * `off`: how far from the middle of the tile, for what can stand off the grid.
+ * `off`: how far from the middle of the tile, for what can stand off the grid. `flipped`: as in `facing`.
  */
-export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?: Thing, off = moving ? offOf(moving) : { x: 0, y: 0 }): string | undefined {
+export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?: Thing, off = moving ? offOf(moving) : { x: 0, y: 0 }, flipped = false): string | undefined {
   const g = l.grid, t = tileAt(g, x, y);
   if (!t) return 'Outside the level';
-  if (l.room) return kind === 'stairs' || kind === 'bridge' ? 'Not inside a building' : blockedInside(l, { kind, x, y, flip: facing(l, kind, x, y, moving?.flip) }, moving);
+  const flip = facing(l, kind, x, y, moving?.flip, flipped);
+  if (l.room) return kind === 'stairs' || kind === 'bridge' ? 'Not inside a building' : blockedInside(l, { kind, x, y, flip }, moving);
   const near = about(l.things, x, y), taken = () => near.some((o) => !isThin(o.kind) && !isDetail(o.kind) && footprint(o).some(([a, b]) => a === x && b === y)) ? 'Something is already here' : undefined;
   if (kind === 'bridge') return t.water ? taken() : 'Bridges go on water';
   if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken() ? undefined : 'Stairs go at the foot of a one-step cliff';
-  const thing: Thing = { kind, x, y, ...(moving?.flip ? { flip: true } : {}) }, afloat = floats(kind);
+  const thing: Thing = { kind, x, y, ...(flip ? { flip } : {}) }, afloat = floats(kind);
   stand(thing, off);
   if (kind === 'crossing' && !t.water) return 'Ice paths go on water';
   if (kind !== 'crossing' && !isAir(kind) && !isSound(kind)) for (const [a, b] of footprint(thing)) {
@@ -282,14 +289,14 @@ function makeRoom(l: Level, t: Thing) {
 }
 
 /** Puts something in the level, `off` the middle of its tile if it can be. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */
-export function place(l: Level, kind: Placeable, x: number, y: number, off = { x: 0, y: 0 }): Thing | true | undefined {
+export function place(l: Level, kind: Placeable, x: number, y: number, off = { x: 0, y: 0 }, flipped = false): Thing | true | undefined {
   const old = ONLY_ONE.includes(kind) ? l.things.find((t) => t.kind === kind) : undefined;
-  if (blocked(l, kind, x, y, old, off)) return;
+  if (blocked(l, kind, x, y, old, off, flipped)) return;
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
   if (kind === 'stairs') return (l.grid.tiles[i] = { ...makeTile(t.h, stairsAt(l.grid, x, y)!)!, ...lying(t) }), true;
   if (kind === 'bridge') return (l.grid.tiles[i] = makeTile(t.h, '=')!), true;
   if (old) l.things.splice(l.things.indexOf(old), 1);
-  const thing = dress(l.things, { kind, x, y, ...(facing(l, kind, x, y, old?.flip) ? { flip: true } : {}) });
+  const thing = dress(l.things, { kind, x, y, ...(facing(l, kind, x, y, old?.flip, flipped) ? { flip: true } : {}) });
   if (kind === 'hidden') thing.secret = { as: blendIn(l, x, y), ...(l.things.some((t) => t.kind === 'hidden' && t.secret?.plain && Math.abs(t.x - x) + Math.abs(t.y - y) === 1) ? { plain: true } : {}) };
   if (kind === 'gate' && l.things.some((t) => t.kind === 'gate' && t.flip && Math.abs(t.x - x) + Math.abs(t.y - y) === 1)) thing.flip = true; // a wide gate faces one way
   stand(thing, off);

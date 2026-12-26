@@ -32,6 +32,7 @@ test('the hint says what a click places, with its keys apart', () => {
   expect(said({ loose: true, on: false, key: 'N' })).toEqual([{ key: 'N', text: 'turns snap on' }, { key: '⇧', text: 'snaps this one' }]);
   expect(said({ loose: true, on: true, key: '' })).toEqual([{ key: '⇧', text: 'places it freely' }]);
   expect(said({ loose: false, on: true, key: 'N' })).toEqual([{ text: 'Always on the grid' }]);
+  expect(parts(hintOf('build', false, 'painterly', '', 'Tent', undefined, 'R'))[1]).toEqual({ key: 'R', text: 'flips it' });
   expect(parts('⇧ drag copies|Enter: plants it|Drag to paint')).toEqual([{ key: '⇧ drag', text: 'copies' }, { key: 'Enter', text: 'plants it' }, { text: 'Drag to paint' }]);
   expect(hintHtml('<b>')).toBe('<span>&#60;b&#62;</span>');
 });

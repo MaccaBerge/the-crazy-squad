@@ -19,7 +19,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
-| Bottom right | Snap to grid, zoom, Fit, and View (the level map, the grid, the light, and what to draw over the level) |
+| Bottom right | Flip (while placing), Snap to grid, zoom, Fit, and View (the level map, the grid, the light, and what to draw over the level) |
 
 | Tool | Holds |
 |---|---|
@@ -417,6 +417,7 @@ A brush that plants a mix, for a forest in one stroke. Pick a mix, drag, then ch
 - **Plants stand off the middle of their tiles**, so a forest shows no rows. The brush does it by itself, up to 7 px and 4 for a tree. One put down by hand stands where the pointer is. Two buttons take every plant in a level off the grid, or back on it.
 - **What is worked on can be seen.** Light, air and the effects of an asset show while it is in the hand. Light and air in the hand or picked are at least as strong as at dusk, whatever the hour and weather, and the Effects tool always shows the level with its light. Once let go, it is as in the game.
 - **Off the grid is the usual way to place.** Plants, light, mist, sounds, lamps, cabins, treats, chests and puzzles stand exactly where the pointer is, unless **Snap to grid** is on: the button with the magnet at the bottom right, or N. Then they go to the middle of tiles, placed or dragged, and the tile lights up. Shift does the opposite of the button for as long as it is held (when dragging: press first, then hold it). The choice stays on each computer. View's Tile grid only draws the lines. Placed freely, no tile lights up under them, only when they can't go there. The arrow keys move the picked one a px at a time. They may share a tile when they stand apart, except those the game knows by their tile (treats, chests, puzzles). Stairs, bridges, gates, ice paths, hidden paths, cracked walls, markers, enemies and furniture stay on the grid.
+- **What is on its way can be flipped**: R, or the Flip button at the bottom right, which is there while something with two sides is in the hand. It shows flipped at once, and the next ones go down the same way until something else is taken in the hand. R also flips what is being dragged and a copy in the hand. Furniture turns only where it fits, and what an asset's card says may not be flipped is left alone. The rule is `canFlip` and `facing` in `edit.ts`.
 - **The check of the way still walks tile by tile.** With trunks between tiles it may call a tight way closed, but it never shows one the game doesn't have.
 - **It still belongs to one tile.** A tree moves less than a bush, so there is always room to walk between two tiles side by side. Two trees corner to corner can lean together and close the gap: Checks shows that, and neither the brush nor the button does it where a way needs the gap.
 - **Wild plants** are the ones that grow by themselves and follow the land. In the twilight look they stand off the grid too. How much grows by water, cliffs, paths and elsewhere can be set, and which kinds. Keep these turns them into ordinary plants.

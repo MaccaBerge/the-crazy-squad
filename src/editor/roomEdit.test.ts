@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { newLevel, readLevel, writeLevel, type Level, type Thing } from '../world/levelFile';
 import { hasFloor, newRoom } from '../world/rooms';
 import { LevelDoc } from './document';
-import { blocked, canErase, copyNear, nearestStand, paintFloor, place, shift, turn } from './edit';
+import { blocked, canErase, copyNear, facing, nearestStand, paintFloor, place, shift, turn } from './edit';
 import { needs, wrongSpot } from './enemyTool';
 import { inCategory, offered, PLACEABLE } from './tools';
 
@@ -73,6 +73,12 @@ test('furniture turns its back to the wall it comes to', () => {
   shift(l, shelf, 9, 6);
   expect(shelf.flip).toBe(true);
   expect(turn(l, shelf)).toBe(false); // there is no wall on that side
+});
+
+test('furniture flipped in the hand goes down the other way, where that fits', () => {
+  const way = (x: number, y: number, flipped: boolean) => !!(place(l, 'window', x, y, undefined, flipped) as Thing).flip;
+  expect([way(6, 8, true), way(9, 6, true)]).toEqual([false, true]); // each has only one wall
+  expect([true, false].map((f) => facing(l, 'bed', 9, 9, false, f))).toEqual([true, false]);
 });
 
 test('there is one doormat: it moves, and can not be erased', () => {

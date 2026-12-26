@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { tileAt } from '../world/iso';
 import { newLevel, type Level } from '../world/levelFile';
 import { pieceNow, tileTop } from '../world/tileLook';
-import { blocked, brush, canErase, clearBuilt, copyNear, handPiece, nearestStand, paint, place, remove, sameGround, setHeights, stairsAt, thingAt } from './edit';
+import { blocked, brush, canErase, canFlip, clearBuilt, copyNear, handPiece, nearestStand, paint, place, remove, sameGround, setHeights, stairsAt, thingAt } from './edit';
 
 let l: Level; // 16 × 16 grass, the squad starts at 8,8
 beforeEach(() => { l = newLevel('x', 16); });
@@ -155,4 +155,10 @@ test('a sound can be placed over water and stays when the ground under it is rep
   expect(place(l, 'sound-river', 3, 3)).toBeUndefined(); // the same one, on the same spot
   paint(l, [{ x: 3, y: 3 }], 'grass', 'auto');
   expect(l.things.some((t) => t.kind === 'sound-river')).toBe(true);
+});
+
+test('what is flipped in the hand goes down the other way round, if it has two sides', () => {
+  const put = (kind: Parameters<typeof place>[1], x: number, flipped: boolean) => (place(l, kind, x, 2, undefined, flipped) as { flip?: boolean }).flip;
+  expect([put('twilight-spruce', 2, true), put('twilight-spruce', 4, false), put('gate', 6, true), put('treat', 10, true)]).toEqual([true, undefined, true, undefined]);
+  expect((['spruce', 'twilight-fallen-log', 'treat', 'stairs', 'lantern'] as const).map(canFlip)).toEqual([true, true, false, false, false]);
 });

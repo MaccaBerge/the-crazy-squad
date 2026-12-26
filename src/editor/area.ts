@@ -3,15 +3,14 @@
 
 import { readTurn } from '../world/painterly/turn';
 import { isHole, tileAt, type IsoGrid } from '../world/iso';
-import { footprint, isPlant, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
+import { footprint, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { relink } from '../world/story';
 import { isAir } from '../world/painterly/air';
-import { isFlora } from '../world/painterly/pack';
 import { about, Nearby } from './nearby';
 import type { Piece } from '../world/tileLook';
 import { offOf } from '../world/offGrid';
-import { blocked, makesRoom, ONLY_ONE, tidyStairs, type Cell } from './edit';
+import { blocked, canFlip, makesRoom, ONLY_ONE, tidyStairs, type Cell } from './edit';
 
 /** Tiles from (x, y), `w` by `h` of them. */
 export interface Area { x: number; y: number; w: number; h: number }
@@ -62,7 +61,7 @@ export function mirrored(s: Stamp): Stamp {
     if (dy) t.dx = dy;
     if (t.plant?.x || t.plant?.y) t.plant = writePlant({ ...t.plant, x: t.plant.y, y: t.plant.x });
     relink(t, (id) => id, swap);
-    if (isPlant(t.kind) || isFlora(t.kind) || t.kind === 'gate' || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; if (t.turn) t.turn = readTurn(-t.turn); }
+    if (canFlip(t.kind) || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; if (t.turn) t.turn = readTurn(-t.turn); }
   }
   return { ...s, grid, things };
 }
