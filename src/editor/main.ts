@@ -85,7 +85,7 @@ import { CATALOGUE, hintOf, homeOf, inCategory, nameIn, nameFor, offered, placea
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey, type Row } from './chrome';
 import { clicked, type Choice, type Held } from './listChoice';
-import { FOLDER, inOrder, INKS, levelList, levelMenu, menuFoot, sharePanel, sorted, type LevelRow, type MenuShows } from './levelMenu';
+import { FOLDER, inOrder, INKS, levelList, levelMenu, menuFoot, sharePanel, shutKey, sorted, withEpisodes, type EpisodeRow, type LevelRow, type MenuShows } from './levelMenu';
 import { glimpse } from './miniature';
 import { sortable, sorting, type Dropped } from './sort';
 import { back, COLOURS, stepped, type FolderStep } from '../../server/folders';
@@ -112,6 +112,8 @@ import { appMenu } from './appMenu';
 import { enlarge, SIDES as EDGES, type Side as Edge } from './enlarge';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 import { esc } from './html';
+import { PlanDoor } from '../plan/door';
+import * as ask from '../plan/ask';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -161,11 +163,27 @@ function run(art: Art) {
   /** A number on a button at the top: something waits there. */
   function badge(id: string, n: number, what: string) { const b = $(id).querySelector<HTMLElement>('.badge')!; (b.hidden = !n), (b.textContent = `${n}`), b.setAttribute('aria-label', what); }
   function newArt() { const n = library.inbox.length; badge('libbtn', n, n === 1 ? '1 new picture' : `${n} new pictures`); }
+  // ---------- the game plan ----------
+  let idsKept = false; // the ids of the levels are saved, so the plan finds them again next time
+  const plan = new PlanDoor({
+    root: $<HTMLDialogElement>('gameplan'), art, me: () => shared.me?.name ?? 'You', ask: () => (shared.signedIn ? <T,>(method: string, path: string, body?: object) => shared.do<T>(method, path, body) : undefined),
+    levels: () => { const aside = new Set(folders.now.list.filter((f) => plan.shelf.now.aside.includes(f.id)).flatMap((f) => f.levels)); return rowsNow().map((r) => { const word = r.shared ? wordFor(shared.listed(r.i)) : 'Building'; return { id: r.id, name: r.name, word: word === 'Building' && GAME_LEVELS.includes(slug(r.name)) ? 'In the game' : word, by: r.by, at: r.at, aside: aside.has(r.id) }; }); },
+    level(id) { const i = indexOf(id); return i < 0 ? undefined : { level: levels[i], ...(i === open ? { version: doc.version } : {}) }; },
+    open(id) { const i = indexOf(id); if (i >= 0 && i !== open) show(i); },
+    make(name, size) { const id = idOf(newLevelAt(newPainterly(name.slice(0, 40), size), true)); keep(), sendSoon(), menusSoon(); return id; },
+    changed(here) { if (here && !idsKept) (idsKept = true), keep(); if (here) sendSoon(); if (!plan.isOpen) drawPops(); },
+    closed() { menusSoon(), view.focus(), redraw(); },
+  }), planSide = document.createElement('div');
+  planSide.className = 'gpside';
+  function openPlan() { if (drag) cancel(); typed(), closePops(), quiet(), void plan.open().then(menusSoon, console.error); }
+  $('planbtn').onclick = openPlan;
+  /** What is planned for the open level stands in Level settings. It is the same element each time, so what is being written in it stays. */
+  function showPlanned() { const at = $('side').querySelector('#planned'); if (at) at.append(planSide), void plan.beside(planSide, idOf(open)).catch(console.error); }
   function openArt(id?: string) { if (drag) cancel(); typed(), closePops(), artBox.show(id); }
   $('libbtn').onclick = () => openArt();
   // Art dropped anywhere on the editor goes to the inbox.
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
-  addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing) typed(), closePops(), void artBox.bring(files); });
+  addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing && !plan.isOpen) typed(), closePops(), void artBox.bring(files); });
 
   const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), showPanel(), sayHint(false), redraw());
   /** Several things are only chosen in Select, and while they are there. */
@@ -177,7 +195,7 @@ function run(art: Art) {
     const { things } = doc.level;
     o.group = new Set(things.length === was.length && on.every((i) => i >= 0 && things[i].kind === was[i].kind) ? on.map((i) => things[i]) : []);
   }
-  const showPanel = () => { panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : ''); if (random()) hangIdeas(); };
+  const showPanel = () => { panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : ''), showPlanned(); if (random()) hangIdeas(); };
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
   const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
 
@@ -209,7 +227,7 @@ function run(art: Art) {
   let joinable = false; // there is a shared project to be in
   let newer: AppNow = {}; // what there is to say about the app, in Settings
   const shelf: Shelf = {
-    tags, idOf, folders, open: () => open, busy: () => !!drag || sorting() || !!playing || doc.busy,
+    tags, idOf, folders, plan: plan.shelf, planFiles: (p, ask) => plan.files.send(p, ask), open: () => open, busy: () => !!drag || sorting() || !!playing || doc.busy,
     read: (i) => ({ name: levels[i].name, text: JSON.stringify(writeLevel(levels[i])) }),
     async readSlowly(i) {
       const l = levels[i], big = l.grid.w * l.grid.h > AT_ONCE;
@@ -228,7 +246,7 @@ function run(art: Art) {
       levels.splice(i, 1), tags.splice(i, 1), ids.splice(i, 1);
       if (i === open) show(Math.max(0, i - 1)); else if (i < open) open--;
     },
-    changed() { keep(), holdOff(), projectBox.refresh(), drawPops(), menusSoon(); },
+    changed() { keep(), holdOff(), projectBox.refresh(), drawPops(), menusSoon(); if (plan.isOpen) plan.refresh(); },
   };
   const shared = new Shared(link!, shelf, {
     mine: library.mine, rev: (id) => library.cardOf(id)?.rev ?? 0, take: (id, text, png) => library.take(id, text, png),
@@ -1837,15 +1855,21 @@ function run(art: Art) {
   // ---------- levels ----------
   const title = () => { $('lvlname').textContent = doc.whole.name; document.title = `${doc.whole.name} · Crazy Squad level editor`; };
   /** `naming`: the level or folder that gets a name. `sizing`: the folder a new level is for. `undoing`: takes back what was just tidied. */
-  let sizing: string | undefined, naming: string | undefined, said = '', query = '', undoing: FolderStep[] | undefined;
+  let sizing: string | undefined, naming: string | undefined, said = '', query = '', undoing: (() => void) | undefined;
   let picks: Choice | undefined; // the levels that are chosen, by id, while several can be
   const unfolded = new Set<string>(), SHUT_KEY = 'crazy-squad/editor-folders', shut = new Set<string>(JSON.parse(localStorage.getItem(SHUT_KEY) ?? '[]')); // each person folds as they like
   const rowsNow = () => levels.map((l, i): LevelRow => {
     const t = shared.signedIn && !!tags[i], on = t ? shared.listed(i) : undefined, waits = t && shared.waitsFor(i);
     return { i, id: idOf(i), name: l.name, shared: t, word: !t ? '' : waits ? `Waits for ${waits}` : on?.editing ? `${on.editing} is in it` : wordFor(on), by: on?.by, at: on?.at };
   });
-  const menuNow = (): MenuShows => ({
-    rows: rowsNow(), folders: folders.now, shut, query, now: Date.now(), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, naming, sizing, picks: picks?.chosen, said, undo: !!undoing,
+  /** The episodes of the game plan, as folders in the menu. */
+  function episodesNow() {
+    const now = plan.shelf.now, here = new Set(levels.map((_, i) => idOf(i)));
+    return new Map(now.eps.map((e): [string, EpisodeRow] => { const all = e.items.filter((k) => k.t === 'level'), tag = ask.epNo(now, e); return [e.id, { id: e.id, name: e.name, ink: e.c, tag, of: all.length, levels: new Map(all.flatMap((k, i) => (k.lv && here.has(k.lv) ? [[k.lv, `${tag}.${i + 1}`]] : []))) }]; }));
+  }
+  const foldersNow = () => withEpisodes(folders.now, episodesNow().values());
+  const menuNow = (episodes = episodesNow()): MenuShows => ({
+    rows: rowsNow(), episodes, folders: withEpisodes(folders.now, episodes.values()), shut, query, now: Date.now(), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, naming, sizing, picks: picks?.chosen, said, undo: !!undoing,
     inGame: GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)), // the others are in the list already
     away: shared.signedIn ? shared.list.filter((l) => l.away) : [], mayBring: !!shared.me?.access.away, unread: shared.unread, lost: store.lost.map((l) => ({ name: l.name, when: l.at ? new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '' })), unfolded,
   });
@@ -1887,7 +1911,7 @@ function run(art: Art) {
     let at = folders.now;
     const undo: FolderStep[] = [];
     for (const s of steps) undo.unshift(...back(at, s)), (at = stepped(at, [s]));
-    folders.take(...steps), (said = text), (undoing = undo), keep(), sendSoon(), menu();
+    folders.take(...steps), (said = text), (undoing = () => { folders.take(...undo), keep(), sendSoon(); }), keep(), sendSoon(), menu();
   }
   function shutNow() { localStorage.setItem(SHUT_KEY, JSON.stringify([...shut])); }
   const folderOf = (id: string) => folders.now.list.find((f) => f.id === id), nameAt = (id: string) => levels[levels.findIndex((_, i) => idOf(i) === id)]?.name ?? '';
@@ -1900,6 +1924,22 @@ function run(art: Art) {
   }
   /** Puts levels in a folder ('': in none), beside another one there or last. They stay in the order they had. */
   function putIn(all: readonly string[], folder: string, { by, after }: Dropped = {}) {
+    const now = plan.shelf.now, inPlan = all.filter((id) => ask.planned(now, id));
+    if (now.eps.some((e) => e.id === folder)) return planIn(all, folder, by, after);
+    // Out of the plan it goes where it was dropped. The plan and the folders are taken back together.
+    if (inPlan.length) plan.change('move', () => { for (const id of inPlan) ask.unplan(plan.shelf.now, id); });
+    putInFolder(all, folder, { by, after });
+    const back = undoing;
+    if (inPlan.length) (said = `${saying(all)} ${folder ? `in ${folderOf(folder)!.name}` : 'not in the plan now'}.`), (undoing = () => { plan.undo(); if (back) back(); }), menu();
+  }
+  /** Puts levels in an episode of the game plan. */
+  function planIn(all: readonly string[], episode: string, by?: string, after = false) {
+    if (by && all.includes(by)) return;
+    plan.change('move', () => { for (const id of after ? [...all].reverse() : all) ask.putLevel(plan.shelf.now, id, nameAt(id), episode, by, after); });
+    const now = plan.shelf.now;
+    shut.delete(episode), shutNow(), (said = all.length === 1 ? `“${nameAt(all[0])}” is now ${ask.levelNo(now, ask.planned(now, all[0])!)} in the plan.` : `${all.length} levels are in ${now.eps.find((e) => e.id === episode)!.name}.`), (undoing = () => plan.undo()), menu();
+  }
+  function putInFolder(all: readonly string[], folder: string, { by, after }: Dropped = {}) {
     orderLoose();
     const were = new Set(folder ? folderOf(folder)!.levels : folders.now.loose), go = by ? all : all.filter((id) => !were.has(id)); // let go on the folder itself, those in it stay where they are
     if (!go.length) return;
@@ -1912,13 +1952,15 @@ function run(art: Art) {
     arrange(`${folderOf(id)!.name} is moved.`, { do: 'order', id, ...(before ? { before } : {}) });
   }
   function newFolder(all: readonly string[] = []) {
+    const inPlan = all.filter((id) => ask.planned(plan.shelf.now, id));
+    if (inPlan.length) plan.change('move', () => { for (const id of inPlan) ask.unplan(plan.shelf.now, id); });
     const id = newId(), { list } = folders.now;
     orderLoose(), (query = ''), (naming = id);
     arrange('', { do: 'folder', id, name: 'New folder', colour: COLOURS.find((c) => !list.some((f) => f.colour === c)) ?? COLOURS[list.length % COLOURS.length] }, ...all.map((level): FolderStep => ({ do: 'put', level, folder: id })));
   }
   // ---------- several levels at once ----------
   /** Those that are chosen, in the order of the menu. */
-  const allNow = () => inOrder({ rows: rowsNow(), folders: folders.now, shut, query: '' });
+  const allNow = () => inOrder({ rows: rowsNow(), folders: foldersNow(), shut, query: '' });
   const pickedLevels = () => allNow().filter((id) => picks?.chosen!.has(id));
   /** Only the boxes and what can be done change, not the whole menu. */
   function chooseLevels(next: Choice | undefined) {
@@ -1962,10 +2004,11 @@ function run(art: Art) {
     for (const id of gone) { const i = indexOf(id); if (i >= 0 && levels.length > 1) shelf.remove(i); }
     picks = undefined, (undoing = undefined), (said = gone.size === 1 ? '1 level is deleted.' : `${gone.size} levels are deleted.`), keep(), menusSoon(), menu();
   }
-  sortable($('menu'), { along: (kind, id) => (kind === 'level' && picks?.chosen!.has(id) ? pickedLevels() : undefined), drop: (kind, id, to) => { if (kind === 'level') putIn(picks?.chosen!.has(id) ? pickedLevels() : [id], to.into ?? '', to); else if (to.by && folderOf(id)) moveFolder(id, to.by, to.after); } });
+  sortable($('menu'), { along: (kind, id) => (kind === 'level' && picks?.chosen!.has(id) ? pickedLevels() : undefined), drop: (kind, id, to) => { if (kind === 'level') putIn(picks?.chosen!.has(id) ? pickedLevels() : [id], to.into ?? '', to); else if (kind === 'episode') moveEpisode(id, to.by, to.after); else if (to.by && folderOf(id)) moveFolder(id, to.by, to.after); } });
+  function moveEpisode(id: string, by?: string, after?: boolean) { if (by) plan.change('move', () => ask.putEpisode(plan.shelf.now, id, by, after)), (said = `${plan.shelf.now.eps.find((e) => e.id === id)!.name} is moved.`), (undoing = () => plan.undo()), menu(); }
   /** Takes all in a folder, or lets them go when they were. */
   function chooseFolder(id: string) {
-    const its = new Set(folderOf(id)!.levels), all = allNow().filter((l) => its.has(l)), now = picks?.chosen ?? new Set<string>(), whole = all.length > 0 && all.every((l) => now.has(l));
+    const its = new Set(foldersNow().list.find((f) => f.id === id)!.levels), all = allNow().filter((l) => its.has(l)), now = picks?.chosen ?? new Set<string>(), whole = all.length > 0 && all.every((l) => now.has(l));
     chooseLevels({ ...(picks ?? none()), chosen: new Set(whole ? [...now].filter((l) => !its.has(l)) : [...now, ...all]) });
   }
   function folderRows(id: string): Row[] {
@@ -1975,15 +2018,29 @@ function run(art: Art) {
       { name: 'Rename', run: () => { (naming = id), menu(); } },
       ...(f.levels.length ? [{ name: 'Choose its levels', run: () => chooseFolder(id) }] : []),
       ...(i ? [{ name: 'Move up', run: () => moveFolder(id, list[i - 1].id) }] : []), ...(i < list.length - 1 ? [{ name: 'Move down', run: () => moveFolder(id, list[i + 1].id, true) }] : []),
+      ...(plan.shelf.now.eps.length ? [{ name: 'Hide in the game plan', on: plan.shelf.now.aside.includes(id), run: () => plan.change('hide', () => { const p = plan.shelf.now; p.aside = p.aside.includes(id) ? p.aside.filter((f) => f !== id) : [...p.aside, id]; }) }] : []),
       { name: 'Colour', apart: true, inks: COLOURS.map((colour) => ({ name: colour, ink: INKS[colour], on: colour === f.colour, run: () => arrange('', { do: 'folder', id, name: f.name, colour }) })), run() {} },
       { name: 'Remove the folder', apart: true, danger: true, run: () => arrange(f.levels.length ? `${f.name} is gone. Its levels are still here.` : `${f.name} is gone.`, { do: 'drop', id }) },
     ];
   }
+  function episodeRows(id: string): Row[] {
+    const { eps } = plan.shelf.now, i = eps.findIndex((e) => e.id === id);
+    return [
+      { name: 'Open in the game plan', run: () => { closePops(), typed(), void plan.showEpisode(id).then(menusSoon, console.error); } }, { name: 'New level in here', run: () => { (sizing = id), menu(); } },
+      ...(foldersNow().list[i].levels.length ? [{ name: 'Choose its levels', run: () => chooseFolder(id) }] : []),
+      ...(i ? [{ name: 'Move up', run: () => moveEpisode(id, eps[i - 1].id) }] : []), ...(i < eps.length - 1 ? [{ name: 'Move down', run: () => moveEpisode(id, eps[i + 1].id, true) }] : []),
+    ];
+  }
   function moveRows(all: readonly string[]): Row[] {
+    const now = plan.shelf.now, { eps } = now, on = all.map((id) => ask.planned(now, id)), ep = on[0] && ask.epOf(now, on[0].id), here = on.every((k) => k && ep!.items.includes(k)) ? ep : undefined;
+    const rows = folderPlaces(all, on.some(Boolean));
+    return !eps.length ? rows : [{ name: 'In the game plan', head: true }, ...eps.map((e) => ({ name: ask.epFull(now, e), on: e === here, run: () => { if (e !== here) planIn(all, e.id); } })), { name: 'Not in the plan', head: true }, ...rows.map((r) => ({ ...r, apart: false }))];
+  }
+  function folderPlaces(all: readonly string[], inPlan: boolean): Row[] {
     const { list } = folders.now, inIt = list.filter((f) => all.some((id) => f.levels.includes(id))), was = inIt.find((f) => all.every((id) => f.levels.includes(id)));
     return [
       ...list.filter((f) => f !== was).map((f) => ({ name: f.name, icon: `<span class="ink" style="--mark:${INKS[f.colour]}">${FOLDER}</span>`, run: () => putIn(all, f.id) })),
-      { name: 'A new folder', apart: list.length > (was ? 1 : 0), run: () => newFolder(all) }, ...(inIt.length ? [{ name: all.length === 1 ? 'Take it out of its folder' : 'Take them out of their folders', run: () => putIn(all, '') }] : []),
+      { name: 'A new folder', apart: list.length > (was ? 1 : 0), run: () => newFolder(all) }, ...(inIt.length || inPlan ? [{ name: all.length === 1 ? (inPlan ? 'No folder' : 'Take it out of its folder') : inPlan ? 'No folder' : 'Take them out of their folders', run: () => putIn(all, '') }] : []),
     ];
   }
   /** What was typed as a name counts, also when the menu is closed on it. */
@@ -2010,10 +2067,11 @@ function run(art: Art) {
   const mayChange = (i: number) => { const on = shared.listed(i); return i === open ? !doc.frozen : !(shared.signedIn && tags[i]) || (!!on?.mayEdit && !on.editing); };
   /** Everything that can be done with a level. `button`: where the menu for it opened. */
   function levelRows(i: number, button: HTMLElement): Row[] {
-    const now = i === open, t = shared.signedIn ? tags[i] : undefined, me = shared.me, may = mayChange(i);
+    const now = i === open, t = shared.signedIn ? tags[i] : undefined, me = shared.me, may = mayChange(i), planned = ask.planned(plan.shelf.now, idOf(i));
     return [
       ...(now ? [{ name: 'Save now', keys: keys.first('save'), run: saveAsked }] : []),
-      { name: 'Move to a folder…', run: () => more.show(button, moveRows([idOf(i)])) },
+      ...(planned ? [{ name: 'Show in the game plan', run: () => { closePops(), typed(), void plan.showCard(planned.id).then(menusSoon, console.error); } }] : []),
+      { name: plan.shelf.now.eps.length ? 'Move to…' : 'Move to a folder…', run: () => more.show(button, moveRows([idOf(i)])) },
       ...(shared.signedIn && !t && me?.access.create ? [{ name: 'Share it', run: () => { shared.share(i), menu(), void shared.now(); } }] : []),
       { name: 'Rename', off: !may, run: () => { naming = idOf(i), menu(); } },
       ...(now && doc.whole.grid.w + doc.whole.grid.h < 2 * mostFor(doc.whole.look) ? [{ name: 'Make it bigger', off: doc.frozen, run: () => { closePops(), (o.settings = 'size'); if (indoors()) goOut(); openSide('level'); } }] : []),
@@ -2080,6 +2138,7 @@ function run(art: Art) {
       if (m === 'morepicks') return more.show(b, pickRows());
     }
     if (m === 'more') return more.show(b, levelRows(+v!, b));
+    if (m === 'moreepisode') return more.show(b, episodeRows(v!));
     if (m === 'morefolder') return more.show(b, folderRows(v!));
     if (m === 'openmore') return more.show(b, [{ name: 'A level file', run: () => (store.pick ? void openFile(() => store.pick!()) : $('file').click()) }, { name: 'The sample level', run: () => { add(sampleLevel()), menu(); } }]);
     if (m === 'people' || m === 'join') return openPrefs(m === 'join' ? 'mac' : 'people');
@@ -2089,15 +2148,15 @@ function run(art: Art) {
     const taken = m === 'undo' && undoing;
     if (naming) named();
     (said = ''), (undoing = undefined);
-    if (taken) folders.take(...taken), keep(), sendSoon();
-    if (m === 'fold') shut.delete(v!) || shut.add(v!), shutNow();
+    if (taken) taken();
+    if (m === 'fold') { const key = shutKey(v!, episodesNow().get(v!)?.levels.size === 0); shut.delete(key) || shut.add(key), shutNow(); }
     if (m === 'newfolder') return newFolder();
     if (m === 'open') { if (+v! !== open) show(+v!); if (box.id === 'share') return share(); }
     if (m === 'share' || m === 'sharethis') return shared.share(v ? +v : open), box.id === 'menu' ? menu() : share(), void shared.now();
     if (m === 'shareall') levels.forEach((_, i) => shared.share(i)), void shared.now();
     if (m === 'bring') try { await shared.do('POST', `levels/${v}/away`, { away: false }); } catch (err) { said = (err as Error).message; }
     if (m === 'sizes') sizing = sizing === undefined ? '' : undefined;
-    if (m === 'new') { const into = sizing; add(newPainterly(`Level ${levels.length + 1}`, +v!), true), setMode('random'); if (into && folderOf(into)) folders.take({ do: 'put', level: idOf(open), folder: into }); } // an empty level starts with ideas for its land
+    if (m === 'new') { const into = sizing; add(newPainterly(`Level ${levels.length + 1}`, +v!), true), setMode('random'); if (into && folderOf(into)) folders.take({ do: 'put', level: idOf(open), folder: into }); else if (into) plan.change('new level', () => ask.putLevel(plan.shelf.now, idOf(open), doc.whole.name, into)); } // an empty level starts with ideas for its land
     if (m === 'game') try { add(await gameLevel(v!), true); } catch (err) { said = (err as Error).message; }
     menu();
   });
@@ -2141,6 +2200,7 @@ function run(art: Art) {
     if (to.editor) return openPrefs(to.editor);
     if (to.share) return pop('share', 'sharebtn');
     if (to.art) return openArt();
+    if (to.plan) return openPlan();
     if (to.snap) return snapTo(true);
     if (to.checks) return showWay(true);
     if (to.over) return drawOver(to.over);
@@ -2264,7 +2324,7 @@ function run(art: Art) {
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
-    if (settings.open || projectBox.open) return;
+    if (settings.open || projectBox.open || plan.isOpen) return;
     if (artBox.open) { const name = pressed(e); if (artBox.key(e, name ? whose(name, keys.changes) : undefined)) e.preventDefault(); return; }
     if ((e.target as Element).matches?.('input, textarea, select') && !((e.target as Element).matches('[type=range]') && !/^(Arrow|Page|Home|End|Esc)/.test(e.key))) return void (e.key === 'Escape' && ((e.target as HTMLElement).blur(), closePops())); // a slider only wants the keys that move it
     const name = pressed(e), does = name && whose(name, keys.changes);
@@ -2303,7 +2363,7 @@ function run(art: Art) {
   function menusSoon() { if (bar && !menusTimer) menusTimer = setTimeout(() => { menusTimer = 0; menusNow(); }, 100); }
   function menusNow() {
     const list = appMenu({
-      changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : 'level',
+      changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
       levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, shared: shared.signedIn && !!tags[open],
       map: mapped, grid, light: painterly() ? !plain : dusk, snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
     }), text = JSON.stringify(list);
@@ -2313,7 +2373,7 @@ function run(art: Art) {
   const MENU: Record<string, () => unknown> = {
     new: () => { pop('menu', 'lvl', true), (sizing = ''), menu(); }, rename: () => { pop('menu', 'lvl', true), (naming = idOf(open)), menu(); },
     'open-file': async () => { await openFile(() => store.pick!()); const why = said; if (why) pop('menu', 'lvl', true), (said = why), menu(); },
-    'copy-level': () => copyLevel(), 'copy-file': () => toFile(), share: () => pop('share', 'sharebtn', true), older: () => older(), library: () => openArt(), keys: () => openPrefs('keys'), news: () => openPrefs('news'),
+    'copy-level': () => copyLevel(), 'copy-file': () => toFile(), share: () => pop('share', 'sharebtn', true), older: () => older(), library: () => openArt(), plan: openPlan, keys: () => openPrefs('keys'), news: () => openPrefs('news'),
   };
   function fromMenu(id: string) {
     const c = COMMANDS.find((k) => k === id), [what, v] = id.split(':');
@@ -2321,6 +2381,7 @@ function run(art: Art) {
     if (playing) return id === 'stop' ? stop() : id === 'save' && saveAsked();
     if ((c === 'undo' || c === 'redo') && inWords() && !(artBox.open && document.activeElement!.id !== 'artquery')) return void bar!.edit(c);
     if (settings.open || projectBox.open) return;
+    if (plan.isOpen) return (c === 'undo' || c === 'redo' || c === 'find') && plan.do(c);
     if (artBox.open) return c && artBox.key(new KeyboardEvent('keydown', { metaKey: true }), c);
     if (inWords()) (document.activeElement as HTMLElement).blur(); // what was typed counts first
     if (drag) return;
@@ -2334,7 +2395,7 @@ function run(art: Art) {
     for (const what of ['click', 'keyup', 'pointerup', 'input', 'focusin']) addEventListener(what, menusSoon, true);
     // Cut, Copy and Paste are the Mac's own, for words. With no words about they are for what is chosen in the level.
     const words = (e: Event) => inWords() || !(e.target === document || e.target === document.body); // or a mouse that marks words
-    document.addEventListener('selectstart', (e) => { if (words(e)) return; e.preventDefault(); if (!playing && !settings.open && !projectBox.open && !artBox.open && !drag) typed(), setMode('select'), gather(seen()); });
+    document.addEventListener('selectstart', (e) => { if (words(e)) return; e.preventDefault(); if (!playing && !settings.open && !projectBox.open && !artBox.open && !plan.isOpen && !drag) typed(), setMode('select'), gather(seen()); });
     for (const what of ['copy', 'cut', 'paste'] as const) {
       document.addEventListener(`before${what}`, (e) => { if (!inWords()) e.preventDefault(); }); // or the menu thinks there is nothing to copy
       document.addEventListener(what, (e) => { if (!inWords() && getSelection()?.isCollapsed !== false) e.preventDefault(), fromMenu(what); });
@@ -2353,7 +2414,7 @@ function run(art: Art) {
   addEventListener('blur', () => { arrows.clear(), (space = choosing = false), (view.style.cursor = ''), redraw(); });
   // A clicked button hands the keyboard back to the level, so Space and the shortcuts keep working. The library's
   // pictures keep it, for the arrow keys.
-  document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement && !b.closest('.artlist')) b.blur(); });
+  document.addEventListener('click', (e) => { const b = document.activeElement; if (e.detail && b instanceof HTMLButtonElement && !b.closest('.artlist, #gameplan')) b.blur(); });
 
   // ---------- go ----------
   function frame(now: number) {
@@ -2361,10 +2422,11 @@ function run(art: Art) {
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : 100));
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
     onward(now);
-    if (!playing && !artBox.open) turnWeather(now);
-    if (!playing && !artBox.open && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
+    const covered = playing || artBox.open || plan.isOpen;
+    if (!covered) turnWeather(now);
+    if (!covered && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
-    if (!playing && !artBox.open) weather.draw(view, cam.dpr, falls, () => hasSnow(doc.level.grid), sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (!covered) weather.draw(view, cam.dpr, falls, () => hasSnow(doc.level.grid), sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
   }
   title();
   history();

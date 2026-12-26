@@ -5,6 +5,7 @@
 - [Camera](camera.md) - Camera follow and look-ahead (verified)
 - [Collision](collision.md) - Health, invincibility frames and going down; corner assist (verified)
 - [Enemies](enemies.md) - Patrols, sight and groups that arrive in isometric levels, from the level file to the running game (verified)
+- [Game plan](game-plan.md) - The plan of every episode, level and cutscene, made in the level editor and kept in the shared project (verified)
 - [Grid](grid.md) - Tile and world coordinates (verified)
 - [Iso](iso.md) - Isometric projection, heights, walking rules and draw order (verified)
 - [Level editor](level-editor.md) - The editor for isometric levels, editor.html, and the rules its tools follow (verified)

@@ -39,10 +39,11 @@ export function keepFitting() {
 /** The buttons that have left the top bar, for its "…" menu. */
 export const leftOut = () => [...$('tl').querySelectorAll<HTMLButtonElement>('button:not(#barmore,#back)')].filter((b) => !b.offsetWidth);
 
-export interface Row { name: string; icon?: string; keys?: string; danger?: boolean; off?: boolean; /** Asked for once more: what the button says then. */ sure?: string; /** A line above it. */ apart?: boolean; /** Colours to choose from, in place of a button. */ inks?: { name: string; ink: string; on: boolean; run(): unknown }[]; run(): unknown }
+export interface Row { name: string; icon?: string; keys?: string; danger?: boolean; off?: boolean; /** Asked for once more: what the button says then. */ sure?: string; /** A line above it. */ apart?: boolean; /** Colours to choose from, in place of a button. */ inks?: { name: string; ink: string; on: boolean; run(): unknown }[]; /** Only a heading over what follows. */ head?: boolean; /** It has a tick, or could have one. */ on?: boolean; /** It leads to more of a menu. */ more?: boolean; run?(): unknown }
+const TICK = '<svg viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>', MORE = '<svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg>';
 /** The small menu behind a "…" button. One is open at a time. */
 export class MoreMenu {
-  private box?: HTMLElement;
+  box?: HTMLElement;
   private from?: HTMLElement;
   constructor() {
     addEventListener('pointerdown', (e) => { const t = e.target as Element; if (this.box && !this.box.contains(t) && !this.from?.contains(t)) this.close(); }, true);
@@ -57,28 +58,30 @@ export class MoreMenu {
   }
   get open() { return !!this.box; }
   close() { this.box?.remove(), this.from?.setAttribute('aria-expanded', 'false'), (this.box = this.from = undefined); }
-  /** Opens beside `from`, or closes if it was open there. */
-  show(from: HTMLElement, rows: Row[]) {
+  /** Opens beside `from`, or closes if it was open there. `spot`: at this place instead, for a right-click. Says whether it is open. */
+  show(from: HTMLElement, rows: Row[], spot?: { x: number; y: number }) {
     const was = this.from === from;
     this.close();
-    if (was) return;
+    if (was) return false;
     const box = (this.box = document.createElement('div')), asked = new Set<Row>();
     box.className = 'box pop moremenu';
     box.setAttribute('role', 'menu');
-    box.innerHTML = rows.map((r, i) => (r.apart ? '<hr>' : '') + (r.inks ? `<h3>${esc(r.name)}</h3><div class="inks">${r.inks.map((k, n) => `<button role="menuitemradio" data-row="${i}" data-ink="${n}" style="--mark:${k.ink}" aria-label="${esc(k.name)}" aria-checked="${k.on}"></button>`).join('')}</div>` : `<button class="lv${r.danger ? ' danger' : ''}" role="menuitem" data-row="${i}"${r.off ? ' disabled' : ''}>${r.icon ?? ''}<span>${esc(r.name)}</span>${r.keys ? `<i>${esc(r.keys)}</i>` : ''}</button>`)).join('');
+    box.innerHTML = rows.map((r, i) => (r.apart ? '<hr>' : '') + (r.head ? `<h3>${esc(r.name)}</h3>` : r.inks ? `<h3>${esc(r.name)}</h3><div class="inks">${r.inks.map((k, n) => `<button role="menuitemradio" data-row="${i}" data-ink="${n}" style="--mark:${k.ink}" aria-label="${esc(k.name)}" aria-checked="${k.on}"></button>`).join('')}</div>` : `<button class="lv${r.danger ? ' danger' : ''}" ${r.on === undefined ? 'role="menuitem"' : `role="menuitemcheckbox" aria-checked="${r.on}"`} data-row="${i}"${r.off ? ' disabled' : ''}>${r.icon ?? ''}<span>${esc(r.name)}</span>${r.keys ? `<i>${esc(r.keys)}</i>` : ''}${r.more ? MORE : r.on ? TICK : ''}</button>`)).join('');
     box.onclick = (e) => {
       const b = (e.target as Element).closest<HTMLElement>('[data-row]'), r = b && rows[+b.dataset.row!];
       e.stopPropagation(); // what is behind it stays as it is
       if (!r) return;
       if (r.sure && !asked.has(r)) return asked.add(r), void (b.querySelector('span')!.textContent = r.sure);
-      this.close(), b.dataset.ink ? r.inks![+b.dataset.ink].run() : r.run();
+      this.close(), b.dataset.ink ? r.inks![+b.dataset.ink].run() : r.run?.();
+      if (!e.detail) this.box?.querySelector<HTMLElement>('button:not(:disabled)')?.focus(); // from the keyboard, into the next menu
     };
     (from.closest('dialog') ?? document.body).append(box);
-    const at = from.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = box;
+    const at = spot ? new DOMRect(spot.x, spot.y - 8) : from.getBoundingClientRect(), { offsetWidth: w, offsetHeight: h } = box;
     box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - w - 8))}px`;
     box.style.top = `${Math.max(8, at.bottom + 8 + h > innerHeight ? at.top - h - 8 : at.bottom + 8)}px`;
     (this.from = from).setAttribute('aria-expanded', 'true');
     if (from.matches(':focus-visible')) box.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
+    return true;
   }
 }
 

@@ -16,6 +16,7 @@ entity: server/project.ts
 
 - **joins:** [level-editor](level-editor.md) (`main.ts` holds the levels, and beside each a `Tag`), [level-file](level-file.md) (levels travel as its text, packed)
 - **joins:** the [art library](art-library.md) (`Library.mine` and `take`, through `ArtShelf` in `sync.ts`)
+- **joins:** the [game plan](game-plan.md) (`plan` in `sync.ts`), which is sent whole and merged by the editor
 - **uses:** the GitHub sign-in of the [art library](art-library.md) (`hub.token()` in `desktop/main.mjs`) for the admin
 
 ## If you change this

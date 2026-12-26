@@ -17,7 +17,7 @@ export type MenuItem = '-'
   | { app: AppOwn; name: string };
 export interface MenuList { name: string; /** A menu the Mac knows: it gives Help its search field. */ role?: 'help' | 'window'; items: MenuItem[] }
 
-export type MenuId = Command | 'new' | 'rename' | 'open-file' | 'copy-level' | 'copy-file' | 'share' | 'older' | 'library' | 'stop' | 'keys' | 'news' | `open:${number}` | `over:${CheckView}`;
+export type MenuId = Command | 'new' | 'rename' | 'open-file' | 'copy-level' | 'copy-file' | 'share' | 'older' | 'library' | 'plan' | 'stop' | 'keys' | 'news' | `open:${number}` | `over:${CheckView}`;
 
 /** The keys as the app takes them, or none for a key the Mac would show as another one: [ and ] move about on a Norwegian keyboard. */
 export function menuKeys(keys: string): string | undefined {
@@ -28,8 +28,8 @@ export function menuKeys(keys: string): string | undefined {
 
 export interface MenuState {
   changes: Changes;
-  /** What is in front: the level, the art library, the game, or a window that has to be closed first. */
-  front: 'level' | 'library' | 'game' | 'window';
+  /** What is in front: the level, the art library, the game plan, the game, or a window that has to be closed first. */
+  front: 'level' | 'library' | 'plan' | 'game' | 'window';
   levels: readonly string[]; open: number; tool: ToolId; tools: readonly { id: ToolId; name: string }[]; indoors: boolean;
   /** Somebody else has the level, so its name stays. */ frozen: boolean;
   /** It is in the shared project, which keeps older versions. */ shared: boolean;
@@ -37,12 +37,14 @@ export interface MenuState {
 }
 /** What the art library has a use for. */
 const IN_LIBRARY: ReadonlySet<MenuId> = new Set<MenuId>(['save', 'undo', 'redo', 'duplicate', 'turn', 'remove', 'find', 'zoom-in', 'zoom-out', 'fit']);
+/** And the game plan. */
+const IN_PLAN: ReadonlySet<MenuId> = new Set<MenuId>(['undo', 'redo', 'find']);
 
 export function appMenu(s: MenuState): MenuList[] {
   const now = keysNow(s.changes);
   const item = (id: MenuId, name: string, more: { on?: boolean; off?: boolean } = {}): MenuItem => {
     const own = id in now ? now[id as Command] : [], shown = own.find((k) => k.startsWith('mod+')) ?? own[0], keys = shown && menuKeys(shown); // the kind of keys menus are known for, if there is a choice
-    const works = s.front === 'level' || (id === 'save' && s.front === 'game') || (s.front === 'library' && IN_LIBRARY.has(id));
+    const works = s.front === 'level' || (id === 'save' && s.front === 'game') || (s.front === 'library' && IN_LIBRARY.has(id)) || (s.front === 'plan' && IN_PLAN.has(id));
     return { id, name, ...(keys ? { keys } : {}), ...(more.on === undefined ? {} : { on: more.on }), ...(more.off || !works ? { off: true } : {}) };
   };
   const role = (r: string): MenuItem => ({ role: r }), away = s.front !== 'level';
@@ -66,7 +68,7 @@ export function appMenu(s: MenuState): MenuList[] {
     ] },
     { name: 'Tools', items: [
       ...s.tools.map((t) => item(`tool-${t.id}`, t.name, { on: t.id === s.tool })), '-',
-      item('ground', s.indoors ? 'Lay Floor' : 'Paint Ground'), item('height', 'Raise and Lower Land', { off: s.indoors }), '-', item('snap', 'Snap to Grid', { on: s.snap }), '-', item('library', 'Art Library…'),
+      item('ground', s.indoors ? 'Lay Floor' : 'Paint Ground'), item('height', 'Raise and Lower Land', { off: s.indoors }), '-', item('snap', 'Snap to Grid', { on: s.snap }), '-', item('library', 'Art Library…'), item('plan', 'Game Plan…'),
     ] },
     { name: 'Level', items: [
       item('play', 'Play from Here'), item('start', 'Play from the Start'), s.front === 'game' ? { id: 'stop', name: 'Stop Playing' } : item('stop', 'Stop Playing', { off: true }), '-',

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { FULL, type Me } from '../../server/access';
 import { layoutFor } from './chrome';
 import { noFolders, type Folders } from '../../server/folders';
-import { ago, inOrder, levelMenu, sharePanel, sorted, type MenuShows, type ShareShows } from './levelMenu';
+import { ago, inOrder, levelMenu, sharePanel, shutKey, sorted, withEpisodes, type EpisodeRow, type MenuShows, type ShareShows } from './levelMenu';
 import { codeIn, summary } from './projectDialog';
 import { stageOf } from './review';
 
@@ -14,7 +14,7 @@ test('the layout follows the window, and the smallest app window is no phone', (
   expect(on(390, 780)).toEqual(['phone', 'narrow']);
 });
 
-const menu: MenuShows = { rows: [{ i: 0, id: 'level-aa', name: 'Mill <1>', word: 'Ready', shared: true }, { i: 1, id: 'level-bb', name: 'Mine', word: '', shared: false }], open: 0, signedIn: true, mayShare: true, folders: noFolders(), shut: new Set(), query: '', now: 0, said: '', undo: false, inGame: [], away: [], mayBring: false, unread: [], lost: [{ name: 'Old <b>', when: '25 Dec' }], unfolded: new Set() };
+const menu: MenuShows = { rows: [{ i: 0, id: 'level-aa', name: 'Mill <1>', word: 'Ready', shared: true }, { i: 1, id: 'level-bb', name: 'Mine', word: '', shared: false }], open: 0, signedIn: true, mayShare: true, episodes: new Map(), folders: noFolders(), shut: new Set(), query: '', now: 0, said: '', undo: false, inGame: [], away: [], mayBring: false, unread: [], lost: [{ name: 'Old <b>', when: '25 Dec' }], unfolded: new Set() };
 test('only levels that are only here can be shared, by someone who may', () => {
   const shares = (m: MenuShows) => levelMenu(m).includes('data-m="shareall"');
   expect(shares(menu)).toBe(true);
@@ -34,6 +34,15 @@ test('levels that are chosen but not in sight are counted, so none is removed un
   expect([inOrder(s), inOrder(s, true), inOrder({ ...s, query: 'mine' }, true)]).toEqual([['level-bb', 'level-aa'], ['level-aa'], ['level-bb']]);
   expect(levelMenu(s)).toContain('2 levels chosen<small>1 not in sight</small>');
   expect(levelMenu({ ...s, shut: new Set() })).not.toContain('not in sight');
+});
+
+test('an episode shows the levels that are made, and is folded while there are none', () => {
+  const episode = (id: string, levels: [string, string][]): [string, EpisodeRow] => [id, { id, name: id, ink: '#fff', tag: '1', of: 3, levels: new Map(levels) }], episodes = new Map([episode('begun', [['level-bb', '1.2']]), episode('empty', [])]);
+  const folders: Folders = { list: [{ id: 'folder-f', name: 'Forest', colour: 'green', levels: ['level-bb', 'level-aa'] }], loose: [] }, s = { ...menu, episodes, folders: withEpisodes(folders, episodes.values()) }, open = (m: MenuShows) => [...levelMenu(m).matchAll(/data-m="fold" data-v="([\w-]+)" data-grab aria-expanded="true"/g)].map((k) => k[1]);
+  expect(open(s)).toEqual(['begun', 'folder-f']);
+  expect(open({ ...s, shut: new Set(['begun', shutKey('empty', true)]) })).toEqual(['empty', 'folder-f']);
+  expect(levelMenu(s)).toContain('1 of 3');
+  expect(sorted(menu.rows, s.folders).folders.map((f) => f.rows.length)).toEqual([1, 0, 1]); // in the plan or in a folder, not both
 });
 
 test('when something was changed reads as people say it', () => {

@@ -15,7 +15,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 | Place | What is there |
 |---|---|
-| Top left | the level menu (levels only), Share, Level settings, the [art library](art-library.md), undo, redo, search and Settings. A yellow number means something waits there |
+| Top left | the level menu (levels only), the [game plan](game-plan.md), Share, Level settings, the [art library](art-library.md), undo, redo, search and Settings. A yellow number means something waits there |
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
@@ -33,9 +33,9 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Effects | light and air at one spot, and sounds at one spot |
 | Erase | how wide it is, and what goes: all things, only some kinds, or the ground |
 
-Level settings holds what is true for the whole level: Sky, Weather, Sound, and Look for the older looks. Inside a building it is Room settings. The same panel changes the level live in Play.
+Level settings holds what is true for the whole level: Sky, Weather, Sound, Size, Look for the older looks, and Plan, which is what the game plan says about it. Inside a building it is Room settings. The same panel changes the level live in Play.
 
-The level menu holds the levels, in folders with a name and a colour, one level deep. Folders and levels are dragged into place, or moved from their "…", and what was just moved can be undone there. Removing a folder keeps its levels. Everyone in the shared project has the same folders ([how](shared-project.md)), but each person folds them in and out for themselves. A level shows a picture of the ground around its start, where it is on its way, who changed it last and when. What can be done with a level is behind its "…", also when it isn't open: move, share, rename, copy, older versions, save as a file, put away. Share holds the level's way into the game ([shared project](shared-project.md)).
+The level menu holds the levels, in folders with a name and a colour, one level deep. The episodes of the [game plan](game-plan.md) come first, as folders that the plan fills. Folders and levels are dragged into place, or moved from their "…", and what was just moved can be undone there. Removing a folder keeps its levels. Everyone in the shared project has the same folders ([how](shared-project.md)), but each person folds them in and out for themselves. A level shows a picture of the ground around its start, where it is on its way, who changed it last and when. What can be done with a level is behind its "…", also when it isn't open: move, share, rename, copy, older versions, save as a file, put away. Share holds the level's way into the game ([shared project](shared-project.md)).
 
 **Several levels, or several steps of a scene, can be chosen and changed together.** The button with the ticks beside the search puts a box on every level, and "Choose several" does it for steps. ⌘ (Ctrl on Windows) or Shift and a click starts it too, and ⌘ and a click on a folder takes all in it. ⌘A takes all that are in sight, Esc or Done lets go. While boxes show, a click ticks a level and never opens it, as opening the wrong one is slower to put right than a tick. Dragging one that is chosen takes all of them, in the order they had. Levels are moved, copied, shared, and put away or deleted; steps are moved, copied and removed. Those that are chosen but folded in or not found are counted as "not in sight". Which one a click takes is in `listChoice.ts`, as in the art library.
 
@@ -61,7 +61,7 @@ Rules for anything new:
 
 ### Small windows
 
-Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings, Art library and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
+Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings, Art library, Game plan and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
 
 ### Placing things
 
@@ -102,6 +102,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/hint.ts` | draws the line that says what to do now, with its keys |
 | `src/editor/shortcuts.ts` | every shortcut: its usual keys, the chosen ones, and reading what is pressed |
 | `src/editor/chrome.ts` | the bars in small windows, the "…" menus and the tips |
+| `src/plan/` | the [game plan](game-plan.md) and its cutscene maker |
 | `src/editor/levelMenu.ts` | what the level menu and Share show |
 | `src/editor/sort.ts` | dragging things in a list to sort them, one or all that are chosen. Every list with an order uses it, beside its buttons for moving up and down |
 | `src/editor/settingsDialog.ts` | the Settings window, which holds the pages |

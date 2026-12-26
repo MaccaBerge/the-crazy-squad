@@ -4,7 +4,9 @@
 
 import type { ArtListed, LevelBody, Listed, Me, News, Review } from '../../server/access.ts';
 import { noFolders, stepped, stepsTo, type Folders, type FolderStep } from '../../server/folders.ts';
+import type { Plan } from '../../server/plan.ts';
 import { bytesOf as bytes, letters } from '../../server/pack.ts';
+import type { PlanShelf } from '../plan/shelf.ts';
 import { asked, Refused, type Link } from './link.ts';
 import { herePacker, type Packer } from './packer.ts';
 
@@ -34,6 +36,9 @@ export interface Shelf {
   /** What a level that is only here is called in the folders. It keeps that name when it is shared. */
   idOf?(i: number): string;
   folders?: FolderShelf;
+  plan?: PlanShelf;
+  /** Sends the pictures and sounds in the plan that the project doesn't have. */
+  planFiles?(p: Plan, ask: <T>(method: string, path: string, body?: object) => Promise<T>): Promise<void>;
   open(): number;
   read(i: number): { name: string; text: string };
   /** The same without holding up the page: a gigantic level takes a while. Undefined when it was taken away meanwhile. */
@@ -86,6 +91,7 @@ export class Shared {
   private packs = false; // the service takes packed levels
   private turn?: number;
   private tidied?: number; // the project's number for its folders
+  private planned?: number; // and for its game plan
   private artAt = ''; // the project's number for its art and whether this person may add to it, when it was last the same here
   private readonly strange = new Set<string>(); // art this editor can't read, or the project won't have
 
@@ -137,6 +143,7 @@ export class Shared {
       for (const t of [...this.shelf.tags]) if (t?.changed) await this.send(t);
       await this.fetch();
       await this.tidy();
+      await this.plan();
       this.state = 'on';
       this.shareArt();
     } catch (e) {
@@ -151,7 +158,7 @@ export class Shared {
     const open = this.tag()?.id, take = this.taking;
     this.taking = false;
     const news = await asked<News>(this.link.ask('POST', 'sync', { open, ...(take ? { take } : {}) }));
-    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.tidied = news.folders), (this.packs = news.packs === true), (this.asked = open), (this.holds = news.yours ? open : undefined);
+    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.tidied = news.folders), (this.planned = news.plan), (this.packs = news.packs === true), (this.asked = open), (this.holds = news.yours ? open : undefined);
   }
 
   /** A level on its way: packed, if the service takes it so. */
@@ -231,6 +238,30 @@ export class Shared {
     if (!f || this.tidied === undefined || (!sent!.length && this.tidied === f.kept.turn)) return;
     const { folders, turn } = await asked<{ folders: Folders; turn: number }>(sent!.length ? this.link.ask('POST', 'folders', { steps: sent }) : this.link.ask('GET', 'folders'));
     f.came(folders, turn, sent);
+  }
+
+  /** The game plan: what was done here goes out, on top of what others did. A service from before it has none. */
+  private async plan() {
+    const p = this.shelf.plan;
+    if (!p || p.newer || this.planned === undefined) return;
+    for (let n = 0; n < 5; n++) { // someone else can be quicker, but not every time
+      if (this.planned !== p.turn) {
+        if (p.busy()) return;
+        const { text, turn } = await this.get<{ text: string; turn: number }>('plan');
+        p.take(text, turn), (this.planned = turn);
+      }
+      if (p.newer || !p.changed) return;
+      const text = JSON.stringify(p.now);
+      await this.shelf.planFiles?.(p.now, (method, path, body) => asked(this.link.ask(method, path, body)));
+      try {
+        const { turn } = await asked<{ turn: number }>(this.link.ask('PUT', 'plan', { base: p.turn, text }));
+        return p.sent(text, turn), void (this.planned = turn);
+      } catch (e) {
+        if (!(e instanceof Refused) || ![400, 409, 413].includes(e.status)) throw e;
+        if (e.status !== 409) return void (this.news = `The game plan was not sent. ${e.message}`);
+        this.planned = -1;
+      }
+    }
   }
 
   // ---------- approved art ----------
