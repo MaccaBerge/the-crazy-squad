@@ -10,7 +10,7 @@ import { gateRow, isDoor, isStory } from '../world/story';
 import { DRAFT_KEY } from '../world/draft';
 import { TILE } from '../world/constants';
 import { isHole, project, STEP, surfaceZ, tileAt } from '../world/iso';
-import { hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
+import { furnitureBack, hasFloor, roomPlace, seek, type RoomLight, type RoomLook } from '../world/rooms';
 import { drawRoomLight } from './roomArt';
 import { isPlant, LOOKS, mostFor, newPainterly, placeId, readLevel, writeLevel, writeSteps, type Level, type LevelFile, type Look, type Thing } from '../world/levelFile';
 import { footOf, type Finding, type Way } from '../world/way';
@@ -23,7 +23,7 @@ import { NAME } from './areaPanel';
 import { Overview } from './overview';
 import { joined, LevelDoc, landAt, type Part } from './document';
 import { aboutAll } from './nearby';
-import { blendIn, blocked, brush, canErase, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, canFlip, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText } from './brushSize';
 import { builtOn, choose, edgeOf, kindOf, kindsIn, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
 import { isFloor } from '../world/twilight';
@@ -185,7 +185,7 @@ function run(art: Art) {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing && !plan.isOpen) typed(), closePops(), void artBox.bring(files); });
 
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), showPanel(), sayHint(false), redraw());
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), showPanel(), showFlip(), sayHint(false), redraw());
   /** Several things are only chosen in Select, and while they are there. */
   function keepGroup() { if (!o.group.size) return; const all = new Set(doc.level.things); if (picked || o.mode !== 'select' || o.copying.stamp || o.copying.area || [...o.group].some((t) => !all.has(t))) o.group = new Set(); }
   /** Undo makes every thing anew. Those that were chosen stay it, as long as nothing came or went. */
@@ -419,6 +419,7 @@ function run(art: Art) {
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
   const arms = (mode: Mode) => mode === 'single' || mode === 'build' || mode === 'effects' || mode === 'story' || mode === 'enemies' || mode === 'goals';
   /** Clicking the level puts down `o.thing`. */
+  let flipped = false; // what is in the hand goes down the other way round
   const placing = () => o.side !== 'level' && arms(o.mode) && (o.armed || !!carry?.on);
   /** Things a tool picks when they are clicked, and places anywhere else. */
   const own = (t?: Thing) => !!t && ((!o.armed && (o.mode === 'single' || o.mode === 'build') && homeOf(t.kind) === o.mode) || (o.mode === 'effects' && (isAir(t.kind) || t.kind === 'sunbeam' || isSound(t.kind))) || (o.mode === 'build' && isLight(t.kind)) || (o.mode === 'goals' && (CATALOGUE[t.kind].category === 'Squad' || t.kind === 'treat')));
@@ -641,17 +642,17 @@ function run(art: Art) {
     if (screen) screen.canvas.hidden = !behind;
     if (behind) ctx.clearRect(0, 0, view.width, view.height);
     else (ctx.fillStyle = '#191a1b'), ctx.fillRect(0, 0, view.width, view.height);
-    const shadow = placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off) ? { ...hover, kind: o.thing } : undefined; // where the thing in the hand would stand
+    const shadow = placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off, flipped) ? { ...hover, kind: o.thing } : undefined; // where the thing in the hand would stand
     // Between two steps of the clock the level behind the tools is the same picture, and a view that moves only moves it. While a large
     // one moves, its leaves and water wait: painting it would hold up the movement.
     const wide = isFar ? part : round(part, cam.scale), rest = moving() && wide.w * wide.h > 3e5;
-    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, dim(), signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y].join(), calm.matches && on, rest || last];
+    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, dim(), signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y, flipped].join(), calm.matches && on, rest || last];
     const still = behind && !isFar && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i] || (i === same.length - 1 && rest)) && screen!.holds(part);
     if (!still) behindNow = behind && !isFar ? same : [];
     let shown = still ? [] : !sc ? next?.items() ?? list() : isFar ? (signs() ? sc.signs(rectAt(part)) : []) : sc.items(wide);
     aloft = undefined;
     if (shadow && !still) {
-      const next: Thing = (aloft = { kind: shadow.kind, x: shadow.x, y: shadow.y, ...(facing(l, shadow.kind, shadow.x, shadow.y, only(l)?.flip) ? { flip: true } : {}), ...(shadow.kind === 'hidden' ? { secret: { as: blendIn(l, shadow.x, shadow.y) } } : {}) });
+      const next: Thing = (aloft = { kind: shadow.kind, x: shadow.x, y: shadow.y, ...(facing(l, shadow.kind, shadow.x, shadow.y, only(l)?.flip, flipped) ? { flip: true } : {}), ...(shadow.kind === 'hidden' ? { secret: { as: blendIn(l, shadow.x, shadow.y) } } : {}) });
       stand(next, shadow.off);
       shown = withOne(shown, thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) })));
     }
@@ -778,7 +779,7 @@ function run(art: Art) {
       // What stands free of the grid shows itself where it will stand, so no tile lights up. Only where it can't go one does.
       if (whyNot()) outline(origin, hover, '#ff8d78', '#d2452f66');
       else if (!isLoose(o.thing) || lined()) outline(origin, hover, '#fff', '#ffffff2e');
-      else { const next: Thing = { kind: o.thing, x: hover.x, y: hover.y }; stand(next, hover.off), rings(origin, next); }
+      else { const next: Thing = { kind: o.thing, x: hover.x, y: hover.y, flip: flipped && canFlip(o.thing) }; stand(next, hover.off), rings(origin, next); }
     }
     else if (o.mode === 'erase') rub(origin, round);
     else outline(origin, hover, '#ffffff80', '', 1);
@@ -1003,7 +1004,7 @@ function run(art: Art) {
   const reach = (h: Hover): Cell[] => random() ? brush(doc.level.grid, h, o.land.wide) : nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.mode === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.mode === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.mode === 'ground' || o.mode === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
   /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
   const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
-  const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level), hover.off);
+  const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level), hover.off, flipped);
   /** The thing whose picture is at this point. Where the ground shows it is the ground, so there is nothing, except where that would only be hard to hit. */
   const under = (at: Vec): Thing | undefined => {
     const erasing = o.mode === 'erase' && o.eraser.what === 'some' && !sampling, seen = (i: Item) => !erasing || !i.thing || wants(o.eraser, kindOf(i.thing)); // the eraser looks past what it leaves alone
@@ -1089,7 +1090,7 @@ function run(art: Art) {
 
   // ---------- the tools at work ----------
   function put(h: Hover) {
-    const made = place(doc.level, o.thing, h.x, h.y, h.off);
+    const made = place(doc.level, o.thing, h.x, h.y, h.off, flipped);
     if (made) doc.touch();
     if (made && isFlora(o.thing)) { const all = looksOf(o.thing); o.thing = all[Math.floor(Math.random() * all.length)]; } // the next one may look different
     if (made) keepLately((o.lately = used(o.lately, isFlora(o.thing) ? headOf(o.thing) : o.thing)));
@@ -1139,7 +1140,11 @@ function run(art: Art) {
     if (what === 'stamp') hold(o.stamps[+v]);
     if (what === 'done') hold(undefined);
     if (what === 'ground') c.ground = !c.ground;
-    if (what === 'mirror' && s) hold(mirrored(s)); // a saved one stays as it was saved
+    if (what === 'mirror' && s) { // a saved one stays as it was saved
+      const { ground } = c, m = mirrored(s);
+      if (bare.has(s)) bare.add(m);
+      hold(m), (o.copying.ground = ground);
+    }
     if (what === 'keep' && (s || c.area)) {
       let n = o.stamps.length + 1;
       while (o.stamps.some((k) => k.name === `Area ${n}`)) n++;
@@ -1161,7 +1166,7 @@ function run(art: Art) {
   }
   /** Takes `o.thing` in the hand, or lets it go. In a narrow window the options fold away meanwhile, so the level shows. */
   function takeUp(on: boolean) {
-    o.armed = on && arms(o.mode);
+    (o.armed = on && arms(o.mode)), (flipped = false);
     if (o.armed && document.documentElement.classList.contains('slim')) o.mini ??= 'while placing';
     if (!o.armed && o.mini === 'while placing') delete o.mini;
     sayHint();
@@ -1499,7 +1504,7 @@ function run(art: Art) {
     if (!carry) return;
     if (!carry.on) {
       if (Math.hypot(e.clientX - carry.from.x, e.clientY - carry.from.y) < 6) return;
-      (carry.on = true), (o.thing = carry.kind), refresh();
+      (carry.on = true), (o.thing = carry.kind), (flipped = false), refresh();
     }
     mouse = { x: e.clientX, y: e.clientY };
     hover = document.elementFromPoint(e.clientX, e.clientY) === view ? ((centred = e.shiftKey), pick(mouse)) : undefined;
@@ -1508,9 +1513,9 @@ function run(art: Art) {
   });
   addEventListener('pointerup', () => {
     if (carry?.on) { carried = true; if (hover) { const h = hover; doc.begin(); put(h); doc.commit(); chip(); redraw(); } }
-    carry = undefined;
+    carry = undefined, showFlip();
   });
-  addEventListener('pointercancel', () => { carry = undefined; });
+  addEventListener('pointercancel', () => { (carry = undefined), showFlip(); });
 
   // ---------- options ----------
   function act(what: string, v: string, held = false) {
@@ -1565,7 +1570,7 @@ function run(art: Art) {
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
       const t = picked;
-      if (what === 'flip') doc.edit(() => (delete t.made, t.flip ? delete t.flip : (t.flip = true), t.turn && turnThing(t, -t.turn)));
+      if (what === 'flip') doc.edit(() => flipOver(t));
       if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
       if (what === 'inside') return goIn(t);
       if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
@@ -1574,6 +1579,19 @@ function run(art: Art) {
     }
     if (o.ground === 'path' && !o.auto && what === 'auto') o.piece = 15;
     refresh();
+  }
+  /** Flips a thing as it is seen, so a turned one leans the other way too. */
+  function flipOver(t: Thing) { delete t.made; if (t.flip) delete t.flip; else t.flip = true; if (t.turn) turnThing(t, -t.turn); }
+  /** Flips what is on its way: in the hand, being dragged, or a copy. Else what is picked. */
+  function flipNow() {
+    if (drag?.kind === 'move') { const t = drag.thing; if (canFlip(t.kind)) furnitureBack(t.kind) ? turn(doc.level, t) : flipOver(t), doc.touch(), redraw(); }
+    else if (placing()) { if (canFlip(o.thing)) (flipped = !flipped), showFlip(), chip(), redraw(); }
+    else if (!drag) tap('[data-act=flip], [data-act=turn], [data-act=mirror]');
+  }
+  function showFlip() {
+    const b = $('fliphand'), none = !placing() || !canFlip(o.thing);
+    b.setAttribute('aria-pressed', String(flipped));
+    if (b.hidden !== none) (b.hidden = none), fitBars();
   }
   /** Moves a thing that is free of the grid a little. `v`: px to the right and down on the screen. */
   function nudge(t: Thing, v: string) {
@@ -1678,7 +1696,7 @@ function run(art: Art) {
   /** `again`: also when it says the same, over a message that is shown there. */
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
-    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : random() ? landHint(o.land, keys.first('plant')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') });
+    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : random() ? landHint(o.land, keys.first('plant')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
   }
@@ -1781,6 +1799,7 @@ function run(art: Art) {
     showSnap(), sayHint(false), chip(), redraw();
   }
   $('snap').onclick = () => snapTo(!snaps);
+  $('fliphand').onclick = flipNow;
   showSnap();
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
 
@@ -2316,7 +2335,7 @@ function run(art: Art) {
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
     plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : false),
-    duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: () => { if (picked) tap('[data-act=flip], [data-act=turn]'); }, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else removePicked(); },
+    duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: flipNow, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),

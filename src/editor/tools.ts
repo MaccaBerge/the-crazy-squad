@@ -53,8 +53,10 @@ export const lower = (name: string) => (/^[A-Z][a-z]/.test(name) ? name[0].toLow
 /** What to do now, in the parts hint.ts draws. `hand`: what the next click places, by name. */
 /** How what is in the hand goes by the grid. `on`: Snap to grid is on. `key` turns it on and off. */
 export interface Lines { loose: boolean; on: boolean; key: string }
+/** `key` flips what is in the hand, if it has two sides. */
+const flipText = (key?: string) => (key ? `|${key}: flips it` : '');
 const gridText = (g?: Lines) => (!g ? '' : !g.loose ? '|Always on the grid' : `${g.key ? `|${g.key}: turns snap ${g.on ? 'off' : 'on'}` : ''}|⇧ ${g.on ? 'places it freely' : 'snaps this one'}`);
-export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return', hand?: string, grid?: Lines) => (hand ? `Click the ${indoors ? 'floor' : 'level'} to place the ${lower(hand)}${gridText(grid)}|Esc stops` : (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? `Drag to pick an area${plant ? `|${plant}: plants it` : ''}|Esc lets it go` : HINTS[m]));
+export const hintOf = (m: Mode, indoors: boolean, look?: Look, plant = 'Return', hand?: string, grid?: Lines, flip?: string) => (hand ? `Click the ${indoors ? 'floor' : 'level'} to place the ${lower(hand)}${flipText(flip)}${gridText(grid)}|Esc stops` : (indoors && INSIDE[m]) || (look === 'painterly' && m === 'plants' ? `Drag to pick an area${plant ? `|${plant}: plants it` : ''}|Esc lets it go` : HINTS[m]));
 
 /** The Painterly Twilight has more plants than one page holds. */
 export const PLANT_CATEGORIES = ['Trees', 'Bushes', 'Rocks', 'Small'] as const;
