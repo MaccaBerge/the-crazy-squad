@@ -404,7 +404,7 @@ export class Stage {
     gl.uniform4f(p.to('uStand'), air.stand[0], air.stand[1], air.stand[2], air.open);
     gl.uniform4f(p.to('uRaise'), air.raise[0], air.raise[1], air.raise[2], m.glow);
     gl.uniform4f(p.to('uSunlit'), air.sunlit[0], air.sunlit[1], air.sunlit[2], Math.abs(air.sun.angle) < 0.15 ? 0 : -Math.sign(air.sun.angle)); // the side the light comes from
-    gl.uniform1f(p.to('uDark'), air.dark);
+    gl.uniform1f(p.to('uDark'), air.dark), gl.uniform1f(p.to('uCover'), air.cover);
     gl.uniform4f(p.to('uAir'), this.lit ? air.shade : 0, air.rays, air.fog, m.wet);
     gl.uniform1f(p.to('uSlope'), air.slope);
     gl.uniform1i(p.to('uHigh'), HIGH), gl.uniform2f(p.to('uGrid'), this.level?.grid.w ?? 1, this.level?.grid.h ?? 1);

@@ -8,8 +8,8 @@ import { DEEPEST, DRY } from './shores';
 
 export const ZONES = 24, RINGS = 12;
 
-/** Pure water keeps its even colours when all else goes to the nearest Squad 64 colour. What it leaves over in these steps tells it apart: one other px in 256 has the same by chance, and looks nearly the same either way. */
-const SMOOTH = 'vec3(8.0, 4.0, 8.0)', LEFT = 'vec3(3.0, 1.0, 5.0)';
+/** Pure water keeps its even colours when all else goes to the nearest Squad 64 colour. What it leaves over in these steps tells it apart: one other px in 128 has the same by chance, and looks nearly the same either way. */
+const LEFT = 'vec3(1.0, 1.0, 3.0)';
 export const SCENE_VERT = `
 attribute vec2 aPos;
 attribute vec4 aTex; // u, v, texture, kind
@@ -52,6 +52,7 @@ uniform vec4 uStand; // what is on the ground: gain, and how far dark colours op
 uniform vec4 uRaise; // what it is raised by, and how brightly windows and flames shine
 uniform vec4 uSunlit; // the bright edge, and the side it is on
 uniform float uDark; // how dark the night is
+uniform float uCover; // how much of the sky clouds cover
 uniform vec4 uAir; // shadow, rays, mist, how wet the ground is
 uniform float uSlope;
 uniform vec4 uZone[${ZONES}]; // x, y, radius, power
@@ -299,7 +300,7 @@ void main() {
           if (i == 4 && n == 0.0) break; // open water, nothing near to mirror
           float turn = float(i) * 1.5708 + (i < 4 ? 1.185 : 0.4);
           vec4 more = texture2D(uMirror, p + vec2(cos(turn), sin(turn)) * e * (i < 4 ? 1.9 : 1.1));
-          if (abs(more.a * 255.0 - 1.0 - z) < 1.5) sum += more.rgb * (i < 4 ? 0.5 : 1.0), n += i < 4 ? 0.5 : 1.0;
+          if (more.a > 0.0 && abs(more.a * 255.0 - 1.0 - z) < 1.5) sum += more.rgb * (i < 4 ? 0.5 : 1.0), n += i < 4 ? 0.5 : 1.0;
         }
         bool bright = own > 0.0 && seen.r > 0.968 && seen.g > 0.549 && seen.r - seen.b > 0.42; // windows, flames and fireflies stay sharp
         if (!bright && n > 0.0) seen = vec4(sum / n, n / 11.0);
@@ -382,14 +383,22 @@ void main() {
       vec3 pool = mix(vec3(50.0, 132.0, 160.0), vec3(15.0, 68.0, 120.0), pow(smoothstep(0.0, 42.0, depth), 0.7)) * day;
       vec3 shone = 1.0 + max(vec3(0.0), lit - (opened(o) * gain + uLift)) / 170.0; // lamps and moonlight here
       pool *= shone;
-      float sheen = smoothstep(0.4, 0.95, soft((at + vec2(uTime * 1.6 * uWaves.z, 0.0)) * vec2(0.008, 0.03)));
-      pool = mix(pool, uSkyPale * 0.6 + vec3(66.0, 104.0, 124.0) * day * 0.5, 0.28 * sheen + 0.16 * uRain.x);
+      // The sky in it: the colour of the hour overhead, and clouds that drift by. The more of them, the greyer the water, and rain darkens it.
+      vec2 up = at + vec2(uTime * 2.0 * uWaves.z + 1.3 * at.y, 0.0); // slanted, or the grid of the noise shows
+      up.y += 14.0 * soft(up * 0.018);
+      float cloud = smoothstep(0.5 - 0.3 * uCover, 0.85, 0.68 * soft(up * vec2(0.007, 0.03)) + 0.32 * soft(up * vec2(0.021, 0.08) + 9.0));
+      float glow = smoothstep(20.0, 150.0, uSkyPale.r - uSkyPale.b) * (1.0 - uCover); // a low sun: rose overhead and gold in the clouds
+      vec3 grey = vec3(0.62, 0.98, 1.3) * dot(uSkyPale, vec3(0.3, 0.45, 0.25)) * (0.8 - 0.25 * uRain.x), over = mix(uSkyDeep + vec3(0.0, 0.0, 36.0) * glow, 0.5 * grey, uCover), pale = mix(uSkyPale, grey, uCover);
+      pool = mix(pool, over * mix(1.0, dim, 0.25) * shone, 0.4 + 0.2 * uCover + 0.22 * glow);
+      pool += pale * (1.0 - min(vec3(1.0), pool / 255.0)) * cloud * (0.5 + 0.2 * glow);
+      pool *= 0.78; // a mirror gives back less than it gets: brighter than the land, it would turn what it mirrors into shadows
       if (seen.a > 0.0) {
         vec3 s = seen.rgb * 255.0;
         bool shining = s.r > 247.0 && s.g > 140.0 && s.r - s.b > 107.0;
         if (shining) pool = mix(pool, mix(s * uStand.rgb, s, uRaise.a), 0.85);
-        else pool = mix(pool, pool * vec3(0.12, 0.2, 0.26) + (opened(s) / 255.0 * uStand.rgb * vec3(196.0, 184.0, 188.0) + uRaise.rgb * 0.3) * shone, 0.86 * seen.a * (1.0 - 0.35 * uRain.x));
+        else pool = mix(pool, pool * vec3(0.12, 0.18, 0.24) + (opened(s) / 255.0 * min(uStand.rgb, vec3(1.2)) * vec3(232.0, 222.0, 232.0) + uRaise.rgb * 0.3) * shone, 0.9 * seen.a * (1.0 - 0.35 * uRain.x));
       }
+      else pool = mix(pool, vec3(226.0, 240.0, 255.0), 0.7 * (1.0 - uCover) * (1.0 - 0.7 * cloud) * smoothstep(4.0, 14.0, depth) * starAt(at));
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.7, glint.a));
       // Long, thin lines of light, one in some of the rows. They bend a little, drift slowly, and come and go.
       float bent = at.y + 4.0 * soft(vec2(at.x * 0.04, floor(at.y / 40.0))), row = floor(bent / 13.0), own = hash(vec2(row, 47.0));
@@ -479,7 +488,7 @@ void main() {
     lit += mist * uAir.z * vec3(41.0, 48.0, 58.0);
     lit = mix(lit, uLift * 2.0 + uTint * 0.42 + vec3(20.0, 26.0, 44.0), min(0.7, deep * 0.6 * uAir.z));
     c.rgb = clamp(lit / 255.0, 0.0, 1.0);
-    if (pure && depth > 0.0) c.rgb = (floor(c.rgb * 255.0 / ${SMOOTH}) * ${SMOOTH} + ${LEFT}) / 255.0;
+    if (pure && depth > 0.0) { vec3 n = min(floor(c.rgb * 63.75), 62.0); n.b += mod(n.r + n.g + n.b, 2.0); c.rgb = (n * 4.0 + ${LEFT}) / 255.0; }
   }
   float a = c.a * vIs.z;
   gl_FragColor = vec4(c.rgb * a, a);
@@ -536,8 +545,8 @@ vec3 squadNear(vec3 c) {
   return texture2D(uSquad, vec2((bin.b * 32.0 + bin.r + 0.5) / 1024.0, (bin.g + 0.5) / 32.0)).rgb;
 }
 vec3 squad64(vec3 c, vec2 at) {
-  vec3 mark = abs(mod(floor(c * 255.0 + 0.5), ${SMOOTH}) - ${LEFT});
-  if (mark.r + mark.g + mark.b < 0.5) return c; // pure water, which goes evenly from one colour to the next
+  vec3 n = floor(c * 63.75 + 0.125), mark = abs(floor(c * 255.0 + 0.5) - n * 4.0 - ${LEFT});
+  if (mark.r + mark.g + mark.b + mod(n.r + n.g + n.b, 2.0) < 0.5) return c; // pure water, which goes evenly from one colour to the next
   vec3 own = squadNear(c), off = abs(own - c);
   if (max(off.r, max(off.g, off.b)) < 0.006) return own; // already one of the 64: plants and people the light leaves alone
   float lean = 0.8 * squadNoise(at / vec2(52.0, 26.0)) + 0.2 * squadNoise(at / vec2(7.0, 4.0));
