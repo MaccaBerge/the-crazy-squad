@@ -56,7 +56,7 @@ export function hourAt(phase: number): number {
 /** How dark it is at a phase of the clock, 0 to 1. */
 export const darkAt = (phase: number) => sample(hourAt(phase)).style.dark;
 
-export interface Air { open: number; gain: number[]; lift: number[]; stand: number[]; raise: number[]; sunlit: number[]; dark: number; tint: number[]; shade: number; rays: number; fog: number; flies: number; slope: number; /** Overhead, and its clouds, for what water mirrors. */ skies: number[][]; sun: ReturnType<typeof shadowAt> }
+export interface Air { open: number; gain: number[]; lift: number[]; stand: number[]; raise: number[]; sunlit: number[]; dark: number; tint: number[]; shade: number; rays: number; fog: number; flies: number; slope: number; /** Overhead, and its clouds, for what water mirrors. */ skies: number[][]; /** How much of the sky clouds cover, 0 to 1. */ cover: number; sun: ReturnType<typeof shadowAt> }
 
 /** All the shader wants to know about the hour, with the level's own dials on it. Dials as usual change nothing. */
 export function airAt(l: LevelLight, phase: number, cloud = 0): Air {
@@ -67,7 +67,7 @@ export function airAt(l: LevelLight, phase: number, cloud = 0): Air {
     open: Math.max(0, Math.min(1.2, style.open * (1 - 0.6 * cloud) + (bright > 0 ? 0.25 * bright : 0))), stand: grey(style.stand).map((v, i) => v * tone[i] * (1 - 0.12 * cloud)), raise: style.raise.map((v) => v * (1 + bright)), sunlit: style.sun.map((v) => v * pc(l.beams) * open), dark: style.dark,
     gain: grey(style.gain).map((v, i) => v * tone[i] * (1 - 0.12 * cloud)), lift: style.lift.map((v) => v * (1 + bright)), tint: style.tint,
     shade: Math.min(1.4, sun.strength * pc(shadows) * pc(l.shadows) * 1.55 * open), rays: style.rays * Math.min(1, sun.strength * 5) * pc(l.beams) * open,
-    fog: l.mist === 'none' ? 0 : style.fog * pc(l.haze) * (l.mist === 'thick' ? 1.9 : 1), flies: style.flies * pc(l.motes) * (1 - cloud * 0.5), slope: 1.52 * Math.sin(sun.angle) / Math.sin(0.9), skies: skies.map((c) => c.map((v, i) => v * tone[i] * (1 - 0.15 * cloud))), sun,
+    fog: l.mist === 'none' ? 0 : style.fog * pc(l.haze) * (l.mist === 'thick' ? 1.9 : 1), flies: style.flies * pc(l.motes) * (1 - cloud * 0.5), slope: 1.52 * Math.sin(sun.angle) / Math.sin(0.9), skies: skies.map((c) => c.map((v, i) => v * tone[i] * (1 - 0.15 * cloud))), cover: cloud, sun,
   };
 }
 
