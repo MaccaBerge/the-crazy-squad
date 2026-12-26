@@ -303,6 +303,8 @@ Left then at 512 × 512: strokes at 27 to 56 a second, a stop of about 0.1 s whe
 
 Thousands of rings and tiles were one path each time. Rings are small pictures now, kept for each plot of the level (`src/editor/plots.ts`), and tiles in a row are one shape. On a Mac: `npx electron review/mac.mjs erase` in `desktop/`. Left: rubbing out with 100 tiles draws the level anew under the brush, about 25 pictures a second here.
 
+**A drawn eraser shape** (2026-12-26, measured the same way) round nearly all of 512 × 512, 143,000 things: 0.3 s until all of it is red for things and 0.6 s with the ground, in steps of at most 63 ms. After that 1.7 ms a picture while the view moves. Erasing it stops the page for 0.1 s, or 0.2 s with the ground.
+
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
 | Lamps | Frames a second | Processor | Graphics card |

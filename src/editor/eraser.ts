@@ -19,8 +19,11 @@ export interface Eraser {
   what: 'things' | 'some' | 'ground';
   only: Set<Placeable>; // the kinds that go, with `some`
   size: number; // tiles across; 0: only what the pointer is on
-  shape: 'round' | 'square';
+  shape: 'round' | 'square' | 'drawn';
+  drawn?: Drawn; // with `drawn`: the shape as far as it is made
 }
+/** A shape made corner by corner, in world px. Closed, it takes what is in it. */
+export interface Drawn { at: Vec[]; closed: boolean; /** The level it is in. */ of: Level }
 export const startEraser = (): Eraser => ({ what: 'things', only: new Set(), size: 0, shape: 'round' });
 
 /** What a thing counts as: one that has several looks is one kind. */
@@ -33,11 +36,37 @@ export function builtOn(l: Level, x: number, y: number): 'stairs' | 'bridge' | u
 }
 
 /** A brush at a spot, in world px: how far it reaches each way, and what is in it. A square covers whole tiles, as many as its size says. */
-export function reachOf(e: Pick<Eraser, 'size' | 'shape'>, s: Vec) {
+export function reachOf(e: Pick<Eraser, 'size' | 'shape' | 'drawn'>, s: Vec) {
+  if (e.shape === 'drawn') return within(e.drawn?.at ?? []);
   const n = Math.max(1, e.size), r = (n / 2) * TILE;
   if (e.shape === 'round') return { left: s.x - r, top: s.y - r, right: s.x + r, bottom: s.y + r, has: (p: Vec) => (p.x - s.x) ** 2 + (p.y - s.y) ** 2 <= r * r };
   const left = Math.round(s.x / TILE - n / 2) * TILE, top = Math.round(s.y / TILE - n / 2) * TILE, right = left + n * TILE, bottom = top + n * TILE;
   return { left, top, right, bottom, has: (p: Vec) => p.x >= left && p.x < right && p.y >= top && p.y < bottom };
+}
+/** What is inside these corners. Where the line crosses itself, what it goes round twice is outside. */
+function within(at: readonly Vec[]) {
+  // By rows of a tile, so a spot is only held against the few sides that pass there, however many there are.
+  const rows = new Map<number, [Vec, Vec][]>(), xs = at.map((p) => p.x), ys = at.map((p) => p.y);
+  if (at.length > 2) at.forEach((a, i) => {
+    const b = at[(i + 1) % at.length];
+    for (let r = Math.floor(Math.min(a.y, b.y) / TILE); r <= Math.floor(Math.max(a.y, b.y) / TILE); r++) { const row = rows.get(r); if (row) row.push([a, b]); else rows.set(r, [[a, b]]); }
+  });
+  const has = (p: Vec) => { let on = false; for (const [a, b] of rows.get(Math.floor(p.y / TILE)) ?? []) if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) / (b.y - a.y)) * (b.x - a.x)) on = !on; return on; };
+  return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys), has };
+}
+/** A line drawn by hand with only the corners it needs to stay within `by` px of where it was. */
+export function fewer(at: readonly Vec[], by: number): Vec[] {
+  const [a, b] = [at[0], at[at.length - 1]], long = Math.hypot(b?.x - a?.x, b?.y - a?.y);
+  let most = by, n = 0;
+  for (let i = 1; i < at.length - 1; i++) { const p = at[i], far = long ? Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / long : Math.hypot(p.x - a.x, p.y - a.y); if (far > most) (most = far), (n = i); }
+  return n ? [...fewer(at.slice(0, n + 1), by).slice(0, -1), ...fewer(at.slice(n), by)] : at.length > 2 ? [a, b] : at.slice();
+}
+/** The way from corner to corner, in steps short enough to lie on the land. */
+export function sidesOf(at: readonly Vec[], closed: boolean): Vec[] {
+  return at.flatMap((a, i) => {
+    const b = at[i + 1] ?? (closed ? at[0] : undefined), n = b ? Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / (TILE / 2))) : 1;
+    return Array.from({ length: n }, (_, k) => (b ? { x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n } : a));
+  });
 }
 /** The way round its edge, in world px. */
 export function edgeOf(e: Eraser, s: Vec): Vec[] {

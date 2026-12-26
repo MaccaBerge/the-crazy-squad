@@ -47,6 +47,8 @@ const HINTS: Record<Mode, string> = {
   effects: 'Pick light, air or sound on the right, or click one that is there',
   erase: 'Click or drag over what should go|⌥ click takes only that kind|⇧ drag up or down changes the size',
 };
+/** The eraser, when it goes by a shape that is drawn. */
+export const drawHint = (corners: number, closed: boolean, key?: string) => (closed ? `Click inside the shape to erase what is red|Drag a corner to move it${key ? `|${key}: erases it` : ''}|Esc lets it go` : corners ? `Click to set corners|Click the first one to close the shape|Esc lets it go` : 'Click to set corners, or hold and draw round what should go|⌥ click takes only that kind');
 const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to change it, or drag it', ground: 'Drag to lay floor. The walls follow by themselves' };
 /** A name in the middle of a sentence. */
 export const lower = (name: string) => (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);

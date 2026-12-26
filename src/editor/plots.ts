@@ -53,7 +53,7 @@ export class Plots {
       let p = this.plots.get(key);
       if (!p) this.plots.set(key, (p = this.make(e, i, j, near)));
       for (const t of p.odd) some.add(t);
-      // Round or square, it bulges nowhere inwards: with its four corners in, all of it is in.
+      // Never a drawn shape, only round or square: it bulges nowhere inwards: with its four corners in, all of it is in.
       if (!p.closed && [0, wide].every((v) => [0, wide].every((u) => r.has({ x: x + u, y: y + v })))) { if (p.plain.length) whole.push(p), (count += p.plain.length); }
       else for (const t of p.plain) some.add(t);
     }

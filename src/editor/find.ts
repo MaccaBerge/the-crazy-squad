@@ -60,6 +60,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Protect ground', 'nature keep clear plants', { mode: 'plants', tab: 'keep' }, 'painterly'],
   ['Wild plants', 'nature grow scatter ferns tufts daisies', { mode: 'plants', tab: 'wild' }, 'old'],
   ['Erase', 'delete remove rubber eraser clear many brush size shape round square', { mode: 'erase' }],
+  ['Erase inside a shape', 'draw polygon lasso area corners freehand delete remove', { mode: 'erase' }],
   ['Take away ground', 'erase delete remove tiles hole gap void land floor', { mode: 'erase' }],
   ['Time of day', 'hour light sky dawn sun evening night twilight clock', { settings: 'sky' }],
   ['Light of the whole level', 'mood warmth brightness haze shadows sunbeams shafts', { settings: 'sky' }],
