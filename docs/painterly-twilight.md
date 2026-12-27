@@ -316,6 +316,19 @@ Thousands of rings and tiles were one path each time. Rings are small pictures n
 
 Left, once each: erasing nearly all of 512 × 512 takes 0.15 s and undoing it 0.14 s, and new land at 480 × 480 stops for up to 0.19 s while it comes.
 
+On a MacBook on battery, 1440 × 870 at two px a point, the screen shows 60 at most. Frames a second (worst frame in ms), from one run:
+
+| | 128 × 128, 8,539 things | 512 × 512, 143,522 things |
+|---|---|---|
+| Pointing with the eraser, 8 to 100 wide | 59 to 60 (35) | 58 to 60 (50) |
+| Rubbing 100 wide, 0.5× / 1× | 60 / 60 (19) | 58 / 55 (67) |
+| Drawing round an area, 0.5× and 1× | 60 (19) | 60 (19) |
+| Drawing round an area, all of it in view | 52 (183, once) | 52 (35) |
+| Moving an area | 60 (19) | 57 to 60 (35) |
+| Pointing at patches | 54 to 60 (167, once) | 59 to 60 (31) |
+
+Pulling the level's size is 60 at 64, 256 and 480 (125,782 things). At 480 the longest single stop is 77 ms for "Make it", 78 ms for undo and 86 ms while new land comes. At 512, erasing an area stops for at most 51 ms and undoing it for 69 ms.
+
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
 | Lamps | Frames a second | Processor | Graphics card |
