@@ -113,8 +113,7 @@ import { libId } from '../library/card';
 import { setTrial, useMine } from '../library/mine';
 import { COMMANDS, pressed, whose, type Command } from './shortcuts';
 import { appMenu } from './appMenu';
-import { losses, resize as resizeLevel, SIDES as EDGES, type By, type Side as Edge } from './enlarge';
-import { around, cursorOf, gripAt, gripsOf, limitsOf, pulled, rimOf, rowsAtOnce } from './frame';
+import { SizeTool } from './sizeTool';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 import { esc } from './html';
 import { PlanDoor } from '../plan/door';
@@ -190,7 +189,7 @@ function run(art: Art) {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing && !plan.isOpen) typed(), closePops(), void artBox.bring(files); });
 
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), showPanel(), areas.shown(marking()), history(), showFlip(), sayHint(false), redraw());
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), showPanel(), areas.shown(marking()), sizer.shown(edging()), sayMeasure(), history(), showFlip(), sayHint(false), redraw());
   /** Several things are only chosen in Select, and while they are there. */
   function keepGroup() { if (!o.group.size) return; const all = new Set(doc.level.things); if (picked || o.mode !== 'select' || o.copying.stamp || o.copying.area || [...o.group].some((t) => !all.has(t))) o.group = new Set(); }
   /** Undo makes every thing anew. Those that were chosen stay it, as long as nothing came or went. */
@@ -407,18 +406,19 @@ function run(art: Art) {
   store.onPacked = keep;
   addEventListener('pagehide', () => { typed(); saveNow(); });
   function history() {
-    $<HTMLButtonElement>('undo').disabled = !doc.canUndo && !areas.canUndo;
+    $<HTMLButtonElement>('undo').disabled = !doc.canUndo && !areas.canUndo && !sizer.any;
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo && !areas.canRedo;
   }
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };
   function travel(step: 'undo' | 'redo') {
     if (marking() && areas.step(step)) return;
+    if (sizer.any) return sizer.clear(), refresh(); // first what is only planned
     if (random() && step === 'undo' && (o.land.chosen !== undefined || o.land.cells.size)) {
       const { land } = o;
       if (land.chosen !== undefined) land.chosen = undefined; else land.cells = new Set(land.past.pop() ?? []);
       return refresh();
     }
-    if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; keepView(() => sameGroup(() => doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); if (edging()) showEdges(), sayHint();
+    if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; sameGroup(() => slideView(doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); if (edging()) sizer.keep(), sayHint();
   }
 
   // ---------- drawing ----------
@@ -456,7 +456,9 @@ function run(art: Art) {
   let ghost: { key: string; level?: Level; items: () => Item[]; scene?: Scene } | undefined;
   const ghostly = (key: string, level: Level | undefined, use?: 'preview') => { let all: Item[] | undefined; return { key, level, scene: level && painterly() ? sceneOf(level) : undefined, items: () => (all ??= level ? picture(level, art, use) : []) }; };
   const spot = (): Area | undefined => { const s = o.copying.stamp; return o.mode === 'select' && s && hover ? landsOn(doc.level, s, hover) : undefined; };
-  function ghostNow() {
+  function ghostNow(): { level: Level; items: () => Item[]; scene?: Scene; at?: Vec } | undefined {
+    if (sizer.isOpen) { const g = sizer.ghost(); ghost = g as typeof ghost; return g as ReturnType<typeof ghostNow>; }
+    if (ghost?.key.startsWith('size ')) ghost = undefined;
     if (marking()) { ghost = areas.without(ghost, (key, level) => ghostly(key, level)); return ghost?.level && { level: ghost.level, items: ghost.items, scene: ghost.scene }; }
     if (random()) { if (o.land.chosen === undefined) ghost = undefined; return ghost?.level && { level: ghost.level, items: ghost.items, scene: ghost.scene }; }
     if (nature()) {
@@ -638,7 +640,7 @@ function run(art: Art) {
     return { x: v.x - x, y: v.y - y, w: v.w + 2 * x, h: v.h + 2 * y };
   }
   function render(now: number) {
-    const next = ghostNow(), origin = cam.origin, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
+    const next = ghostNow(), base = cam.origin, by = next?.at && project(next.at.x * TILE, next.at.y * TILE), origin = by ? { x: base.x - Math.round(by.x * cam.scale), y: base.y - Math.round(by.y * cam.scale) } : base, l = next?.level ?? doc.level, tick = calm.matches ? 0 : Math.floor(now / 100) % 32;
     if (stood.x !== cam.x || stood.y !== cam.y || stood.scale !== cam.scale) (stood = { x: cam.x, y: cam.y, scale: cam.scale }), (moved = performance.now());
     if (moving()) redraw(); // so it is drawn once more when it stands still
     const on = painterly() ? target() : undefined, behind = painterly() && !!screen && !screen.lost;
@@ -674,7 +676,7 @@ function run(art: Art) {
     else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !dim(), hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), hand: aloft, picked, sky: sky.now }, sc!.places, wide);
     else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) l.room ? drawRoomLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000) : drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000, sky.now.cloud);
-    overlay(origin, l);
+    overlay(base, next?.at ? doc.level : l);
     if (mapped && !l.room && map.show(doc.level, doc.version, list, () => (colours ??= coloursOf(art)), now)) redraw();
   }
 
@@ -759,7 +761,7 @@ function run(art: Art) {
     if (o.mode === 'effects' || isSound(picked?.kind)) sounds(origin);
     if (nature()) natural(origin);
     if (random() && o.land.cells.size && shown === doc.level) border(origin, [...o.land.cells].map((c) => ({ x: c % g.w, y: Math.floor(c / g.w) })), '#ffffffd0', '#ffffff14', 1.5);
-    if (edging()) frameLevel(origin);
+    if (sizer.isOpen) sizer.draw(origin, touching ? undefined : mouse);
     if (copying()) {
       const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
       if (a) fence(origin, shown.grid, a, no ? '#ff8d78' : '#fff', no ? '#d2452f50' : o.copying.stamp ? '#ffffff14' : '#ffffff24');
@@ -788,63 +790,17 @@ function run(art: Art) {
   const edging = () => o.side === 'level' && o.settings === 'size' && !indoors() && !o.live;
   /** The part of the window the panels leave free, in CSS px from each side. */
   const clear = () => (small() ? { l: 8, r: 8, t: 70, b: 70 } : { l: $('rail').offsetWidth + 24, r: ($('side').offsetWidth || 320) + 24, t: 76, b: 76 });
-  const inFree = () => { const f = clear(), a = cam.toLevel({ x: f.l, y: f.t }), b = cam.toLevel({ x: innerWidth - f.r, y: innerHeight - f.b }); return (p: Vec) => p.x > a.x && p.x < b.x && p.y > a.y && p.y < b.y; };
-  const edgesAt = (at: Vec | undefined) => {
-    if (!at || !edging() || space || drag) return;
-    const { grid: g } = doc.whole, px = cam.dpr / cam.scale;
-    return gripAt(g, cam.toLevel(at), gripsOf(g, {}, inFree()), (touching ? 24 : 16) * px, (touching ? 16 : 7) * px);
-  };
-  /** The line round the level with its handles, and during a drag what comes and what goes. */
-  function frameLevel(origin: Vec) {
-    const { grid: g } = doc.whole, s = cam.scale, held = drag?.kind === 'edges' ? drag : undefined, hot = held?.sides ?? edgesAt(mouse), by = held?.by ?? {}, on = (p: Vec) => [origin.x + p.x * s, origin.y + p.y * s] as const;
-    const path = (of: By) => { const p = new Path2D(); rimOf(g, of).forEach((c) => p.lineTo(...on(c))); p.closePath(); return p; }, was = path({}), now = held ? path(by) : was;
-    if (held) {
-      const both = new Path2D(was);
-      both.addPath(now);
-      for (const [inside, colour] of [[now, '#86c95f59'], [was, '#d2452f80']] as const) ctx.save(), ctx.clip(inside), (ctx.fillStyle = colour), ctx.fill(both, 'evenodd'), ctx.restore();
-    }
-    ctx.lineJoin = ctx.lineCap = 'round';
-    const line = (p: Path2D, colour: string, width: number) => { for (const [c, w] of [['#241520', width + 2], [colour, width]] as const) (ctx.strokeStyle = c), (ctx.lineWidth = w * cam.dpr), ctx.stroke(p); };
-    line(now, '#fff', 2);
-    for (const { sides, at } of gripsOf(g, by, inFree())) {
-      const lit = !!hot && sides.join() === hot.join(), [x, y] = on(at), p = new Path2D(), r = 13 * cam.dpr, slope = sides[0] === 'W' || sides[0] === 'E' ? -0.5 : 0.5;
-      if (sides.length > 1) p.moveTo(x, y), p.lineTo(x + 0.01, y); else p.moveTo(x - r, y - r * slope), p.lineTo(x + r, y + r * slope);
-      line(p, lit ? '#ffd75e' : '#fff', (sides.length > 1 ? 13 : 7) + (lit ? 3 : 0));
-    }
-    (ctx.lineJoin = 'miter'), (ctx.lineCap = 'butt');
-  }
-  function pullEdges(at: Vec) {
-    if (drag?.kind !== 'edges') return;
-    const p = cam.toLevel(at);
-    Object.assign(drag, pulled(doc.whole, drag.limits, { x: p.x - drag.from.x, y: p.y - drag.from.y }, rowsAtOnce(cam.scale / cam.dpr)));
-  }
-  let pushed = 0;
-  /** An edge held against the side of the window: the view goes on that way, so the level can get bigger than what shows. */
-  function pushOn(now: number) {
-    const ms = Math.min(50, now - pushed), f = clear(), at = mouse;
-    pushed = now;
-    if (drag?.kind !== 'edges' || !at) return;
-    const past = (a: number, low: number, high: number) => Math.max(-60, Math.min(60, a < low ? a - low : a > high ? a - high : 0)) / 60, x = past(at.x, f.l, innerWidth - f.r), y = past(at.y, f.t, innerHeight - f.b);
-    if (!x && !y) return;
-    const r = around(doc.whole.grid, drag.by), was = { x: cam.x, y: cam.y };
-    cam.pan(-x * ms * 0.4, -y * ms * 0.4);
-    if (x) cam.x = Math.max(Math.min(r.left, was.x), Math.min(Math.max(r.right, was.x), cam.x));
-    if (y) cam.y = Math.max(Math.min(r.top, was.y), Math.min(Math.max(r.bottom, was.y), cam.y));
-    pullEdges(at), chip(), redraw();
-  }
-  /** Land comes or goes, as one step. The view stays, unless there is an edge that no longer shows. */
-  function sizeLevel(by: By) {
-    if (!EDGES.some((s) => by[s])) return;
-    const { grid: { w, h }, things: { length } } = doc.whole;
-    letGo(o.nature), letLandGo(o.land), delete o.copying.area, areas.drop(), (picked = undefined), (o.group = new Set()), (hover = undefined); // they know places by number
-    keepView(() => doc.edit((_, l) => resizeLevel(l, by)));
-    if (doc.whole.grid.w === w && doc.whole.grid.h === h) return refresh(); // it may not be changed
-    showEdges(), refresh();
-    const gone = length - doc.whole.things.length;
-    if (gone) $('hint').textContent = `${gone === 1 ? 'One thing' : `${gone} things`} went with the land. Undo brings ${gone === 1 ? 'it' : 'them'} back.`;
-  }
-  /** Shows the whole level if one of its handles can't be seen. */
-  function showEdges() { if (edging() && !gripsOf(doc.whole.grid, {}, inFree()).every((g) => inFree()(g.at))) fit(); }
+  const sizer = new SizeTool({
+    ctx, cam, doc, side: $('side'), clear, redraw, refresh: () => refresh(),
+    seen: (level, key) => ghostly(key, level),
+    label: (t, text) => label(cam.origin, t, text),
+    slide: (by) => slideView(by),
+    before: () => { letGo(o.nature), letLandGo(o.land), delete o.copying.area, areas.drop(), (picked = undefined), (o.group = new Set()), (hover = undefined); }, // they know places by number
+    close: () => openSide(),
+  });
+  o.sized = () => sizer.now();
+  const sayMeasure = () => { const { w, h } = doc.whole.grid, b = $('mapsize').firstElementChild!, text = `${w} × ${h}`; if (b.textContent !== text) b.textContent = text; };
+  $('mapsize').onclick = () => { if (sizer.isOpen) return sizer.cancel(); (o.settings = 'size'), openSide('level'); };
 
   type Round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => boolean;
   /** How far the eraser reaches, lying on the land, and what goes with a click here. */
@@ -1028,7 +984,7 @@ function run(art: Art) {
     | { kind: 'group'; all: Moved[]; lead: Thing; start: Vec; moved: boolean; grab?: Vec; copy: boolean; in: boolean; /** Shift has been down since the press, for the copy. */ shift: boolean; why?: string }
     | { kind: 'turn'; thing: Thing; way: Side; from: number; was: number }
     | { kind: 'size'; y: number; from: number } // the eraser gets bigger or smaller
-    | { kind: 'edges'; sides: readonly Edge[]; from: Vec; limits: ReturnType<typeof limitsOf>; lost: ReturnType<typeof losses>; by: By; why?: string } // the level does, `from` in px of the level
+    | { kind: 'edges' } // the frame of the level does (sizeTool.ts)
     | { kind: 'mark' } // an area for the eraser: eraseTool.ts knows
     | { kind: 'done' };
   /** The tile a thing stands on, when only its picture reaches past the edge of the level. */
@@ -1103,7 +1059,7 @@ function run(art: Art) {
     view, ctx, cam, doc, e: o.eraser, bar: $('act'), items: near, name: nameNow, moving, clear, redraw, refresh,
     counted: () => recount($('side'), areas.what()),
     take: (v) => { doc.begin(), takeAway(v), doc.commit(), refresh(); },
-    crop: () => {},
+    crop: (by) => { (o.settings = 'size'), openSide('level'), sizer.open(by); },
   });
   o.rubbed = () => areas.what();
   let sampling = false; // the pointer asks what is there, whatever the eraser is set to
@@ -1328,8 +1284,8 @@ function run(art: Art) {
   /** The pointer says what a press does here. */
   function sayPointer() {
     if (space) return;
-    const edges = drag?.kind === 'edges' ? drag.sides : edgesAt(mouse);
-    if (edges) return void (view.style.cursor = cursorOf(edges));
+    const edge = sizer.isOpen && (!drag || drag.kind === 'edges') && sizer.cursor(mouse);
+    if (edge) return void (view.style.cursor = edge);
     if (marking() && drag?.kind !== 'pan') return void (view.style.cursor = areas.cursor());
     const t = !drag && o.mode === 'select' && !choosing && centred && mouse ? target() : undefined;
     if (drag?.kind === 'turn' || gripped(mouse)) return void (view.style.cursor = TURNING);
@@ -1452,15 +1408,14 @@ function run(art: Art) {
     }
     // A click without a drag lets the area go.
     if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
-    const by = drag?.kind === 'edges' ? drag.by : undefined;
+    if (drag?.kind === 'edges') return (drag = undefined), sizer.release();
     if (drag?.kind === 'mark') return (drag = undefined), areas.release();
     drag = undefined;
     doc.commit();
-    if (by) sizeLevel(by);
     if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || o.mode === 'random' || o.mode === 'erase' || placed) refresh();
     redraw();
   }
-  function cancel() { areas.cancel(), typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; showEdges(); picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
+  function cancel() { areas.cancel(), sizer.let(), typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
     if (o.mode === 'snow') return (o.snow = tile.snow ?? 0), refresh();
@@ -1493,8 +1448,7 @@ function run(art: Art) {
     (centred = e.shiftKey), (hover = pick(at) ?? foot(at));
     (slip.x = 0), (slip.y = 0);
     if (resizing() && e.shiftKey && !e.button && !space) return (drag = { kind: 'size', y: at.y, from: o.eraser.size }), chip(), sayPointer(), redraw();
-    const edges = e.button ? undefined : edgesAt(at);
-    if (edges) return (drag = { kind: 'edges', sides: edges, from: cam.toLevel(at), limits: limitsOf(doc.whole, edges), lost: losses(doc.whole, edges), by: {} }), chip(), sayPointer(), redraw();
+    if (sizer.isOpen && !e.button && !space && sizer.press(at, touching)) return (drag = { kind: 'edges' }), chip(), sayPointer(), redraw();
     const grip = !e.button && !(e.metaKey || e.ctrlKey) ? gripped(at) : undefined;
     if (grip && picked) typed(), (drag = { kind: 'turn', thing: picked, way: grip.side, from: wayTo(at, grip.at), was: readTurn(picked.turn) }), doc.begin();
     else if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
@@ -1522,7 +1476,7 @@ function run(art: Art) {
     if (drag?.kind === 'size') return sizeEraser(sizeAfter(drag.from, drag.y - at.y)), chip(); // the ring stays where it was pressed
     const before = mouse ?? at;
     (mouse = at), (touching = e.pointerType === 'touch');
-    if (drag?.kind === 'edges') return pullEdges(at), chip();
+    if (drag?.kind === 'edges') return sizer.pull(at, e), chip();
     if (marking() && drag?.kind !== 'pan') return (hover = pick(at)), areas.move(at, e), chip(), sayPointer();
     if (drag?.kind === 'pan') return cam.pan(at.x - drag.last.x, at.y - drag.last.y), cam.keepIn(doc.level.grid), void (drag.last = at);
     if (drag?.kind === 'band') {
@@ -1588,10 +1542,10 @@ function run(art: Art) {
     const s = o.copying.stamp, a = o.mode === 'select' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
     const stop = over && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
     const size = mouse && resizing() && (drag ? drag.kind === 'size' : centred) ? sizeText(placeOf(o.eraser.size)) : '';
-    const jam = drag?.kind === 'group' ? drag.why : undefined, edges = drag?.kind === 'edges' ? drag : undefined, lost = edges?.lost(edges.by);
-    const text = edges ? [`${doc.whole.grid.w + (edges.by.W ?? 0) + (edges.by.E ?? 0)} × ${doc.whole.grid.h + (edges.by.N ?? 0) + (edges.by.S ?? 0)}`, lost && (lost === 1 ? 'one thing goes' : `${lost} things go`), edges.why].filter(Boolean).join(' · ') : marking() ? areas.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
+    const jam = drag?.kind === 'group' ? drag.why : undefined, sizes = sizer.chip();
+    const text = sizes ? sizes.text : marking() ? areas.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
     c.hidden = !text;
-    c.className = no || jam || stuck || lost ? 'no' : '';
+    c.className = no || jam || stuck || sizes?.no ? 'no' : '';
     c.textContent = text || '';
     if (text && mouse) (c.style.left = `${Math.min(mouse.x + 18, innerWidth - c.offsetWidth - 8)}px`), (c.style.top = `${Math.max(8, mouse.y - 36)}px`);
   }
@@ -1704,9 +1658,8 @@ function run(art: Art) {
   }
   /** A click or a drag in Level settings, also while the game runs. */
   function settingsAct(what: string, v: string, held: boolean) {
-    if (what === 'done') return o.live ? tune(false) : openSide();
-    if (what === 'grow-by') o.growBy = +v;
-    if (what === 'enlarge' || what === 'cut') return sizeLevel(Object.fromEntries((v === 'all' ? EDGES : [v]).map((s) => [s, (o.growBy ?? 16) * (what === 'cut' ? -1 : 1)])));
+    if (what === 'done') return o.live ? tune(false) : sizer.isOpen ? sizer.cancel() : openSide();
+    if (what.startsWith('size-')) return sizer.act(what.slice(5), v);
     if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), sayHint();
     if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
     if (what === 'roomlight') doc.edit((l) => { l.room!.light = v as RoomLight; });
@@ -1724,14 +1677,7 @@ function run(art: Art) {
     refresh();
   }
   /** Land that comes or goes on the far sides moves every tile. The view goes along, so nothing seems to move. */
-  function keepView(change: () => void) {
-    const spot = () => { const s = doc.whole.things.find((t) => t.kind === 'start'), { w, h } = doc.whole.grid; return { w, h, x: s?.x ?? 0, y: s?.y ?? 0 }; }, a = spot();
-    change();
-    const b = spot();
-    if (indoors() || (a.w === b.w && a.h === b.h)) return;
-    const by = project((b.x - a.x) * TILE, (b.y - a.y) * TILE);
-    (cam.x += by.x), (cam.y += by.y), cam.keepIn(doc.level.grid);
-  }
+  function slideView(by?: Cell) { if (!by) return; const p = project(by.x * TILE, by.y * TILE); (cam.x += p.x), (cam.y += p.y), cam.keepIn(doc.level.grid); }
   /** Level settings or Checks, in place of the tool's options. */
   function openSide(side?: Options['side']) {
     typed();
@@ -1739,7 +1685,7 @@ function run(art: Art) {
     o.side = side;
     document.body.classList.remove('folded');
     $('side').scrollTop = 0;
-    sayHint(), refresh(), showEdges(), chip();
+    sayHint(), refresh(), chip();
   }
   function setTab(v: string) {
     if (v === 'single' || v === 'ground' || v === 'height' || v === 'random' || v === 'snow') return setMode(v);
@@ -1792,7 +1738,7 @@ function run(art: Art) {
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
     const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
-    const text = o.side === 'level' ? (inside ? 'This is for the whole room' : edging() ? 'Drag an edge or a corner to change the size|Esc closes' : 'This is for the whole level. Drag to look around') : plain;
+    const text = o.side === 'level' ? (inside ? 'This is for the whole room' : edging() ? 'Pull an edge or a corner. The middle slides the frame|⌥ both sides|⇧ same both ways|Esc cancels' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
   }
   /** Brings a thing into view. */
@@ -1866,15 +1812,15 @@ function run(art: Art) {
   }
   function fit() {
     if (indoors()) return home();
-    const f = clear(), more = edging() ? 24 : 0; // room round the handles
-    cam.fit(doc.level.grid, { l: f.l + more, r: f.r + more, t: f.t + more, b: f.b + more }), showZoom();
+    if (sizer.isOpen) return sizer.show(), showZoom();
+    cam.fit(doc.level.grid, clear()), showZoom();
   }
   function resize() {
     const first = cam.w === 1;
     cam.dpr = devicePixelRatio || 1;
     cam.w = view.width = Math.round(innerWidth * cam.dpr);
     cam.h = view.height = Math.round(innerHeight * cam.dpr);
-    if (first) home(); else showEdges();
+    if (first) home(); else if (sizer.isOpen) sizer.keep();
     redraw();
   }
   /** Opens a level at the squad's start, close enough to work. */
@@ -2433,7 +2379,7 @@ function run(art: Art) {
     'tool-goals': tool('goals'), 'tool-story': tool('story'), 'tool-effects': tool('effects'), 'tool-erase': tool('erase'),
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
-    plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : marking() && !drag ? areas.enter() : false),
+    plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : marking() && !drag ? areas.enter() : sizer.isOpen && !drag ? sizer.make() : false),
     duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: flipNow, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else if (marking()) areas.less(); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
@@ -2466,7 +2412,7 @@ function run(art: Art) {
     else if (move) e.preventDefault(), arrows.has(e.key) || (arrows.set(e.key, move), (glides ||= performance.now()));
     else if (e.key !== 'Escape') return;
     else if (!drag && popped()) closePops();
-    else if (!drag && o.side) o.side === 'checks' ? showWay(false) : openSide();
+    else if (!drag && o.side) o.side === 'checks' ? showWay(false) : sizer.isOpen ? sizer.cancel() : openSide();
     else if (copying() && !drag) hold(undefined);
     else if (o.group.size && !drag) gather([]);
     else if (random() && !drag && o.land.chosen !== undefined) (o.land.chosen = undefined), refresh();
@@ -2540,7 +2486,8 @@ function run(art: Art) {
     requestAnimationFrame(frame); // first, so that something that can't be drawn once doesn't stop the editor for good
     const tick = calm.matches && !o.watching ? 0 : Math.floor(now / (o.watching ? 33 : painterly() && !isFar && sky.now.wind.windRush > 1 ? 50 : 100)); // a storm looks jerky at ten pictures a second
     if (o.watching && tick !== last) $('hint').textContent = clockText(hourNow(now)!);
-    onward(now), pushOn(now);
+    onward(now);
+    if (drag?.kind === 'edges' && sizer.push(now, mouse)) chip();
     const covered = playing || artBox.open || plan.isOpen;
     if (!covered) turnWeather(now);
     if (!covered && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);

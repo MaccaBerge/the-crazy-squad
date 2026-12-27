@@ -29,8 +29,8 @@ function runsOn(n: number, is: (i: number) => boolean): boolean[] {
 }
 
 /** Puts up to `rows` rows of land on a side. Returns how many there was room for. */
-export function enlarge(l: Level, side: Side, rows: number): number {
-  const n = Math.min(rows, roomFor(l, side)), old = l.grid;
+export function enlarge(l: Level, side: Side, rows: number, room = roomFor(l, side)): number {
+  const n = Math.min(rows, room), old = l.grid;
   if (n <= 0) return 0;
   const wide = across(side), w = old.w + (wide ? n : 0), h = old.h + (wide ? 0 : n), dx = side === 'W' ? n : 0, dy = side === 'N' ? n : 0;
   const clamp = (v: number, most: number) => Math.max(0, Math.min(most, v));

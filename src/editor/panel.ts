@@ -39,6 +39,7 @@ import { isTree } from '../world/valleyNature';
 import { snowPanel } from './snowPanel';
 import { allOf, CHIPS, latelyOf, LONG, shown, type Chip } from './palette';
 import { CATALOGUE, inCategory, nameFor, type Category, type Mode } from './tools';
+import type { Sizing } from './sizePanel';
 import { acts, card, fold, folded, heading, moved, seg, tabs, toggle } from './widgets';
 import { esc } from './html';
 import type { Choice } from './listChoice';
@@ -47,7 +48,7 @@ export interface Options {
   mode: Mode;
   side?: 'level' | 'checks'; // the panel shows this in place of the tool's options
   settings: SettingsTab;
-  growBy?: number; // tiles that a button under Size adds to a side or cuts from it
+  sized?: () => Sizing; // the size that is planned for the level
   ground: Ground;
   piece: number; // the piece picked by hand, 0–15
   auto: boolean; // automatic edges

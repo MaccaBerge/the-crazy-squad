@@ -15,14 +15,14 @@ const NOWHERE: Part = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity
 export const joined = (a: Part, b: Part): Part => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), less: a.less && b.less });
 export const landAt = (cells: Iterable<Cell>): Part => { let { x0, y0, x1, y1 } = NOWHERE; for (const { x, y } of cells) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y)); return { x0, y0, x1, y1 }; };
 
-/** What was changed, one after the other, and the place it was made in, so undoing it shows it. */
-interface Step { changes: Change[]; at?: Cell }
+/** What was changed, one after the other, and the place it was made in, so undoing it shows it. `slid`: how many tiles all of the land went, because rows came or went before it. */
+interface Step { changes: Change[]; at?: Cell; slid?: Cell }
 
 export class LevelDoc {
   private past: Step[] = [];
   private future: Step[] = [];
   /** Set while a gesture goes on: the place it began in. */
-  private before?: { at?: Cell };
+  private before?: { at?: Cell; slid?: Cell };
   private memory?: Memory; // the level after the last step
   /** The building whose inside is being edited, by the tile it stands on. */
   private at?: Cell;
@@ -90,11 +90,11 @@ export class LevelDoc {
   commit() {
     if (this.before === undefined) return;
     tidyStory(this.level.things);
-    const { at } = this.before, part = this.stroke(), change = this.news(part);
+    const { at, slid } = this.before, part = this.stroke(), change = this.news(part);
     this.before = undefined;
     if (!change) return;
     if (this.frozen) return this.back([change]), (this.at = at), this.version++, this.refused();
-    this.past.push({ changes: [change], at });
+    this.past.push({ changes: [change], at, slid });
     if (this.past.length > STEPS) this.past.shift();
     this.future = [];
     this.touch(part && NOWHERE), (this.known = this.version); // after a stroke the picture is up to date already
@@ -111,20 +111,23 @@ export class LevelDoc {
   cancel() { this.rewind(); this.before = undefined; }
 
   /** One change as one step. */
-  edit(change: (l: Level, whole: Level) => void) { this.begin(); change(this.level, this.whole); this.touch(); this.commit(); }
+  edit(change: (l: Level, whole: Level) => void, slid?: Cell) { this.begin(); if (slid) this.before!.slid = slid; change(this.level, this.whole); this.touch(); this.commit(); }
 
-  undo() {
+  /** Both say how many tiles the land went, if it did. */
+  undo(): Cell | undefined {
     const step = this.next(this.past), loose = step && this.news();
     if (!step) return;
     if (loose) step.changes.push(loose);
     this.back(step.changes), this.future.push(step), this.shown(step);
+    return step.slid && { x: -step.slid.x, y: -step.slid.y };
   }
-  redo() {
+  redo(): Cell | undefined {
     const step = this.next(this.future), loose = step && this.news();
     if (!step) return;
     if (loose) this.back([loose]), step.changes.unshift(inverse(loose));
     for (const c of loose ? step.changes.slice(1) : step.changes) this.memory!.apply(this.whole, c);
     this.past.push(step), this.shown(step);
+    return step.slid;
   }
   private next(from: Step[]) { return this.busy || this.frozen ? undefined : from.pop(); }
   private shown({ at }: Step) { (this.at = at), this.version++, (this.known = this.version), this.changed(); }

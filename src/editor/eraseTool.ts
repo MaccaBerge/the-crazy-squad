@@ -4,16 +4,16 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, surfaceZ, unproject } from '../world/iso';
-import { MIN_SIZE, type Level, type Thing } from '../world/levelFile';
+import { type Level, type Thing } from '../world/levelFile';
 import { spotOf } from '../world/offGrid';
 import { boxOf, boxPulled, Census, centreOf, fewer, Marked, middlesOf, safeTiles, sidesOf, sizeOf, sweep, tally, type Area, type Sums } from './areas';
 import type { Camera } from './camera';
 import type { LevelDoc } from './document';
 import { Doomed } from './doomed';
 import { canErase } from './edit';
-import type { By } from './enlarge';
 import { groupOf, kindOf, takeOut, wants, type Eraser, type Taken } from './eraser';
 import type { What } from './eraserPanel';
+import { planRound, type Plan } from './sizePlan';
 import { Kept } from './kept';
 import { crossOver, dotAt, lineOver } from './lines';
 import { Patches } from './patches';
@@ -43,7 +43,7 @@ export interface Host {
   counted(): void;
   take(v: Taken): void;
   /** Opens the level's size with this frame. */
-  crop(by: By): void;
+  crop(by: Plan): void;
 }
 type Held =
   | { kind: 'draw'; from: Vec; had: number; free: boolean } // `had`: how many corners there were
@@ -211,14 +211,9 @@ export class EraseTool {
   get canRedo() { return this.next.length > 0; }
   /** The frame of the level, put round what is marked. */
   crop() {
-    const { grid: g } = this.h.doc.level, all = this.areas.filter((a) => !a.keep).flatMap((a) => a.at), f = (n: number) => Math.round(n / TILE);
-    if (!all.length) return;
-    const along = (side: 'x' | 'y', long: number) => { const from = Math.min(long - MIN_SIZE, Math.max(0, f(Math.min(...all.map((p) => p[side]))))), to = Math.min(long, Math.max(from + MIN_SIZE, f(Math.max(...all.map((p) => p[side]))))); return [-from, to - long]; };
-    const [W, E] = along('x', g.w), [N, S] = along('y', g.h);
-    this.h.crop({ W, E, N, S });
+    const { grid: g } = this.h.doc.level, all = this.areas.filter((a) => !a.keep).flatMap((a) => a.at), f = (n: number) => Math.round(n / TILE), xs = all.map((p) => p.x), ys = all.map((p) => p.y);
+    if (all.length) this.h.crop(planRound(g, { x0: f(Math.min(...xs)), y0: f(Math.min(...ys)), x1: f(Math.max(...xs)), y1: f(Math.max(...ys)) }));
   }
-  /** What is marked, to have it back after the size was looked at. */
-  saved() { const { areas, past, next, on } = this, { outside } = this.h.e; return () => { (this.areas = areas), (this.past = past), (this.next = next), (this.on = on), (this.h.e.outside = outside), this.changed(); }; }
 
   // ---------- the pointer ----------
   private px() { const { cam } = this.h; return cam.dpr / cam.scale; }
