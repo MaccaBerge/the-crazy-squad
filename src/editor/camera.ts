@@ -5,6 +5,7 @@ import { TILE } from '../world/constants';
 import { STEP, tileAt, unproject, type IsoGrid } from '../world/iso';
 import { MAX_HEIGHT } from '../world/levelFile';
 import type { Cell } from './edit';
+import type { By } from './enlarge';
 
 /** Device px per world px. The art has two px per world px, so from 2 up these stay whole. Half is for seeing a big level at once. */
 export const ZOOMS = [0.5, 1, 2, 4, 6, 8, 12];
@@ -40,18 +41,23 @@ export class Camera {
     this.y += before.y - after.y;
   }
 
-  keepIn(g: IsoGrid) {
-    this.x = Math.max(-g.h * TILE, Math.min(g.w * TILE, this.x));
-    this.y = Math.max(-MAX_HEIGHT * STEP, Math.min((g.w + g.h) * TILE / 2, this.y));
+  /** `beyond`: rows that may come on each side, while the level's size is planned. */
+  keepIn(g: IsoGrid, { W = 0, N = 0, S = 0, E = 0 } = this.beyond) {
+    const more = (n: number) => Math.max(0, n);
+    this.x = Math.max(-(g.h + more(S) + more(W)) * TILE, Math.min((g.w + more(E) + more(N)) * TILE, this.x));
+    this.y = Math.max(-MAX_HEIGHT * STEP - (more(W) + more(N)) * TILE / 2, Math.min((g.w + g.h + more(E) + more(S)) * TILE / 2, this.y));
   }
+  beyond: By = {};
 
-  /** Shows the whole level inside the free part of the window (`inset`: CSS px covered on each side). */
-  fit(g: IsoGrid, inset: { l: number; r: number; t: number; b: number }) {
-    const top = g.tiles.reduce((n, t) => Math.max(n, t.h), 0) * STEP + 40, width = (g.w + g.h) * TILE, height = width / 2 + top;
+  /** Shows the whole level inside the free part of the window (`inset`: CSS px covered on each side), or the frame `by` round it, never too small to take hold of. */
+  fit(g: IsoGrid, inset: { l: number; r: number; t: number; b: number }, by?: By) {
+    const { W = 0, N = 0, S = 0, E = 0 } = by ?? {}, w = g.w + W + E, h = g.h + N + S;
+    const top = g.tiles.reduce((n, t) => Math.max(n, t.h), 0) * STEP + 40, width = (w + h) * TILE, height = width / 2 + top;
     const room = Math.min((this.w - (inset.l + inset.r) * this.dpr) / width, (this.h - (inset.t + inset.b) * this.dpr) / height);
     this.scale = ZOOMS.filter((z) => z <= room).at(-1) ?? room; // a very big level fits at no step
-    this.x = (g.w - g.h) * TILE / 2 + (inset.r - inset.l) / 2 * this.dpr / this.scale;
-    this.y = (width / 2 - top) / 2 + (inset.b - inset.t) / 2 * this.dpr / this.scale;
+    if (by && this.scale < room * 0.62) this.scale = room;
+    this.x = (w - h + 2 * (N - W)) * TILE / 2 + (inset.r - inset.l) / 2 * this.dpr / this.scale;
+    this.y = (width / 2 - top) / 2 - (W + N) * TILE / 2 + (inset.b - inset.t) / 2 * this.dpr / this.scale;
   }
 
   /** The tile under a point in the window, the front-most first and cliff faces included, with its nearest corner. */

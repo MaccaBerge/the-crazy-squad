@@ -34,6 +34,7 @@
 <nav id="rail" class="box" aria-label="Tools"></nav>
 <aside id="side" class="box" aria-label="Options for the tool"></aside>
 <div id="hint" class="box"></div>
+<div id="act" class="box" role="toolbar" aria-label="What is marked" hidden></div>
 <div id="zoom" class="box strip">
   <button id="fliphand" aria-label="Flip" aria-pressed="false" title="Flip what you are placing" data-keys="turn" hidden><svg viewBox="0 0 24 24"><path d="M12 4v16M9 7 4 17h5zM15 7l5 10h-5z"/></svg><span class="lab">Flip</span></button>
   <button id="snap" aria-label="Snap to grid" aria-pressed="false" title="Snap to grid" data-keys="snap"><svg viewBox="0 0 24 24"><path d="M5 4v8a7 7 0 0 0 14 0V4h-4v8a3 3 0 0 1-6 0V4zM5 8h4M15 8h4"/></svg><span class="lab">Snap to grid</span></button>
@@ -44,7 +45,7 @@
   <span class="sep"></span>
   <button id="viewbtn" title="What to show while you build" aria-expanded="false">View</button>
 </div>
-<div id="map" class="box" hidden><canvas tabindex="-1" role="img" aria-label="Map of the level. Click to go there."></canvas><p><span style="--dot:#fff">Start</span><span style="--dot:#ffd75e">Exit</span><span style="--dot:#ff6a55">Enemies</span></p></div>
+<div id="map" class="box" hidden><canvas tabindex="-1" role="img" aria-label="Map of the level. Click to go there."></canvas><p><span style="--dot:#fff">Start</span><span style="--dot:#ffd75e">Exit</span><span style="--dot:#ff6a55">Enemies</span></p><button id="mapsize" class="size" title="Change the size of the level"><b></b><span>Change size</span></button></div>
 <div id="menu" class="box pop" hidden></div>
 <div id="share" class="box pop" hidden></div>
 <div id="plays" class="box pop" hidden><button id="here" class="wide lv">Play from here<i data-shows="play"></i></button><button id="from" class="wide lv">Play from the start<i data-shows="start"></i></button></div>

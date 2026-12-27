@@ -15,7 +15,7 @@ import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
 import type { SettingsTab } from './find';
 import type { Eraser } from './eraser';
-import { eraserPanel } from './eraserPanel';
+import { eraserPanel, type What } from './eraserPanel';
 import { isPlaced, lampPanel } from './lightPanel';
 import { roomFloor } from './roomArt';
 import { furnitureBack, isFurniture } from '../world/rooms';
@@ -39,6 +39,7 @@ import { isTree } from '../world/valleyNature';
 import { snowPanel } from './snowPanel';
 import { allOf, CHIPS, latelyOf, LONG, shown, type Chip } from './palette';
 import { CATALOGUE, inCategory, nameFor, type Category, type Mode } from './tools';
+import type { Sizing } from './sizePanel';
 import { acts, card, fold, folded, heading, moved, seg, tabs, toggle } from './widgets';
 import { esc } from './html';
 import type { Choice } from './listChoice';
@@ -47,12 +48,13 @@ export interface Options {
   mode: Mode;
   side?: 'level' | 'checks'; // the panel shows this in place of the tool's options
   settings: SettingsTab;
-  growBy?: number; // tiles that a button under Size adds to a side or cuts from it
+  sized?: () => Sizing; // the size that is planned for the level
   ground: Ground;
   piece: number; // the piece picked by hand, 0–15
   auto: boolean; // automatic edges
   size: number;
   eraser: Eraser; // how wide the eraser is, and what it takes
+  rubbed?: () => What; // what there is for it to take
   fill: boolean;
   pull: boolean; // Land: pull heights, or level them out
   thing: Placeable;
@@ -100,11 +102,11 @@ export class Panel {
 
   /** `checks`: what is wrong with the level, when that is asked for. */
   show(o: Options, l: Level, picked?: Thing, checks = '') {
-    const focused = this.root.contains(document.activeElement) ? document.activeElement!.id : '';
+    const on = document.activeElement as HTMLElement | null, { act, v } = on?.dataset ?? {}, focused = !on || !this.root.contains(on) ? '' : on.id ? `#${on.id}` : act ? `[data-act="${act}"]${v ? `[data-v="${CSS.escape(v)}"]` : ''}` : ''; // what has the keyboard keeps it
     this.root.innerHTML = o.live || o.side === 'level' ? settingsPanel(o, l) : o.side === 'checks' ? checks : picked ? this.picked(o, l, picked) : this.tool(o, l);
     this.titled(o, l, picked);
     this.paint(this.root, o, l.look);
-    if (focused) this.root.querySelector<HTMLInputElement>(`#${focused}`)?.focus();
+    if (focused) this.root.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
   }
   /** A tool's own panel folds to its title, which says what is in the hand then. */
   private titled(o: Options, l: Level, picked?: Thing) {
@@ -132,7 +134,7 @@ export class Panel {
       case 'goals': return goalPalette(l, o.armed ? o.thing : undefined);
       case 'story': return storyPalette(l, o.armed ? o.thing : undefined);
       case 'effects': return this.effects(o, l);
-      case 'erase': return eraserPanel(o.eraser, l);
+      case 'erase': return eraserPanel(o.eraser, l, o.rubbed!());
     }
   }
 

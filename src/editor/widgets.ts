@@ -22,6 +22,8 @@ const READS = {
   minutes: (n: number) => `${n} min`,
   blows: (n: number) => (n === 1 ? '1 blow' : `${n} blows`),
   brush: sizeText,
+  part: (n: number) => (n >= 100 ? 'All' : `${n}%`),
+  loose: (n: number) => (n > 8 ? 'All' : n === 1 ? '1 tile' : `${n} tiles`),
   turn: (n: number) => `${n}°`,
   px: (n: number) => `${(n / 16).toFixed(1)} tiles`,
 };

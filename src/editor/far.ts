@@ -57,10 +57,10 @@ export class FarPicture {
 
   /**
    * Draws the level on a canvas of this size. `key`: the version of the level, `light`: what else it is painted by, `moving`:
-   * the view is moving, so little time goes to new squares, `hand`: light or air that is held, and how far it reaches. True while
-   * there is more to paint.
+   * the view is moving, so little time goes to new squares, `hand`: light or air that is held, and how far it reaches. `same`: what
+   * changed since the last time was only a part of the level, however wide. True while there is more to paint.
    */
-  draw(size: { width: number; height: number }, l: Level, places: Places, key: string, light: string, origin: Vec, scale: number, colours: () => Colours, gain: readonly number[], moving: boolean, hand?: { t: Thing; x: number; y: number; reach: number }): boolean {
+  draw(size: { width: number; height: number }, l: Level, places: Places, key: string, light: string, origin: Vec, scale: number, colours: () => Colours, gain: readonly number[], moving: boolean, hand?: { t: Thing; x: number; y: number; reach: number }, same = false): boolean {
     const { gl, squares } = this, { w, h } = l.grid, began = performance.now(), view: View = { x: -origin.x / scale, y: -origin.y / scale, w: size.width / scale, h: size.height / scale };
     if (this.under && (this.under.w !== w || this.under.h !== h)) this.forget();
     this.count++;
@@ -69,7 +69,7 @@ export class FarPicture {
     let k = 1;
     while (k / 2 >= scale && k > 1 / 32) k /= 2;
     // Another landscape altogether, not a change here and there: the old squares would only mislead.
-    const old = shown.flatMap(({ i, j, r }) => { const q = squares.get(j * WIDE + i); return q && q.light === lit && q.mark !== markOf(r) ? [j * WIDE + i] : []; });
+    const old = same ? [] : shown.flatMap(({ i, j, r }) => { const q = squares.get(j * WIDE + i); return q && q.light === lit && q.mark !== markOf(r) ? [j * WIDE + i] : []; });
     const replaced = old.length > 12 && old.length * 2 > shown.length;
     if (replaced) for (const key of old) gl.deleteTexture(squares.get(key)!.tex), squares.delete(key);
     const todo: { i: number; j: number; mark: number; far: number }[] = [];

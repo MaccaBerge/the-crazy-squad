@@ -8,12 +8,10 @@ import { TILE } from '../world/constants';
 import { project, STEP } from '../world/iso';
 import { MAX_HEIGHT, type Level, type Thing } from '../world/levelFile';
 import type { Rect } from '../world/near';
-import { isSound } from '../world/levelSound';
-import { isAir } from '../world/painterly/air';
 import { footRings, ringRoom } from './chosen';
 import type { Part } from './document';
 import { canErase } from './edit';
-import { kindOf, reachOf, takenBy, wants, type Eraser, type Taken } from './eraser';
+import { floating, kindOf, reachOf, takenBy, takes, type Eraser, type Taken } from './eraser';
 import { REACH, tilesOf } from './nearby';
 
 const SIDE = 8; // tiles
@@ -53,7 +51,7 @@ export class Plots {
       let p = this.plots.get(key);
       if (!p) this.plots.set(key, (p = this.make(e, i, j, near)));
       for (const t of p.odd) some.add(t);
-      // Never a drawn shape, only round or square: it bulges nowhere inwards: with its four corners in, all of it is in.
+      // A brush bulges nowhere inwards: with its four corners in, all of a plot is in.
       if (!p.closed && [0, wide].every((v) => [0, wide].every((u) => r.has({ x: x + u, y: y + v })))) { if (p.plain.length) whole.push(p), (count += p.plain.length); }
       else for (const t of p.plain) some.add(t);
     }
@@ -85,7 +83,7 @@ export class Plots {
 
   /** Lets go of what is no longer so. After a stroke that is only what it was over. */
   private renew(level: Level, e: Eraser, version: number, since: (version: number) => Part | undefined) {
-    const key = [e.what, ...e.only].join(), { of } = this;
+    const key = [e.only, e.ground, e.part, ...e.kinds].join(), { of } = this;
     if (of?.level === level && of.key === key && of.version === version) return;
     const part = of?.level === level && of.key === key ? since(of.version) : undefined;
     this.of = { level, key, version };
@@ -96,12 +94,12 @@ export class Plots {
 
   private make(e: Eraser, i: number, j: number, near: (r: Rect) => readonly Thing[]): Plot {
     const p: Plot = { i, j, plain: [], odd: [], closed: false, used: 0 }, x = i * SIDE, y = j * SIDE, on = (u: number, v: number) => u >= x && u < x + SIDE && v >= y && v < y + SIDE;
-    const ground = e.what === 'ground';
     for (const t of near(boxOf(p, 0))) {
       const tiles = tilesOf(t);
       if (!tiles.some(([u, v]) => on(u, v))) continue;
-      if (!canErase(t)) p.odd.push(t), (p.closed = true);
-      else if (ground ? isAir(t.kind) || isSound(t.kind) : !wants(e, kindOf(t))) continue;
+      // What stays keeps its ground, so no plot with it goes as a whole when the ground does.
+      if (!canErase(t) || (e.ground && !takes(e, t) && !floating(kindOf(t)))) p.odd.push(t), (p.closed = true);
+      else if (!takes(e, t)) continue;
       else (tiles.length > 1 ? p.odd : p.plain).push(t);
     }
     return p;

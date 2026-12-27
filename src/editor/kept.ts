@@ -18,6 +18,8 @@ export interface Corner { left: number; top: number; scale: number; dpr: number 
 export interface Overlay {
   /** Another one starts from nothing. */
   readonly name: string;
+  /** Drawn from pictures the graphics card has, which it lays down faster than the processor. */
+  readonly pictures?: boolean;
   /** How far lines and numbers reach into a square from beside it, in px of the page. */
   more(scale: number): number;
   /** A number that changes when what is drawn in this part does, 0 if that is nothing. */
@@ -72,7 +74,11 @@ export class Kept {
       this.squares.set(key, q);
       return q;
     };
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+    // The one that was looked at the longest time ago goes first, or those at the bottom would wait for as long as something is dragged.
+    const all: { i: number; j: number; known: number }[] = [];
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) all.push({ i, j, known: this.squares.get(j * WIDE + i)?.known ?? -1 });
+    if (all.some((q) => q.known !== all[0].known)) all.sort((a, b) => a.known - b.known);
+    for (const { i, j } of all) {
       const q = get(i, j);
       if (!q) missing.push([i, j]); else if (q.pic) ctx.drawImage(q.pic, origin.x + i * side, origin.y + j * side);
     }
@@ -97,14 +103,15 @@ export class Kept {
   private paint(what: Overlay, i: number, j: number, part: Rect): HTMLCanvasElement {
     // Thousands of small shapes hold up the graphics card for longer than anything here can see. The processor draws them, in time
     // that is counted, and the graphics card only gets the picture.
-    const { desk, scale, dpr } = this, side = sideAt(scale);
+    const { desk, scale, dpr } = this, side = sideAt(scale), at = { left: i * side, top: j * side, scale, dpr }, pic = document.createElement('canvas');
+    pic.width = pic.height = side;
+    if (what.pictures) return what.paint(pic.getContext('2d')!, part, at), pic;
     if (desk.width !== side) desk.width = desk.height = side;
     const ctx = desk.getContext('2d', { willReadFrequently: true })!;
     ctx.clearRect(0, 0, side, side);
-    what.paint(ctx, part, { left: i * side, top: j * side, scale, dpr });
+    what.paint(ctx, part, at);
     ctx.getImageData(0, 0, 1, 1); // so it is drawn now
-    const pic = document.createElement('canvas');
-    (pic.width = pic.height = side), pic.getContext('2d')!.drawImage(desk, 0, 0);
+    pic.getContext('2d')!.drawImage(desk, 0, 0);
     return pic;
   }
 

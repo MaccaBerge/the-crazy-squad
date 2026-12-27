@@ -301,9 +301,33 @@ Left then at 512 × 512: strokes at 27 to 56 a second, a stop of about 0.1 s whe
 | Ground, 50 tiles | 27.6 ms, 18 | 3.5 ms, 60 |
 | Ground, 100 tiles | 352 ms, 2 | 8.2 ms, 43 |
 
-Thousands of rings and tiles were one path each time. Rings are small pictures now, kept for each plot of the level (`src/editor/plots.ts`), and tiles in a row are one shape. On a Mac: `npx electron review/mac.mjs erase` in `desktop/`. Left: rubbing out with 100 tiles draws the level anew under the brush, about 25 pictures a second here.
+Thousands of rings and tiles were one path each time. Rings are small pictures now, kept for each plot of the level (`src/editor/plots.ts`), and tiles in a row are one shape. On a Mac: `npx electron review/mac.mjs erase` in `desktop/`.
 
-**A drawn eraser shape** (2026-12-26, measured the same way) round nearly all of 512 × 512, 143,000 things: 0.3 s until all of it is red for things and 0.6 s with the ground, in steps of at most 63 ms. After that 1.7 ms a picture while the view moves. Erasing it stops the page for 0.1 s, or 0.2 s with the ground.
+**Rubbing, marked areas and a new size** (2026-12-27, without a graphics card, so only the script's ms a frame count: median / 95th percentile). On a Mac: `npx electron review/mac.mjs erase mark size` in `desktop/`.
+
+| | Before | After |
+|---|---|---|
+| Rubbing 100 wide, 128 × 128, 1× | 14.1 / 29.4 | 7.3 / 22.4 |
+| Rubbing 100 wide, 512 × 512, 1× | 46.4 / 65.2 | 14.9 / 53.6 |
+| Letting go of it, 512 × 512 | 128 to 157 | 16 to 20 |
+| Marking an area, 128 × 128 | | 9 to 11 |
+| Marking an area, 512 × 512, 143,522 things | | 12 to 23 |
+| Pulling the frame at 480 × 480, 125,782 things | | 2.8 out, 18.5 in |
+
+Left, once each: erasing nearly all of 512 × 512 takes 0.15 s and undoing it 0.14 s, and new land at 480 × 480 stops for up to 0.19 s while it comes.
+
+On a MacBook on battery, 1440 × 870 at two px a point, the screen shows 60 at most. Frames a second (worst frame in ms), from one run:
+
+| | 128 × 128, 8,539 things | 512 × 512, 143,522 things |
+|---|---|---|
+| Pointing with the eraser, 8 to 100 wide | 59 to 60 (35) | 58 to 60 (50) |
+| Rubbing 100 wide, 0.5× / 1× | 60 / 60 (19) | 58 / 55 (67) |
+| Drawing round an area, 0.5× and 1× | 60 (19) | 60 (19) |
+| Drawing round an area, all of it in view | 52 (183, once) | 52 (35) |
+| Moving an area | 60 (19) | 57 to 60 (35) |
+| Pointing at patches | 54 to 60 (167, once) | 59 to 60 (31) |
+
+Pulling the level's size is 60 at 64, 256 and 480 (125,782 things). At 480 the longest single stop is 77 ms for "Make it", 78 ms for undo and 86 ms while new land comes. At 512, erasing an area stops for at most 51 ms and undoing it for 69 ms.
 
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 

@@ -337,18 +337,16 @@ export const groundReached = (things: Thing[], more: readonly Thing[], grid: Iso
  * walked again, so it takes no longer in a bigger level.
  */
 export class Walked {
-  readonly before: Tiles;
-  private readonly solid: Solid;
-  private readonly trunks: Thing[];
-  private readonly start: number;
   private box?: { x0: number; y0: number; x1: number; y1: number };
   private inside?: Int32Array; // the places in the box as they were, by number
   private beyond?: { of: Int32Array; count: number }; // and those outside it
 
+  private constructor(private readonly grid: IsoGrid, private readonly trunks: Thing[], private readonly solid: Solid, private readonly start: number, readonly before: Tiles) {}
   /** `grid`: the level's, with walls. */
-  constructor(things: Thing[], private readonly grid: IsoGrid, start: Thing) {
-    (this.trunks = things.filter(standsInTheWay)), (this.solid = solidTiles(this.trunks, grid.w, grid.h)), (this.start = start.y * grid.w + start.x);
-    this.before = finish(walk([], [], grid, start, this.solid));
+  static *steps(things: Thing[], grid: IsoGrid, start: Thing): Slices<Walked> {
+    const trunks = things.filter(standsInTheWay), solid = solidTiles(trunks, grid.w, grid.h);
+    yield;
+    return new Walked(grid, trunks, solid, start.y * grid.w + start.x, yield* walk([], [], grid, start, solid));
   }
 
   /** The ground these can be on. */

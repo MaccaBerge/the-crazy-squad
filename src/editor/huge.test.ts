@@ -14,7 +14,7 @@ import { LevelDoc, landAt } from './document';
 import { aboutAll } from './nearby';
 import { Places } from './places';
 import { check, checkSteps } from './checkView';
-import { goOn } from '../slices';
+import { finish, goOn } from '../slices';
 import { groundReached, solidOn, Walked } from '../world/way';
 import { paint, paintSoil, setHeights } from './edit';
 
@@ -157,7 +157,7 @@ test('what new trees close is found by looking near them alone', () => {
     const l = newPainterly('g', 40), roll = dice(s), water: { x: number; y: number }[] = [], any = (n: number) => Math.floor(roll() * n), start = l.things.find((t) => t.kind === 'start')!;
     for (const y of [6, 14, 28, 34]) { const gap = any(38); for (let x = 0; x < 40; x++) if (x < gap || x > gap + 1 + (s % 2)) water.push({ x, y }); }
     paint(l, water, 'water', 'auto');
-    const x = any(26), y = any(26), sprouts: Thing[] = Array.from({ length: 60 }, () => ({ kind: 'twilight-spruce', x: x + any(12), y: y + any(12) })), grid = walls(l), walked = new Walked(l.things, grid, start);
+    const x = any(26), y = any(26), sprouts: Thing[] = Array.from({ length: 60 }, () => ({ kind: 'twilight-spruce', x: x + any(12), y: y + any(12) })), grid = walls(l), walked = finish(Walked.steps(l.things, grid, start));
     walked.about(x, y, x + 12, y + 12);
     const before = groundReached(l.things, [], grid, start), after = groundReached(l.things, sprouts, grid, start), on = solidOn(sprouts, 40, 40), found = walked.closed(sprouts);
     const cut = before.all.filter((k) => !after.has(k) && !on.has(k));
@@ -221,4 +221,28 @@ test('two squares with the same number are drawn the same', () => {
     (was = land), (old = now);
   }
   expect(same).toBeGreaterThan(100);
+});
+
+test('things that are rubbed out are taken in as if everything was looked at again', () => {
+  const l = wild(90, 3000), roll = dice(8), doc = new LevelDoc(l), views = [{ left: -900, right: 500, top: 100, bottom: 1300 }, { left: -300, right: 900, top: 300, bottom: 700 }];
+  l.things.push({ kind: 'gate', id: 9, x: 30, y: 30 }, { kind: 'treat', x: 31, y: 40, opens: [9] });
+  let places = new Places(l), version = doc.version;
+  const was = [key(writeLevel(l))];
+  for (let n = 0; n < 12; n++) {
+    const x = Math.floor(roll() * 80), y = n === 5 ? 25 : Math.floor(roll() * 80), out = new Set(l.things.filter((t) => t.kind !== 'start' && (n === 5 ? t.kind === 'gate' : t.x >= x && t.x < x + 14 && t.y >= y && t.y < y + 14)));
+    if (!out.size) continue;
+    // In two goes, as a brush does.
+    doc.begin();
+    for (const half of [0, 1]) { const go = [...out].filter((_, i) => i % 2 === half); if (!go.length) continue; const all = new Set(go); (l.things = l.things.filter((t) => !all.has(t))), doc.touch({ ...landAt(go), less: true }); }
+    doc.commit();
+    places = new Places(l, places, doc.since(version)), version = doc.version;
+    const anew = new Places(l);
+    for (const v of views) expect(new Set(places.near(v))).toEqual(new Set(anew.near(v)));
+    was.push(key(writeLevel(l)));
+  }
+  expect(was.length).toBeGreaterThan(9);
+  const now = was.pop();
+  for (const w of was.reverse()) doc.undo(), expect(key(writeLevel(l))).toBe(w);
+  while (doc.canRedo) doc.redo();
+  expect(key(writeLevel(l))).toBe(now);
 });

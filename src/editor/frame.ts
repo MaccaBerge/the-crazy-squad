@@ -4,8 +4,7 @@
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
 import { project, STEP, tileAt, unproject, type IsoGrid } from '../world/iso';
-import { MIN_SIZE, mostFor, type Level } from '../world/levelFile';
-import { roomFor, spare, type By, type Side } from './enlarge';
+import type { By, Side } from './enlarge';
 
 /** The level's edges, and the corners between them, clockwise from the top. */
 export const GRIPS: readonly (readonly Side[])[] = [['W', 'N'], ['N'], ['N', 'E'], ['E'], ['S', 'E'], ['S'], ['W', 'S'], ['W']];
@@ -47,10 +46,10 @@ export function gripsOf(g: IsoGrid, by: By, seen: (p: Vec) => boolean): Grip[] {
   });
 }
 /** What is taken hold of here: a handle, or an edge anywhere along it. `near` and `close`: px of the level round a handle and an edge. */
-export function gripAt(g: IsoGrid, p: Vec, grips: readonly Grip[], near: number, close: number): readonly Side[] | undefined {
+export function gripAt(g: IsoGrid, by: By, p: Vec, grips: readonly Grip[], near: number, close: number): readonly Side[] | undefined {
   const far = (a: Vec) => Math.hypot(a.x - p.x, a.y - p.y), best = grips.reduce((a, b) => (far(b.at) < far(a.at) ? b : a));
   if (far(best.at) <= near) return best.sides;
-  return GRIPS.find(([side, more]) => !more && lineOf(g, {}, side).some((b, i, all) => {
+  return GRIPS.find(([side, more]) => !more && lineOf(g, by, side).some((b, i, all) => {
     if (!i) return false;
     const a = all[i - 1], dx = b.x - a.x, dy = b.y - a.y, t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
     return Math.hypot(a.x + dx * t - p.x, a.y + dy * t - p.y) <= close;
@@ -59,18 +58,3 @@ export function gripAt(g: IsoGrid, p: Vec, grips: readonly Grip[], near: number,
 
 /** Rows at a time: one close up, more where a row is only a few px wide. `scale`: px on the screen for each px of the level. */
 export function rowsAtOnce(scale: number) { let n = 1; while (n * TILE * scale < 8 && n < 16) n *= 2; return n; }
-/** How far each side can go, asked once when a drag begins. */
-export const limitsOf = (l: Level, sides: readonly Side[]) => sides.map((side) => ({ side, out: roomFor(l, side), in: spare(l, side) }));
-/** What a drag of these sides means, `moved` in px of the level. The new size is a whole number of `step`s. `why`: what stops it. */
-export function pulled(l: Level, limits: ReturnType<typeof limitsOf>, moved: Vec, step: number): { by: By; why?: string } {
-  const d = unproject(moved.x, moved.y), by: By = {};
-  let why: string | undefined;
-  for (const { side, out, in: less } of limits) {
-    const wide = side === 'W' || side === 'E', size = wide ? l.grid.w : l.grid.h, rows = ((wide ? d.x : d.y) / TILE) * (side === 'W' || side === 'N' ? -1 : 1);
-    const want = Math.abs(rows) < step / 2 ? 0 : Math.round((size + rows) / step) * step - size;
-    if (want > out) why = `${mostFor(l.look)} is the most`;
-    if (want < -less) why = size - less > MIN_SIZE ? 'The squad starts here' : 'It can\'t get smaller';
-    by[side] = Math.max(-less, Math.min(out, want));
-  }
-  return { by, why };
-}
