@@ -24,7 +24,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Tool | Holds |
 |---|---|
 | Select | change, move or remove what is there. Drag over the ground to copy an area, hold ⌘ and drag to choose several things |
-| Land | Ground, Height, and Random, or Snow in the older looks. Inside a building: the floor |
+| Land | Ground, Height, Trail and Random, or Snow in the older looks. Inside a building: the floor |
 | Nature | Area (a mix of plants), Single (one plant), and Protect, or Wild in the older looks |
 | Build | stairs, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
 | Enemies | dogs and groups |
@@ -123,6 +123,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/grow.ts` | what the Nature brush grows where: the ready mixes, clumps, room beside paths, ways kept open |
 | `src/editor/landscape.ts` | a landscape that makes itself: its ground, trails, open places and plants, round what stays |
 | `src/editor/terrain.ts`, `links.ts` | its hills, rivers and lakes, and the stairs and bridges that join every place |
+| `src/editor/trail.ts`, `trailTool.ts` | a trail with forest too thick to get through on both sides, and the Trail tab |
 | `src/editor/landTool.ts`, `landPanel.ts` | the Random tab: its state, its options and the pictures of the ideas |
 | `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |
 | `src/editor/eraseTool.ts` | marking what goes with a box, a shape or a patch: the pointer, the lines and the bar under the level |
@@ -407,11 +408,25 @@ It goes by whole tiles, so it can call a gap closed that the thinnest of the squ
 
 View, at the bottom right, draws one thing over the level at a time: where the squad can walk, what blocks, what is drawn in front of what, heights, or how each dog runs to the squad. It stays until it is switched off, and View is yellow meanwhile. Heights, where the squad can walk and what blocks are drawn once, in squares that are kept, and moving only lays those down (`src/editor/kept.ts`). The dogs' ways are shown for every dog, however far away: one search from the start finds them all, and where they meet one line is drawn (`src/editor/dogLines.ts`). In the game a dog only sets off when it notices the squad, and stands still while they are more than 60 tiles apart unless it is already hunting.
 
-Checks also finds bridges and stairs that lead nowhere, dogs that can't get out, places nobody reaches, and plants that stand in the way. In a Painterly level it tells which art is turned round because its own is missing.
+Checks also finds bridges and stairs that lead nowhere, dogs that can't get out, places nobody reaches, and plants that stand in the way. Land that only trees and rocks keep the squad from is not a problem: that is what a trail's forest is for. A treat, a checkpoint, an exit or a dog in there still is. In a Painterly level it tells which art is turned round because its own is missing.
 
 ## The level map
 
 The whole level in the bottom left corner, with the start, the exit and the enemies, and a frame round what is on screen. When a low window has no room for it under the tools, it moves beside them. Click or drag on it to go there. M, or Level map under View, turns it off, and it stays the way it was left. Phones don't have room for it.
+
+## Trails
+
+Land has a Trail tab in the Twilight look. It keeps the squad on a trail without an invisible wall: the builder draws where they walk, and the forest on both sides is too thick to get through.
+
+- **The player sees why before they try.** Trees, rocks, logs and stumps stand side by side along the open ground, in stretches of each, and the forest gets dark behind them within a few steps. Where water or a cliff stops the squad already, nothing is added.
+- **What blocks is what blocks everywhere.** Only things that are solid in the rest of the game stand in the way, so a bush never stops anyone.
+- **It is no corridor.** The open sides are wider here and narrower there, with a small clearing now and then. "Open sides" and "Forest" set how much of each.
+- **The trail stays in sight.** On the near side only low things stand close to it, and tall trees begin where they don't cover it.
+- **Hidden gap** draws a way into the forest with nothing but bushes in it, now or in a forest that was made before. A wide brush makes a clearing. Where it leaves the trail nothing tall covers it, so there is something to notice.
+- **What was placed stays**, with room round it and a narrow way in. Protected ground doesn't change. Paths that were there stay open where they meet the trail.
+- **It is ordinary land afterwards**, as with Random. The solid sides don't belong to a planted area, so growing the forest again in Nature never opens them.
+- **Why it is closed:** every tile that can be stepped on from open ground, corners too, gets something solid in its middle. Such tiles always hang together side by side, and two trunks side by side leave no room. `trail.test.ts` walks it with the rules of Checks.
+- **Nothing waits for it.** Only the land round the trail is looked at, a little in every frame, after the hand lets go.
 
 ## Random landscapes
 

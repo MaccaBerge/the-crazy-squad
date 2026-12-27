@@ -36,6 +36,8 @@ export interface Way {
   stops: Stop[];
   /** In the level, or inside a building. */
   reach: (x: number, y: number, home?: Thing) => Reach;
+  /** Whether the squad would get here if no trunk or rock stood in the way. */
+  behindTrees: (x: number, y: number) => boolean;
   /** What stands on a tile and is as solid as a tree trunk. */
   solid: readonly Thing[];
 }
@@ -219,7 +221,7 @@ export function* surveySteps(from: Level): Slices<Way> {
     if (!t || (home && !r)) return 'closed';
     return seen.has(j * w + i) ? 'here' : t.water || t.gate || isHole(t) || solid.on.has(j * w + i) ? 'closed' : 'ends';
   };
-  const way: Way = { findings: [], route: [], stops: [], reach, solid: from.things.filter(standsInTheWay) };
+  const way: Way = { findings: [], route: [], stops: [], reach, behindTrees: () => false, solid: from.things.filter(standsInTheWay) };
   if (!start) return (way.findings = [{ text: 'The squad has no start point.', stops: [] }]), way;
 
   // ---------- the easiest way to everywhere, through whatever is in it ----------
@@ -296,6 +298,7 @@ export function* surveySteps(from: Level): Slices<Way> {
 
   // ---------- what is wrong ----------
   const { findings } = way, open = yield* walk(l.things, rooms, shut(), start, nothingSolid(w, l.grid.h)); // as if nothing stood in the way
+  way.behindTrees = (x, y) => open.has(y * w + x);
   const stuck = solid.on.get(key(start));
   if (stuck) findings.push({ text: 'Something stands so close to the start that the squad is stuck in it.', stops: [{ why: whyOf(stuck), spots: [spot(key(start))!] }] });
   for (const { door: d } of rooms) {

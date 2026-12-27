@@ -329,6 +329,17 @@ On a MacBook on battery, 1440 × 870 at two px a point, the screen shows 60 at m
 
 Pulling the level's size is 60 at 64, 256 and 480 (125,782 things). At 480 the longest single stop is 77 ms for "Make it", 78 ms for undo and 86 ms while new land comes. At 512, erasing an area stops for at most 51 ms and undoing it for 69 ms.
 
+**Trails, without a graphics card** (2026-12-27, `trail` in `desktop/review/short.mjs` with `DRY=1` in the cloud, so it times the script and says nothing about the feel). Dense forest at 0.5x and 2x.
+
+| | 64 | 128 | 512 (143,522 things) |
+|---|---|---|---|
+| Work for a frame while drawing, ms (half of the frames) | 1 to 9 | 1 to 17 | 1 to 15 |
+| From letting go until the forest shows, ms | 108 to 143 | 100 to 148 | 152 to 165 |
+| "Make the trail", longest stop, ms | 85 | 28 | 92 |
+| Undo, longest stop, ms | 73 | 40 | 74 |
+
+Painting ground costs the same 15 ms a frame at 128 and 2x. A trail across all of 512 x 512, corner to corner, takes about 0.35 s to work out. Not measured on a Mac.
+
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
 | Lamps | Frames a second | Processor | Graphics card |

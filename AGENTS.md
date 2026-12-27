@@ -42,7 +42,7 @@ Marcus' rule: every feature, in the game and the editor, gets the best performan
 1. **Before building,** compare the ways to do it and take the fastest sound one. Say in the pull request which you chose and why.
 2. **Nothing in a frame or a brush stroke goes through the whole level.** Levels go up to 512 × 512 tiles with over 100,000 things. Take what is near first (`src/editor/nearby.ts`), draw once and keep it (`src/editor/kept.ts`), or spread long work over frames (`src/slices.ts`).
 3. **Never copy or read back the WebGL canvas in a frame,** and don't paint the level again just because the view moved.
-4. **Measure before calling it done,** before and after, on a small level and at 512 × 512. The goal is a steady 60 frames a second. In `desktop/` on a Mac: `npm run speed`, or `npx electron review/mac.mjs way|land|erase|mark|size|copy|random|game`. A computer without a graphics card can time the code but can't tell how it feels: if that is all you had, say so.
+4. **Measure before calling it done,** before and after, on a small level and at 512 × 512. The goal is a steady 60 frames a second. In `desktop/` on a Mac: `npm run speed`, or `npx electron review/mac.mjs way|land|erase|mark|size|copy|trail|random|game`. A computer without a graphics card can time the code but can't tell how it feels: if that is all you had, say so.
 5. **Report the numbers,** and anything still slow, in the pull request.
 
 Why, and how the editor does it: "How big a level can be" in [docs/level-editor-blueprint.md](docs/level-editor-blueprint.md). Earlier measurements: [docs/painterly-twilight.md](docs/painterly-twilight.md).

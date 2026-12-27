@@ -8,6 +8,7 @@ import { headOf, isFlora, isMaterial, MATERIALS, MISSING } from '../world/painte
 import { airPanel } from './airPanel';
 import type { LandOptions } from './landTool';
 import { landPanel } from './landPanel';
+import { trailPanel, type TrailOptions } from './trailTool';
 import type { NatureOptions } from './nature';
 import { drawGround, floraPanel, keepPanel, MATERIAL_NAMES, naturePanel } from './naturePanel';
 import type { SnowDepth } from '../world/snow';
@@ -71,6 +72,7 @@ export interface Options {
   plants: PlantOptions;
   nature: NatureOptions; // planting an area in a Painterly Twilight level
   land: LandOptions; // a landscape that makes itself
+  trail: TrailOptions; // a trail with thick forest on both sides
   soak: boolean; // painterly: water makes the ground beside it wet
   watching?: boolean; // painterly: a day passes in the view, as a preview
   snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
@@ -127,7 +129,7 @@ export class Panel {
   private tool(o: Options, l: Level): string {
     switch (o.mode) {
       case 'select': return this.select(o, l);
-      case 'ground': case 'height': case 'random': case 'snow': return l.room ? this.floor(o) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...((l.look === 'painterly' ? [['random', 'Random']] : [['snow', 'Snow']]) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l.look) : o.mode === 'random' ? landPanel(o.land) : snowPanel(o, l, this.brush(o))}`;
+      case 'ground': case 'height': case 'trail': case 'random': case 'snow': return l.room ? this.floor(o) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...((l.look === 'painterly' ? [['trail', 'Trail'], ['random', 'Random']] : [['snow', 'Snow']]) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l.look) : o.mode === 'trail' ? trailPanel(o.trail) : o.mode === 'random' ? landPanel(o.land) : snowPanel(o, l, this.brush(o))}`;
       case 'plants': case 'single': return this.nature(o, l);
       case 'build': return this.build(o, l);
       case 'enemies': return enemyPalette(l, o.armed ? o.thing : undefined);

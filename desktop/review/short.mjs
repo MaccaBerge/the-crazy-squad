@@ -90,6 +90,17 @@ export default async ({ go, level, ev, log, args }) => {
     await one('100 things duplicated', async () => { const { doc, options } = review.E(), g = doc.whole.grid; dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await review.wait(200); options.group = new Set(doc.level.things.filter((t) => Math.abs(t.x - g.w / 2) < 9 && Math.abs(t.y - g.h / 2) < 9 && t.kind !== 'start').slice(0, 100)); await review.wait(100); return { chosen: options.group.size, ...(await review.settle(() => dispatchEvent(new KeyboardEvent('keydown', { key: 'd', code: 'KeyD', metaKey: true, bubbles: true })), 900)) }; });
     await one('everything chosen, ms for each picture', async () => { dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await review.wait(100); dispatchEvent(new KeyboardEvent('keydown', { key: 'a', code: 'KeyA', metaKey: true, bubbles: true })); const out = []; for (let i = 0; i < 3; i++) { const a = performance.now(); review.ev('pointermove', 600 + i * 9, 400); await new Promise((r) => requestAnimationFrame(() => setTimeout(r))); out.push(Math.round(performance.now() - a)); } return { chosen: review.E().options.group.size, ms: out }; });
   }
+  if (wants('trail')) for (const how of [forest(64), forest(128), forest(512)]) {
+    await open(how);
+    for (const z of [0.5, 2]) {
+      await ev((z) => (review.centre(), review.tool('land'), review.act('tab', 'trail'), review.zoomTo(z)), z);
+      await one(`draw a trail, ${z}×`, () => review.stroke(1200));
+      await one('  another arrangement, ms until it shows', async () => { const { trail } = review.E().options; review.act('trail-other'); const a = performance.now(); while (!trail.ready && performance.now() - a < 20000) await review.wait(4); return Math.round(performance.now() - a); });
+      await one('  look at it, moving', pan, 900);
+      await one('  make it', () => review.settle(() => review.act('trail-use')));
+      await one('  undo', () => review.settle(() => review.click('undo')));
+    }
+  }
   if (wants('random')) for (const how of [forest(128), forest(512)]) {
     await open(how);
     await one('random landscapes: pictures, then tried on', async () => {
