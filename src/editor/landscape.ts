@@ -50,7 +50,7 @@ function freeOf(l: Level, cells?: ReadonlySet<number>): Uint8Array {
 /** A gate stands in its gap and a boat on its water, so the land round them stays. */
 const tied = (t: Thing) => t.kind === 'gate' || t.kind === 'crossing' || isBlock(t) || t.kind === 'hidden' || floats(t.kind);
 /** What grew there, which makes room for what grows on the new land. Props, buildings and locked plants were placed on purpose. */
-const goes = (t: Thing) => isFlora(t.kind) && !t.locked && !isUnknown(t.kind) && !floats(t.kind) && !['prop', 'building'].includes(flora(t.kind).category);
+export const goes = (t: Thing) => isFlora(t.kind) && !t.locked && !isUnknown(t.kind) && !floats(t.kind) && !['prop', 'building'].includes(flora(t.kind).category);
 
 /** True when nothing can come of it: too little land that may change. */
 export const LEAST = 48;

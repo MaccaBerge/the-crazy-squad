@@ -3,7 +3,7 @@
 // it can be grown again. Rules from Phase 5E. No Phaser.
 
 import { tileAt, type IsoGrid } from '../iso';
-import { blocks, FLORA, flora, floats, headOf, looksOf, MATERIALS, type FloraId } from './pack';
+import { blocks, FLORA, flora, floats, headOf, looksOf, MATERIALS, type Flora, type FloraId } from './pack';
 import { finish, type Slices } from '../../slices';
 import { originX, placed, touched, type Planted } from './place';
 import { materialOf } from './soil';
@@ -113,6 +113,12 @@ function hides(tiles: ReadonlySet<number>, w: number, h: number, left: number, r
   return false;
 }
 
+/** Whether something with its foot at (X, Y) on the screen would be drawn over any of these tiles, or over whoever stands there. */
+export function covers(a: Flora, X: number, Y: number, flip: boolean, tiles: ReadonlySet<number>, w: number, h: number): boolean {
+  const [left, top, right, bottom] = a.bounds, ox = originX(a, flip), from = X + (flip ? a.w - right : left) - ox, to = X + (flip ? a.w - left : right) - ox;
+  return hides(tiles, w, h, from - 9, to + 9, Y + top - a.anchor[1], Y + bottom - a.anchor[1] + 24);
+}
+
 /** What grows on a grid with these settings: the same for the same number. One thing a tile, trees first. */
 export const scatter = (g: IsoGrid, look: GroveLook, cells: Iterable<number>, around: Around): Sprout[] => finish(scatterSteps(g, look, cells, around));
 export function* scatterSteps(g: IsoGrid, look: GroveLook, cells: Iterable<number>, around: Around): Slices<Sprout[]> {
@@ -158,10 +164,7 @@ export function* scatterSteps(g: IsoGrid, look: GroveLook, cells: Iterable<numbe
     const of = headOf(t.kind), apart = flora(of).card?.grows?.apart ?? 0;
     if (apart && kinNear(kin.get(of), t, apart)) continue;
     if ([t, ...touched(p.blockers)].some(({ x, y }) => x < 0 || y < 0 || x >= w || y >= h || occupied.has(y * w + x) || !selected.has(y * w + x) || tileAt(g, x, y)!.h !== high || (p.blockers.length > 0 && materialOf(g, x, y).clear))) continue;
-    if (a.category !== 'detail') { // nothing that would hide protected ground or whoever stands on it
-      const [left, top, right, bottom] = a.bounds, ox = originX(a, t.flip), from = X + (t.flip ? a.w - right : left) - ox, to = X + (t.flip ? a.w - left : right) - ox;
-      if (hides(around.guarded, w, h, from - 9, to + 9, Y + top - a.anchor[1], Y + bottom - a.anchor[1] + 24)) continue;
-    }
+    if (a.category !== 'detail' && covers(a, X, Y, t.flip, around.guarded, w, h)) continue; // nothing that would hide protected ground or whoever stands on it
     items.push(t), reserve(t);
   }
   return items;

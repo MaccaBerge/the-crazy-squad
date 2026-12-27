@@ -38,6 +38,8 @@ import { framed, readTurn, turned } from '../world/painterly/turn';
 import { TURNING } from './shapeTool';
 import { drawIdea } from './landPanel';
 import { bareSteps, enough, IDEAS, ideaSteps, landAct, landCells, landFor, landHint, letLandGo, startLand, wishes } from './landTool';
+import { trailSteps } from './trail';
+import { drawn as trailDrawn, letTrailGo, startStroke, startTrail, strokeBack, trailAct, trailDab, trailHint } from './trailTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
 import { flora, headOf, isFlora, isMaterial, isSolidFlora, looksOf, type Material } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
@@ -130,7 +132,7 @@ function run(art: Art) {
   const { ids } = saved.tidy, folders = new FolderShelf(saved.tidy.folders), idOf = (i: number) => tags[i]?.id ?? ids[i], tidy = () => ({ ids: levels.map((_, i) => idOf(i)), folders: folders.kept });
   let open = saved.open, skipped = store.skipped.length ? `${store.skipped.map((n) => `“${n}”`).join(', ')} could not be opened. Nothing is lost: a backup is in the level menu, under “Could not be opened”.` : ''; // until it is read
   const doc = new LevelDoc(levels[open], edited, refused);
-  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, eraser: startEraser(), fill: false, pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, size: 1, eraser: startEraser(), fill: false, pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), trail: startTrail(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -143,10 +145,10 @@ function run(art: Art) {
     if (dusk !== isMaterial(o.ground) && o.ground !== 'water') o.ground = dusk ? 'trail' : 'path';
     if (o.ground === 'tall' && dusk) o.ground = 'trail';
     if (!offered(o.thing, indoors(), look)) (o.thing = dusk ? 'twilight-spruce' : 'spruce'), (o.armed = false);
-    letGo(o.nature), letLandGo(o.land), (o.watching = false);
+    letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), (o.watching = false);
     lastMode.land = 'ground';
     rail();
-    if (o.mode === (dusk ? 'snow' : 'random')) setMode('ground');
+    if (dusk ? o.mode === 'snow' : o.mode === 'random' || o.mode === 'trail') setMode('ground');
   }
   const pages = { keys: document.createElement('div'), people: document.createElement('div'), mac: document.createElement('div'), news: document.createElement('div') }, more = new MoreMenu();
   const keys = new KeysDialog(pages.keys, $<HTMLDialogElement>('press'), localStorage, nameKeys), hub = window.desktop?.github && new Hub(window.desktop.github);
@@ -189,7 +191,7 @@ function run(art: Art) {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing && !plan.isOpen) typed(), closePops(), void artBox.bring(files); });
 
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), showPanel(), areas.shown(marking()), sizer.shown(edging()), sayMeasure(), history(), showFlip(), sayHint(false), redraw());
+  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), freshTrail(), showPanel(), areas.shown(marking()), sizer.shown(edging()), sayMeasure(), history(), showFlip(), sayHint(false), redraw());
   /** Several things are only chosen in Select, and while they are there. */
   function keepGroup() { if (!o.group.size) return; const all = new Set(doc.level.things); if (picked || o.mode !== 'select' || o.copying.stamp || o.copying.area || [...o.group].some((t) => !all.has(t))) o.group = new Set(); }
   /** Undo makes every thing anew. Those that were chosen stay it, as long as nothing came or went. */
@@ -284,7 +286,7 @@ function run(art: Art) {
   function reopen() { const at = doc.home; afresh(), (picked = undefined); if (at) { const h = doc.whole.things.find((t) => t.kind === 'cabin' && t.x === at.x && t.y === at.y && t.inside); if (h) doc.enter(h); } title(), history(), refresh(), lookOver(); }
   function afresh() {
     // What was chosen in the level before may lie outside this one.
-    letGo(o.nature), letLandGo(o.land), delete o.copying.area, (o.aim = hover = ghost = undefined);
+    letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), delete o.copying.area, (o.aim = hover = ghost = undefined);
     far?.forget(); const next = new LevelDoc(levels[open], edited, refused); (next.version = doc.version + 1), Object.assign(doc, next);
   }
   /** Whether the open level can be changed now, and what the bar over it says. */
@@ -418,6 +420,7 @@ function run(art: Art) {
       if (land.chosen !== undefined) land.chosen = undefined; else land.cells = new Set(land.past.pop() ?? []);
       return refresh();
     }
+    if (trailing() && step === 'undo' && trailDrawn(o.trail)) return strokeBack(o.trail), refresh();
     if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; sameGroup(() => slideView(doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); if (edging()) sizer.keep(), sayHint();
   }
 
@@ -460,6 +463,7 @@ function run(art: Art) {
     if (sizer.isOpen) { const g = sizer.ghost(); ghost = g as typeof ghost; return g as ReturnType<typeof ghostNow>; }
     if (ghost?.key.startsWith('size ')) ghost = undefined;
     if (marking()) { ghost = areas.without(ghost, (key, level) => ghostly(key, level)); return ghost?.level && { level: ghost.level, items: ghost.items, scene: ghost.scene }; }
+    if (trailing()) { if (!trailDrawn(o.trail)) ghost = undefined; return ghost?.level && { level: ghost.level, items: ghost.items, scene: ghost.scene }; }
     if (random()) { if (o.land.chosen === undefined) ghost = undefined; return ghost?.level && { level: ghost.level, items: ghost.items, scene: ghost.scene }; }
     if (nature()) {
       const n = o.nature;
@@ -540,6 +544,27 @@ function run(art: Art) {
     });
   }
 
+  // ---------- a trail ----------
+  /** The level with the trail that is drawn: worked out a little in every frame once the hand rests, so drawing never waits for it. */
+  let grown: { key: string; work?: Slices<Level>; made?: Level; since: number } | undefined, growing = 0;
+  function freshTrail() {
+    if (!trailing() || !trailDrawn(o.trail)) return void (grown = undefined);
+    if (drag) return;
+    const key = `trail ${o.trail.turn}.${nameNow()}`;
+    if (grown?.key !== key) (o.trail.ready = false), (grown = { key, work: trailSteps(doc.level, { ...o.trail.look }, new Set(o.trail.line), new Set(o.trail.gaps)), since: performance.now() });
+    if (grown.work && !growing) growing = requestAnimationFrame(growTrail);
+  }
+  function growTrail() {
+    growing = 0;
+    if (!grown?.work || !trailing() || playing) return;
+    const again = () => { growing = requestAnimationFrame(growTrail); };
+    if (drag || performance.now() - grown.since < 60) return again(); // the next stroke or a slider is on its way
+    const done = goOn(grown.work, 11);
+    if (!done) return again();
+    grown.work = undefined, grown.made = done.value, ghost = ghostly(grown.key, done.value), o.trail.ready = true;
+    showPanel(), redraw();
+  }
+
   /** Where the squad can walk, worked out again when the level changes. On a level so big that it takes a while, once a stroke is done. */
   let checked: Checked | undefined, looking: { version: number; work: Slices<Checked>; took: number } | undefined, wrong: Unfinished[] = [], over: CheckView | undefined, byChecks = false, wayOf = -1, wayTook = 0, glance = 0;
   function wayNow(): Way {
@@ -548,7 +573,7 @@ function run(art: Art) {
     if (!checked || (wayOf !== doc.version && !(drag && wayTook > 12))) { const began = performance.now(); noteDown(check(doc.whole), performance.now() - began); }
     return checked!.way;
   }
-  const AT_ONCE = 100 * 100, NO_WAY: Way = { findings: [], route: [], stops: [], reach: () => 'closed', solid: [] }; // tiles
+  const AT_ONCE = 100 * 100, NO_WAY: Way = { findings: [], route: [], stops: [], reach: () => 'closed', behindTrees: () => false, solid: [] }; // tiles
   /** A gigantic level is looked over a little in every frame, so nothing stops meanwhile. A change starts it over. */
   function lookSlowly() {
     if (looking?.version === doc.version) return;
@@ -619,6 +644,8 @@ function run(art: Art) {
   const nature = () => o.mode === 'plants' && painterly();
   /** A landscape that makes itself. */
   const random = () => o.mode === 'random' && painterly() && !o.side;
+  /** A trail with thick forest on both sides. */
+  const trailing = () => o.mode === 'trail' && painterly() && !o.side;
   let last = -1; // the step of the clock that was drawn last
   let watched = 0; // when the day began that is being watched
   const hourNow = (now: number) => (o.watching ? (doc.whole.light.time + (now - watched) / 1000) % 24 : undefined);
@@ -754,13 +781,14 @@ function run(art: Art) {
     if (drag?.kind === 'band' && drag.far) square(origin, drag.from, drag.to);
     if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
     // The two that matter most stay findable, also behind a tree.
-    for (const t of painterly() ? (random() && ghost?.scene ? ghost.scene : scene()).places.signs : things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
+    for (const t of painterly() ? ((random() || trailing()) && ghost?.scene ? ghost.scene : scene()).places.signs : things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
     if (o.mode === 'story' || setter(picked) === 'story') story(origin);
     if (o.mode === 'enemies' || setter(picked) === 'enemies' || o.aim?.what === 'group') enemies(origin);
     if (o.mode === 'goals' || setter(picked) === 'goals') secrets(origin);
     if (o.mode === 'effects' || isSound(picked?.kind)) sounds(origin);
     if (nature()) natural(origin);
     if (random() && o.land.cells.size && shown === doc.level) border(origin, [...o.land.cells].map((c) => ({ x: c % g.w, y: Math.floor(c / g.w) })), '#ffffffd0', '#ffffff14', 1.5);
+    if (trailing()) for (const [on, colour, fill] of [[o.trail.line, '#ffffffd0', '#ffffff14'], [o.trail.gaps, '#ffd75e', '#ffd75e24']] as const) if (on.size) border(origin, [...on].map((c) => ({ x: c % g.w, y: Math.floor(c / g.w) })), colour, fill, 1.5);
     if (sizer.isOpen) sizer.draw(origin, touching ? undefined : mouse);
     if (copying()) {
       const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
@@ -772,7 +800,7 @@ function run(art: Art) {
     if (!hover || on || gripped(mouse) || drag?.kind === 'move' || drag?.kind === 'turn' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
-    else if (nature()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
+    else if (nature() || trailing()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (random()) { if (o.land.where === 'area' && shown === doc.level) border(origin, reach(hover), '#fff', '#ffffff24', 2); }
     else if (planter()) border(origin, reach(hover), '#fff', '#ffffff24', 2);
     else if (placing()) {
@@ -795,7 +823,7 @@ function run(art: Art) {
     seen: (level, key) => ghostly(key, level),
     label: (t, text) => label(cam.origin, t, text),
     slide: (by) => slideView(by),
-    before: () => { letGo(o.nature), letLandGo(o.land), delete o.copying.area, areas.drop(), (picked = undefined), (o.group = new Set()), (hover = undefined); }, // they know places by number
+    before: () => { letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), delete o.copying.area, areas.drop(), (picked = undefined), (o.group = new Set()), (hover = undefined); }, // they know places by number
     close: () => openSide(),
   });
   o.sized = () => sizer.now();
@@ -1023,7 +1051,7 @@ function run(art: Art) {
   const filling = () => o.fill && !indoors();
   /** The Plants tool, when it works on the level. */
   const planter = () => o.mode === 'plants' && o.plants.show === 'plant';
-  const reach = (h: Hover): Cell[] => random() ? brush(doc.level.grid, h, o.land.wide) : nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.mode === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.mode === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.mode === 'ground' || o.mode === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
+  const reach = (h: Hover): Cell[] => trailing() ? brush(doc.level.grid, h, o.trail.wide) : random() ? brush(doc.level.grid, h, o.land.wide) : nature() ? (o.nature.how === 'fill' ? sameSoil(doc.level.grid, h.x, h.y).filter((c) => tileAt(doc.level.grid, c.x, c.y)) : brush(doc.level.grid, h, o.nature.wide)) : o.mode === 'ground' && painterly() && isMaterial(o.ground) ? (o.fill ? sameSoil(doc.level.grid, h.corner.x, h.corner.y) : brush(doc.level.grid, h.corner, o.size, true)) : o.mode === 'plants' ? (o.plants.how === 'fill' ? sameGround(doc.level.grid, h, false) : brush(doc.level.grid, h, o.plants.wide)) : ((o.mode === 'ground' || o.mode === 'snow') && filling() ? sameGround(doc.level.grid, h) : brush(doc.level.grid, cornered() ? h.corner : h, o.size));
   /** The one there already is, of what there is only one of. It moves here, so it isn't in its own way. */
   const only = (l: Level) => (ONLY_ONE.includes(o.thing) ? l.things.find((t) => t.kind === o.thing) : undefined);
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level), hover.off, flipped);
@@ -1039,7 +1067,7 @@ function run(art: Art) {
   let touching = false; // a finger is no fine point
   /** The thing a click here would pick, take away or answer with. */
   function target(): Thing | undefined {
-    if (!mouse || moving() || o.side === 'level' || drag || carry || space || nature() || random() || (o.mode === 'erase' && brushing()) || o.copying.stamp && o.mode === 'select') return;
+    if (!mouse || moving() || o.side === 'level' || drag || carry || space || nature() || random() || trailing() || (o.mode === 'erase' && brushing()) || o.copying.stamp && o.mode === 'select') return;
     const t = gripped(mouse) ? undefined : aimed();
     if (!t) return;
     if (o.aim) return hover && o.aim.what !== 'walk' && o.aim.what !== 'from' && !cant(hover) ? t : undefined;
@@ -1237,10 +1265,10 @@ function run(art: Art) {
     return part ? joined(part, here) : here;
   }
   /** Whether a stroke of this tool changes land and takes away what is in its way, and no more. */
-  const landOnly = () => painterly() && (nature() || random() || o.mode === 'ground' || o.mode === 'height');
+  const landOnly = () => painterly() && (nature() || random() || trailing() || o.mode === 'ground' || o.mode === 'height');
   /** What stands at these tiles. In a gigantic level it takes long to ask every thing. */
   const among = (cells: readonly Cell[]) => { if (!painterly() || !cells.length) return aboutAll(doc.level.things, cells); const { x0, y0, x1, y1 } = landAt(cells); return scene().places.about(x0, y0, x1, y1); };
-  const lay = (h: Hover, cells = reach(h)) => random() ? cells.forEach((c) => { const k = c.y * doc.level.grid.w + c.x; if (o.land.how === 'less') o.land.cells.delete(k); else o.land.cells.add(k); }) : nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? laySoil(h, cells, o.ground) : paintRiver(doc.level, cells, o.soak, among(cells))) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, cells) : planting!.add(cells, o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, cells, o.snow) : indoors() ? paintFloor(doc.level, cells, o.floor) : paint(doc.level, cells, o.ground, edges()));
+  const lay = (h: Hover, cells = reach(h)) => trailing() ? trailDab(o.trail, doc.level.grid.w, cells) : random() ? cells.forEach((c) => { const k = c.y * doc.level.grid.w + c.x; if (o.land.how === 'less') o.land.cells.delete(k); else o.land.cells.add(k); }) : nature() ? areaDab(h) : o.mode === 'ground' && painterly() ? (isMaterial(o.ground) ? laySoil(h, cells, o.ground) : paintRiver(doc.level, cells, o.soak, among(cells))) : o.mode === 'plants' ? (o.plants.how === 'clear' ? clearPlants(doc.level, cells) : planting!.add(cells, o.plants.growth)) : (o.mode === 'snow' ? paintSnow(doc.level.grid, cells, o.snow) : indoors() ? paintFloor(doc.level, cells, o.floor) : paint(doc.level, cells, o.ground, edges()));
   const laySoil = (h: Hover, cells: Cell[], m: Material) => { const dry = dries ? (o.fill ? sameGround(doc.level.grid, h) : brush(doc.level.grid, h, o.size)) : []; paintSoil(doc.level, cells, m, dry, among(dry)); };
   // ---------- several things at once ----------
   let choosing = false; // ⌘ or Ctrl is held in Select: the pointer chooses
@@ -1324,6 +1352,7 @@ function run(art: Art) {
     }
     // A picture that is tried on is only looked at. So is a level that changes as a whole.
     if (random() && (o.land.where === 'level' || o.land.chosen !== undefined)) return void (drag = { kind: 'pan', last: at });
+    if (trailing()) return startStroke(o.trail), lay(h), void (drag = { kind: 'paint', last: at, height }), redraw();
     if (random()) return o.land.past.push([...o.land.cells]), lay(h), void (drag = { kind: 'paint', last: at, height }), redraw();
     if (o.mode === 'plants' && !planter() && !nature()) return void (drag = { kind: 'pan', last: at });
     if (picked) (picked = undefined), refresh();
@@ -1412,7 +1441,7 @@ function run(art: Art) {
     if (drag?.kind === 'mark') return (drag = undefined), areas.release();
     drag = undefined;
     doc.commit();
-    if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || o.mode === 'random' || o.mode === 'erase' || placed) refresh();
+    if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || o.mode === 'random' || o.mode === 'trail' || o.mode === 'erase' || placed) refresh();
     redraw();
   }
   function cancel() { areas.cancel(), sizer.let(), typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
@@ -1598,6 +1627,7 @@ function run(art: Art) {
       if (first) fit();
       return refresh();
     }
+    if (trailing() && what.startsWith('trail-')) { trailAct(doc, o.trail, what, v, grown?.made); if (held) return freshTrail(); return refresh(); }
     if (what === 'soak') o.soak = !o.soak;
     if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
     if (nature()) natureAct(doc, o.nature, what, v), ghostNow();
@@ -1688,7 +1718,7 @@ function run(art: Art) {
     sayHint(), refresh(), chip();
   }
   function setTab(v: string) {
-    if (v === 'single' || v === 'ground' || v === 'height' || v === 'random' || v === 'snow') return setMode(v);
+    if (v === 'single' || v === 'ground' || v === 'height' || v === 'random' || v === 'trail' || v === 'snow') return setMode(v);
     (o.plants.show = v === 'wild' ? 'wild' : 'plant'), (planting = undefined);
     natureAct(doc, o.nature, 'nat-show', v === 'keep' ? 'keep' : 'plant');
     setMode('plants');
@@ -1737,7 +1767,7 @@ function run(art: Art) {
   /** `again`: also when it says the same, over a message that is shown there. */
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
-    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
+    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : edging() ? 'Pull an edge or a corner. The middle slides the frame|⌥ both sides|⇧ same both ways|Esc cancels' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
   }
@@ -1783,7 +1813,7 @@ function run(art: Art) {
   let tucked = false; // Select's panel was folded away, and stays that way
   function setMode(mode: Mode, keepsCopy = false) {
     if (o.mode === 'select') tucked = o.mini === 'by hand';
-    if (mode !== o.mode) (planting = undefined), areas.drop(), letGo(o.nature), letLandGo(o.land), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
+    if (mode !== o.mode) (planting = undefined), areas.drop(), letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
     quiet(), (o.watching = false), (o.side = undefined);
     if (!keepsCopy) o.copying = { ground: o.copying.ground };
     o.mode = mode;
@@ -2363,6 +2393,7 @@ function run(art: Art) {
   function resizeBrush(by: number) {
     if (o.mode === 'erase') { if (o.eraser.how !== 'brush') return; o.eraser.size = sizeBeside(o.eraser.size, by); }
     else if (random()) o.land.wide = step(o.land.wide, by);
+    else if (trailing()) o.trail.wide = Math.max(1, Math.min(5, o.trail.wide + by * 2));
     else if (o.mode === 'plants') { const n = nature() ? o.nature : o.plants; n.wide = step(n.wide, by); }
     else (o.fill = false), (o.size = Math.max(1, Math.min(5, o.size + by * 2)));
     refresh();
@@ -2379,7 +2410,7 @@ function run(art: Art) {
     'tool-goals': tool('goals'), 'tool-story': tool('story'), 'tool-effects': tool('effects'), 'tool-erase': tool('erase'),
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
-    plant: () => (random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : marking() && !drag ? areas.enter() : sizer.isOpen && !drag ? sizer.make() : false),
+    plant: () => (trailing() && trailDrawn(o.trail) && !drag ? act('trail-use', '') : random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : marking() && !drag ? areas.enter() : sizer.isOpen && !drag ? sizer.make() : false),
     duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: flipNow, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else if (marking()) areas.less(); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
@@ -2415,6 +2446,7 @@ function run(art: Art) {
     else if (!drag && o.side) o.side === 'checks' ? showWay(false) : sizer.isOpen ? sizer.cancel() : openSide();
     else if (copying() && !drag) hold(undefined);
     else if (o.group.size && !drag) gather([]);
+    else if (trailing() && !drag && trailDrawn(o.trail)) letTrailGo(o.trail), refresh();
     else if (random() && !drag && o.land.chosen !== undefined) (o.land.chosen = undefined), refresh();
     else if (random() && !drag && o.land.cells.size) letLandGo(o.land), refresh();
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();

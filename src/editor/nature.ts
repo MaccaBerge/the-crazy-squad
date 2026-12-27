@@ -95,11 +95,13 @@ const solidTilesNear = (s: Sprout, w: number, h: number) => [...solidOn([s], w, 
 
 /** What would grow in the area with these settings. */
 export const growth = (l: Level, look: GroveLook, cells: Iterable<number>, id?: number, keep?: { n: NatureOptions; key: string }): Sprout[] => finish(growthSteps(l, look, cells, id, keep));
-function* growthSteps(l: Level, look: GroveLook, cells: Iterable<number>, id?: number, keep?: { n: NatureOptions; key: string }): Slices<Sprout[]> {
+/** `clear`: more ground that stays clear and in sight. What grows may close ways then, as the forest beside a trail does. */
+function* growthSteps(l: Level, look: GroveLook, cells: Iterable<number>, id?: number, keep?: { n: NatureOptions; key: string }, clear?: ReadonlySet<number>): Slices<Sprout[]> {
   const { w, h } = l.grid, on = [...cells], box = boxOf(on, w, h);
   if (!on.length) return [];
   const around = aroundOf(l, id, wider(box, REACH, w, h));
   yield;
+  if (clear) return yield* scatterSteps(l.grid, look, on, { ...around, guarded: new Set([...around.guarded, ...clear]) });
   return yield* keepWays(l, id, yield* scatterSteps(l.grid, look, on, around), box, keep);
 }
 
@@ -113,8 +115,8 @@ export function natured(l: Level, n: NatureOptions, key?: string): Level {
 
 /** Plants an area, or grows one again. Returns its number. */
 export const plantGrove = (l: Level, look: GroveLook, cells: Iterable<number>, was?: number): number => finish(plantSteps(l, look, cells, was));
-export function* plantSteps(l: Level, look: GroveLook, cells: Iterable<number>, was?: number): Slices<number> {
-  const id = was ?? l.things.reduce((n, t) => Math.max(n, t.made ?? 0), (l.groves ?? []).reduce((n, g) => Math.max(n, g.id), 0)) + 1, on = [...cells].sort((a, b) => a - b), sprouts = yield* growthSteps(l, look, on, was);
+export function* plantSteps(l: Level, look: GroveLook, cells: Iterable<number>, was?: number, clear?: ReadonlySet<number>): Slices<number> {
+  const id = was ?? l.things.reduce((n, t) => Math.max(n, t.made ?? 0), (l.groves ?? []).reduce((n, g) => Math.max(n, g.id), 0)) + 1, on = [...cells].sort((a, b) => a - b), sprouts = yield* growthSteps(l, look, on, was, undefined, clear);
   l.things = [...l.things.filter((t) => !isGrown(t, was)), ...sprouts.map((s) => thingOf(s, id))];
   const grove: Grove = { ...look, id, version: 1, cells: on }, all = l.groves ?? [];
   l.groves = all.some((g) => g.id === id) ? all.map((g) => (g.id === id ? grove : g)) : [...all, grove];

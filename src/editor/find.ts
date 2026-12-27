@@ -55,6 +55,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Copy an area', 'paste stamp saved areas select', { mode: 'select' }],
   ['Raise or lower the land', 'height hill cliff pull level flat terrain', { mode: 'height' }],
   ['Random landscape', 'land terrain generate generator randomize randomise make automatic hills river lake forest valley mountains ideas world map new', { mode: 'random' }, 'painterly'],
+  ['Trail through the forest', 'path road way route walk border wall edge limit thick dense trees land hidden secret gap', { mode: 'trail' }, 'painterly'],
   ['Snow', 'winter cold white', { mode: 'snow' }, 'old'],
   ['Plant a whole area', 'plants brush forest grove trees bushes nature', { mode: 'plants', tab: 'area' }],
   ['Protect ground', 'nature keep clear plants', { mode: 'plants', tab: 'keep' }, 'painterly'],
@@ -88,7 +89,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Heights', 'height levels cliffs steps view', { over: 'height' }],
   ['How the dogs run', 'enemies routes chase view', { over: 'dogs' }],
 ];
-const OUTSIDE = (to: Place) => !!to.settings || to.mode === 'height' || to.mode === 'random' || to.mode === 'snow' || to.mode === 'plants';
+const OUTSIDE = (to: Place) => !!to.settings || to.mode === 'height' || to.mode === 'random' || to.mode === 'trail' || to.mode === 'snow' || to.mode === 'plants';
 
 export function entries(look: Look, indoors: boolean): Entry[] {
   const place = (to: Place) => (to.art ? 'Art library' : to.plan ? 'Game plan' : to.snap ? 'Bottom right' : to.share ? 'Share' : to.editor ? 'Settings' : to.checks ? 'Checks' : to.over ? 'View' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
