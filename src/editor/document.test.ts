@@ -35,3 +35,9 @@ test('a new change drops what was undone, and undo waits for the drag to end', (
   d.begin(); raise(d, 5); d.undo();
   expect(d.level.grid.tiles[0].h).toBe(5);
 });
+
+test('undo and redo say how far the land went when rows came before it', () => {
+  const doc = new LevelDoc(newLevel('x', 12));
+  doc.edit((l) => { l.things.push({ kind: 'treat', x: 2, y: 2 }); }), doc.edit((l) => { l.things.pop(); }, { x: 4, y: -2 });
+  expect([doc.undo(), doc.redo(), doc.undo(), doc.undo()]).toEqual([{ x: -4, y: 2 }, { x: 4, y: -2 }, { x: -4, y: 2 }, undefined]);
+});

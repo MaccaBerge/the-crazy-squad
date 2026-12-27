@@ -31,6 +31,8 @@ export interface Host {
   readonly bar: HTMLElement;
   /** All that is drawn for the things in this part of the level, in order. */
   items(part: Rect): Item[];
+  /** The things whose pictures can be there. */
+  things(part: Rect): Thing[];
   /** Another one when the level or the art is. */
   name(): string;
   /** The view is moving. */
@@ -136,7 +138,7 @@ export class EraseTool {
   private redFor(marked: Marked, setting: string, safe: ReadonlySet<number>) {
     let look = 7;
     for (let i = 0; i < setting.length; i++) look = Math.imul(look ^ setting.charCodeAt(i), 16777619);
-    return new Doomed(this.h.doc.level, { ...this.h.e }, marked, safe, (part) => this.h.items(part), look);
+    return new Doomed(this.h.doc.level, { ...this.h.e }, marked, safe, this.h, look);
   }
   /** The areas there are, and the one that is being drawn as if it were closed here. */
   private now(): Now {
@@ -362,8 +364,8 @@ export class EraseTool {
     if (t && !set) return h.redraw(), this.pointed; // it is a gigantic one
     // Another patch has to be meant for a moment before it takes over, so crossing one leaf of it changes nothing.
     if (this.pointed && set !== this.pointed.set) {
-      if (this.waits?.set !== set) this.waits = { set, since: performance.now() };
-      if (!at && performance.now() - this.waits!.since < 80) return setTimeout(h.redraw, 85), this.pointed;
+      if (!this.waits || this.waits.set !== set) this.waits = { set, since: performance.now() };
+      if (!at && performance.now() - this.waits.since < 80) return setTimeout(h.redraw, 85), this.pointed;
     }
     (this.lookedAt = look), (this.waits = undefined);
     if (!t || !set) return void (this.pointed = undefined);

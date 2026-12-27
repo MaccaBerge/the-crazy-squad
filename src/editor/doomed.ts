@@ -19,7 +19,7 @@ export class Doomed implements Overlay {
   readonly name = 'doomed';
   readonly pictures = true;
   /** `look`: a number for all else it goes by: the version of the level, and what the eraser takes. `safe`: the tiles whose ground stays. */
-  constructor(private readonly l: Level, private readonly e: Eraser, private readonly marked: Marked, private readonly safe: ReadonlySet<number>, private readonly items: (part: Rect) => Item[], private readonly look: number) {}
+  constructor(private readonly l: Level, private readonly e: Eraser, private readonly marked: Marked, private readonly safe: ReadonlySet<number>, private readonly near: { items(part: Rect): Item[]; things(part: Rect): Thing[] }, private readonly look: number) {}
   more() { return 4; }
 
   mark(part: Rect) {
@@ -42,10 +42,9 @@ export class Doomed implements Overlay {
   paint(ctx: CanvasRenderingContext2D, part: Rect, at: Corner) {
     const { l, e, marked, safe } = this, { grid: g } = l, known = new Map<Thing, boolean>(), side = sideAt(at.scale);
     const goes = (t?: Thing) => { if (!t) return false; let on = known.get(t); if (on === undefined) known.set(t, (on = isGoing(e, marked, g.w, t, (k) => safe.has(k)))); return on; };
-    const items = this.items(part).filter((i) => goes(i.thing));
-    if (at.scale / at.dpr < TINY) dots(ctx, g, new Set(items.map((i) => i.thing!)), at);
+    if (at.scale / at.dpr < TINY) dots(ctx, g, this.near.things(part).filter(goes), at);
     else {
-      drawItems(ctx, items, { x: -at.left, y: -at.top }, at.scale, 0, () => 1);
+      drawItems(ctx, this.near.items(part).filter((i) => goes(i.thing)), { x: -at.left, y: -at.top }, at.scale, 0, () => 1);
       // The colour only goes where something is drawn already.
       (ctx.globalCompositeOperation = 'source-atop'), (ctx.fillStyle = '#ff4b32b8'), ctx.fillRect(0, 0, side, side);
     }
@@ -56,7 +55,7 @@ export class Doomed implements Overlay {
   }
 }
 
-function dots(ctx: CanvasRenderingContext2D, g: IsoGrid, things: ReadonlySet<Thing>, { left, top, scale }: Corner) {
+function dots(ctx: CanvasRenderingContext2D, g: IsoGrid, things: readonly Thing[], { left, top, scale }: Corner) {
   const w = Math.max(1, 16 * scale), h = Math.max(1, 28 * scale);
   ctx.fillStyle = '#ff5f48d0';
   for (const t of things) { const p = project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, (tileAt(g, t.x, t.y)?.h ?? 0) * STEP); ctx.fillRect(p.x * scale - left - w / 2, p.y * scale - top - h, w, h); }

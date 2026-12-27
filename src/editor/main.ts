@@ -1056,7 +1056,7 @@ function run(art: Art) {
   const marking = () => o.mode === 'erase' && !o.side && o.eraser.how !== 'brush';
   const near = (r: Rect) => { if (painterly()) return scene().near(r); const { left, right, top, bottom } = r; return list().filter((i) => { if (!i.thing) return false; const w = i.cut.w * i.scale, h = i.cut.h * i.scale; return i.x + w > left && i.x - w < right && i.y + h > top && i.y - h < bottom; }); };
   const areas = new EraseTool({
-    view, ctx, cam, doc, e: o.eraser, bar: $('act'), items: near, name: nameNow, moving, clear, redraw, refresh,
+    view, ctx, cam, doc, e: o.eraser, bar: $('act'), items: near, things: (part) => (painterly() ? scene().places.near(part) : [...new Set(near(part).flatMap((i) => i.thing ?? []))]), name: nameNow, moving, clear, redraw, refresh,
     counted: () => recount($('side'), areas.what()),
     take: (v) => { doc.begin(), takeAway(v), doc.commit(), refresh(); },
     crop: (by) => { (o.settings = 'size'), openSide('level'), sizer.open(by); },

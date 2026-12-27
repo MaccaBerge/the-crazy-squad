@@ -41,14 +41,42 @@ export default async ({ go, level, ev, log, args }) => {
     await open(how);
     for (const z of [0.5, 1]) {
       await ev((z) => (review.zoomTo(z), review.tool('erase')), z);
-      for (const what of ['things', 'ground']) for (const size of [8, 50, 100]) {
-        await ev(([what, size]) => { Object.assign(review.E().options.eraser, { what, size }); return review.wait(300); }, what, size);
-        await one(`eraser over ${what}, ${size} wide, ${z}×`, () => review.hover(1200));
+      for (const ground of [false, true]) for (const size of [8, 50, 100]) {
+        await ev(([ground, size]) => { Object.assign(review.E().options.eraser, { how: 'brush', ground, size }); return review.wait(300); }, ground, size);
+        await one(`eraser over ${ground ? 'the ground' : 'things'}, ${size} wide, ${z}×`, () => review.hover(1200));
       }
-      await ev(() => Object.assign(review.E().options.eraser, { what: 'things', size: 100 }));
+      await ev(() => Object.assign(review.E().options.eraser, { ground: false, size: 100 }));
       await one(`erase things, 100 wide, ${z}×`, () => review.stroke(900));
       await ev(() => (review.click('undo'), review.wait(900)));
     }
+  }
+  if (wants('mark')) for (const how of [forest(128), forest(512)]) {
+    await open(how);
+    for (const z of [0, 0.5, 1]) { // 0: all of it
+      const at = `${z || 'all of it, '}×`.replace(', ×', '');
+      await ev((z) => (z ? (review.centre(), review.zoomTo(z)) : review.click('fit'), review.tool('erase'), review.act('eraser-how', 'shape'), review.wait(900)), z);
+      await one(`draw round an area, ${at}`, () => { const at = (n) => ({ x: innerWidth * 0.42 + Math.cos(n / 14) * innerWidth * 0.2, y: innerHeight * 0.5 + Math.sin(n / 14) * innerHeight * 0.25 }), p = at(0); review.ev('pointermove', p.x, p.y); review.ev('pointerdown', p.x, p.y); let q = p; return review.run(1200, (n) => { q = at(Math.min(80, n * 2)); review.ev('pointermove', q.x, q.y, { buttons: 1 }); }).then(async (r) => ({ ...r, end: await review.settle(() => review.ev('pointerup', q.x, q.y), 900) })); });
+      await one(`move it, ${at}`, () => { const c = { x: innerWidth * 0.42, y: innerHeight * 0.5 }; review.ev('pointermove', c.x, c.y); review.ev('pointerdown', c.x, c.y); let q = c; return review.run(1200, (n) => { q = { x: c.x + 120 * Math.sin(n / 20), y: c.y + 60 * Math.sin(n / 13) }; review.ev('pointermove', q.x, q.y, { buttons: 1 }); }).then(async (r) => ({ ...r, end: await review.settle(() => review.ev('pointerup', q.x, q.y), 900) })); });
+      await one('  tick the ground', () => review.settle(() => review.act('eraser-ground'), 900));
+      await one('  and off again', () => review.settle(() => review.act('eraser-ground'), 900));
+      await one('  hold to look', () => review.settle(() => document.querySelector('#act [data-do=look]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })), 1500));
+      await one('  let go', () => review.settle(() => dispatchEvent(new PointerEvent('pointerup')), 900));
+      await one('  erase it', () => review.settle(() => document.querySelector('#act [data-do=erase]').click()));
+      await one('  undo', () => review.settle(() => review.click('undo')));
+      await ev(() => review.act('eraser-how', 'patch'));
+      await one(`point at patches, ${at}`, () => review.hover(1500));
+    }
+  }
+  if (wants('size')) for (const how of [forest(64), forest(256), forest(480)]) {
+    await open(how);
+    await one(`${how.size} × ${how.size}: open the size`, () => review.settle(() => review.click('mapsize'), 900));
+    const pull = (dir) => { const { cam, doc } = review.E(), g = doc.whole.grid, o = cam.origin, at = { x: (o.x + (g.w - g.h / 2) * 16 * cam.scale) / cam.dpr, y: (o.y + (g.w + g.h / 2) * 8 * cam.scale) / cam.dpr }; review.ev('pointermove', at.x, at.y); review.ev('pointerdown', at.x, at.y); let q = at; return review.run(1200, (n) => { const k = dir * Math.min(40, n); q = { x: at.x + k, y: at.y + k / 2 }; review.ev('pointermove', q.x, q.y, { buttons: 1 }); }).then(async (r) => ({ ...r, end: await review.settle(() => review.ev('pointerup', q.x, q.y), 4000) })); };
+    await one('pull an edge in', pull, -1);
+    await ev(() => (review.click('undo'), review.wait(300)));
+    await one('pull it out, and the new land comes', pull, 1);
+    await one('forest instead', () => review.settle(() => review.act('size-land', 'forest'), 4000));
+    await one('make it', () => review.settle(() => review.act('size-make'), 4000));
+    await one('undo', () => review.settle(() => review.click('undo'), 2000));
   }
   if (wants('copy')) for (const how of [forest(128), forest(256), forest(512)]) {
     await open(how);

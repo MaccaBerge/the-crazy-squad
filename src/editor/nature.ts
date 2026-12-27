@@ -71,7 +71,7 @@ function* keepWays(l: Level, id: number | undefined, sprouts: Sprout[], box: Box
     const all = kept(), grid = walls(l), reached = (more: Thing[]) => groundReached(all, more, grid, start), before = reached([]);
     closed = (solids) => { const after = reached(solids), on = solidOn(solids, w, h), cut = (k: number) => before.has(k) && !after.has(k) && !on.has(k); return before.all.some(cut) ? { cut, open: (k) => after.has(k) } : undefined; };
   } else {
-    const key = keep && `${keep.key},${id}`, had = keep?.n.walked, walked = had && had.key === key ? had.of : new Walked(kept(), walls(l), start);
+    const key = keep && `${keep.key},${id}`, had = keep?.n.walked, walked = had && had.key === key ? had.of : yield* Walked.steps(kept(), walls(l), start);
     if (keep) keep.n.walked = { key: key!, of: walked };
     walked.about(box.x0, box.y0, box.x1, box.y1), (closed = (solids) => walked.closed(solids));
   }

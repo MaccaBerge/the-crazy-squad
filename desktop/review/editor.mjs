@@ -50,7 +50,7 @@ export default async ({ go, level, ev, log, profile, args }) => {
       for (const z of [0.5, 2]) {
         const at = await ev((z) => review.zoomTo(z), z);
         await ev(() => { review.tool('erase'); });
-        for (const size of [0, 5, 15, 100]) { await ev((s) => { review.E().options.eraser.size = s; review.E().options.eraser.what = 'things'; }, size); await one(`eraser size ${size}, hover, ${at}×`, () => review.hover(1200)); await one(`eraser size ${size}, stroke, ${at}×`, () => review.stroke(1200)); await one('  undo', () => review.settle(() => review.click('undo'))); }
+        for (const size of [0, 5, 15, 100]) { await ev((s) => { review.E().options.eraser.size = s; }, size); await one(`eraser size ${size}, hover, ${at}×`, () => review.hover(1200)); await one(`eraser size ${size}, stroke, ${at}×`, () => review.stroke(1200)); await one('  undo', () => review.settle(() => review.click('undo'))); }
       }
     },
     async place() {

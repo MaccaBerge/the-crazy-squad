@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { Thing } from '../world/levelFile';
 import type { Item } from './picture';
-import { rim, thingUnder, type Solid } from './under';
+import { meant, rim, thingUnder, type Solid } from './under';
 
 // Pictures as text: # is drawn, a dot is see-through.
 const solid: Solid = ({ img }, u, v) => (img as unknown as string[])[v][u] === '#';
@@ -46,4 +46,13 @@ test('land in front hides a thing; shadows and wild growth are never hit', () =>
 test('the line goes round the outside, not into holes', () => {
   const rows = ['.......', '.......', '..###..', '..#.#..', '..###..', '.......', '.......'], out = rim(Uint8Array.from(rows.join('').replace(/\./g, '0').replace(/#/g, '1')), 7, 7, 1, 1);
   expect(Array.from({ length: 7 }, (_, y) => [...out.slice(y * 7, y * 7 + 7)].join(''))).toEqual(['0022200', '0211120', '2100012', '2100012', '2100012', '0211120', '0022200']);
+});
+
+test('what is meant need not be hit exactly, and what counts as further away gives way', () => {
+  const fern = { kind: 'fern', x: 0, y: 0 } as Thing, items = [item(TREE, 0, 0, { thing: tree }), item(['##'], 16, 0, { thing: fern })];
+  const mean = (x: number, y: number, cost: (t: Thing) => number | undefined = () => 0) => meant(items, { x: x + 0.5, y: y + 0.5 }, 1, cost, solid);
+  expect([mean(1, 1), mean(17, 0), mean(6, 1), mean(60, 0)]).toEqual([tree, fern, tree, undefined]);
+  expect(mean(12, 0)).toBe(fern);
+  expect(mean(12, 2, (t) => (t === fern ? 11 : 0))).toBe(tree);
+  expect(mean(17, 0, (t) => (t === fern ? undefined : 0))).toBe(tree);
 });

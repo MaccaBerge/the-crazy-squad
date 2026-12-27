@@ -1,1 +1,0 @@
-{"extends":"../tsconfig.json","include":["mock.ts","virtual.d.ts","../src/**/*.d.ts"]}
