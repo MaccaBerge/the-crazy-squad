@@ -41,6 +41,13 @@ describe('a trail through the forest', () => {
       expect(strays(withTrail(l, { ...DEFAULT_TRAIL, seed }, line), line)).toBeLessThanOrEqual(DEFAULT_TRAIL.depth + 2);
     }
   });
+  it('looks grown: bushes at its feet, and never a row of logs or stumps', () => {
+    for (const seed of [1, 2, 3, 4]) {
+      const { l, line } = across(44, seed), { things } = withTrail(l, { ...DEFAULT_TRAIL, seed }, line), of = (...kinds: string[]) => things.filter((t) => t.made === undefined && kinds.includes(t.kind)), cut = of('twilight-stump', 'twilight-fallen-log');
+      for (const a of cut) for (const b of cut) if (a !== b) expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y))).toBeGreaterThan(5);
+      expect(of('twilight-fern', 'twilight-juniper', 'twilight-blueberry', 'twilight-berry-bush').length).toBeGreaterThan(20);
+    }
+  });
   it('opens a hidden way where one is drawn, now or later, with only bushes in it', () => {
     const l = newPainterly('A', 40), line = new Set<number>(), gap = new Set<number>();
     for (let x = 3; x < 37; x++) line.add(at(l, x, 20));
