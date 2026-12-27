@@ -15,9 +15,9 @@ function forest() {
 }
 
 test('plots take the same as the eraser itself, wherever it is, also after a stroke', () => {
-  const l = forest(), only = new Set(['twilight-fern', 'cabin'] as const), ids = (all: readonly Thing[]) => all.map((t) => l.things.indexOf(t)).sort((a, b) => a - b);
-  for (const [what, shape, size] of [['things', 'round', 50], ['some', 'round', 30], ['ground', 'round', 40], ['things', 'square', 30], ['ground', 'square', 24], ['things', 'round', 3]] as const) {
-    const e: Eraser = { ...startEraser(), what, shape, size, only: what === 'some' ? new Set(only) : new Set() }, plots = new Plots();
+  const l = forest(), ids = (all: readonly Thing[]) => all.map((t) => l.things.indexOf(t)).sort((a, b) => a - b);
+  for (const [how, size] of [[{}, 50], [{ only: true, kinds: new Set(['twilight-fern', 'cabin']) }, 30], [{ ground: true }, 40], [{ round: false }, 30], [{ ground: true, round: false }, 24], [{ part: 50 }, 40], [{}, 3]] as [Partial<Eraser>, number][]) {
+    const e: Eraser = { ...startEraser(), ...how, size }, plots = new Plots();
     let version = 1, part = landAt([]), whole = 0;
     for (let n = 0; n < 40; n++) {
       const at = { x: (n * 137) % 1024, y: (n * 211) % 1024 }, found = plots.find(l, e, at, () => l.things, version, () => part), want = takenBy(l, e, [at]);

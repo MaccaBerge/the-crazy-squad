@@ -54,6 +54,22 @@ export function thingUnder(items: readonly Item[], p: Vec, past = false, solid: 
   }
 }
 
+const RINGS = [0, 5, 10, 15].map((r) => ({ r, at: Array.from({ length: r ? 8 : 1 }, (_, i): readonly [number, number] => [Math.cos((i * Math.PI) / 4) * r, Math.sin((i * Math.PI) / 4) * r]) }));
+/** What the hand means at a point: it need not hit a leaf exactly. `px`: px of the level for each on the screen. `cost`: how many px on the
+ *  screen it counts as further away, undefined for what can't be meant at all. */
+export function meant(items: readonly Item[], p: Vec, px: number, cost: (t: Thing) => number | undefined, solid: Solid = drawnAt): Thing | undefined {
+  let best: Thing | undefined, least = 17;
+  for (let n = items.length - 1; n >= 0; n--) {
+    const i = items[n], more = i.thing && i.alpha === undefined ? cost(i.thing) : undefined;
+    if (more === undefined || more >= least) continue;
+    const b = box(i), far = 16 * px;
+    if (p.x < b.left - far || p.x > b.right + far || p.y < b.top - far || p.y > b.low + far) continue;
+    const ring = RINGS.find(({ r, at }) => r + more >= least || at.some(([x, y]) => covers(i, { x: p.x + x * px, y: p.y + y * px }, solid)));
+    if (ring && ring.r + more < least) (best = i.thing), (least = ring.r + more);
+  }
+  return best;
+}
+
 /** The pixels round a shape: 1 is the line, 2 the dark edge outside it. Holes inside the shape stay empty. `mask`: 1 where the shape is. */
 export function rim(mask: Uint8Array, w: number, h: number, line: number, edge: number): Uint8Array {
   const out = new Uint8Array(w * h), outside = new Uint8Array(w * h), next = (k: number, go: (n: number) => void) => {
