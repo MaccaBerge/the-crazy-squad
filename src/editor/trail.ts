@@ -27,7 +27,9 @@ export const TRAIL_RANGES = { room: [0, 5], depth: [5, 20] } as const;
 
 const GRASS = MATERIALS.indexOf('forest-grass'), DEEP = MATERIALS.indexOf('deep-floor'), TRAIL = MATERIALS.indexOf('trail');
 /** What stands along the sides. All of them block round the middle of their tile, so two side by side leave no gap. */
-const TREES = [['spruce', 'spruce', 'windswept-pine'], ['silver-birch', 'silver-birch', 'old-oak'], ['old-oak', 'spruce', 'windswept-pine']], WOOD = ['fallen-log', 'stump', 'fallen-log'], SLIM = ['moss-boulder', 'slate-outcrop', 'stump'], THIN = ['spruce', 'windswept-pine', 'silver-birch'], SNAGS = ['bare-snag', 'broken-trunk'], ROCKS = ['moss-boulder', 'slate-outcrop', 'moss-boulder'];
+const TREES = [['spruce', 'spruce', 'windswept-pine'], ['silver-birch', 'silver-birch', 'old-oak'], ['old-oak', 'spruce', 'windswept-pine']], THIN = ['spruce', 'windswept-pine', 'silver-birch'], SNAGS = ['bare-snag', 'broken-trunk', 'bare-snag'], ROCKS = [['moss-boulder', 'moss-boulder', 'slate-outcrop'], ['slate-outcrop', 'slate-outcrop', 'moss-boulder']];
+/** What grows at their feet, by the sort of forest: a stretch has its own. The squad walks through all of it. */
+const FEET = [['fern', 'juniper', 'fern', 'blueberry', 'fern'], ['berry-bush', 'fern', 'fern', 'blueberry', 'berry-bush'], ['fern', 'blueberry', 'juniper', 'fern', 'blueberry']], YOUNG = ['young-spruce', 'young-birch', 'leaning-pine', 'round-shrub', 'young-spruce'];
 const OWN = 1, OLD = 2; // open ground: of this trail, or beside one that was there before
 
 /** The level with these trails and hidden ways. The level itself is left alone. */
@@ -57,7 +59,7 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
   // ---------- where the squad can be ----------
   const open = new Uint8Array(w * h), bends = flowing(5, seed, 90), wet = (k: number) => !!tiles[k].water || isHole(tiles[k]);
   // Wider here and narrower there, with a small clearing now and then, so it is no corridor.
-  yield* each((k, x, y) => { if (far[k] <= room + 3 && (!far[k] || (room && far[k] <= room * (0.45 + 1.1 * bends(x, y)) + (bends(x + 90, y) > 0.7 ? 2 : 0)))) open[k] = OWN; });
+  yield* each((k, x, y) => { if (far[k] <= room + 2.5 && (!far[k] || (room && far[k] <= room * (0.3 + 1.4 * bends(x, y)) + (bends(x + 90, y) > 0.7 ? 2 : 0)))) open[k] = OWN; });
   for (const k of gaps) open[k] = OWN;
   // What the builder placed gets room, and so does ground that is protected.
   const near = l.things.filter((t) => about[t.y * w + t.x]), stays = near.filter((t) => !isAir(t.kind) && !isSound(t.kind) && t.kind !== 'sunbeam' && (!isFlora(t.kind) || (!goes(t) && !t.locked)));
@@ -92,6 +94,10 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
   const sight = new Set(line);
   for (const k of gaps) { let by = far[k] <= room + 2; if (!by && !line.size) round(k, 2, (to) => { by ||= materialOf(l.grid, to % w, Math.floor(to / w)).clear; }); if (by) sight.add(k); }
   const shown = (t: Thing) => { const a = flora(t.kind as FloraId), p = placed(a, t); return a.category !== 'detail' && covers(a, p.x - p.y, (p.x + p.y) / 2, !!t.flip, sight, w, h); };
+  // A crown may hang over the near rim of a wide trail, as it would. Who walks there shines through.
+  const seen = new Set([...sight].filter((k) => !line.has(k) || !line.has(k - w - 1) || line.has(k + w + 1)));
+  /** Whether it would stand before any of that ground. What is nearer than its foot is drawn over it, so a trunk may stand right behind the trail. */
+  const before = (kind: FloraId, X: number, Y: number, flip: boolean, ground: ReadonlySet<number>) => { const a = flora(kind), [left, top, right] = a.bounds; return covers({ ...a, bounds: [left, top, right, a.anchor[1] - 28] }, X, Y, flip, ground, w, h); };
   const gone = new Set<Thing>();
   for (const [n, t] of near.entries()) {
     if (n % 2000 === 1999) yield;
@@ -110,9 +116,10 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
     if (open[k] || wet(k) || !thick(k)) return;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (inside(x + dx, y + dy) && open[k + dy * w + dx] && (far[k] <= depth || open[k + dy * w + dx] === OWN) && !wet(k + dy * w + dx) && reachable(l.grid, x + dx, y + dy, x, y)) return void sides.add(k);
   });
-  const made: Thing[] = [], rocky = flowing(7, seed, 91), sorts = flowing(9, seed, 92), tree = new Set<number>();
-  /** One sort of tree for a stretch, then another. */
-  const sortAt = (x: number, y: number, roll: number) => { const all = TREES[Math.min(2, Math.max(0, Math.floor((sorts(x, y) - 0.2) * 5)))]; return `twilight-${all[Math.floor(roll * all.length)]}` as FloraId; };
+  const made: Thing[] = [], rocky = flowing(6, seed, 91), sorts = flowing(9, seed, 92), tree = new Set<number>(), dead = new Set<number>(), snag = new Set<number>();
+  const beside = (on: ReadonlySet<number>, k: number, r: number) => { let any = false; round(k, r, (to) => { any ||= to !== k && on.has(to); }); return any; };
+  /** One sort of forest for a stretch, then another. */
+  const sortOf = (x: number, y: number) => Math.min(2, Math.max(0, Math.floor((sorts(x, y) - 0.2) * 5))), sortAt = (x: number, y: number, roll: number) => { const all = TREES[sortOf(x, y)]; return `twilight-${all[Math.floor(roll * all.length)]}` as FloraId; };
   /** Open ground less than three tiles wide beside it, where a log or anything off the middle would leave no room to get past. */
   const tight = (k: number) => {
     const slot = (o: number) => { const x = o % w, y = (o - x) / w; return [[1, 0], [0, 1]].some(([dx, dy]) => { let n = 1; for (const by of [-1, 1]) for (let i = 1; i < 3 && inside(x + dx * by * i, y + dy * by * i) && open[o + (dy * w + dx) * by * i]; i++) n++; return n < 3; }); };
@@ -125,10 +132,13 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
   for (const k of sides) {
     if (middle.has(k)) continue;
     const x = k % w, y = (k - x) / w, roll = (n: number) => dice(x, y, seed, 93 + n), of = (all: readonly string[], n = 0) => `twilight-${all[Math.floor(roll(n) * all.length)]}` as FloraId, flip = roll(4) < 0.5, slim = tight(k), dx = slim ? 0 : Math.round(roll(5) * 6) - 3;
-    const X = TILE * (x - y) + dx, Y = (TILE * (x + y + 1) + dx) / 2, stone = rocky(x, y), beside = FOUR.filter(([a, b]) => tree.has(k + b * w + a)).length;
-    const low = slim ? (straight(k) ? of(SLIM) : 'twilight-stump' as const) : of(stone < 0.42 ? ROCKS : stone > 0.6 ? WOOD : roll(1) < 0.5 ? ROCKS : WOOD);
-    const high = roll(2) < (slim ? 0.7 : beside ? 0.3 : stone < 0.4 ? 0.35 : 0.8) ? slim ? of(THIN) : sortAt(x, y, roll(0)) : roll(3) < (slim ? 0.6 : 0.25) ? of(SNAGS) : low;
-    const kind = high === low || covers(flora(high), X, Y, flip, sight, w, h) ? low : high;
+    const X = TILE * (x - y) + dx, Y = (TILE * (x + y + 1) + dx) / 2, hard = rocky(x, y), fits = (kind: FloraId) => !before(kind, X, Y, flip, slim ? sight : seen);
+    // Mostly trunks. Rocks lie together in a few places, and one log or stump is something to come across, never a row of them.
+    let kind: FloraId = slim ? of(THIN) : sortAt(x, y, roll(0));
+    if ((!slim && hard < 0.3) || roll(2) < (beside(tree, k, 1) ? 0.18 : 0.05) || !fits(kind)) {
+      const lone = !beside(dead, k, 5), rock = !slim || straight(k);
+      kind = lone && roll(3) < 0.5 ? (dead.add(k), slim || roll(1) < 0.3 ? 'twilight-stump' : 'twilight-fallen-log') : rock && (hard < 0.42 || beside(snag, k, 1) || roll(3) > 0.75) ? of(ROCKS[sorts(x, y) > 0.5 ? 1 : 0]) : (snag.add(k), of(SNAGS));
+    }
     if (flora(kind).canopy) tree.add(k);
     made.push({ kind, x, y, ...(dx ? { dx } : {}), ...(flip ? { flip } : {}) });
   }
@@ -148,14 +158,25 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
   });
   for (const k of line) if (!wet(k)) { const x = k % w, y = (k - x) / w; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) lay(x + a, y + b, TRAIL); }
 
+  // Undergrowth at the foot of the sides, before them and behind them, so no line shows where the forest begins.
+  const woods: Thing[] = [], full = new Set(out.things.filter((t) => about[t.y * w + t.x]).map((t) => t.y * w + t.x)), goals = new Set(visited), lush = flowing(4, seed, 97), young = new Set<number>();
+  let bush = 0;
+  for (const k of [...sides].flatMap((k) => { const all: number[] = []; round(k, 1, (to) => { if (!sides.has(to)) all.push(to); }); return all; })) {
+    if (++bush % 1000 === 0) yield;
+    const x = k % w, y = (k - x) / w, roll = (i: number) => dice(x, y, seed, 110 + i);
+    if (full.has(k) || line.has(k) || gaps.has(k) || guards.has(k) || wet(k) || open[k] === OLD || coversEdge(l.grid, x, y) || materialOf(l.grid, x, y).clear || roll(0) > (lush(x, y) - (open[k] ? 0.42 : 0.15)) * 3) continue; // in patches, with bare ground between
+    const up = roll(5) < 0.3 && !beside(young, k, 3), all = up ? YOUNG : FEET[sortOf(x, y)], kind = `twilight-${all[Math.floor(roll(1) * all.length)]}` as FloraId, flip = roll(2) < 0.5, dx = Math.round(roll(3) * 10) - 5, dy = Math.round(roll(4) * 10) - 5;
+    if (before(kind, TILE * (x - y) + dx - dy, (TILE * (x + y + 1) + dx + dy) / 2, flip, up ? seen : goals)) continue;
+    if (up) young.add(k);
+    full.add(k), woods.push({ kind, x, y, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(flip ? { flip } : {}) });
+  }
   // Behind the sides trees stand close, where none of them hides the trail, so it gets dark within a few steps. Fewer further out.
-  const woods: Thing[] = [], full = new Set(out.things.filter((t) => about[t.y * w + t.x] && isFlora(t.kind) && isSolidFlora(t.kind)).map((t) => t.y * w + t.x));
   for (const [n, k] of forest.entries()) {
     if (n % 1000 === 999) yield;
     const x = k % w, y = (k - x) / w, roll = (i: number) => dice(x, y, seed, 100 + i);
-    if (roll(0) > 0.62 - (0.35 * far[k]) / depth || full.has(k) || guards.has(k) || FOUR.some(([dx, dy]) => tree.has(k + dy * w + dx)) || materialOf(l.grid, x, y).clear) continue;
+    if (roll(0) > 0.72 - (0.45 * far[k]) / depth || full.has(k) || guards.has(k) || FOUR.some(([dx, dy]) => tree.has(k + dy * w + dx)) || materialOf(l.grid, x, y).clear) continue;
     const kind = sortAt(x, y, roll(1)), flip = roll(2) < 0.5, dx = Math.round(roll(3) * 8) - 4, dy = Math.round(roll(4) * 8) - 4;
-    if (covers(flora(kind), TILE * (x - y) + dx - dy, (TILE * (x + y + 1) + dx + dy) / 2, flip, sight, w, h)) continue;
+    if (before(kind, TILE * (x - y) + dx - dy, (TILE * (x + y + 1) + dx + dy) / 2, flip, seen)) continue;
     tree.add(k), full.add(k), woods.push({ kind, x, y, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(flip ? { flip } : {}) });
   }
   out.things = out.things.concat(woods);
