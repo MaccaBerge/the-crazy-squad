@@ -3,7 +3,7 @@ import { tileAt } from '../world/iso';
 import { MAX_SIZE, newLevel, newPainterly, placeId, readLevel, writeLevel, type Level, type Thing } from '../world/levelFile';
 import { roomPlace } from '../world/rooms';
 import { soilAt } from '../world/painterly/soil';
-import { cut, enlarge, losses, resize, roomFor, SIDES, spare } from './enlarge';
+import { cut, enlarge, resize, roomFor, SIDES, spare } from './enlarge';
 import { gameLevel } from './store';
 
 let l: Level; // 12 × 12 grass, the squad starts at 6,6
@@ -70,16 +70,12 @@ test.each(SIDES)('%s: land that was added can be cut away again, and the level i
   l = await file();
   enlarge(l, side, 8), expect(cut(l, side, 8)).toBe(8);
   expect(writeLevel(l)).toEqual(writeLevel(was));
-  const gone = losses(l, [side])({ [side]: -5 }), before = l.things.length;
   resize(l, { [side]: -5 });
-  expect(before - l.things.length).toBe(gone);
   expect(writeLevel(again())).toEqual(writeLevel(l));
 });
 
 test('a cut takes what stands there, also in part, and what pointed at it lets go', () => {
   l.things.push({ kind: 'k9-cop', x: 4, y: 8, dog: { walk: [[1, 8], [5, 8]] } }, { kind: 'lantern', x: 1, y: 9 }, { kind: 'cabin', x: 1, y: 1 }, { kind: 'lantern', x: 9, y: 1 });
-  const lost = losses(l, ['W', 'N']);
-  expect([lost({}), lost({ W: -2 }), lost({ N: -2 }), lost({ W: -2, N: -2 }), lost({ W: 8, N: 8 })]).toEqual([0, 2, 2, 3, 0]);
   resize(l, { W: -2, N: -2, E: 4 });
   expect([l.grid.w, l.grid.h, l.grid.tiles.length, l.grid.soil!.length]).toEqual([14, 10, 140, 165]);
   expect(l.things.map((t) => [t.kind, t.x, t.y])).toEqual([['start', 4, 4], ['k9-cop', 2, 6]]);

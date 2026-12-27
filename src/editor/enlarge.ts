@@ -103,16 +103,3 @@ export function resize(l: Level, by: By) {
   for (const s of SIDES) cut(l, s, -(by[s] ?? 0));
   for (const s of SIDES) enlarge(l, s, by[s] ?? 0);
 }
-
-/** Counts once how far everything stands from one or two sides that meet, and then tells at once how many things a cut there takes. */
-export function losses(l: Level, sides: readonly Side[]): (by: By) => number {
-  const [a, b] = sides, most = (s?: Side) => (s ? (across(s) ? l.grid.w : l.grid.h) : 1), wide = most(a) + 1, high = most(b) + 1, stays = new Int32Array(wide * high);
-  for (const t of l.things) stays[Math.min(high - 2, b ? depth(l, t, b) : 0) * wide + Math.min(wide - 2, depth(l, t, a))]++;
-  // From there on: how many stand at least so far from both.
-  for (let y = high - 1; y >= 0; y--) for (let x = wide - 1; x >= 0; x--) {
-    const k = y * wide + x, right = x + 1 < wide, under = y + 1 < high;
-    stays[k] += (right ? stays[k + 1] : 0) + (under ? stays[k + wide] : 0) - (right && under ? stays[k + wide + 1] : 0);
-  }
-  const cutOf = (by: By, s?: Side) => Math.max(0, -((s && by[s]) ?? 0));
-  return (by) => l.things.length - stays[cutOf(by, b) * wide + cutOf(by, a)];
-}

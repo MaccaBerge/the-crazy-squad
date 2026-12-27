@@ -125,7 +125,13 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/terrain.ts`, `links.ts` | its hills, rivers and lakes, and the stairs and bridges that join every place |
 | `src/editor/landTool.ts`, `landPanel.ts` | the Random tab: its state, its options and the pictures of the ideas |
 | `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |
-| `src/editor/doomed.ts` | what a drawn shape takes, in red, in squares that are kept |
+| `src/editor/eraseTool.ts` | marking what goes with a box, a shape or a patch: the pointer, the lines and the bar under the level |
+| `src/editor/areas.ts` | the marked areas: which tiles they are on, and what is in them, counted |
+| `src/editor/patches.ts` | all of one sort that stand close to each other |
+| `src/editor/doomed.ts` | what goes with the marked areas, in red, in squares that are kept |
+| `src/editor/lines.ts` | lines, dots and handles over the level |
+| `src/editor/sizePlan.ts` | a new size for the level while it is only a plan: how far, what comes along, what goes, the new land |
+| `src/editor/sizeTool.ts`, `sizePanel.ts`, `frame.ts` | pulling the frame, the Size page, and the line with its handles |
 | `src/editor/areaLine.ts` | the line round an area of tiles and the light over it |
 | `src/editor/plots.ts` | the same for a wide eraser that hovers, in plots of 8 × 8 tiles, so only its rim is looked at closely |
 | `src/editor/brushSize.ts` | the sizes a brush slider goes through |
@@ -329,13 +335,19 @@ The same keys as in the art library:
 
 ## Erasing
 
-- **The ring is what it reaches, and red is what goes**, before the click. At its smallest it takes the one thing that is pointed at.
+Four ways: **Brush** takes at once. **Box**, **Shape** and **Patch** mark an area first, which can be changed until it is erased.
+
+- **The brush's ring is what it reaches, and red is what goes**, before the click. At its smallest it takes the one thing that is pointed at.
 - **Round or square.** The square covers whole tiles, as many each way as its size says, so it makes straight edges along the grid. On the screen it lies on the land like a tile does.
-- **Shift changes its size without the panel**: hold it and drag up for bigger, down for smaller, with one finger pressed or two fingers swiping (a wheel does too). The ring stays where it is and nothing is erased. What a trackpad rolls on after the fingers left never moves the view (`SizeSwipe` in `brushSize.ts`).
-- **Draw** erases by a shape instead of a brush. Clicks set corners, holding the button draws by hand, and the two can be mixed. A click on the first corner, a double click or Return closes it, and a shape drawn by hand in one go closes itself. Only then is what goes red, and nothing is erased yet: corners can be dragged first. A click inside, Return or the button erases it as one step to undo. ⌫ or undo takes back a corner, Esc lets the shape go, and a click outside a closed shape only moves the view. Where the line crosses itself, what it goes round twice stays.
-- **A thing goes when its foot is in the ring**, not its leaves. A building goes when the ring touches any part of it.
-- **Only some** lists the kinds there are in the level, with how many. What is not chosen stays, and is looked past. Deselect all at the top lets go of every kind at once. ⌥ click chooses only the kind under the pointer.
-- **Ground leaves a hole.** What stands on it goes too, but for light, sounds and the squad's start, which keeps its tile. Nobody can walk or stand there; shots pass over. Painting any ground with Land fills it, as high as the land beside it. Inside a building it takes up the floor.
+- **Shift changes the brush's size without the panel**: hold it and drag up for bigger, down for smaller, with one finger pressed or two fingers swiping (a wheel does too). The ring stays where it is and nothing is erased. What a trackpad rolls on after the fingers left never moves the view (`SizeSwipe` in `brushSize.ts`).
+- **Box** lies along the tiles. **Shape** is drawn by hand or corner by corner, and the two can be mixed. Near its yellow start the line jumps there and says so ("Click to close"): it pulls from 26 px and holds until 34, so it doesn't flicker. Double click and Return close it too, ⌫ takes back a corner.
+- **Patch** takes all of one sort that stand close to each other, or all of that very kind. What is pointed at lights up. It need not be hit exactly, small plants give way to what is bigger, and another patch has to be meant for a moment before it takes over. A click marks it, a click on a marked one lets go, and a drag moves the view.
+- **Several areas add up.** "Keep this part" (or ⌥ for one of them) takes a piece out again. Corners, the dots between them and the handle in the middle can be dragged. Undo goes back through the marking first, one step at a time, and then through the level.
+- **The bar stands still**, at the bottom in the middle, and its green button says how many things go. Hold the eye to see the level without them. Return erases, Esc lets go.
+- **One list says what goes**, with how many there are, or "3 of 5" in the marked area. An exit and checkpoints stay unless they are ticked. "How much of it" thins out: which ones go is fixed by where they stand, so doing it twice takes no more. "Erase outside it instead" turns it round, and "Cut the level down to this area" opens the level's size with that frame. ⌥ click with the brush chooses only the kind under the pointer.
+- **A thing goes when its foot is in the ring or the area**, not its leaves. A building goes when any part of it is.
+- **The ground too** leaves a hole. What stands on it goes as well, but for light, sounds and the squad's start, which keeps its tile. So does an exit that isn't ticked. Nobody can walk or stand there; shots pass over. Painting any ground with Land fills it, as high as the land beside it. Inside a building it takes up the floor.
+- **It stays fast in the largest level** because each tile knows whether it is in, out, or on an edge (`Marked` in `areas.ts`). Only what stands on an edge is looked at closely, and only the squares of red that an edge goes through are drawn again.
 - **In the file** a hole is a space in `ground`, and the level is format 21, so an older editor or game refuses it. Without holes nothing changed.
 
 ## Copying an area
@@ -355,17 +367,19 @@ Saved areas stay on that Mac. To hand one over, put it in a level and share that
 
 ## How big a level can be
 
-A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 512. **Size** in Level settings makes a level bigger or smaller.
+A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 512. **Change size** under the level map, or Size in Level settings, makes a level bigger or smaller.
 
-- **The level itself is what you drag.** While Size is open a line runs round the level, with a handle on every edge and corner, and an edge can be held anywhere along it. Out adds land (green), in cuts it away (red). A note beside the pointer tells the new size, how many things go and what stops it. Nothing changes until it is let go, and that is one step of undo (`src/editor/frame.ts`, `sizeLevel` in `main.ts`).
-- **Opening Size shows the whole level** if a handle was out of view. An edge held against the side of the window moves the view along. From far away it goes a few tiles at a time, to a round size.
-- **The panel has less and more for each side**, for one exact row or for whoever doesn't drag.
+- **It is a plan until "Make it".** A frame lies round the level, with a handle on every edge and corner, and an edge can be held anywhere along it. Out adds land, in cuts it away (red). The handle in the middle slides the frame. ⌥ moves both sides, ⇧ as much both ways. The size can be typed too, and "Where it grows" says which side then moves. Undo or Cancel lets go of the plan, and Cancel brings the view back (`sizeTool.ts`, `sizePlan.ts`).
+- **New land is shown for real before it is made**: it carries on what is there, or is forest, meadow, water or bare grass. "Another one" grows it differently. It is made a little in every frame, once the frame lies still, and "Make it" puts in that same land. The older looks only get bare grass.
+- **The page says what it means**: the new size, how long it takes to walk along it, how many tiles come and what goes.
+- **The start and the exit come along** to the nearest dry and free tile in the frame. If there is none, it can't be made, and the page says so.
+- **An edge held against the side of the window moves the view along.** From far away it goes a few tiles at a time, to a round size.
 
 - **Making it bigger loses nothing.** Everything keeps its place in the land, and what points at a tile still points at the same one (`src/editor/enlarge.ts`). Undo takes the land away again.
-- **What leaves the level goes on:** hills, rivers and paths up to 8 tiles wide. What is wider lies along the edge, such as a shore or a road, and becomes plain land.
+- **What leaves the level goes on:** hills, rivers and paths up to 12 tiles wide. What is wider lies along the edge, such as a shore or a road, and becomes plain land.
 - **Treats someone has found** are known by their tile. Land added or cut up to the left or up to the right moves every tile, so in a level that is in the game already they count as new. Use the sides down to the left or right there.
 - **Places past the 64th tile** have numbers of their own (`placeId`), so those in older levels keep theirs.
-- **A cut takes what stands on that land, also in part.** What pointed there lets go. It stops at the squad's start, which can't be lost, and at 8 tiles.
+- **A cut takes what stands on that land, also in part.** What pointed there lets go. 8 tiles is the least, and 8 rows of the old land always stay.
 - **Work follows what is in view and what changes, never the whole level.** The land is made in squares of 32 × 32 tiles (`src/world/painterly/land.ts`), things are looked up by where they are drawn (`src/world/near.ts`, `src/editor/places.ts`), and Undo keeps only what a step changed (`src/editor/steps.ts`). New code that runs in a frame or a stroke must keep to this. A rule that asks what is in the way takes what is near first (`src/editor/nearby.ts`): one look at where each thing is costs a few ms in the largest level, working out what each one covers costs seconds.
 - **A stroke says which land it touched** (`doc.touch(part)` in `document.ts`), and then the places, the land, the pictures of the plants and Undo look at that part alone. Leave `part` out when anything else changed than land in it and things that were taken away: then everything is compared, once.
 - **Saving a level above 100 × 100 goes a little at a time** (`saving` in `store.ts`, `writeSteps` in `levelFile.ts`), and starts over when the level changes. Closing the window, opening another level and Save now still write all of it at once.
@@ -373,7 +387,7 @@ A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: thos
 - **Getting around close up:** a swipe goes a little further than the fingers do above 2× (`swipe` in `camera.ts`), and a held arrow key glides, slowly at first (`glide`).
 - **From far away** (more than 2.6 million px of the level in view, `LIVE` in `main.ts`) the level is put together from finished squares, one in every frame while the view moves and up to four while it rests (`src/editor/far.ts`). Until a square is ready, plain colours show there. Nothing moves in that view.
 - **The squares stay on the graphics card.** Nothing may copy the WebGL canvas to another canvas in a frame. It is slow on every computer, and worst on a Retina screen.
-- **Measure on a Mac.** `npm run speed` in `desktop/` opens a window, moves and zooms by itself and says what each frame took. A computer without a graphics card can't tell how the editor feels. `npx electron review/mac.mjs open|way|land|copy|random|game` there does the same for the views, strokes, copying and the game.
+- **Measure on a Mac.** `npm run speed` in `desktop/` opens a window, moves and zooms by itself and says what each frame took. A computer without a graphics card can't tell how the editor feels. `npx electron review/mac.mjs open|way|land|erase|mark|size|copy|random|game` there does the same for the views, strokes, erasing, the level's size, copying and the game.
 - **Checks** on a level above 100 × 100 are worked out a little in every frame (`src/slices.ts`), so the number follows a moment later.
 - **The file:** a level above 128 × 128 is format 20. Its rows and plants are packed (`src/world/compact.ts`), or it would be many times longer and slow to save. Up to 128 × 128 nothing changed: a row of the file is still a row of the map.
 - **Why 512:** as text it is about 900 KB when full of plants, and the browser keeps about five million letters in all, with the open level as it is. The shared project has room for far more, since levels are [packed](level-packing.md) there. The number is `MAX_SIZE` in `levelFile.ts`.
