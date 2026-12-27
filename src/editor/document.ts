@@ -9,10 +9,10 @@ import { inverse, Memory, memorySteps, type Change } from './steps';
 
 const STEPS = 100, LAST = 500; // versions
 
-/** Tiles and corners from the first to the last, both along. */
-export interface Part { x0: number; y0: number; x1: number; y1: number }
-const NOWHERE: Part = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
-export const joined = (a: Part, b: Part): Part => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
+/** Tiles and corners from the first to the last, both along. `less`: things went from there, and the land is as it was. */
+export interface Part { x0: number; y0: number; x1: number; y1: number; less?: boolean }
+const NOWHERE: Part = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity, less: true };
+export const joined = (a: Part, b: Part): Part => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), less: a.less && b.less });
 export const landAt = (cells: Iterable<Cell>): Part => { let { x0, y0, x1, y1 } = NOWHERE; for (const { x, y } of cells) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y)); return { x0, y0, x1, y1 }; };
 
 /** What was changed, one after the other, and the place it was made in, so undoing it shows it. */
@@ -83,7 +83,7 @@ export class LevelDoc {
   touch(part?: Part) {
     this.version++;
     // Stairs beside it may go too, and a tile is drawn from the corners round it.
-    if (part) this.parts.set(this.version, { x0: part.x0 - 1, y0: part.y0 - 1, x1: part.x1 + 2, y1: part.y1 + 2 }), this.parts.delete(this.version - LAST);
+    if (part) this.parts.set(this.version, { x0: part.x0 - 1, y0: part.y0 - 1, x1: part.x1 + 2, y1: part.y1 + 2, less: part.less }), this.parts.delete(this.version - LAST);
   }
 
   /** Ends the gesture. If nothing changed, there is nothing to undo. */

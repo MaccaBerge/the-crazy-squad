@@ -596,7 +596,7 @@ function run(art: Art) {
     screen!.compose(part, l, farScene!.near(rectAt(part)), farName, { lit: !dim(), hour: farHour, seconds: 0, marks: false, squash: () => 1, still: () => true, calm: true, hand: aloft }, places);
     screen!.stage.finish(part, dim(), onto);
   });
-  let farScene: Scene | undefined, farName = '', farHour: number | undefined, isFar = false, farAt = 0;
+  let farScene: Scene | undefined, farOf = -1, farName = '', farHour: number | undefined, isFar = false, farAt = 0;
   const weather = new WeatherScreen();
   weather.canvas.id = 'weather', view.after(weather.canvas);
   // Weather that is changed turns bit by bit. Another level, or one that was out of sight, has the weather it has at once.
@@ -663,8 +663,9 @@ function run(art: Art) {
     }
     if (isFar) {
       const day = hourNow(now);
-      (farScene = sc), (farName = name), (farHour = day === undefined ? undefined : Math.round(day * 2) / 2);
-      if (far!.draw(view, l, sc!.places, name, JSON.stringify([l.light, l.weather, dim(), farHour]), origin, cam.scale, () => (colours ??= coloursOf(art)), dim() ? [1, 1, 1] : airAt(farHour === undefined ? l.light : { ...l.light, time: farHour }, phaseOf(farHour ?? l.light.time), steadyCloud(l.weather.rain)).gain, moving(), aloft && isAir(aloft.kind) ? { t: aloft, ...airSpot(l.grid, { kind: aloft.kind, tx: aloft.x, ty: aloft.y, dx: aloft.dx, dy: aloft.dy }, usualAir(aloft.kind)), reach: (aloft.kind === 'air-beam' ? 3 : 1) * AIR[aloft.kind].radius } : undefined)) redraw();
+      const touched = l === doc.level && !!doc.since(farOf); // what changed is known, so it is still the same landscape
+      held || (farOf = l === doc.level ? doc.version : -1), (farScene = sc), (farName = name), (farHour = day === undefined ? undefined : Math.round(day * 2) / 2);
+      if (far!.draw(view, l, sc!.places, name, JSON.stringify([l.light, l.weather, dim(), farHour]), origin, cam.scale, () => (colours ??= coloursOf(art)), dim() ? [1, 1, 1] : airAt(farHour === undefined ? l.light : { ...l.light, time: farHour }, phaseOf(farHour ?? l.light.time), steadyCloud(l.weather.rain)).gain, moving(), aloft && isAir(aloft.kind) ? { t: aloft, ...airSpot(l.grid, { kind: aloft.kind, tx: aloft.x, ty: aloft.y, dx: aloft.dx, dy: aloft.dy }, usualAir(aloft.kind)), reach: (aloft.kind === 'air-beam' ? 3 : 1) * AIR[aloft.kind].radius } : undefined, touched)) redraw();
       screen!.covers(view, cam.dpr);
       drawItems(ctx, shown, origin, cam.scale, 0, squash(now));
     } else if (still) screen!.place(cam.dpr, origin, cam.scale);
@@ -1153,7 +1154,7 @@ function run(art: Art) {
     takeAway(spots.length ? going(spots) : undefined);
   }
   function takeAway(v?: Taken) {
-    if (v && takeOut(doc.level, v)) doc.touch(painterly() ? landAt([...v.things, ...v.built, ...v.ground]) : undefined);
+    if (v && takeOut(doc.level, v)) doc.touch(painterly() ? { ...landAt([...v.things, ...v.built, ...v.ground]), less: !v.built.length && !v.ground.length } : undefined);
   }
   // ---------- a shape that is drawn ----------
   let doom: { key: string; at: Vec[]; v?: Taken; all: Doomed } | undefined;

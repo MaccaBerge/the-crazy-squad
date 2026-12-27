@@ -93,14 +93,12 @@ export class Memory {
       if (soil.at.length) c.soil = soil;
     }
     let from = 0, end = things.length, old = notes.length;
-    const kept = part ? (i: number, n: number) => things[i] === this.things[n] : (i: number, n: number) => same(things[i], notes[n], g);
+    const kept = part ? (i: number, n: number) => things[i] === this.things[n] && (!notes[n].text || same(things[i], notes[n], g)) : (i: number, n: number) => same(things[i], notes[n], g);
     while (from < end && from < old && kept(from, from)) from++;
     while (end > from && old > from && kept(end - 1, old - 1)) end--, old--;
     if (end > from || old > from) {
       // One that only moved up or down in the list keeps its note, so a long list of steps stays small.
-      const was = notes.slice(from, old), here = new Map<string, Note>();
-      for (const n of was) here.set(`${n.x},${n.y},${n.kind}`, n);
-      const now = things.slice(from, end).map((t) => { const n = here.get(`${t.x},${t.y},${t.kind}`); return n && same(t, n, g) ? n : noteOf(t, g); });
+      const was = notes.slice(from, old), now = (part && this.left(things, from, end, old, g)) ?? this.found(things.slice(from, end), was, g);
       (c.things = { from, was, now }), (this.notes = notes.slice(0, from).concat(now, notes.slice(old)));
     }
     if (!part || c.things) this.things = things.slice();
@@ -110,6 +108,18 @@ export class Memory {
     const rest = restOf(l);
     if (rest !== this.rest) (c.rest = { was: this.rest, now: rest }), (this.rest = rest);
     return c.land || c.tiles || c.soil || c.things || c.groves || c.rest ? c : undefined;
+  }
+
+  private found(things: readonly Thing[], was: readonly Note[], g: IsoGrid): Note[] {
+    const here = new Map<string, Note>();
+    for (const n of was) here.set(`${n.x},${n.y},${n.kind}`, n);
+    return things.map((t) => { const n = here.get(`${t.x},${t.y},${t.kind}`); return n && same(t, n, g) ? n : noteOf(t, g); });
+  }
+  /** The same where things only went: the notes of those that are left, in one walk down the list. Undefined: it was more than that. */
+  private left(things: readonly Thing[], from: number, end: number, old: number, g: IsoGrid): Note[] | undefined {
+    const out: Note[] = [];
+    for (let n = from; n < old && from + out.length < end; n++) { const t = things[from + out.length], note = this.notes[n]; if (this.things[n] === t) out.push(!note.text || same(t, note, g) ? note : noteOf(t, g)); } // a scene may have let go of a gate that went
+    return from + out.length === end ? out : undefined;
   }
 
   /** Makes a change to the level and to the copy, which have to be alike. */

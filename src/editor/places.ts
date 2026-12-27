@@ -76,16 +76,19 @@ export class Places {
   private readonly things: readonly Thing[]; // the list of the level as it was
   private readonly marks: Int32Array; // of each cell, 0 until it is asked for
   private looseIn?: Map<number, Thing[]>;
+  /** What went since the one before, when nothing else changed at all. */
+  readonly gone?: readonly Thing[];
 
   /** `was`: the same level before its last change. `part`: where that change was, when it is known to be no more than that. */
   constructor(private readonly level: Level, was?: Places, part?: Part) {
-    this.land = new LiveLand(level.grid, was?.land, part);
+    this.land = new LiveLand(level.grid, was?.land, part?.less ? { x0: 1, y0: 1, x1: 0, y1: 0 } : part);
     const { grid: g } = level, on = was && was.index.w === g.w && was.index.h === g.h && was.away.length === was.index.things.length ? was : undefined, now = on && (part ? on.less(level.things) : on.other(level.things));
     if (on && now) {
       (this.index = on.index), (this.away = now.away), (this.loose = now.loose), (this.things = now.things);
       // Only what the change can have touched is looked at again.
       this.marks = part && on.level === level ? on.marks.slice() : new Int32Array(on.marks.length);
-      if (part && on.level === level) { this.stale(part); for (const t of now.gone) this.marks[this.index.cell(t.x, t.y)] = 0; }
+      if (part && on.level === level) { if (!part.less) this.stale(part); for (const t of now.gone) this.marks[this.index.cell(t.x, t.y)] = 0; }
+      if (part?.less && on.level === level && now.gone.length) this.gone = now.gone;
     } else {
       const index = (this.index = new Index(level)), away = (this.away = new Uint8Array(index.things.length));
       (this.loose = index.wide.map((n) => ({ n, t: index.things[n] }))), (this.things = index.things), (this.marks = new Int32Array(index.across * index.down));

@@ -109,7 +109,7 @@ export class Scene {
   private readonly squares = new Map<number, Slab[]>();
   private box?: Rect;
   private kept: Item[] = [];
-  private last?: { box: Rect; all: Item[]; kept: Item[] }; // the last list there was, also of the version before
+  private last?: { box: Rect; all: Item[]; kept: Item[]; of: Places }; // the last list there was, also of the version before
 
   /** `itemsOf`: everything drawn for one thing. `was`: the one before the last change, `part`: all of the land that the change touched. */
   constructor(readonly level: Level, private readonly art: Art, private readonly itemsOf: (t: Thing) => Item[], was?: Scene, part?: Part) {
@@ -117,6 +117,16 @@ export class Scene {
     if (!was || !part || was.level !== level || was.art !== art) { this.made = new Map(); return; }
     // What stands away from the change is drawn as it was.
     (this.made = was.made), (this.last = was.last);
+    const { gone } = this.places;
+    if (part.less) {
+      for (const t of gone ?? []) this.made.delete(t);
+      // Under a wide eraser all the rest stays as it was, and in the order it was. Only a wall or a dog may leave more behind.
+      if (gone && this.last?.of === was.places && gone.every((t) => isFlora(t.kind))) {
+        const out = new Set(gone), stays = (i: Item) => !i.thing || !out.has(i.thing), { box, all, kept } = this.last;
+        this.last = { box, all: all.filter(stays), kept: kept.filter(stays), of: this.places };
+      }
+      return;
+    }
     for (const t of this.made.keys()) if (t.x >= part.x0 - REACH && t.x <= part.x1 + REACH && t.y >= part.y0 - REACH && t.y <= part.y1 + REACH) this.made.delete(t);
   }
   private readonly drawn = (t: Thing): Item[] => {
@@ -133,10 +143,12 @@ export class Scene {
     return this.kept;
   }
   private list(v: View) {
-    const { last } = this, box = (this.box = last && v.x >= last.box.left && v.y >= last.box.top && v.x + v.w <= last.box.right && v.y + v.h <= last.box.bottom ? last.box : rectAt(v, AROUND)), all = this.places.near(box).flatMap(this.drawn);
+    const { last } = this, box = (this.box = last && v.x >= last.box.left && v.y >= last.box.top && v.x + v.w <= last.box.right && v.y + v.h <= last.box.bottom ? last.box : rectAt(v, AROUND));
+    if (last?.of === this.places && last.box === box) return void (this.kept = last.kept);
+    const all = this.places.near(box).flatMap(this.drawn);
     // Putting them in order is most of the work, and a stroke often leaves every plant as it was.
     this.kept = last && last.box === box && last.all.length === all.length && all.every((i, n) => i === last.all[n]) ? last.kept : inOrder(all);
-    this.last = { box, all, kept: this.kept };
+    this.last = { box, all, kept: this.kept, of: this.places };
   }
   near(r: Rect): Item[] { return inOrder(this.places.near(r).flatMap(this.drawn)); }
 
