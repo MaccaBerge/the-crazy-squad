@@ -8,6 +8,7 @@ import { bridgeRunsNorth, fallsAt, findFalls, type Fall } from '../tileLook';
 import { groundCut, PASS, variation } from './pack';
 import { ledgeMark, MARK, topNear } from './ledges';
 import { cornersAt } from './soil';
+import { cliffOf, stripAt } from './cliffs';
 import { groundId, layersAt, lipAt, stairsAt, tileset, wallAt } from './tilesets';
 import { waterAt, waterWay } from './river';
 
@@ -66,6 +67,7 @@ function rowsBack(g: IsoGrid, x: number, y: number): number {
   return high(x - 2, y) && high(x, y - 2) && high(x - 2, y - 1) && high(x - 1, y - 2) && high(x - 2, y - 2) ? 2 : 1;
 }
 
+const NO_CLIFF: ReturnType<typeof cliffOf> = {};
 const NO_BLOCKS: ReadonlyMap<number, number> = new Map();
 const mid = (n: number) => (n + 0.5) * TILE;
 const S = PASS.size;
@@ -84,16 +86,19 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     if (isHole(tileAt(g, x, y))) continue;
     const t = tileAt(g, x, y)!, tile = y * g.w + x, high = t.h * STEP, cx = mid(x), cy = mid(y), p = project(x * TILE, y * TILE, high);
     const level = (z: number) => ({ z, zx: 0, zy: 0, lo: z, hi: z });
-    const slope = slopes(t), wall = t.wall === undefined ? undefined : tileset(t.wall, 'wall'), most = t.h + (slope ? 1 : 0);
+    const slope = slopes(t), { wall, pieces } = t.wall === undefined ? NO_CLIFF : cliffOf(t.wall), most = t.h + (slope ? 1 : 0);
     const pass = (frame: number, at: { x: number; y: number }, rest: Pick<Slab, 'z' | 'zx' | 'zy' | 'lo' | 'hi' | 'depth'> & Partial<Slab>) =>
       out.push({ sheet: 'twilight-pass', sx: frame * S, sy: 0, w: S, h: S, x: at.x - TILE, y: at.y, kind: 1, tile, ...rest });
+    // One piece of a cliff can stand for a whole side of the tile.
+    const [left, right] = pieces && t.h && !t.ramp ? [stripAt(g, pieces, x, y, false), stripAt(g, pieces, x, y, true)] : [];
     // The faces below it, from the bottom up. A cliff's picture has its south side on the left and its east side on the right.
     const raised = (k: number) => sortKey(cx, cy, k * STEP);
     /** What hangs over the edge from the ground on top, when all of that edge has it. */
-    const lip = (left: number, right: number) => { const n = g.soil![left], set = n === g.soil![right] ? tileset(groundId(n), 'ground') : undefined; return set?.lip ? set : undefined; };
+    const lip = (a: number, b: number) => { const n = g.soil![a], set = n === g.soil![b] ? tileset(groundId(n), 'ground') : undefined; return set?.lip ? set : undefined; };
     const faces = (k: number, on = tile) => {
       const at = project(x * TILE, y * TILE, (k + 1) * STEP), top = (k + 1) * STEP, up = blocks.get(tile) ?? 0;
       for (const east of [false, true]) {
+        if (on === tile && (east ? right : left)) continue;
         const i = east ? x + 1 : x, j = east ? y : y + 1, n = tileAt(g, i, j), e = east ? EAST : SOUTH;
         if ((n?.h ?? 0) > k || (on !== tile && i < g.w && j < g.h && (blocks.get(j * g.w + i) ?? 0) > k)) continue;
         const side = { tile: on, w: S / 2, z: top + (east ? 15.25 : 7.75), zx: east ? -0.5 : 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) }, to = east ? { x: at.x + S / 2, y: at.y } : at;
@@ -105,7 +110,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
         }
         const high = on === tile ? most : up, c = wall && wallAt(wall, east ? -y : x, high - 1 - k, k - Math.min(k, n?.h ?? 0));
         pass(PASS.face, to, { ...side, sx: (c ? c.sx : PASS.face * S) + (east ? S / 2 : 0), ...(c ? { sy: c.sy } : {}), ...(cut ? { cut } : {}) });
-        const hangs = !slope && k === high - 1 && g.soil ? lip((y + 1) * (g.w + 1) + x + (east ? 1 : 0), (east ? y : y + 1) * (g.w + 1) + x + 1) : undefined;
+        const hangs = !t.ramp && k === high - 1 && g.soil ? lip((y + 1) * (g.w + 1) + x + (east ? 1 : 0), (east ? y : y + 1) * (g.w + 1) + x + 1) : undefined;
         if (hangs) { const c = lipAt(hangs, east ? -y : x); pass(PASS.face, to, { ...side, sx: c.sx + (east ? S / 2 : 0), sy: c.sy, ...(cut ? { cut } : {}) }); }
       }
     };
@@ -140,6 +145,10 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
       }
     } else ground();
     if (t.h) faces(t.h - 1);
+    for (const s of [left, right]) if (s) {
+      const east = s === right, at = project((x + +east) * TILE, (y + 1) * TILE, high);
+      out.push({ sheet: 'twilight-pass', sx: s.sx, sy: s.sy, w: S / 2, h: s.high, x: at.x, y: at.y - s.rim, kind: 1, tile, z: high + s.rim - (east ? 0.75 : 0.25), zx: east ? -0.5 : 0.5, zy: -1, lo: high - (s.high - 2 * STEP), hi: high, depth: raised(t.h - 1) });
+    }
     const up = blocks.get(tile) ?? 0;
     if (up > t.h) {
       const on = tile + g.w * g.h, at = project(x * TILE, y * TILE, up * STEP);

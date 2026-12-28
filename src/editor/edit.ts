@@ -204,7 +204,7 @@ export function climbAt(g: IsoGrid, kind: Climb, x: number, y: number, other = f
     if (rise < 1 || rise % 1) return [];
     const tiles = Array.from({ length: kind === 'gentle' ? 2 * rise : rise }, (_, i) => {
       const at = { x: x - d.x * i, y: y - d.y * i }, was = tileAt(g, at.x, at.y), h = top! - 1 - (kind === 'gentle' ? i >> 1 : i);
-      return free(was) ? [{ ...at, tile: { ...(kind === 'stairs' ? makeTile(h, ramp)! : { h, ground: 'grass', ramp, slope: kind === 'slope' ? 'steep' : i % 2 ? 'low' : 'high' } as IsoTile), ...lying(was!) } }] : [];
+      return free(was) ? [{ ...at, tile: { ...(kind === 'stairs' ? makeTile(h, ramp)! : { h, ground: 'grass', ramp, slope: kind === 'slope' ? 'steep' : i % 2 ? 'low' : 'high' } as IsoTile), ...lying(was!), ...(head!.wall ? { wall: head!.wall } : {}) } }] : []; // its sides are the rock it climbs
     }).flat();
     if (tiles.length < rise * (kind === 'gentle' ? 2 : 1)) return [];
     const end = tileAt(g, x - d.x * tiles.length, y - d.y * tiles.length);

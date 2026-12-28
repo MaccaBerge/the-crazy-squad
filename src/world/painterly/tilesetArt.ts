@@ -1,7 +1,7 @@
 // Paints the sheet that tilesets.ts lays out. A wall is drawn straight from the front and leans to both sides here, by whole px,
 // so no px of it is stretched. A ground goes in as it is: where it ends, the shader frays its edge. No Phaser.
 
-import { sheetHigh, tilesets, type Tileset } from './tilesets';
+import { CELL, MARGIN, SET_KINDS, sheetHigh, tilesets, type Tileset } from './tilesets';
 
 type Pixels = Pick<ImageData, 'data' | 'width' | 'height'>;
 /** How bright the side of the land that faces down and to the right is, next to the other. */
@@ -19,6 +19,18 @@ export function paintSet(out: Pixels, s: Tileset, from: Pixels) {
     }
   };
   if (s.kind === 'wall') { const foot = (s.top + s.middle + s.foot) * 16; for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) lean(s.x + 2 * x, s.y + 2 * y, x, y, 16, y < foot ? foot - 1 : h - 1); return; }
+  // A piece of a cliff is drawn as it stands on the south side, and turned for the east side. A corner has both sides already.
+  if (s.kind === 'cliff') {
+    for (const { y: top, high, pieces } of s.rows) pieces.forEach((p, n) => {
+      const corner = p === 'outside' || p === 'inside', wide = p === 'narrow' ? 16 : 32;
+      for (let y = top; y < top + high; y++) for (let x = 0; x < wide; x++) {
+        const k = (y * w + n * CELL + MARGIN + x) * 4;
+        put(s.x + 64 * n + x, s.y + y, k, corner && (p === 'outside') === x > 15 ? EAST : 1);
+        if (!corner) put(s.x + 64 * n + 32 + wide - 1 - x, s.y + y, k, EAST);
+      }
+    });
+    return;
+  }
   if (s.kind === 'stairs') { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) put(s.x + x, s.y + y, (y * w + x) * 4); return; }
   for (let y = 0; y < high + 8; y++) for (let x = 0; x < w + 16; x++) put(s.x + x, s.y + y, ((y % high) * w + (x % w)) * 4);
   if (s.lip) for (let x = 0; x < w; x += 16) lean(s.x + 2 * x, s.y + high + 8, x, high, s.lip - 1, h - 1);
@@ -27,7 +39,7 @@ export function paintSet(out: Pixels, s: Tileset, from: Pixels) {
 type Picture = HTMLImageElement | HTMLCanvasElement;
 /** `twilight-pass` with every tileset below it. `art`: the picture of each, by its id; one that is missing leaves its place empty. Without any it is the picture itself. */
 export function withTilesets(pass: Picture, art: (s: Tileset) => CanvasImageSource | undefined): Picture {
-  const all = (['wall', 'ground', 'stairs'] as const).flatMap(tilesets);
+  const all = SET_KINDS.flatMap(tilesets);
   if (!all.length) return pass;
   const paper = (w: number, h: number) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h); return c.getContext('2d', { willReadFrequently: true })!; };
   const ctx = paper(pass.width, sheetHigh());

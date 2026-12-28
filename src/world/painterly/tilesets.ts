@@ -1,11 +1,20 @@
-// The tilesets of the Painterly Twilight: cliff walls, grounds and stairs, each a picture and a description in a folder of its own
+// The tilesets of the Painterly Twilight: cliff walls, cliffs with a broken edge, grounds and stairs, each a picture and a description in a folder of its own
 // (docs/tilesets.md). Any wall goes under any ground, and every ground meets every other. All of them lie in one sheet,
 // below the first pictures of `twilight-pass`, so a level with many costs a frame no more than one with none.
 // tilesetArt.ts paints that sheet. No Phaser.
 
+import { MAX_HEIGHT } from '../iso';
 import { MATERIALS } from './materials';
 
-export type SetKind = 'wall' | 'ground' | 'stairs';
+export type SetKind = 'wall' | 'cliff' | 'ground' | 'stairs';
+export const SET_KINDS: readonly SetKind[] = ['wall', 'cliff', 'ground', 'stairs'];
+/** A piece of a cliff: two tiles of a straight one, one tile of it, or a tile on each side of a corner that stands out or goes in. */
+export type PieceKind = 'wide' | 'narrow' | 'outside' | 'inside';
+export const PIECES: readonly PieceKind[] = ['wide', 'narrow', 'outside', 'inside'];
+/** Px of the picture that each piece has for itself, and the room above the rim and below the foot of it. */
+export const CELL = 48, MARGIN = 8;
+/** Pieces for cliffs of so many steps, side by side in the picture. `y`: where they begin in it, `high`: px down. */
+export interface PieceRow { steps: number; pieces: readonly PieceKind[]; y: number; high: number }
 export interface Tileset {
   id: string;
   name: string;
@@ -21,6 +30,9 @@ export interface Tileset {
   like: number;
   /** A ground: px that hang over the edge of a cliff, drawn below the rest of its picture. 0 for none. */
   lip: number;
+  /** A cliff: its pieces for each height, and the wall that stands where none fits, or none for the first rock. */
+  rows: readonly PieceRow[];
+  wall?: string;
   /** Where it lies in the sheet, in px. */
   x: number;
   y: number;
@@ -33,17 +45,34 @@ export function readTileset(d: unknown, file: string): { set?: Tileset; faults: 
   if (typeof c.id !== 'string' || !/^[a-z][a-z0-9-]{1,39}$/.test(c.id)) no('"id" must be small letters, numbers and dashes, such as "grey-rock".');
   else if ((MATERIALS as readonly string[]).includes(c.id)) no(`"${c.id}" is the name of a ground that is in the game already.`);
   if (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 40) no('"name" must be 1 to 40 letters.');
-  if (c.kind !== 'wall' && c.kind !== 'ground' && c.kind !== 'stairs') return no('"kind" must be "wall", "ground" or "stairs".'), { faults };
-  const size = Array.isArray(c.size) && c.size.length === 2 && c.size.every((n) => Number.isInteger(n) && n > 0 && n <= 512) ? (c.size as [number, number]) : undefined;
+  if (c.kind !== 'wall' && c.kind !== 'cliff' && c.kind !== 'ground' && c.kind !== 'stairs') return no('"kind" must be "wall", "cliff", "ground" or "stairs".'), { faults };
+  const size = Array.isArray(c.size) && c.size.length === 2 && c.size.every((n) => Number.isInteger(n) && n > 0 && n <= (c.kind === 'cliff' ? 1024 : 512)) ? (c.size as [number, number]) : undefined;
   if (!size) return no('"size" must be the width and height of the picture in px, such as [128, 64].'), { faults };
   const [w, h] = size, wall = c.kind === 'wall', ground = c.kind === 'ground';
   const top = whole('top', 1, 4, 1), middle = whole('middle', 1, 8, 1), foot = whole('foot', 0, 4, 1), single = c.single === true, lip = ground ? whole('lip', 0, 12, 0) : 0;
   if (wall && (w % 16 || w > 256 || h !== 16 * (top + middle + foot + (single ? 1 : 0)))) no(`A wall is a number of tiles wide, 16 px each and at most 16 of them, and has 16 px for each of its rows: ${16 * (top + middle + foot + (single ? 1 : 0))} px high here.`);
   if (ground && (w % 32 || (h - lip) % 16 || w > 128 || h - lip > 64)) no('A ground is 32, 64, 96 or 128 px wide and 16, 32, 48 or 64 px high, and its lip comes below that.');
   if (c.kind === 'stairs' && (h !== 32 || w % 32 || w > 256)) no('Stairs are 32 × 32 px, or several of those side by side.');
+  const rows = c.kind === 'cliff' ? readRows(c.rows) : [];
+  if (c.kind === 'cliff') {
+    if (!rows?.length) no(`"rows" must be a list such as [{ "steps": 4, "pieces": ["wide", "outside"] }], with each height once, from 1 to ${MAX_HEIGHT} steps, and at most 10 pieces of ${PIECES.join(', ')}.`);
+    else { const wide = CELL * Math.max(...rows.map((r) => r.pieces.length)), high = rows.reduce((n, r) => n + r.high, 0); if (w !== wide || h !== high) no(`These pieces make a picture of ${wide} × ${high} px.`); }
+    if (c.wall !== undefined && (typeof c.wall !== 'string' || !/^[a-z][a-z0-9-]{1,39}$/.test(c.wall))) no('"wall" must be the id of a wall.');
+  }
   const like = ground ? MATERIALS.indexOf(c.like as never) : 0;
   if (like < 0) no(`"like" must be one of ${MATERIALS.join(', ')}.`);
-  return faults.length ? { faults } : { faults, set: { id: c.id as string, name: (c.name as string).trim(), kind: c.kind, size, file, top, middle, foot, single, like, lip, x: 0, y: 0 } };
+  return faults.length ? { faults } : { faults, set: { id: c.id as string, name: (c.name as string).trim(), kind: c.kind, size, file, top, middle, foot, single, like, lip, rows: rows ?? [], ...(c.kind === 'cliff' && c.wall ? { wall: c.wall as string } : {}), x: 0, y: 0 } };
+}
+function readRows(given: unknown): PieceRow[] | undefined {
+  if (!Array.isArray(given)) return undefined;
+  const rows: PieceRow[] = [];
+  for (const r of given as { steps?: unknown; pieces?: unknown }[]) {
+    const steps = r?.steps as number, pieces = r?.pieces as PieceKind[];
+    if (!Number.isInteger(steps) || steps < 1 || steps > MAX_HEIGHT || rows.some((o) => o.steps === steps) || !Array.isArray(pieces) || !pieces.length || pieces.length > 10 || !pieces.every((p) => PIECES.includes(p))) return undefined;
+    const last = rows[rows.length - 1];
+    rows.push({ steps, pieces, y: last ? last.y + last.high : 0, high: 16 * steps + 4 * MARGIN });
+  }
+  return rows;
 }
 
 // ---------- what there is ----------
@@ -58,7 +87,7 @@ const PIECE = 32; // px: a piece of wall as both sides of the land, and stairs
 /** Where the next one goes: side by side while there is room, then in a new row below the highest. */
 let left = 0, top = FIRST, under = FIRST;
 /** Room in the sheet. A ground has a rim of itself on two sides, so that no tile of it is cut in two, and its lip below that. */
-const roomFor = ({ kind, size: [w, h], lip }: Tileset): [number, number] => (kind === 'wall' ? [2 * w, 2 * h] : kind === 'stairs' ? [w, h] : [Math.max(w + 16, lip ? 2 * w : 0), h - lip + 8 + (lip ? PIECE : 0)]);
+const roomFor = ({ kind, size: [w, h], lip }: Tileset): [number, number] => (kind === 'wall' ? [2 * w, 2 * h] : kind === 'stairs' ? [w, h] : kind === 'cliff' ? [(w / CELL) * 2 * PIECE, h] : [Math.max(w + 16, lip ? 2 * w : 0), h - lip + 8 + (lip ? PIECE : 0)]);
 
 /** Takes a tileset into use. */
 export function addTileset(set: Tileset) {
@@ -122,6 +151,8 @@ export function wallAt(s: Tileset, along: number, down: number, up: number): Pla
   const rows = s.top + s.middle + s.foot, row = !down && !up && s.single ? rows : down < s.top ? down : up < s.foot ? rows - 1 - up : s.top + ((down - s.top) % s.middle);
   return { sx: s.x + mod(along, s.size[0] / 16) * PIECE, sy: s.y + row * PIECE };
 }
+/** A tile's part of a piece: `cell` in its row, and which part from the left. `east`: turned to the other side of the land. */
+export const cellAt = (s: Tileset, row: PieceRow, cell: number, part: number, east: boolean): Place => ({ sx: s.x + 2 * PIECE * cell + (east ? PIECE : 0) + 16 * part, sy: s.y + row.y });
 export const stairsAt = (s: Tileset, v: number): Place => ({ sx: s.x + (v % (s.size[0] / 32)) * PIECE, sy: s.y });
 /** What hangs over the edge along a wall. */
 export const lipAt = (s: Tileset, along: number): Place => ({ sx: s.x + mod(along, s.size[0] / 16) * PIECE, sy: s.y + s.size[1] - s.lip + 8 });

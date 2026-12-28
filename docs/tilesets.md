@@ -15,13 +15,14 @@ Marcus wants a system that is flexible and scalable, works with every tileset th
 
 Land goes up to 14 steps (`MAX_HEIGHT` in `src/world/iso.ts`). The older looks stay at 7. A level with land over 7 is format 27, where `heights` goes on with `8`, `9` and `a` to `e`.
 
-## The three kinds
+## The four kinds
 
 Each is `public/assets/iso/tilesets/<id>/<id>.png` with `<id>.json` beside it. Put them there, and they are in the editor and the game. Nothing else has to be listed. `readTileset` in `src/world/painterly/tilesets.ts` says what is wrong with a description, and `art/painterlyTilesets.test.mjs` checks the pictures: the size, Squad 64 only, and no half clear px.
 
 | Kind | Picture | In the description |
 |---|---|---|
 | `wall` | 128 × 80, flat from the front, repeats sideways. Rows of 16 px: top edge, two that repeat, foot, and one for a cliff of a single step | `"top": 1, "middle": 2, "foot": 1, "single": true` |
+| `cliff` | Pieces with a broken edge, 48 px wide each, side by side, and 16 px high for each step plus 32. See below | `"wall"`: the wall that stands where no piece fits. `"rows"`: for each height, its pieces from the left |
 | `ground` | 128 × 64, seen as it lies in the game, repeats both ways. Then 8 px that hang over the edge of a cliff | `"like"`: which of the first six grounds it is most like, for what grows there, footsteps and puddles. `"lip": 8`, or 0 for none |
 | `stairs` | 32 × 32, one step up, climbing to the upper left. More of them side by side are variations | nothing more |
 
@@ -30,6 +31,21 @@ Other sizes work too, within the limits in `readTileset`. These are the ones ask
 ```json
 { "id": "mossy-rock", "name": "Mossy rock", "kind": "wall", "size": [128, 80], "top": 1, "middle": 2, "foot": 1, "single": true }
 ```
+
+## Cliffs with a broken edge
+
+From ChatGPT's concept C (28 December 2026). A piece takes the place of the whole side of a cliff, so its rim is not straight. The land under it is the same as ever: where one can walk, sight and shadows know nothing of it.
+
+```json
+{ "id": "granite-cliff", "name": "Granite cliff", "kind": "cliff", "wall": "tidefall-granite", "size": [96, 96], "rows": [{ "steps": 4, "pieces": ["wide", "outside"] }] }
+```
+
+- **Four shapes:** `wide` is two tiles, `narrow` one, `outside` a corner that stands out and `inside` one that goes in. More of a shape are versions of it.
+- **Where they go** (`src/world/painterly/cliffs.ts`): corners first, then pairs that lie still in the level, then what is left. The same version never stands twice in a row. It goes only by the land close by, so nothing is saved and nothing moves far from a change.
+- **Only cliffs of exactly that height** get them. The plain wall stands at other heights, by water, bridges, stairs and slopes, and where the rock changes.
+- **Drawn as they stand on the south side.** The code turns `wide` and `narrow` for the east side, and makes the right side darker, also of corners.
+- **The outline** is in `art/painterlyTilesets.test.mjs`: all of the side filled, at most 3 px above the rim and 7 below the foot, and nothing sticking out in the 2 px at each end.
+- **It is a choice of its own** beside the plain walls, so a level that is there already never changes.
 
 ## In the editor
 
@@ -59,6 +75,7 @@ Land, Height, Climb (`src/editor/climb.ts`), after Marcus' concept picture: a tr
 | `src/world/iso.ts` | what a slope is, how high it is at a spot, and where one can walk |
 | `src/world/painterly/tilesets.ts` | the descriptions, where each lies in the sheet, and which piece goes where |
 | `src/world/painterly/tilesetArt.ts` | paints them all into one sheet when the editor or game starts |
+| `src/world/painterly/cliffs.ts` | which piece of a broken cliff stands where |
 | `src/world/painterly/slabs.ts` | the land as pieces: bent grounds, cut walls, lips |
 | `src/world/painterly/stage.ts`, `glsl.ts` | draws them. The shader frays the edge of a ground by the corners it lies on |
 | `src/editor/edit.ts` | `climbAt`, `flightOf`, `paintWall` |
@@ -77,6 +94,7 @@ A tileset that is missing stays in the file, and its place looks like the first 
 
 ## Not there
 
+- **Pieces of a cliff by hand.** One can't choose or lock the version that stands in a place.
 - **Higher than 14 steps.** The shader keeps the height of a spot in one byte, 16 for each step. More would need another kind of texture for it.
 - **The older looks.** They have no slopes and no tilesets. A level with slopes that is turned back to one of them shows stairs there.
 - **Corners of slopes.** A hill has cliffs at its corners.
