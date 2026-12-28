@@ -16,7 +16,7 @@ import { usualAir } from '../world/painterly/air';
 import { PLAIN_AIR } from '../world/painterly/moment';
 import { FLORA, shelve } from '../world/painterly/pack';
 import { readCard } from '../library/card';
-import { dropGrove, guardsOf, plantGrove } from './nature';
+import { asPlanted, dropGrove, guardsOf, plantGrove, startNature } from './nature';
 
 const again = (l: Level) => readLevel(JSON.parse(JSON.stringify(writeLevel(l))));
 const all = (l: Level) => l.grid.tiles.map((_, i) => i), solids = { ...DEFAULT_GROVE, solids: true, density: 200 };
@@ -108,4 +108,12 @@ test('an effect that an asset gets later shows in the level', () => {
   shelve({ ...card, effects: [{ kind: 'smoke', at: [20, 5], amount: 100 }] });
   expect(new Places(l).effects).toHaveLength(1);
   FLORA.delete(id);
+});
+
+test('a planted area that was only looked at is not planted again', () => {
+  const l = newPainterly('W', 12), id = plantGrove(l, solids, [30, 31, 32]), n = { ...startNature(), id, look: { ...solids }, cells: new Set([32, 30, 31]) };
+  expect(asPlanted(l, n)).toBe(true);
+  expect(asPlanted(l, { ...n, cells: new Set([30, 31, 33]) })).toBe(false);
+  expect(asPlanted(l, { ...n, look: { ...solids, density: 50 } })).toBe(false);
+  expect(asPlanted(l, { ...n, id: undefined })).toBe(false);
 });

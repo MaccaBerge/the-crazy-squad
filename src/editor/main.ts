@@ -33,7 +33,7 @@ import { isTwilightOnly } from '../world/valleyNature';
 import { isPlaced, lampAct, lightAct } from './lightPanel';
 import { isLight } from '../world/lighting';
 import { airAct } from './airPanel';
-import { guardsOf, letGo, natured, startNature } from './nature';
+import { asPlanted, guardsOf, letGo, natured, startNature } from './nature';
 import { framed, readTurn, turned } from '../world/painterly/turn';
 import { TURNING } from './shapeTool';
 import { drawIdea } from './landPanel';
@@ -60,7 +60,7 @@ import { FarPicture } from './far';
 import { coloursOf, type Colours } from './small';
 import type { View } from '../world/painterly/stage';
 import { rectAt, tilesIn, type Rect } from '../world/near';
-import { goOn, type Slices } from '../slices';
+import { finish, goOn, type Slices } from '../slices';
 import { AIR, isAir, usualAir } from '../world/painterly/air';
 import { airSpot } from '../world/painterly/moment';
 import { askText, nameOf } from './storyPanel';
@@ -363,11 +363,11 @@ function run(art: Art) {
 
   // ---------- keeping the work ----------
   /** The level itself was changed, by hand. */
-  function edited() { levels[open] = doc.whole, shared.touched(), sendSoon(), changed(); }
-  let saveTimer = 0, unsaved = false, troubled = false;
+  function edited() { edits++, levels[open] = doc.whole, shared.touched(), sendSoon(), changed(); }
+  let edits = 0, saveTimer = 0, unsaved = false, troubled = false;
   function changed() {
     levels[open] = doc.whole;
-    keep(), history(), lookOver();
+    keep(), history(), lookOver(), untold();
   }
   function keep() { (unsaved = true), (saving = undefined), clearTimeout(saveTimer), (saveTimer = setTimeout(() => (drag ? keep() : big() ? saveSlowly() : saveNow()), big() ? 1500 : 400)); }
   const big = () => doc.whole.grid.w * doc.whole.grid.h > AT_ONCE;
@@ -407,10 +407,10 @@ function run(art: Art) {
     told = setTimeout(() => { (told = 0), s.classList.remove('yes'), where(); }, 2000);
   }
   store.onPacked = keep;
-  addEventListener('pagehide', () => { typed(); saveNow(); });
+  addEventListener('pagehide', () => { typed(), finishWork(true), saveNow(); });
   function history() {
-    $<HTMLButtonElement>('undo').disabled = !doc.canUndo && !areas.canUndo && !sizer.any;
-    $<HTMLButtonElement>('redo').disabled = !doc.canRedo && !areas.canRedo;
+    $<HTMLButtonElement>('undo').disabled = !doc.canUndo && !(marking() && areas.canUndo) && !sizer.any;
+    $<HTMLButtonElement>('redo').disabled = !doc.canRedo && !(marking() && areas.canRedo);
   }
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };
   function travel(step: 'undo' | 'redo') {
@@ -423,8 +423,44 @@ function run(art: Art) {
       return refresh();
     }
     if (trailing() && step === 'undo' && trailDrawn(o.trail)) return strokeBack(o.trail), refresh();
-    if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); } const { name } = doc.whole, was = picked; sameGroup(() => slideView(doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); if (edging()) sizer.keep(), sayHint();
+    if (nature() && o.nature.cells.size) { const { past } = o.nature, back = step === 'undo' ? past.pop() : undefined; if (back) o.nature.cells = new Set(back); if (step === 'undo' && !back) letGo(o.nature); return refresh(); }
+    stepLevel(step);
   }
+  function stepLevel(step: 'undo' | 'redo') {
+    const { name } = doc.whole, was = picked; sameGroup(() => slideView(doc[step]())); doc.whole.name = name; o.aim = undefined; picked = was && doc.level.things.filter((t) => (was.id === undefined ? t.kind === was.kind && t.x === was.x && t.y === was.y : t.id === was.id)).sort((a, b) => apart(a, was) - apart(b, was))[0]; levels[open] = doc.whole; history(); refresh(); if (edging()) sizer.keep(), sayHint();
+  }
+
+  // ---------- what was not finished ----------
+  /** What a tool shows in the level, but was not put there yet, goes in when it is left. So nobody has to remember a button. What
+   *  takes something away waits for its own button. Returns what was done. `closing`: nothing can be undone after. */
+  function finishWork(closing = false): string | undefined {
+    if (!takeBack) untold();
+    if (doc.frozen || indoors() || levels[open] !== doc.whole) return;
+    const { trail, nature: n, land } = o, was = edits;
+    let text = '';
+    if (sizer.any) text = sizer.leave();
+    else if (o.mode === 'limits') limits.close();
+    else if (!painterly()) return;
+    else if (o.mode === 'trail' && trailDrawn(trail)) {
+      const ready = grown?.key === `trail ${trail.turn}.${nameNow()}` ? grown : undefined;
+      trailAct(doc, trail, 'trail-use', '', ready?.made ?? finish(ready?.work ?? growTrailSteps())), (text = 'The trail is made.');
+    } else if (o.mode === 'plants' && n.cells.size && !asPlanted(doc.level, n)) natureAct(doc, n, 'nat-plant', ''), (text = 'The area is planted.');
+    else if (o.mode === 'random' && land.chosen !== undefined && !(closing && land.where === 'level')) {
+      const made = ideas?.key === wishes(land, nameNow()) ? ideas.made[land.chosen] : undefined; // one that never showed is no work
+      if (made) landAct(doc, land, 'land-use', '', made), (text = 'The new land is in the level.');
+    }
+    if (!text) return;
+    tell(text, edits !== was ? () => stepLevel('undo') : undefined);
+    return edits !== was ? text : undefined;
+  }
+  let takeBack: (() => void) | undefined, telling = 0;
+  /** Says it for a while, or until something else changes. */
+  function tell(text: string, back?: () => void) {
+    clearTimeout(telling), (telling = setTimeout(untold, 12_000)), (takeBack = back);
+    $('kept').querySelector('span')!.textContent = text, ($('keptundo').hidden = !back), ($('kept').hidden = false);
+  }
+  function untold() { clearTimeout(telling), (takeBack = undefined), ($('kept').hidden = true); }
+  $('keptundo').onclick = () => { const back = takeBack; untold(), back?.(); };
 
   // ---------- drawing ----------
   /** Tools that put something down only once it was picked, and otherwise change what is there. */
@@ -549,11 +585,12 @@ function run(art: Art) {
   // ---------- a trail ----------
   /** The level with the trail that is drawn: worked out a little in every frame once the hand rests, so drawing never waits for it. */
   let grown: { key: string; work?: Slices<Level>; made?: Level; since: number } | undefined, growing = 0;
+  const growTrailSteps = () => trailSteps(doc.level, { ...o.trail.look }, new Set(o.trail.line), new Set(o.trail.gaps));
   function freshTrail() {
     if (!trailing() || !trailDrawn(o.trail)) return void (grown = undefined);
     if (drag) return;
     const key = `trail ${o.trail.turn}.${nameNow()}`;
-    if (grown?.key !== key) (o.trail.ready = false), (grown = { key, work: trailSteps(doc.level, { ...o.trail.look }, new Set(o.trail.line), new Set(o.trail.gaps)), since: performance.now() });
+    if (grown?.key !== key) (o.trail.ready = false), (grown = { key, work: growTrailSteps(), since: performance.now() });
     if (grown.work && !growing) growing = requestAnimationFrame(growTrail);
   }
   function growTrail() {
@@ -829,8 +866,10 @@ function run(art: Art) {
     close: () => openSide(),
   });
   o.sized = () => sizer.now();
+  /** Closes its page. What is planned isn't lost, but Cancel and Esc let go of it. */
+  const leaveSize = () => (sizer.any ? openSide() : sizer.cancel());
   const sayMeasure = () => { const { w, h } = doc.whole.grid, b = $('mapsize').firstElementChild!, text = `${w} × ${h}`; if (b.textContent !== text) b.textContent = text; };
-  $('mapsize').onclick = () => { if (sizer.isOpen) return sizer.cancel(); (o.settings = 'size'), openSide('level'); };
+  $('mapsize').onclick = () => { if (sizer.isOpen) return leaveSize(); (o.settings = 'size'), openSide('level'); };
 
   type Round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => boolean;
   /** How far the eraser reaches, lying on the land, and what goes with a click here. */
@@ -1171,7 +1210,7 @@ function run(art: Art) {
     const e = o.eraser;
     if (what === 'eraser-size') e.size = SIZES[+v] ?? 0;
     if (what === 'eraser-round') (e.round = v === 'true'), (e.size ||= 3); // one thing at a time has no form
-    if (what === 'eraser-how') { e.how = v as Eraser['how']; if (v === 'brush') areas.drop(); else areas.escape(true); sayHint(), sayPointer(); }
+    if (what === 'eraser-how') { e.how = v as Eraser['how']; if (v === 'brush') areas.rest(); else areas.escape(true); sayHint(), sayPointer(); }
     if (what === 'eraser-loose') e.loose = +v;
     if (what === 'eraser-alike') e.alike = v === 'true';
     if (what === 'eraser-part') e.part = +v;
@@ -1652,6 +1691,7 @@ function run(art: Art) {
     if (trailing() && what.startsWith('trail-')) { trailAct(doc, o.trail, what, v, grown?.made); if (held) return freshTrail(); return refresh(); }
     if (what === 'soak') o.soak = !o.soak;
     if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
+    if (nature() && (what === 'nat-open' || what === 'nat-all')) finishWork(); // another area, or all of them
     if (nature()) natureAct(doc, o.nature, what, v), ghostNow();
     else if (o.mode === 'plants') {
       if (['mix', 'grow-done', 'grow-how', 'grow-show', 'wild-keep'].includes(what)) planting = undefined;
@@ -1710,7 +1750,7 @@ function run(art: Art) {
   }
   /** A click or a drag in Level settings, also while the game runs. */
   function settingsAct(what: string, v: string, held: boolean) {
-    if (what === 'done') return o.live ? tune(false) : sizer.isOpen ? sizer.cancel() : openSide();
+    if (what === 'done') return o.live ? tune(false) : sizer.isOpen ? leaveSize() : openSide();
     if (what.startsWith('size-')) return sizer.act(what.slice(5), v);
     if (what === 'watchday') (o.watching = !o.watching), (watched = performance.now()), sayHint();
     if (what === 'look') doc.edit((l) => { l.room!.look = v as RoomLook; });
@@ -1733,6 +1773,7 @@ function run(art: Art) {
   /** Level settings or Checks, in place of the tool's options. */
   function openSide(side?: Options['side']) {
     typed();
+    if (!(side === 'level' && edging())) finishWork();
     if (side !== 'level') quiet(), (o.watching = false);
     o.side = side;
     document.body.classList.remove('folded');
@@ -1742,6 +1783,7 @@ function run(art: Art) {
   function setTab(v: string) {
     if (v === 'single' || v === 'ground' || v === 'height' || v === 'random' || v === 'trail' || v === 'snow' || v === 'story' || v === 'limits') return typed(), setMode(v);
     (o.plants.show = v === 'wild' ? 'wild' : 'plant'), (planting = undefined);
+    finishWork();
     natureAct(doc, o.nature, 'nat-show', v === 'keep' ? 'keep' : 'plant');
     setMode('plants');
   }
@@ -1835,8 +1877,10 @@ function run(art: Art) {
   }
   let tucked = false; // Select's panel was folded away, and stays that way
   function setMode(mode: Mode, keepsCopy = false) {
+    if (mode !== o.mode || o.side) finishWork();
+    if (mode !== o.mode && o.mode === 'erase' && areas.rest()) tell('What you marked waits in Erase.');
     if (o.mode === 'select') tucked = o.mini === 'by hand';
-    if (mode !== o.mode) (planting = undefined), areas.drop(), limits.drop(), letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
+    if (mode !== o.mode) (planting = undefined), limits.drop(), letGo(o.nature), letTrailGo(o.trail), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
     quiet(), (o.watching = false), (o.side = undefined);
     if (!keepsCopy) o.copying = { ground: o.copying.ground };
     o.mode = mode;
@@ -2206,19 +2250,29 @@ function run(art: Art) {
     if (f) folders.take({ do: 'put', level: id, folder: f.id, ...(next ? { before: next } : {}) });
     return id;
   }
-  function copyLevel(i = open) { copyOf(i), show(levels.length - 1); }
+  function copyLevel(i = open) { finishWork(), copyOf(i), show(levels.length - 1); }
   function older(i = open) { closePops(), projectBox.versions({ id: tags[i]!.id, name: levels[i].name }); }
-  function toFile(i = open) { said = saveFile(levels[i]), (undoing = undefined); if (!$('menu').hidden) menu(); if (!$('share').hidden) share(); }
+  function toFile(i = open) { finishWork(), refresh(), said = saveFile(levels[i]), (undoing = undefined); if (!$('menu').hidden) menu(); if (!$('share').hidden) share(); }
   async function putAway(...some: number[]) { undoing = undefined; try { for (const id of some.map((i) => tags[i]!.id)) await shared.do('POST', `levels/${id}/away`, { away: true }); } catch (err) { said = (err as Error).message; } menu(); }
   function show(i: number) {
     pics.delete(idOf(open)); // it may have changed since
     doc.cancel();
+    const made = finishWork(), left = made && { i: levels.indexOf(doc.whole), doc: Object.assign(new LevelDoc(doc.whole), doc) }; // with its steps, so that can still be undone
     saveNow(); // what is closed now is kept as it was last saved while it was open
     open = i, replacing = false;
     afresh();
     (picked = undefined), (said = ''), (sizing = naming = undefined);
     title(), holdOff(), history(), resize(), refresh(), home(), changed(), menusSoon();
+    if (left) tell(`“${left.doc.whole.name}”: ${made}`, () => goBack(left.doc));
     if (shared.signedIn) void shared.now();
+  }
+  /** Opens the level that was left, and takes back the last thing that was done to it. */
+  function goBack(was: LevelDoc) {
+    const i = levels.indexOf(was.whole);
+    if (i < 0) return; // it came anew from the shared project, or is gone
+    show(i);
+    const { version, frozen } = doc;
+    Object.assign(doc, was, { version: version + 1, frozen }), stepLevel('undo');
   }
   /** `share`: it is for the shared project too, if this person may put levels there. */
   function newLevelAt(l: Level, share = false) { const i = levels.push(l) - 1; tags.push(undefined), ids.push(newId()); if (share && shared.me?.access.create) shared.share(i); return i; }
@@ -2344,6 +2398,7 @@ function run(art: Art) {
   function play(here: boolean | Cell, scene?: Thing) {
     if (playing) return;
     const keep = picked;
+    typed(), finishWork();
     cancel(), closePops(), chip(), quiet();
     picked = keep && doc.level.things.includes(keep) ? keep : undefined;
     refresh();
@@ -2574,7 +2629,7 @@ function run(art: Art) {
     if (settings.showing('news')) news.draw();
     fresh.title = ready ? 'A new version is here. Your work is kept.' : 'The next version needs a new app.';
   });
-  fresh.onclick = () => { saveNow(); if (!unsaved) void window.desktop!.update!(); };
+  fresh.onclick = () => { finishWork(true), saveNow(); if (!unsaved) void window.desktop!.update!(); };
   // editor.html?level=<name> opens a level the game has. Once it is among the levels here, that one opens, changes and all.
   const asked = new URLSearchParams(location.search).get('level'), mine = levels.findIndex((l) => slug(l.name) === asked);
   if (mine >= 0) { if (mine !== open) show(mine); } else if (asked) void gameLevel(asked).then(add, console.error);

@@ -101,12 +101,17 @@ export class EraseTool extends OutlineTool<Host> {
     (this.areas = []), (this.past = []), (this.next = []), (this.draft = this.held = this.grab = this.pointed = undefined), (this.keep = this.home = this.peeking = false), (this.on = 0), (this.h.e.outside = false);
     this.changed();
   }
+  /** Another tool, or the brush: what is marked waits. True when there is any. */
+  rest(): boolean {
+    this.fresh(), (this.draft = this.held = this.grab = this.pointed = undefined), (this.home = this.peeking = false), this.changed();
+    return this.areas.length > 0;
+  }
   /** The level may be another one, or not what it was when things were marked. */
   protected fresh() {
     const { doc } = this.h, { level, version } = doc;
     if (level === this.level && version === this.known) return;
     if (this.any && (level !== this.level || this.size !== level.grid.w * 1000 + level.grid.h)) this.drop();
-    else if (this.areas.some((a) => a.things)) (this.areas = this.areas.filter((a) => !a.things)), (this.past = this.next = []), this.changed();
+    else if (this.areas.some((a) => a.things)) { const there = new Set(level.things); (this.areas = this.areas.flatMap((a) => { if (!a.things) return a; const things = new Set([...a.things].filter((t) => there.has(t))); return things.size ? { ...a, things } : []; })), (this.past = this.next = []), this.changed(); } // what still stands stays marked
     (this.level = level), (this.size = level.grid.w * 1000 + level.grid.h), (this.known = version), (this.pointed = undefined), (this.lookedAt = '');
   }
   private counts(): Census {
@@ -139,7 +144,7 @@ export class EraseTool extends OutlineTool<Host> {
     this.fresh();
     const { doc } = this.h;
     if (this.tallied?.of !== doc.level || this.tallied.version !== doc.version) this.tallied = { of: doc.level, version: doc.version, all: tally(doc.level) };
-    return { all: this.tallied.all, here: this.any ? this.summed() : undefined, crop: !doc.level.room && this.areas.some((a) => !a.things && !a.keep) };
+    return { all: this.tallied.all, here: this.any && this.h.e.how !== 'brush' ? this.summed() : undefined, crop: !doc.level.room && this.areas.some((a) => !a.things && !a.keep) };
   }
   /** The level as it would be, for as long as someone holds the eye. `had`: the last one, when it is still right. */
   without<T extends { key: string }>(had: T | undefined, make: (key: string, level: Level) => T): T | undefined {
@@ -250,7 +255,7 @@ export class EraseTool extends OutlineTool<Host> {
     for (const o of set) if (wants(h.e, kindOf(o))) n++;
     return (this.pointed = { t, set, n, red: this.redFor(marked, `patch ${++this.version} ${this.setting()}`, new Set()) });
   }
-  private markedAt(set: ReadonlySet<Thing>) { return this.areas.findIndex((a) => a.things === set); }
+  private markedAt(set: ReadonlySet<Thing>) { return this.areas.findIndex((a) => a.things === set || (!!a.things && [...set].some((t) => a.things!.has(t)))); }
   /** A click marks the patch, or lets go of it when it is marked. */
   private mark() {
     const { pointed } = this;
