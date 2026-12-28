@@ -19,7 +19,7 @@ import { Waves, wetIn, type Hit, type Wet } from './waves';
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
 export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number } // foot in projected px
 export interface Ring { x: number; y: number; r: number; strength: number }
-export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number }
+export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; /** How far the rivers have risen after rain, 0 to 1. */ swell?: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
 export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; /** It lies between whole px, as a part of something that bends does. */ exact?: boolean; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
 /** `stands`: as everything does. `shines`: its windows and flames glow in the dark. `lives`: someone, who never gets so dark that one loses sight of them. */
@@ -110,6 +110,8 @@ export class Stage {
   private readonly watery = new Map<number, Wet[]>(); // place in the puddle map → where there is water in that square
   private lakes: Wet[] = []; // those in view
   private readonly rough: WebGLTexture; // red is noise, green and blue the stones of a river bed
+  private ran = 0; // s the rivers have run: more than have passed while they are high
+  private then?: number;
   private flowTex?: WebGLTexture; // which way each tile of river runs: flow.ts
   /** The same numbers, for whoever swims there. */
   flow?: Uint8Array;
@@ -427,7 +429,9 @@ export class Stage {
     gl.useProgram(p.program);
     ['uSheet0', 'uSheet1', 'uSheet2', 'uSheet3', 'uShade', 'uMirror', 'uLoose', 'uBasin'].forEach((n, i) => gl.uniform1i(p.to(n), i));
     gl.uniform4f(p.to('uView'), view.x, view.y, view.w, view.h);
-    gl.uniform1f(p.to('uTime'), m.time);
+    const swell = m.swell ?? 0;
+    (this.ran += this.then === undefined ? m.time : Math.max(0, Math.min(0.5, m.time - this.then)) * (1 + 0.9 * swell)), (this.then = m.time);
+    gl.uniform1f(p.to('uTime'), m.time), gl.uniform2f(p.to('uRiver'), this.ran, swell);
     gl.uniform1f(p.to('uTick'), Math.floor(m.time * 1000 / 105) % 24);
     const mirror = this.targets.get('mirror'); // it can be larger than the view, which has its top left corner
     gl.uniform2f(p.to('uMirrorPart'), mirror ? view.w / mirror.w : 1, mirror ? view.h / mirror.h : 1);

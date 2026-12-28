@@ -66,6 +66,7 @@ uniform vec4 uRing[${RINGS}]; // x, y, radius, strength
 uniform sampler2D uNoise; // noise, and the stones of a river bed: stage.ts
 uniform sampler2D uFlow; // which way each tile of river runs, and how fast: flow.ts
 uniform float uRuns; // whether any does
+uniform vec2 uRiver; // how long the rivers have run, which is longer when they are high, and how far the rain has raised them
 uniform sampler2D uSheet; // waves.ts: how clear water slopes
 uniform vec4 uWaves; // whether lakes are clear water (1) or pure water (2), px across its sheet or 0, which way it blows, how bright the sun is
 varying vec2 vUv;
@@ -257,18 +258,19 @@ vec3 bedAt(vec2 at, float depth) {
 }
 /** A stone of the bed. x: how bright, 0 between them. y: which one. w: px of the world. */
 vec2 stoneAt(vec2 w) { return texture2D(uNoise, w / 256.0).gb; }
-/** Water that runs one of sixteen ways. x: white lines and sparks that ride on it. y: broad, soft bands of light and dark. */
-vec2 runs(vec2 at, vec2 w, float way, float bend) {
+/** Water that runs one of sixteen ways. x: white lines and sparks that ride on it. y: broad, soft bands of light and dark. z: white water, when it is high. */
+vec3 runs(vec2 at, vec2 w, float way, float bend) {
   vec2 d = vec2(cos(way * 0.3926991), sin(way * 0.3926991)), s = vec2(d.x - d.y, (d.x + d.y) * 0.5);
   float along = dot(w, d), across = (at.x * s.y - at.y * s.x) / max(abs(s.x), abs(s.y)) + bend; // rows of px that lie along the river, bent a little
   float row = floor(across / 3.0), own = hash(vec2(row, way + 3.0));
-  float ride = along + own * 300.0 - uTime * (15.0 + 13.0 * own), cell = floor(ride / 30.0), f = ride / 30.0 - cell, h = hash(vec2(cell, row + way * 57.0)), size = 0.25 + 2.3 * h;
-  float line = h < 0.3 ? step(f, size) * f / size : h > 0.86 ? step(abs(f - 0.5), 0.035) : 0.0;
-  return vec2(line * step(abs(floor(mod(across, 3.0)) - floor(own * 7.0 - 3.0 * floor(own * 7.0 / 3.0))), 0.5), soft(vec2((along - uTime * 13.0) * 0.03, across * 0.14)));
+  float ride = along + own * 300.0 - uRiver.x * (15.0 + 13.0 * own), cell = floor(ride / 30.0), f = ride / 30.0 - cell, h = hash(vec2(cell, row + way * 57.0)), size = 0.25 + 2.3 * h, high = uRiver.y;
+  float line = h < 0.3 + 0.16 * high ? step(f, min(1.0, size)) * f / size : h > 0.86 ? step(abs(f - 0.5), 0.035) : 0.0;
+  float band = soft(vec2((along - uRiver.x * 13.0) * 0.03, across * 0.14)), torn = high > 0.0 ? high * smoothstep(0.62, 0.86, 0.5 * band + 0.6 * soft(vec2((along - uRiver.x * 21.0) * 0.11, across * 0.3 + 30.0))) : 0.0;
+  return vec3(line * step(abs(floor(mod(across, 3.0)) - floor(own * 7.0 - 3.0 * floor(own * 7.0 / 3.0))), 0.5), band, torn);
 }
 /** Water that falls, drop px below the edge it went over. x: how white, y: how much light the folds of it catch. Whatever is on it grows longer as it gathers speed. */
 vec2 falling(float along, float drop, float side) {
-  float when = 11.0 * uTime - 1.7 * sqrt(drop + 2.0), thread = soft(vec2(along * 0.85, 40.0 + side + when * 0.32)), bead = soft(vec2(along * 0.6, 80.0 + side + when * 0.8));
+  float when = 11.0 * uRiver.x - 1.7 * sqrt(drop + 2.0), thread = soft(vec2(along * 0.85, 40.0 + side + when * 0.32)), bead = soft(vec2(along * 0.6, 80.0 + side + when * 0.8));
   float right = soft(vec2((along + 2.0) * 0.21, 3.0 + side + uTime * 0.25)), left = soft(vec2((along - 2.0) * 0.21, 3.0 + side + uTime * 0.25)), fold = 0.5 * (left + right);
   return vec2(0.42 * fold + 0.42 * thread + 0.3 * bead, 0.55 + 0.6 * fold + 1.1 * (right - left));
 }
@@ -283,8 +285,8 @@ float foamAt(vec2 w) {
   float most = max(near.x, near.y);
   if (most <= 0.0) return 0.0;
   vec2 q = near.x > near.y ? vec2(w.x, far.y) : vec2(w.y, far.x);
-  float curl = 0.6 * soft(vec2(q.x * 0.19, q.y * 0.24 - uTime * 2.0)) + 0.4 * soft(vec2(q.x * 0.47 + 50.0, q.y * 0.5 - uTime * 3.6));
-  return 0.55 * smoothstep(0.78, 0.92, curl + most * 0.8) + 0.45 * smoothstep(1.0, 1.2, curl + most * 0.8);
+  float curl = 0.6 * soft(vec2(q.x * 0.19, q.y * 0.24 - uRiver.x * 2.0)) + 0.4 * soft(vec2(q.x * 0.47 + 50.0, q.y * 0.5 - uRiver.x * 3.6));
+  return 0.55 * smoothstep(0.78, 0.92, curl + most * (0.8 + 0.25 * uRiver.y)) + 0.45 * smoothstep(1.0, 1.2, curl + most * (0.8 + 0.25 * uRiver.y));
 }
 void main() {
   vec4 c = sheet();
@@ -312,7 +314,7 @@ void main() {
       float side = min(mod(floor(is / 2.0), 2.0) > 0.5 ? in16 : 16.0, mod(floor(is / 4.0), 2.0) > 0.5 ? 16.0 - in16 : 16.0), fray = 0.6 + 3.6 * soft(vec2(z * 0.3, along > 0.0 ? floor(along / 16.0 + 0.5) * 7.0 : 0.0)) + 1.2 * soft(vec2(drop * 0.3 - uTime * 9.0, 5.0));
       if (side < fray) discard;
       vec2 now = falling(along, drop, east * 30.0);
-      white = smoothstep(0.52, 0.86, now.x + min(0.05, drop * 0.002)), fold = now.y;
+      white = smoothstep(0.52, 0.86, now.x + min(0.05, drop * 0.002) + 0.12 * uRiver.y), fold = now.y;
       if (side < fray + 1.2) white = max(white, 0.45);
       // It rolls over the edge like glass, and breaks up in foam at its foot.
       if (drop < 4.0) white = mix(drop < 1.5 ? 0.62 : 0.12, white, smoothstep(1.0, 4.0, drop));
@@ -324,7 +326,7 @@ void main() {
     bool level = kind < 1.5 && vHigh.y == vHigh.z, clear = lake && uWaves.x > 0.5, pure = lake && uWaves.x > 1.5;
     vec3 slope = vec3(0.0);
     vec2 tilt = vec2(0.0); // how far the water moves what one sees in it, in px
-    float under = -1.0, sway = 0.0, depth = 0.0, swell = 0.0;
+    float ruffled = pure ? smoothstep(0.3, 0.85, uRain.w) : 0.0, under = -1.0, sway = 0.0, depth = 0.0, swell = 0.0;
     vec4 seen = vec4(0.0);
     if (lake) {
       depth = deepAt(at, z), under = depth * 0.02;
@@ -336,7 +338,7 @@ void main() {
     if (uRain.x > 0.0 && (level || river)) rain = landing(at, under > 0.0 || kind > 1.5, clear && depth > 0.0 ? 1.0 : 2.0);
     if (under > 0.0) {
       sway = floor(sin(at.y * 1.1 + uTime * 2.1) * (0.35 + 1.5 * uRain.w) + sin(at.y * 0.43 - uTime * 1.3) * uRain.w + rain.x * 1.5 + (lake ? (swell - 0.8) * (4.0 + 5.0 * uRain.w) : 0.0) + 0.5);
-      if (clear) sway = floor(tilt.x + (pure ? 0.75 * sin(at.y * 0.55 + uTime * 1.1) : 0.0) + 0.5);
+      if (clear) sway = floor(tilt.x + (pure ? 0.75 * sin(at.y * 0.55 + uTime * 1.1) + 1.6 * ruffled * sin(at.y * 0.9 - uTime * 2.4) : 0.0) + 0.5);
       vec2 m = (at + vec2(sway, clear ? floor(tilt.y * 0.6 + 0.5) : 0.0) - uView.xy) / uView.zw;
       seen = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
       if (abs(seen.a * 255.0 - 1.0 - z) > 1.5) seen = vec4(0.0);
@@ -443,7 +445,7 @@ void main() {
       vec2 world = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
       vec4 flow = uRuns > 0.5 ? texture2D(uFlow, world / 16.0 / uGrid) : vec4(0.0);
       float run = flow.b;
-      vec3 through = mix(0.5, 0.78, run) * exp(-depth / mix(vec3(7.0, 14.0, 18.0), vec3(14.0, 44.0, 56.0), run));
+      vec3 through = mix(0.5, 0.78, run) * exp(-depth * (1.0 + 1.8 * uRiver.y * run) / mix(vec3(7.0, 14.0, 18.0), vec3(14.0, 44.0, 56.0), run));
       if (through.b > 0.03) {
         vec2 stone = stoneAt(world + tilt * 0.4);
         vec3 bed = mix(vec3(10.0, 62.0, 96.0), mix(vec3(62.0, 164.0, 182.0), vec3(108.0, 158.0, 178.0), step(0.85, stone.y)), stone.x) * (0.82 + 0.36 * stone.y);
@@ -475,11 +477,17 @@ void main() {
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.7, glint.a));
       if (run > 0.02) { // the current: which of sixteen ways it runs, or two where it bends
         float turn = atan(flow.g * 2.0 - 1.004, flow.r * 2.0 - 1.004) / 0.3926991 + 16.0, way = floor(turn), to = smoothstep(0.3, 0.7, turn - way), bend = 9.0 * soft(world * 0.04);
-        vec2 now = vec2(0.0);
+        vec3 now = vec3(0.0);
         if (to < 1.0) now += runs(at, world, mod(way, 16.0), bend) * (1.0 - to);
         if (to > 0.0) now += runs(at, world, mod(way + 1.0, 16.0), bend) * to;
-        pool *= 1.0 + 0.7 * (now.y - 0.5) * run;
-        pool = mix(pool, foam, run * min(0.75, 0.26 * smoothstep(10.0, 1.0, depth) + 0.8 * now.x * smoothstep(0.5, 4.0, depth)));
+        pool *= 1.0 + (0.7 + 0.3 * uRiver.y) * (now.y - 0.5) * run;
+        pool = mix(pool, foam, run * min(0.75, 0.26 * smoothstep(10.0, 1.0, depth) + (0.8 * now.x + 0.6 * now.z) * smoothstep(0.5, 4.0, depth)));
+      }
+      if (ruffled > 0.0) { // a strong wind drives dark patches of small waves over the water
+        float gust = ruffled * smoothstep(0.38, 0.68, soft(vec2(at.x - uWaves.z * uTime * 30.0, at.y * 2.0) * 0.013));
+        float bow = at.y + 5.0 * soft(at * vec2(0.03, 0.02) + 70.0), wave = floor(bow / 5.0), one = hash(vec2(wave, 83.0));
+        pool *= 1.0 - 0.22 * gust;
+        if (gust > 0.0 && floor(mod(bow, 5.0)) == floor(one * 5.0)) pool = mix(pool, foam, 0.42 * gust * smoothstep(0.52, 0.8, soft(vec2((at.x - uWaves.z * uTime * (10.0 + 8.0 * one)) * 0.075 + one * 90.0, wave * 7.0 + 0.5))) * smoothstep(2.0, 6.0, depth));
       }
       // Long, thin lines of light, one in some of the rows. They bend a little, drift slowly, and come and go.
       float bent = at.y + 4.0 * soft(vec2(at.x * 0.04, floor(at.y / 40.0))), row = floor(bent / 13.0), own = hash(vec2(row, 47.0));

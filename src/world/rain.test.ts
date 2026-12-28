@@ -1,5 +1,6 @@
 import {afterEach,beforeEach,expect,test,vi} from 'vitest';
 import {fillPuddles,fullPuddles,impactSites,rainfall,streaks,wetGround} from './rain';
+import {swollen} from './levelWeather';
 import {canopyHeights} from './canopy';
 import {isoTestLevel} from './isoTestLevel';
 import {TILE} from './constants';
@@ -98,4 +99,16 @@ test('the rain is as thick at every zoom',()=>{
   const thick=(width:number,height:number)=>{ const n=width<1000?8:1; return Array.from({length:n},()=>once(width,height)).reduce((a,b)=>a+b)/n; };
   const usual=thick(427,240);
   for(const [w,h] of [[241,151],[721,451],[2881,1801]]) expect(Math.abs(thick(w,h)/usual-1),`${w} px`).toBeLessThan(.15);
+});
+
+test('a shower raises the rivers, and they sink again before the puddles are dry',()=>{
+  let left=0,most=0,drained=0;
+  for(let i=0;i<5400;i++) {
+    left=fillPuddles(left,rainfall(i/60,null),1,1/60);
+    most=Math.max(most,swollen(left));
+    if(most===1 && !swollen(left) && !drained) drained=left;
+  }
+  expect(most).toBe(1);
+  expect(drained).toBeGreaterThan(.3);
+  expect(swollen(fullPuddles(.25))).toBeLessThan(.4); // a drizzle hardly does
 });

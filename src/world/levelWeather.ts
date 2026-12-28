@@ -58,5 +58,7 @@ export const steadyRain = (r: Rain) => ({ natural: undefined, clear: 0, cloudy: 
 export const steadyCloud = (r: Rain) => (r === 'cloudy' ? 0.85 : steadyRain(r) ?? 0);
 /** How many times as many leaves as in the first levels, whose trees were bigger on the screen. */
 export const leavesIn = ({ leaves }: Pick<LevelWeather, 'leaves'>) => ({ none: 0, some: 2, many: 7 })[leaves];
+/** How far rivers have risen, 0 to 1, from what the rain has left. Drizzle hardly moves them, and they are the first to fall again. */
+export const swollen = (left: number) => Math.max(0, (left - 0.4) / 0.6);
 /** How full the puddles are, from what the rain has left in them. */
 export const puddlesIn = ({ puddles }: Pick<LevelWeather, 'puddles'>, left: number) => (puddles === 'none' ? 0 : puddles === 'always' ? Math.max(0.8, left) : left);
