@@ -421,10 +421,11 @@ The whole level in the bottom left corner, with the start, the exit and the enem
 
 Land has a Trail tab in the Twilight look. It keeps the squad on a trail without an invisible wall: the builder draws where they walk, and the forest on both sides is too thick to get through.
 
-- **The player sees why before they try.** Trees, rocks, logs and stumps stand side by side along the open ground, in stretches of each, and the forest gets dark behind them within a few steps. Where water or a cliff stops the squad already, nothing is added.
+- **The player sees why before they try.** Trees, rocks and dead wood stand side by side along the open ground, and the forest gets dark behind them within a few steps. Where water or a cliff stops the squad already, nothing is added.
 - **What blocks is what blocks everywhere.** Only things that are solid in the rest of the game stand in the way, so a bush never stops anyone.
+- **It looks grown, not placed.** Marcus' first verdict was that a developer had put a lot of trees there: rows of stumps, logs and boulders gave it away. So trunks come first, one sort for a stretch and then another. Rocks lie together in a few places, a log or stump always stands alone (`trail.test.ts`), and ferns and bushes grow in patches at their feet, on both sides, so no line shows where the forest begins. The squad walks through those as everywhere.
 - **It is no corridor.** The open sides are wider here and narrower there, with a small clearing now and then. "Open sides" and "Forest" set how much of each.
-- **The trail stays in sight.** On the near side only low things stand close to it, and tall trees begin where they don't cover it.
+- **The trail stays in sight.** On the far side trunks may stand right behind it. On the near side only low things stand close, and a crown may hang over no more than the near rim of a trail at least two tiles wide.
 - **Hidden gap** draws a way into the forest with nothing but bushes in it, now or in a forest that was made before. A wide brush makes a clearing. Where it leaves the trail nothing tall covers it, so there is something to notice.
 - **What was placed stays**, with room round it and a narrow way in. Protected ground doesn't change. Paths that were there stay open where they meet the trail.
 - **It is ordinary land afterwards**, as with Random. The solid sides don't belong to a planted area, so growing the forest again in Nature never opens them.
