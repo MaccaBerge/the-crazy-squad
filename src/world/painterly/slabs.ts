@@ -4,7 +4,7 @@
 
 import { TILE } from '../constants';
 import { project, sortKey, STEP, isHole, tileAt, type IsoGrid } from '../iso';
-import { bridgeRunsNorth, findFalls, type Fall } from '../tileLook';
+import { bridgeRunsNorth, fallsAt, findFalls, type Fall } from '../tileLook';
 import { PASS, variation } from './pack';
 import { ledgeMark } from './ledges';
 import { groundAt } from './soil';
@@ -102,7 +102,12 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     }
     for (const f of spill.get(tile) ?? []) {
       const k = f.k ?? 0, top = (k + 1) * STEP;
-      pass(PASS.fall, project(x * TILE, y * TILE, top), { flip: !!f.east, kind: 3, steps: PASS.falls, phase: 0, z: top + (f.east ? 23.25 : 7.75), zx: f.east ? -0.5 : 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
+      // Pure water has no steps. The shader draws it, and `phase` tells it where in the fall this is: 1 on an east side, 2 and 4 nothing falls beside it, 8 the foot, and 16 for each step above it.
+      const pure = waterWay() === 'pure', beside = (n: number) => fallsAt(g, x + (f.east ? 0 : n), y + (f.east ? n : 0), k, !!f.east);
+      const phase = pure ? +!!f.east + (beside(-1) ? 0 : 2) + (beside(1) ? 0 : 4) + (fallsAt(g, x, y, k - 1, !!f.east) ? 0 : 8) + 16 * (t.h - 1 - k) : 0;
+      const at = project(x * TILE, y * TILE, top), rest = { flip: !!f.east, kind: 3 as Kind, phase, zx: f.east ? -0.5 : 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) };
+      if (pure) pass(PASS.fall, { x: at.x + (f.east ? S / 2 : 0), y: at.y }, { ...rest, w: S / 2, z: top + (f.east ? 15.25 : 7.75) });
+      else pass(PASS.fall, at, { ...rest, steps: PASS.falls, z: top + (f.east ? 23.25 : 7.75) });
     }
     if (t.ground === 'bridge') {
       const north = bridgeRunsNorth(g, x, y), at = { x: p.x, y: p.y - STEP };

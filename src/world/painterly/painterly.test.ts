@@ -132,6 +132,12 @@ test('land: flat ground first, faces where it drops, a river with its banks, a b
   expect(land.filter((s) => s.kind === 2)).toHaveLength(30);
 });
 
+test('falls: each piece knows its sides, its foot and how much falls above it', () => {
+  const g = newPainterly('T', 6).grid;
+  for (let y = 0; y < 6; y++) for (let x = 2; x < 4; x++) Object.assign(tileAt(g, x, y)!, { ground: 'water', water: true, h: y < 3 ? 2 : 0 });
+  expect(landOf(g).filter((s) => s.kind === 3).map((s) => [s.tile % 6, s.lo / 16, s.phase])).toEqual([[2, 0, 2 + 8 + 16], [2, 1, 2], [3, 0, 4 + 8 + 16], [3, 1, 4]]);
+});
+
 test('water: deep away from the banks, and one tile of it still runs on', () => {
   const g = newPainterly('T', 14).grid, wet = (x: number, y: number) => Object.assign(tileAt(g, x, y)!, { ground: 'water', water: true });
   for (let y = 0; y < 14; y++) for (let x = 0; x < 6; x++) wet(x, y);

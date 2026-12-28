@@ -62,7 +62,13 @@ export function* flowOf(g: IsoGrid): Slices<Uint8Array | undefined> {
     if (!brim && far[ends[ends.length - 1]] < POND) continue;
     yield* each(all, (k) => { if (lake[k] >= LAKE) river.push(k); });
   }
-  if (!river.length) return;
+  // Where falls land: how many steps from the north, and sixteen times those from the west.
+  const feet: [number, number][] = [];
+  yield* each(list, (k) => {
+    const over = (to: number, ok: boolean) => (ok && tiles[to].water ? Math.max(0, Math.min(15, tiles[to].h - tiles[k].h)) : 0), n = over(k - w, k >= w) + 16 * over(k - 1, k % w > 0);
+    if (n) feet.push([k, n]);
+  });
+  if (!river.length && !feet.length) return;
   // Down to where the way out is nearer. That goes in steps, so where the water round a tile lies in a clear line, it is that line.
   // Then it is evened out, so that bends are round.
   yield* each(river, (k) => {
@@ -86,7 +92,8 @@ export function* flowOf(g: IsoGrid): Slices<Uint8Array | undefined> {
   }
   // The shader smooths between tiles, so the bank has the same numbers as the water beside it.
   const out = new Uint8Array(w * h * 4).fill(128), sum = new Map<number, number[]>();
-  for (let k = 0; k < w * h; k++) out[4 * k + 2] = 0;
+  for (let k = 0; k < w * h; k++) out[4 * k + 2] = out[4 * k + 3] = 0;
+  for (const [k, n] of feet) out[4 * k + 3] = n;
   yield* each(river, (k) => {
     const fast = 255 * Math.min(1, (lake[k] - LAKE + 1) / 3), put = [dx[k], dy[k], fast];
     out.set([Math.round(128 + 127 * dx[k]), Math.round(128 + 127 * dy[k]), fast], 4 * k);

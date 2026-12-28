@@ -52,6 +52,11 @@ export function bridgeRunsNorth(grid: IsoGrid, x: number, y: number): boolean {
 export interface Fall { x: number; y: number; k?: number; east?: boolean } // k: the height level it lands on, 0 if unset
 
 /** Waterfalls: wherever water meets lower water to the south or east, one piece per height level. `box`: only from these tiles. */
+/** Whether water goes over the edge of a tile here, past step `k` of the cliff. */
+export function fallsAt(grid: IsoGrid, x: number, y: number, k: number, east: boolean): boolean {
+  const t = tileAt(grid, x, y), n = tileAt(grid, x + +east, y + +!east);
+  return !!t?.water && t.h > k && !!n && (!!n.water || n.ground === 'bridge') && n.h <= k;
+}
 export function findFalls(grid: IsoGrid, { x0, y0, x1, y1 } = { x0: 0, y0: 0, x1: grid.w, y1: grid.h }): Fall[] {
   const falls: Fall[] = [];
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {

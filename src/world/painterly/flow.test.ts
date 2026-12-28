@@ -31,3 +31,7 @@ it('a lake lies still and takes in the river, and so does a pond', () => {
   expect(flow(NONE, '...~~~~.....', '...~~~~.....', NONE)).toBeUndefined();
   expect(flow(NONE, NONE)).toBeUndefined();
 });
+it('knows where falls land, and how far down', () => {
+  const tiles = [3, 3, 1, 0].map((h) => ({ h, ground: 'water', water: true })), f = finish(flowOf({ w: 2, h: 2, tiles } as unknown as IsoGrid))!;
+  expect([3, 7, 11, 15].map((k) => f[k])).toEqual([0, 0, 2, 3 + 16 * 1]);
+});
