@@ -426,7 +426,7 @@ void main() {
     vec3 lit = opened(o) * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
     float ledge = floor(fract(kind) / ${MARK.toFixed(2)} + 0.5);
-    if (ledge > 0.5) lit = vHigh.y == vHigh.z ? atLedge(lit, at, z, ledge - 1.0) : lit * (ledge < 1.5 ? 1.12 : ledge < 2.5 ? 0.88 : ledge < 3.5 ? 0.74 : 0.66); // a slope is as bright as it is turned to the sky on the left: SLOPING in slabs.ts
+    if (ledge > 0.5) lit = vHigh.y == vHigh.z ? atLedge(lit, at, z, ledge - 1.0) : lit * mix(1.0, ledge < 1.5 ? 1.12 : ledge < 2.5 ? 0.88 : ledge < 3.5 ? 0.74 : 0.66, min(1.0, (vHigh.z - vHigh.y) / 16.0)); // a slope is as bright as it is turned to the sky on the left: SLOPING in slabs.ts
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     vec2 lamps = lampsBy(vec2(at.x, at.y + z));
     for (int i = 0; i < ${CELLS.most}; i++) {

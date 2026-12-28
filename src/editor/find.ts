@@ -9,7 +9,7 @@ import { CATALOGUE, homeOf, nameFor, nameIn, offered, placeables, toolOf, type C
 
 export type SettingsTab = 'sky' | 'weather' | 'sound' | 'size' | 'look' | 'plan' | 'fresh';
 /** Where the search leads. */
-export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; numbers?: true; special?: true; editor?: 'keys' | 'people' | 'mac' | 'news'; art?: true; share?: true; plan?: true; snap?: true; hear?: true }
+export interface Place { mode?: Mode; pull?: 'climb'; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; numbers?: true; special?: true; editor?: 'keys' | 'people' | 'mac' | 'news'; art?: true; share?: true; plan?: true; snap?: true; hear?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
 
 /** The general words for each kind, on top of its name. */
@@ -53,6 +53,7 @@ const LAND: Record<Look, readonly Ground[]> = { valley: ['grass', 'path', 'water
 const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly'][] = [
   ['Move something', 'select drag', { mode: 'select' }],
   ['Copy an area', 'paste stamp saved areas select', { mode: 'select' }],
+  ['Path that climbs', 'climb winding slope ramp hillside mountain trail bends up', { mode: 'height', pull: 'climb' }, 'painterly'],
   ['Raise or lower the land', 'height hill cliff pull level flat terrain', { mode: 'height' }],
   ['Random landscape', 'land terrain generate generator randomize randomise make automatic hills river lake forest valley mountains ideas world map new', { mode: 'random' }, 'painterly'],
   ['Trail through the forest', 'path road way route walk border wall edge limit thick dense trees land hidden secret gap', { mode: 'trail' }, 'painterly'],

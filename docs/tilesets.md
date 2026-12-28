@@ -42,6 +42,16 @@ Other sizes work too, within the limits in `readTileset`. These are the ones ask
 
 A steep slope takes one tile for each step up, like stairs. A gentle one takes two, and can also climb towards the viewer. The land under a long climb is raised for it, and is flat again when it is erased. One click of the eraser takes all of it.
 
+## A path that climbs
+
+Land, Height, Climb (`src/editor/climb.ts`), after Marcus' concept picture: a trail that winds up a hillside. The builder drags from low land to high land, or down. When the hand lets go, the land rises evenly along the way, as one step to undo.
+
+- **The line is laid on a grid** as wide as the path and one gentle slope. So a bend is always level, every stretch between two bends has room for a step, two stretches never touch, and the squad can always walk all of it. The trail that is painted on it cuts the corners, so it winds.
+- **Gentle slopes first.** Where the way is too short, stretches that climb up the screen get steep ones. If that is still not enough, a note by the pointer says how many steps there is room for, and nothing changes.
+- **The hillside** falls away beside it, so many tiles for each step down, with edges that run in and out. 0 makes a cliff. Land in front of the path is taken down where it would hide it. Higher land behind it stays, as a rock face.
+- **What was placed stays,** on level ground. Water, bridges, protected ground and buildings stop the path. Trees in its way go.
+- **It is land like any other** when it is made: pull it, paint it, plant on it. It is not kept as a path that can be opened again.
+
 ## How it is built
 
 | File | Job |
