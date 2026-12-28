@@ -18,6 +18,9 @@ export function roomOf(floor: readonly Solid[], solid: readonly Solid[], root: V
   return { floor: its, all, left: Math.min(...across), right: Math.max(...across) };
 }
 
+/** How much floor there is, in tiles. */
+export const sizeOf = ({ floor }: Room) => floor.reduce((all, line) => all + Math.abs(line.reduce((s, [x, y], i) => { const [u, v] = line[(i + 1) % line.length]; return s + x * v - u * y; }, 0)) / 2 / TILE ** 2, 0);
+
 /** The ground of a room along one upright line of the screen, from its far edge to its near one. `across`: x - y of that line. */
 export function reach({ all, left, right }: Room, across: number): { far: Pt; near: Pt } {
   const at = Math.max(left + 0.01, Math.min(right - 0.01, across)); // beside all of it: the end that is closest

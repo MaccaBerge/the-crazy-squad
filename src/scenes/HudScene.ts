@@ -9,6 +9,7 @@ import type { AbilityDef } from '../abilities/ability';
 import { tuning } from './LevelScene';
 import { lastDevice } from '../input/gamepad';
 import { uiScale } from '../view';
+import { sfx } from '../audio/sound';
 
 const GAP = 4;
 const MARGIN = 4;
@@ -133,7 +134,7 @@ export class HudScene extends Phaser.Scene {
    */
   private drawSlot(g: Phaser.GameObjects.Graphics, x: number, a: NonNullable<Party['abilities'][number]>) {
     const y = FRAME - SLOT, now = this.time.now;
-    if (a.ready && !this.wasReady) this.readyAt = now;
+    if (a.ready && !this.wasReady) (this.readyAt = now), sfx(this, 'ready');
     this.wasReady = a.ready;
     drawDigit(g, lastDevice.pad ? 'X' : 'E', x + SLOT / 2 - 1, -8); // the button on the device used last
     g.fillStyle(0x241520).fillRect(x, y, SLOT, SLOT);

@@ -136,5 +136,11 @@ function hunt() {
 }
 
 export const MUSIC = { valley, woods, night, snow, sneak, hunt };
+/** Five notes that can lie in any piece: src/audio/theme.ts says where, and brings them to its key. In E minor here. */
+function theme() {
+  const p = piece(60, 1, 8, 14), notes = 'E5:1 G5:.5 F#5:1.5 B4:3';
+  p.tune(0.1, notes, (f, d, at) => { p.put(flute(f, d + 0.1, p.rnd), at, 0.4, 0.2, 1, 0.01), p.put(bell(f * 2, 2, 0.1), at, 0.12, -0.2, 1.2, 0.01); });
+  return p.done(-22, 1.8, 3000);
+}
 /** `<piece>-tense` and `<piece>-fight`: faded in over a piece while the game is so (src/audio/mood.ts). */
-export const LAYERS = { 'woods-tense': woodsTense, 'woods-fight': woodsFight };
+export const LAYERS = { 'woods-tense': woodsTense, 'woods-fight': woodsFight, theme };
