@@ -159,7 +159,7 @@ Marcus, 2026-12-28: "add birds into the game, and bird sounds corresponding to b
 - **They warn of dogs.** As a dog or an ambush comes near (`hush` in `src/audio/mood.ts`, from 17 tiles; dogs see 9) they fall silent, one cries out, and they fly off away from it, not all at the same moment. They come back one by one when it is calm. In places with dogs all round there are therefore no birds.
 - **The squad** only makes a bird move to another place: from 2.6 tiles on the ground, 1.1 in a tree, and nearly twice that when running. Nobody cries out, so it can't be mistaken for a warning.
 - **Rain and storm** keep them away.
-- **The pictures** come from the art library: `bird-robin`, `bird-blackbird`, `bird-crow` and `bird-owl`, eight poses of one size side by side in the order of `POSE`. Until one is there, a little shape made by code stands in for it (`birdSheet.ts`, Marcus said yes to that on 2026-12-28). When all four are there, the shapes can go.
+- **The pictures** come from the art library: `bird-robin`, `bird-blackbird`, `bird-crow` and `bird-owl`, eight poses of one size side by side in the order of `POSE`. Marcus made them with ChatGPT on 2026-12-28. A new drawing with the same id takes over by itself.
 - **Not built:** birds in the editor's own view, the older looks, a setting for how many, their reflection in water, and birds on water.
 - **Cost,** headless, no graphics card, walking for 8 s with 7 birds on average: at most 0.1 ms in 95 of 100 frames and 1.4 ms at worst, the same at 40 × 40 and 512 × 512 (143,000 things). Not measured on a Mac.
 

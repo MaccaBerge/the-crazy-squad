@@ -1,10 +1,9 @@
 import { expect, test } from 'vitest';
 import { TILE } from '../constants';
 import { project } from '../iso';
-import { shelve, SQUAD_64 } from './pack';
-import { readCard } from '../../library/card';
-import { hasArt, paintBirds } from './birdSheet';
-import { Birds, topsOf, type Around, type Call } from './birds';
+import { flora } from './pack';
+import { BIRD_CELL } from './birdSheet';
+import { BIRD_KINDS, birdArt, Birds, POSES, topsOf, type Around, type Call } from './birds';
 
 const seeded = (n = 7) => () => (n = (n * 16807) % 2147483647) / 2147483647;
 const at = (x: number, y: number) => ({ x: x * TILE, y: y * TILE });
@@ -76,12 +75,6 @@ test('they sit on top of a picture, not on its edges or low down', () => {
   for (const p of tops) expect([p.x < 0, p.y]).toEqual([true, -34]);
 });
 
-test('shapes stand in for a bird until its eight poses are in the art library, in Squad 64 colours', () => {
-  const used = new Set<string>(), drawn: unknown[][] = [], ctx = { set fillStyle(c: string) { used.add(c); }, fillRect() {}, drawImage: (...a: unknown[]) => drawn.push(a) } as never;
-  paintBirds(ctx, () => undefined);
-  for (const c of used) expect(SQUAD_64).toContain(c);
-  shelve(readCard({ format: 1, id: 'bird-crow', name: 'Crow', group: 'prop', frame: [32, 32], frames: 8, speed: 6, foot: [15, 23], blocks: [0, 0] }).card!);
-  expect([hasArt('crow'), hasArt('robin')]).toEqual([true, false]);
-  paintBirds(ctx, (k) => k as never);
-  expect(drawn.map((d) => d[0])).toEqual(Array(8).fill('crow'));
+test('every bird has its eight poses in the art library, and they fit on the sheet', () => {
+  for (const k of BIRD_KINDS) { const { card, w, h, anchor } = flora(birdArt(k)); expect([k, card?.frames, w, h, ...anchor]).toEqual([k, POSES, BIRD_CELL.w, BIRD_CELL.h, ...BIRD_CELL.foot]); }
 });

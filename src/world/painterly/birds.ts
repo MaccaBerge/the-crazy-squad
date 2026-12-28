@@ -19,7 +19,7 @@ export const BIRDS = {
 } as const satisfies Record<string, Way>;
 export type BirdKind = keyof typeof BIRDS;
 export const BIRD_KINDS = Object.keys(BIRDS) as BirdKind[];
-/** Its pictures, once they are in the art library: eight side by side, in the order of `POSE`. */
+/** Its pictures in the art library: eight side by side, in the order of `POSE`. */
 export const birdArt = (k: BirdKind): LibId => `lib:bird-${k}`;
 export const POSE = { sits: 0, looks: 1, sings: 2, pecks: 3, flies: 4 } as const, POSES = 8;
 

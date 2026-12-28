@@ -62,7 +62,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** the lamps, if the shader looks at ground further from a spot than its own cell: `lampMap.ts` must then put the lamps in those cells too, as it does for the smear on water (`SMEAR`).
 - **Hits:** the game's colours, if `setLand` in `stage.ts` touches WebGL: the game calls it where WebGL is still Phaser's. `look` does the uploading.
 - **Hits:** every `kind` test in `glsl.ts`, if a kind gets another fraction: near a hidden edge `kind` carries one (`MARK` in `ledges.ts`).
-- **Hits:** the birds, if the art library's `bird-` assets get another number or order of poses: with any other number than eight the stand-in shapes come back.
+- **Hits:** the birds, if the art library's `bird-` assets get another number or order of poses, or are taken out.
 - **Does not hit:** Valley, Summer and the first Twilight look.
 - **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
 - **Hits:** the squad and dogs in only one of editor and game, if `standing` in `glsl.ts` changes without `tintOn` in `moment.ts`.
