@@ -198,7 +198,7 @@ export function moveFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Fe
   return p;
 }
 
-const rotated = (v: Vec, deg: number): Vec => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }; };
+export const rotated = (v: Vec, deg: number): Vec => { const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return { x: v.x * c - v.y * s, y: v.x * s + v.y * c }; };
 /** How far beside an edge someone may walk into it and still be helped round it, in px. */
 const ROUND = 6;
 /** Which way to go when something is dead ahead, with how much of the speed, or nothing: then you stand still. */

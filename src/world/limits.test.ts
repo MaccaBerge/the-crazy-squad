@@ -5,7 +5,7 @@ import { landAt, LevelDoc } from '../editor/document';
 import { TILE } from './constants';
 import { glideFeet, moveFeet } from './iso';
 import { newPainterly, readLevel, toIsoLevel, writeLevel, type Level } from './levelFile';
-import { Limits, readLimits, type Limit } from './limits';
+import { Limits, readLimits, steer, type Limit } from './limits';
 import { surveyWay } from './way';
 
 const box = (x0: number, y0: number, x1: number, y1: number) => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => ({ x: x * TILE, y: y * TILE }));
@@ -85,4 +85,15 @@ test('Play in the middle of one starts beside it, unless the level itself starts
   const inIt = (c: { x: number; y: number }, x0: number, x1: number) => c.x >= x0 && c.x < x1;
   expect(inIt(nearestStand(level({ at: box(10, 0, 14, 16), says: '' }), { x: 12, y: 8 }), 10, 14)).toBe(false);
   expect(nearestStand(level({ at: box(4, 0, 14, 16), says: '' }), { x: 12, y: 8 })).toEqual({ x: 12, y: 8 });
+});
+
+test('sent into one they stop before it, nearly beside it they walk on along it, and away from it nothing changes', () => {
+  const limits = new Limits([{ at: box(10, 0, 16, 16), says: '' }], 16, 16), p = { x: 10 * TILE - 2, y: 8 * TILE }, to = (deg: number) => ({ x: Math.cos((deg * Math.PI) / 180), y: Math.sin((deg * Math.PI) / 180) });
+  for (const deg of [0, 30, 45, -45]) expect(steer(limits, p, to(deg), 3)).toEqual({ limit: expect.anything() });
+  const along = steer(limits, p, to(70), 6)!.go!;
+  expect(p.x + along.x * 6).toBeLessThanOrEqual(10 * TILE);
+  expect(along.y).toBeGreaterThan(0.9);
+  for (const deg of [90, 180, -90]) expect(steer(limits, p, to(deg), 6)).toBeUndefined();
+  expect(steer(limits, p, { x: 0, y: 0 }, 6)).toBeUndefined();
+  expect(steer(limits, { x: 8 * TILE, y: 8 * TILE }, to(0), 6)).toBeUndefined();
 });

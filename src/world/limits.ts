@@ -3,6 +3,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from './constants';
+import { rotated } from './iso';
 import { LINE, SPEAKERS } from './story';
 
 export interface Limit {
@@ -61,6 +62,20 @@ export class Limits {
     for (const { limit, b, in: has } of this.all) if (to.x >= b.x0 && to.x <= b.x1 && to.y >= b.y0 && to.y <= b.y1 && has(to) && !has(from)) return limit;
   }
 }
+/** How far someone turns by themselves to walk on beside an area, in degrees. Less than the 45 between a box's edge and a key straight up. */
+const TURNS = 35;
+/**
+ * Where someone goes who wants to go `move`, so that they stop before an area as if they chose to, and never walk against it.
+ * Undefined: just there. `go` is the way beside the area when they were nearly going that way already, and nothing when they
+ * have to stop. `ahead`: how far off, in px, they see to it.
+ */
+export function steer(limits: Limits, p: Vec, move: Vec, ahead: number): { limit: Limit; go?: Vec } | undefined {
+  const len = Math.hypot(move.x, move.y), meets = (v: Vec, far: number) => limits.into(p, { x: p.x + (v.x / len) * far, y: p.y + (v.y / len) * far }), limit = len ? meets(move, ahead) : undefined;
+  if (!limit) return;
+  for (let a = 5; a <= TURNS; a += 5) for (const s of [a, -a]) { const go = rotated(move, s); if (!meets(go, ahead) && !meets(go, 5 * ahead)) return { limit, go }; } // seen from further off it goes along the edge, not just less steeply into it
+  return { limit };
+}
+
 /** The tiles nobody gets to the middle of. An area that the squad starts in keeps it from nothing at first, so it is left out. */
 export function limitedTiles(limits: readonly Limit[], w: number, h: number, start?: { x: number; y: number }): number[] {
   const mid = (n: number) => (n + 0.5) * TILE, out: number[] = [];

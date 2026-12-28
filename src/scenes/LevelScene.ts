@@ -14,7 +14,7 @@ import { chosenLevel } from '../world/chosenLevel';
 import { isPainterly, useLook } from '../world/look';
 import { denseView } from '../view';
 import { isoTestLevel, type IsoLevel } from '../world/isoTestLevel';
-import { Limits, type Limit } from '../world/limits';
+import { Limits, steer, type Limit } from '../world/limits';
 import { alignCrossing, fitsFeet, glideFeet, moveFeet, screenToWorldDir, stairPace, surfaceZ, worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
@@ -269,6 +269,7 @@ export class LevelScene extends Phaser.Scene {
   private queue: number[] = []; // scenes about to play, by id
   private speech?: SpeechBox;
   private limits?: Limits; // no-go areas
+  private halted = false; // standing before one that they were sent into
   private warned?: { by: Limit; box: SpeechBox; left: number }; // what is said at the edge of one, and for how many ms more
   private title?: () => void; // takes the cutscene title off the screen
   private runner?: Runner; // the cutscene playing, if any (cutscene blueprint §3)
@@ -365,6 +366,7 @@ export class LevelScene extends Phaser.Scene {
     this.nextGleam = 0;
     this.queue = [];
     this.going = undefined;
+    this.halted = false;
     this.speech = this.title = this.warned = undefined; // they went with the HUD
     this.deflectT = 0;
     this.charge = 0;
@@ -755,8 +757,6 @@ export class LevelScene extends Phaser.Scene {
     // Walking only: a lunge, a dash or a knockback keeps its reach in the world.
     if (dog ? dog.walking : walks) pace = stairPace(view.grid, from, delta, { x: p.x - from.x, y: p.y - from.y });
     if (pace < 1) p = move(view.grid, from, delta.x * pace, delta.y * pace, body, view.trunks, limits);
-    const no = walks && !this.runner && limits?.into(from, { x: from.x + delta.x, y: from.y + delta.y });
-    if (no) this.warn(no);
     // The next input step can push into a wall again. Animate only the distance
     // actually covered, including sliding along the wall or into a stair lane.
     // On stairs it counts as on the ground, so the legs and the camera don't slow down.
@@ -769,7 +769,7 @@ export class LevelScene extends Phaser.Scene {
     b.updateCenter();
   }
 
-  /** Someone walks into the edge of a no-go area. What is said there stays while they do, and long enough to be read after. */
+  /** Someone is sent into a no-go area. What is said there stays while they are, and long enough to be read after. */
   private warn(by: Limit) {
     if (!by.says.trim()) return;
     if (this.warned?.by !== by) this.warned?.box.destroy(), (this.warned = { by, box: new SpeechBox(this.scene.get('hud'), by.who ?? this.party.active.id, by.says, true), left: 0 });
@@ -946,7 +946,13 @@ export class LevelScene extends Phaser.Scene {
     if (this.minigun) p.maxSpeed *= MINIGUN.walk;
     // Exhausted (bar just ran dry): walk slower. Animation speed still compares to the normal walk, so the legs look heavy.
     p.maxSpeed *= this.party.stamina[this.party.activeIndex].speedFactor;
-    const v = stepVelocity(s.body.velocity, intent.move, dt, p);
+    // Before a no-go area they slow down and stand, looking at it, or walk on beside it. Whoever stands there needs a clear way to set off again, so they don't creep.
+    const { velocity: had } = s.body, len = Math.hypot(intent.move.x, intent.move.y), on = len ? Math.max(0, (had.x * intent.move.x + had.y * intent.move.y) / len) : 0;
+    const by = this.limits && steer(this.limits, this.playerFeet, intent.move, on ** 2 / (2 * p.decel) + (this.halted ? 8 : 3));
+    this.halted = !!by && !by.go;
+    if (by?.go) intent = { ...intent, move: by.go };
+    else if (by) this.warn(by.limit);
+    const v = stepVelocity(had, this.halted ? { x: 0, y: 0 } : intent.move, dt, p);
     // Swinging, nothing carries over from the aim pull or the lunge: you creep at most (else a lunge slid on into recovery).
     const fast = Math.hypot(v.x, v.y);
     if (this.swing && fast > p.maxSpeed) (v.x *= p.maxSpeed / fast), (v.y *= p.maxSpeed / fast);
