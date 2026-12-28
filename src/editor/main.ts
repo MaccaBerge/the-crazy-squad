@@ -42,6 +42,7 @@ import { bareSteps, enough, IDEAS, ideaSteps, landAct, landCells, landFor, landH
 import { LimitTool } from './limitTool';
 import type { Trail } from '../world/trails';
 import { trailSteps } from './trail';
+import { cantClimb, climbAct, DEFAULT_CLIMB, layClimb, lookRound, wayAlong, type ClimbWay, type Standing } from './climb';
 import { drawn as trailDrawn, letTrailGo, startTrail, strokeBack, trailAct, trailDab, trailHint, trailOn, trailPress } from './trailTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
 import { flora, headOf, isFlora, isSolidFlora, looksOf } from '../world/painterly/pack';
@@ -140,7 +141,7 @@ function run(art: Art) {
   const { ids } = saved.tidy, folders = new FolderShelf(saved.tidy.folders), idOf = (i: number) => tags[i]?.id ?? ids[i], tidy = () => ({ ids: levels.map((_, i) => idOf(i)), folders: folders.kept });
   let open = saved.open, skipped = store.skipped.length ? `${store.skipped.map((n) => `“${n}”`).join(', ')} could not be opened. Nothing is lost: a backup is in the level menu, under “Could not be opened”.` : ''; // until it is read
   const doc = new LevelDoc(levels[open], edited, refused);
-  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, brush: newBrush(1), eraser: startEraser(), pull: true, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), trail: startTrail(), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, brush: newBrush(1), eraser: startEraser(), pull: true, climb: { ...DEFAULT_CLIMB }, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), trail: startTrail(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -870,6 +871,7 @@ function run(art: Art) {
     if (nature()) natural(origin);
     if (random() && o.land.cells.size && shown === doc.level) region(origin, 'land', o.land.cells, '#ffffffd0', '#ffffff14', 1.5);
     if (trailing() && doc.level.trails) { const at = hover && !drag && !trailDrawn(o.trail) ? trailOn(doc.level, reach(hover)) : undefined; for (const t of doc.level.trails) if (t.id !== o.trail.open?.id) madeTrail(origin, t, t === at); }
+    if (drag?.kind === 'climb' && drag.on.size) region(origin, 'climb', drag.on, drag.no ? '#ff8f6b' : '#ffffffd0', drag.no ? '#ff8f6b30' : '#ffffff24', 1.5);
     if (trailing()) for (const [on, colour, fill] of [[o.trail.line, '#ffffffd0', '#ffffff14'], [o.trail.gaps, '#ffd75e', '#ffd75e24']] as const) if (on.size) region(origin, `trail ${colour}`, on, colour, fill, 1.5);
     if (tried('edge')) limits.draw(origin);
     if (sizer.isOpen) sizer.draw(origin, touching ? undefined : mouse);
@@ -1152,6 +1154,7 @@ function run(art: Art) {
     | { kind: 'pan'; last: Vec; /** Pressed beside the level: let go here again, it was a click. */ from?: Vec }
     | { kind: 'paint' | 'place' | 'erase'; last: Vec }
     | { kind: 'pull'; cells: Cell[]; from: number[]; y: number; steps: number; moved: boolean; lower: boolean }
+    | { kind: 'climb'; last: Vec; cells: Cell[]; way?: ClimbWay; no?: string; /** its tiles, for the outline */ on: Set<number>; stands: Standing }
     | { kind: 'move'; thing: Thing; start: Vec; moved: boolean; grab?: Vec }
     | { kind: 'area'; from: Cell }
     | { kind: 'band'; from: Vec; to: Vec; at: Vec; far: boolean; before: Thing[] } // the square, in px of the level
@@ -1588,6 +1591,7 @@ function run(art: Art) {
     if (o.mode === 'plants' && !planter() && !nature()) return void (drag = { kind: 'pan', last: at });
     if (picked) (picked = undefined), refresh();
     const b = hand();
+    if (climbing()) return (drag = { kind: 'climb', last: at, cells: [], on: new Set(), stands: { small: new Set(), big: new Set() } }), climbOn([h]);
     if (b && o.mode === 'height' && o.pull === true) return takeHold(h, e.clientY);
     if (b) {
       if (trailing()) { const t = trailDrawn(o.trail) ? trailOn(doc.level, reach(h)) : undefined; if (t && t.id !== o.trail.open?.id) finishWork(); } // on to another trail
@@ -1600,6 +1604,15 @@ function run(art: Art) {
     doc.begin();
     if (!placing()) return (drag = { kind: 'erase', last: at }), erase([spotAt(h)]);
     (drag = { kind: 'place', last: at }), put(h), doc.touch();
+  }
+  const climbing = () => o.mode === 'height' && o.pull === 'climb' && painterly();
+  /** A path that climbs goes on over these tiles. The land changes when the hand lets go. */
+  function climbOn(over: readonly Cell[]) {
+    if (drag?.kind !== 'climb') return;
+    const { cells } = drag, was = cells.length;
+    for (const { x, y } of over) if (cells.at(-1)?.x !== x || cells.at(-1)?.y !== y) cells.push({ x, y });
+    if (cells.length === was) return;
+    lookRound(doc.level, cells.slice(Math.max(0, was - 1)), o.climb, among, drag.stands), drag.way = wayAlong(doc.level, cells, o.climb, drag.stands), drag.no = cantClimb(doc.level, drag.way, drag.stands), drag.on = new Set(drag.way?.tiles.keys());
   }
   /** Takes hold of the land here, to drag it up or down. `lower`: a click takes a step away. */
   function takeHold(h: Hover, y: number, lower = false) {
@@ -1644,11 +1657,13 @@ function run(art: Art) {
       }
       if (drag.kind === 'erase') erase(over.map(spotAt));
       if (drag.kind === 'paint' && over.length) sweeps(over);
+      if (drag.kind === 'climb') climbOn(over);
       drag.last = at;
     }
   }
   function release() {
     if (drag?.kind === 'size' && !drag.moved && o.mode === 'height' && o.pull === true && hover) takeHold(hover, 0, true); // Shift and a click lowers it
+    if (drag?.kind === 'climb' && drag.way && !drag.no && drag.cells.length > 1) { const { way } = drag; doc.begin(), doc.touch(layClimb(doc.level, way, o.climb, among)); }
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
     const placed = drag?.kind === 'turn' || (drag?.kind === 'move' && !!drag.grab); // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
@@ -1799,8 +1814,8 @@ function run(art: Art) {
     const s = o.copying.stamp, a = o.mode === 'select' && drag?.kind !== 'pan' ? (s ? !drag && spot() : drag && o.copying.area) : undefined, stuck = s && a ? cantStamp(doc.level, s, a, o.copying.ground) : '';
     const stop = over && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
     const size = mouse && resizing() && (drag ? drag.kind === 'size' : centred) ? sizeText(placeOf(brushNow()!.size)) : '';
-    const jam = drag?.kind === 'group' ? drag.why : undefined, sizes = sizer.chip();
-    const text = sizes ? sizes.text : outlining() ? outlining()!.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
+    const jam = drag?.kind === 'group' ? drag.why : drag?.kind === 'climb' && drag.cells.length > 1 ? drag.no : undefined, up = drag?.kind === 'climb' && drag.way ? (drag.way.need ? `Climbs ${drag.way.need} ${drag.way.need === 1 ? 'step' : 'steps'}` : 'Level all the way') : '', sizes = sizer.chip();
+    const text = sizes ? sizes.text : outlining() ? outlining()!.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || up || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
     c.hidden = !text;
     c.className = no || jam || stuck || sizes?.no ? 'no' : '';
     c.textContent = text || '';
@@ -1882,7 +1897,8 @@ function run(art: Art) {
     if (what === 'ground') (o.ground = v as Options['ground']), (o.piece = v === 'path' ? 15 : 0);
     if (what === 'piece') o.piece = +v;
     if (what === 'auto') o.auto = !o.auto;
-    if (what === 'pull') (o.pull = v === 'wall' ? v : v === 'true');
+    if (what === 'pull') (o.pull = v === 'wall' || v === 'climb' ? v : v === 'true');
+    climbAct(o.climb, what, v);
     if (what === 'cliff') o.cliff = v || undefined;
     if (what === 'stairs') o.stairs = v || undefined;
     if (what === 'thing') { if (carried) return; const again = o.armed && o.thing === v; (o.thing = v as Options['thing']), (picked = undefined), takeUp(!again); }
@@ -2019,6 +2035,7 @@ function run(art: Art) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
     const inside = indoors();
     let plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : rounding() ? roundHint(rounds.way, rounds.drawing) : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : limiting() ? limitHint(limits.drawing, limits.picked, keys.first('remove')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
+    if (climbing() && !picked) plain = 'Drag from low land to high land|Bends make room for more steps|Esc cancels';
     if (resizing() && o.mode !== 'erase' && plain.split('|').length < 3) plain += '|⇧ drag up or down changes the size';
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : edging() ? 'Pull an edge or a corner. The middle slides the frame|⌥ both sides|⇧ same both ways|Esc cancels' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
@@ -2591,6 +2608,7 @@ function run(art: Art) {
     if (to.settings) return (o.settings = to.settings), openSide('level');
     if (to.thing) return inHand(to.thing);
     if (to.ground) (o.ground = to.ground), (o.piece = to.ground === 'path' ? 15 : 0);
+    if (to.mode === 'height') o.pull = to.pull ?? true;
     if (to.tab) setTab(to.tab); else setMode(to.mode!);
     document.body.classList.remove('folded');
   }

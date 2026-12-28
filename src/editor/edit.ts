@@ -86,7 +86,7 @@ export function handPiece(ground: Ground, pick: number): Piece {
 }
 
 /** What stays on a tile when the terrain under it changes: dirt on its corner, and snow. */
-const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}), ...(t.wall ? { wall: t.wall } : {}) });
+export const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}), ...(t.wall ? { wall: t.wall } : {}) });
 
 const plainGround = (t: IsoTile) => ({ ...makeTile(t.h, '.')!, ...lying(t) });
 /** Stairs and slopes that no longer lead up turn back into the ground they stood on, and so do those that led to them. `cells`: where something changed, or everywhere. */

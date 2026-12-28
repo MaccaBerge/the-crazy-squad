@@ -17,6 +17,7 @@ import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, isClimb, ONLY_ONE, type Climb, type Ground, type Placeable } from './edit';
 import { brushOf, brushRow } from './brushPanel';
+import { climbPanel, type ClimbLook } from './climb';
 import type { Brush } from './brushSize';
 import type { SettingsTab } from './find';
 import type { FreshId } from './fresh';
@@ -65,7 +66,8 @@ export interface Options {
   eraser: Eraser; // how wide the eraser is, and what it takes
   rubbed?: () => What; // what there is for it to take
   limits?: () => LimitsShown; // the no-go areas
-  pull: boolean | 'wall'; // Land: pull heights, level them out, or choose what the cliffs look like
+  pull: boolean | 'wall' | 'climb'; // Land: pull heights, level them out, choose what the cliffs look like, or draw a path that climbs
+  climb: ClimbLook; // what that one is like
   cliff?: string; // which tileset that is. Unset: the first cliff there was
   stairs?: string; // and which one stairs are built with
   thing: Placeable;
@@ -181,7 +183,7 @@ export class Panel {
   }
 
   private height(o: Options, l: Level) {
-    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out'], ...(l.look === 'painterly' && tilesets('wall').length ? [['wall', 'Cliffs'] as [unknown, string]] : [])])}${o.pull === 'wall' ? this.styles('cliff', 'wall', 'Rock', o.cliff) : ''}<p>${o.pull === 'wall' ? 'Paint the land that is to have these cliffs. They show where it is higher than what is in front of it.' : o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
+    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out'], ...((l.look === 'painterly' ? [['climb', 'Climb'], ...(tilesets('wall').length ? [['wall', 'Cliffs']] : [])] : []) as [unknown, string][])])}${o.pull === 'wall' ? this.styles('cliff', 'wall', 'Rock', o.cliff) : ''}<p>${o.pull === 'wall' ? 'Paint the land that is to have these cliffs. They show where it is higher than what is in front of it.' : o.pull === 'climb' ? 'Drag from low land to high land, with bends if you like. The land rises along the way, so the squad can walk up without stairs.' : o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${o.pull === 'climb' ? climbPanel(o.climb) : this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
   }
 
   private nature(o: Options, l: Level) {
