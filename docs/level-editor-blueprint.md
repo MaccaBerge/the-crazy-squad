@@ -338,7 +338,7 @@ The first piece of the sound director Marcus asked for on 2026-12-28. It only re
 
 - **The wood warns you.** Birds and crickets fall silent when a dog comes within 17 tiles (dogs see 9), or 12 from where a group will come in. They come back slowly.
 - **An ambush is told by the silence alone.** The music doesn't change until the dogs are there.
-- **The same piece gains layers.** `woods` has a `-tense` layer for dogs that are near and a `-fight` layer for a fight. They have its beat and a length that comes round with it, and play all the time without being heard, so they can fade in at any moment. The fight goes on for 3 seconds after the last dog lost you. A piece without layers plays as before.
+- **The same piece gains layers.** Each of the six has a `-tense` layer for dogs that are near and a `-fight` layer for a fight. They have its beat and a length that comes round with it, and play all the time without being heard, so they can fade in at any moment. The fight goes on for 3 seconds after the last dog lost you.
 - **Steps** are heard on the frame where a foot comes down, by the ground under it (`src/audio/steps.ts`).
 - **From afar a sound is dull**, and clear close by. So are wind, rain and birds heard from inside a building.
 - **Nothing sounds the same twice in a row:** an effect has several takes, each a little higher or lower.
@@ -348,7 +348,8 @@ The first piece of the sound director Marcus asked for on 2026-12-28. It only re
 - **Dogs have paws you can hear**, as long as they are in the picture.
 - **A hidden theme:** five notes that lie in the music now and then in calm moments, after 50 seconds and then every two to three minutes, in the key of the piece and on a bar where they fit (`src/audio/theme.ts`). `hunt` has none.
 - **Swapping a sound:** put a file named after the effect in `src/audio/sounds/` and it goes before ours.
-- **Not built yet:** layers for the other five pieces, a level's own say over the theme and the echo, themes for others in the story.
+- **Nothing crackles.** With everything at once the loudest peaks are held back, last of all, so a full fight can't go over the top (`limit` in `src/audio/sound.ts`).
+- **Not built yet:** a level's own say over the theme and the echo, themes for others in the story.
 
 ## Several things at once
 

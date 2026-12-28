@@ -25,6 +25,7 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 - `Ambience`: one loop of each kind, its volume and side set every frame: `src/audio/ambience.ts`
 - `Mood`: from where the dogs are to how quiet the animals go and which music layers play, without Phaser: `src/audio/mood.ts`, fed by `src/scenes/LevelScene.ts#feel`
 - `mixSound`, once a frame from `feel`: the layers `<piece>-tense` and `<piece>-fight`, the room made for what matters (`FIRST`), the duller music in slow-mo and the echo. `restSound` lets it all go when the level pauses or ends: `src/audio/sound.ts`. Music uses Web Audio directly, to keep the layers in time
+- `limit`, the last thing before the speakers, holds back the peaks: `src/audio/sound.ts`
 - `roomLeft`, how loud nature may be beside something important: `src/audio/sound.ts`, used in `src/audio/ambience.ts`
 - how much it echoes: `hall`, the floor of what the squad stands in: `src/world/painterlyView.ts#hall`, `src/world/isoView.ts#hall`
 - `Whisper` and `FITS`, when the hidden theme comes and on which bars it fits, without Phaser: `src/audio/theme.ts`
@@ -45,6 +46,7 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 - **Hits:** renaming an effect breaks the files named after it, and `sound.test.ts` fails on any file with an unknown name.
 - **Hits:** `DOWN` in `steps.ts` knows the walk has 6 frames and the run 8. Art with other counts has silent steps until it is told.
 - **Hits:** new chords, bars or tempo in a piece move the places in `FITS` (`theme.ts`).
+- **Hits:** the chords of a piece are in `SONG` (`art/sounds/music.mjs`) and its layers are made from them: build both again.
 - **Hits:** a layer must be as long as its piece, or go into it a whole number of times.
 - **Does not hit:** anything when a file is missing: that sound is just silent.
 
