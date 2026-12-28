@@ -328,8 +328,20 @@ Three pieces, and the cat treats. Pick one and click, or drag to make a path lon
 - **The nearest of a kind is the one you hear**, so ten campfires are not ten times as loud.
 - **A level has one piece of music, or none.** It starts with none.
 - **Listen plays a piece or a sound while building.** In Play they are chosen with "Light, weather and sound".
-- **All of it is our own**, written and made by the scripts in `art/sounds/`, so there is no licence to follow. A better recording can replace a file of the same name.
+- **Music and nature are our own**, written and made by the scripts in `art/sounds/`. Steps, blows and barks start from free recordings (CC0), listed in `src/audio/sounds/CREDITS.md`. A better recording can replace a file of the same name.
 - Volumes follow Music and Sound effects in Settings. While the game is paused, nature is quieter.
+
+### Sound that follows the game
+
+The first piece of the sound director Marcus asked for on 2026-12-28. It only reads the game (`src/audio/mood.ts`), so nothing in it can change a fight.
+
+- **The wood warns you.** Birds and crickets fall silent when a dog comes within 17 tiles (dogs see 9), or 12 from where a group will come in. They come back slowly.
+- **An ambush is told by the silence alone.** The music doesn't change until the dogs are there.
+- **The same piece gains layers.** `woods` has a `-tense` layer for dogs that are near and a `-fight` layer for a fight. They have its beat and a length that comes round with it, and play all the time without being heard, so they can fade in at any moment. The fight goes on for 3 seconds after the last dog lost you. A piece without layers plays as before.
+- **Steps** are heard on the frame where a foot comes down, by the ground under it (`src/audio/steps.ts`).
+- **From afar a sound is dull**, and clear close by. So are wind, rain and birds heard from inside a building.
+- **Nothing sounds the same twice in a row:** an effect has several takes, each a little higher or lower.
+- **Not built yet:** echo in caves, dogs' own steps, sounds that make room for the important ones, themes for people in the story, and sounds for the other effects in `SFX`.
 
 ## Several things at once
 

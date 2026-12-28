@@ -35,15 +35,45 @@ function valley() {
   pick(64, 'D5:1 F#5:1 B5:2  A5:.5 B5:.5 A5:1 D5:2  F#5:1 E5:1 D5:1 A4:1  C#5:1 E5:3  D5:1 F#5:1 B5:2  A5:1 G5:1 D5:2  G5:1 F#5:1 E5:1 B4:1  C#5:1 E5:1 A5:2');
   return p.done(-20);
 }
+const WOODS = 'Em9 Em9 Am9 Em9 Cmaj Am9 Em9 Em9  Em9 D6 Cmaj Em9 Am9 D6 Em9 Em9  Cmaj G Am9 Em9 Cmaj D6 Em9 Em9';
 /** Under old trees: a low bed, a thumb piano, and something far off. */
 function woods() {
-  const p = piece(66, 4, 24, 2), chords = 'Em9 Em9 Am9 Em9 Cmaj Am9 Em9 Em9  Em9 D6 Cmaj Em9 Am9 D6 Em9 Em9  Cmaj G Am9 Em9 Cmaj D6 Em9 Em9'.split(/\s+/);
+  const p = piece(66, 4, 24, 2), chords = WOODS.split(/\s+/);
   chords.forEach((name, bar) => { for (const f of chord(name)) p.put(pad(f, 5 * p.beat, 0.9), bar * 4, 0.24, bar % 2 ? 0.3 : -0.3, 0.5); if (bar % 2 === 0) p.put(drum(48, 1.4, p.rnd, 0.08), bar * 4, 0.42, 0, 0.6); });
   const walk = (from, notes) => p.tune(from, notes, (f, d, at) => p.put(kalimba(f, 1.8), at, 0.5, Math.sin(at) * 0.5, 0.7));
   const first = 'E4:.5 B4:.5 G4:1 F#4:.5 E4:1.5  -:2 D4:.5 E4:1.5  A4:.5 E5:.5 B4:1 G4:2  -:4', second = 'G4:.5 B4:.5 E5:1 D5:.5 B4:1.5  -:1 A4:.5 G4:.5 E4:2  F#4:.5 G4:.5 B4:1 F#4:2  -:4';
   walk(0, first), walk(16, second), walk(48, second), walk(64, first), walk(80, 'E5:1 D5:.5 B4:.5 G4:2  A4:1 F#4:1 D4:2  E4:4  -:4');
   p.tune(32, 'B4:3 A4:1  F#4:4  G4:2 E4:2  B3:4  -:32  E5:3 D5:1  B4:4', (f, d, at) => p.put(flute(f, d, p.rnd), at, 0.2, -0.4, 1.2, 0.03));
   return p.done(-21, 1.7, 2600);
+}
+// What lies over `woods` when it matters: the same beat, and a length that comes round with it, so they can start at any moment.
+/** Dogs are near and don't know yet: a heart, a low string that trembles. On E and B, which fit under every chord there. */
+function woodsTense() {
+  const p = piece(66, 4, 8, 12);
+  for (let bar = 0; bar < 8; bar++) {
+    const at = bar * 4;
+    for (const b of [0, 2]) p.put(drum(46, 0.5, p.rnd, 0.06), at + b, 0.8, 0, 0.3, 0.004), p.put(drum(42, 0.45, p.rnd, 0.04), at + b + 0.4, 0.5, 0, 0.3, 0.004);
+    for (let i = 0; i < 32; i++) p.put(pluck(hz(bar % 4 === 3 ? 'B2' : 'E3'), 0.35, p.rnd, 0.85, 0.3), at + i / 8, 0.16 + 0.12 * Math.sin((Math.PI * i) / 32), i % 2 ? 0.45 : -0.45, 0.4, 0.006);
+    p.put(pad(hz('E2'), 5 * p.beat, 0.6), at, 0.3, 0, 0.4);
+    if (bar % 2) p.put(pad(hz(bar % 4 === 3 ? 'B4' : 'E5'), 4 * p.beat, 1.2), at, 0.1, 0.4, 1.2);
+    for (const b of [1, 3]) p.put(tick(4200, 0.05, p.rnd), at + b, 0.1, -0.5, 0.5);
+  }
+  return p.done(-26, 1.5, 2600);
+}
+/** The fight: drums and strings at twice the pace, along the chords of `woods`. */
+function woodsFight() {
+  const p = piece(66, 4, 24, 13), chords = WOODS.split(/\s+/);
+  chords.forEach((name, bar) => {
+    const c = chord(name), at = bar * 4, low = c[0] * (c[0] < 45 ? 2 : 1) / (c[0] > 125 ? 2 : 1);
+    for (let i = 0; i < 16; i++) p.put(pluck(c[[0, 1, 2, 1, 3, 1, 2, 1][i % 8]], 0.5, p.rnd, 0.35, 0.3), at + i / 4, i % 4 ? 0.42 : 0.7, i % 2 ? 0.35 : -0.35, 0.2, 0.004);
+    for (const b of [0, 0.75, 1.25, 2, 2.75]) p.put(drum(56, 0.45, p.rnd, 0.35), at + b, b % 2 ? 0.6 : 0.95, 0, 0.18, 0.003);
+    for (const b of [0.5, 1.5, 2.5, 3.5]) p.put(drum(140, 0.22, p.rnd, 1.2), at + b, 0.36, 0.1, 0.35, 0.003);
+    for (let i = 0; i < 16; i++) p.put(tick(7600, 0.035, p.rnd), at + i / 4, i % 2 ? 0.2 : 0.1, 0.35, 0.1, 0.003);
+    for (const b of [0, 1.25, 2]) p.put(bass(low, 0.7 * p.beat), at + b, 0.5, 0, 0.03);
+    if (bar % 4 === 3) for (let i = 0; i < 6; i++) p.put(drum(115 - i * 9, 0.28, p.rnd, 0.5), at + 3.25 + i / 8, 0.35 + i * 0.08, ((i % 3) - 1) * 0.5, 0.3, 0.003);
+    for (const f of c.slice(1)) p.put(pad(f * 2, 4.3 * p.beat, 0.4), at, 0.12, 0, 0.4);
+  });
+  return p.done(-22, 0.9, 4000);
 }
 /** Lamps in the dark: a music box over a slow bed. */
 function night() {
@@ -106,3 +136,5 @@ function hunt() {
 }
 
 export const MUSIC = { valley, woods, night, snow, sneak, hunt };
+/** `<piece>-tense` and `<piece>-fight`: faded in over a piece while the game is so (src/audio/mood.ts). */
+export const LAYERS = { 'woods-tense': woodsTense, 'woods-fight': woodsFight };

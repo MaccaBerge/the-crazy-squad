@@ -133,6 +133,11 @@ export class Arrivals<D extends { readonly out: boolean }> {
   /** The squad stands here. */
   reach(p: Vec) { for (const g of this.groups) { const a = g.area; if (a && p.x >= a.x && p.x <= a.x + a.w && p.y >= a.y && p.y <= a.y + a.h) this.start(g); } }
 
+  /** How far, in px, to the nearest place where a group would come in now. */
+  ahead(p: Vec): number {
+    return this.groups.reduce((least, g) => (!g.area || this.beaten.has(g.id) || this.live.has(g.id) ? least : Math.min(least, Math.hypot(Math.max(g.area.x - p.x, 0, p.x - g.area.x - g.area.w), Math.max(g.area.y - p.y, 0, p.y - g.area.y - g.area.h)))), Infinity);
+  }
+
   /** Sends in who is due. Returns the groups that were beaten this step. */
   step(dt: number, send: (g: GroupRun, kind: DogKind, n: number) => D): number[] {
     const done: number[] = [];

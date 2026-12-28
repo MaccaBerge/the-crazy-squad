@@ -38,7 +38,7 @@ test('odd values in a file become the usual ones', () => {
 
 test('a placed sound fades with distance, sits on its own side, and stops at its reach', () => {
   const s = new Soundscape(grass(), [], [], [fire()]), at = (x: number, y: number) => s.heard({ x, y }, noon, false).fire;
-  expect(at(10, 10)).toEqual({ loud: 1, pan: 0 });
+  expect(at(10, 10)).toEqual({ loud: 1, pan: 0, clear: 1 });
   expect(at(8, 10).loud).toBeGreaterThan(at(6, 10).loud);
   expect(at(4, 10).loud).toBe(0);
   expect(at(7, 10).pan).toBeGreaterThan(0); // it lies to the right on screen
@@ -58,6 +58,9 @@ test('nature follows the water, the hour and the weather', () => {
   const s = new Soundscape(grid, [], [{ x: 20, y: 5 }], []), here = (x: number, y: number, air: Partial<Air> = {}) => s.heard({ x, y }, { ...noon, ...air }, true);
   expect(here(5.5, 10).river.loud).toBeGreaterThan(0.5);
   expect(here(16, 10).river.loud).toBe(0);
+  expect(here(6, 10).river.pan).toBeLessThan(0); // it lies to the left
+  expect(here(4.5, 10.5).river.pan).toBeCloseTo(0); // on a bridge it is all around
+  expect(here(8, 10).river.clear).toBeLessThan(here(6, 10).river.clear); // and dull from afar
   expect(here(26.5, 20.5).river.loud).toBeLessThan(0.2); // one tile of water is no river
   expect(here(20.5, 5.5).fire.loud).toBe(1);
   expect(here(16, 10)).toMatchObject({ birds: { loud: 1 }, crickets: { loud: 0 }, wind: { loud: 0 }, rain: { loud: 0 } });

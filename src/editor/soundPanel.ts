@@ -9,7 +9,7 @@ import { acts, heading, slider, toggle } from './widgets';
 
 export const MUSIC: Record<Track, [name: string, about: string]> = {
   valley: ['Quiet valley', 'Guitar and flute, for a calm day.'],
-  woods: ['Deep woods', 'Slow and a little strange.'],
+  woods: ['Deep woods', 'Slow and a little strange. Drums and strings come in when dogs are near.'],
   night: ['Night watch', 'A music box in the dark.'],
   snow: ['First snow', 'Cold, bright bells.'],
   sneak: ['On tiptoe', 'Short strings, for sneaking past.'],

@@ -3,7 +3,7 @@ type: object
 cluster: look
 universe: live
 status: verified
-verified: 2026-12-22
+verified: 2026-12-28
 description: Sound effects, music, and the sounds round the squad
 entity: src/audio/sound.ts
 ---
@@ -14,7 +14,7 @@ entity: src/audio/sound.ts
 
 ## Why this shape
 
-A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a missing one stays silent, so the game works without any (no effect has a file yet). The music and the nature loops are made by `npm run sounds` (`art/sounds/`) into `music/` and `nature/`, and are fetched when first needed.
+A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a missing one stays silent, so the game works without any (`TAKES` has which there are). Several takes of one (`hit-1`, `hit-2`) take turns. The effects in `effects/`, the music, its layers and the nature loops are made by `npm run sounds` (`art/sounds/`) ; all but the effects are fetched when first needed.
 
 ## Shape
 
@@ -23,6 +23,9 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 - `sfx`: `src/audio/sound.ts#sfx`
 - `playMusic` (same track keeps playing; no key is silence), `fetchSound`: `src/audio/sound.ts`
 - `Ambience`: one loop of each kind, its volume and side set every frame: `src/audio/ambience.ts`
+- `Mood`: from where the dogs are to how quiet the animals go and which music layers play, without Phaser: `src/audio/mood.ts`, fed by `src/scenes/LevelScene.ts#feel`
+- `musicMood` and the layers `<piece>-tense`, `<piece>-fight`: `src/audio/sound.ts`. Music uses Web Audio directly, to keep the layers in time
+- `stepOn`, `footDown`, the sound of a step and when: `src/audio/steps.ts`, used in `src/scenes/LevelScene.ts#tread`
 - `Soundscape`: what is heard where, without Phaser: `src/world/levelSound.ts`
 - the title plays silence, a level plays its `music`: `src/scenes/TitleScene.ts#create`, `src/scenes/LevelScene.ts#create`
 - a level's own `sound` (isometric levels) is used unless its entry in `LEVELS` names a `music`
@@ -37,6 +40,8 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 - **Hits:** the names in `TRACKS` and the `sound-` kinds are in saved levels. Renaming one makes old levels lose it or refuse to open.
 - **Hits:** the level editor listens through `src/editor/listen.ts`, not `<audio>`: the Mac app's `squad://` address can't feed one.
 - **Hits:** renaming an effect breaks the files named after it, and `sound.test.ts` fails on any file with an unknown name.
+- **Hits:** `DOWN` in `steps.ts` knows the walk has 6 frames and the run 8. Art with other counts has silent steps until it is told.
+- **Hits:** a layer must be as long as its piece, or go into it a whole number of times.
 - **Does not hit:** anything when a file is missing: that sound is just silent.
 
 ## Surfaces
