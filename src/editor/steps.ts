@@ -48,7 +48,7 @@ function thingOf(n: Note, g: IsoGrid): Thing {
 // ---------- the rest ----------
 interface Land { w: number; h: number; tiles: Float64Array; soil?: Uint8Array }
 const landOf = ({ w, h, tiles, soil }: IsoGrid): Land => ({ w, h, tiles: Float64Array.from(tiles, codeOf), ...(soil ? { soil: Uint8Array.from(soil) } : {}) });
-const restOf = ({ grid: _g, things: _t, groves: _p, ...rest }: Level) => JSON.stringify(rest);
+const restOf = ({ grid: _g, things: _t, groves: _p, trails: _r, ...rest }: Level) => JSON.stringify(rest);
 const sameCells = (a: readonly number[], b: readonly number[]) => a === b || (a.length === b.length && a.every((c, i) => c === b[i]));
 const sameGroves = (a: readonly Grove[], b: readonly Grove[]) => a.length === b.length && a.every((g, i) => { const { cells, ...look } = g, { cells: other, ...was } = b[i]; return sameCells(cells, other) && JSON.stringify(look) === JSON.stringify(was); });
 
@@ -60,22 +60,24 @@ export interface Change {
   soil?: Spots;
   things?: { from: number; was: Note[]; now: Note[] }; // those from this number on, in place of the others
   groves?: { was: Grove[]; now: Grove[] };
+  trails?: { was: Level['trails']; now: Level['trails'] };
   rest?: { was: string; now: string };
 }
 const turn = <T extends { was: unknown; now: unknown }>(c: T | undefined): T | undefined => c && { ...c, was: c.now, now: c.was };
 /** The way back. */
-export const inverse = (c: Change): Change => ({ land: turn(c.land), tiles: turn(c.tiles), soil: turn(c.soil), things: turn(c.things), groves: turn(c.groves), rest: turn(c.rest) });
+export const inverse = (c: Change): Change => ({ land: turn(c.land), tiles: turn(c.tiles), soil: turn(c.soil), things: turn(c.things), groves: turn(c.groves), trails: turn(c.trails), rest: turn(c.rest) });
 
 /** A copy of a level that knows what has changed since it was made. */
 export class Memory {
   private land: Land;
   private notes: Note[];
   private groves: Grove[];
+  private trails: Level['trails']; // the list itself, as it is never changed
   private rest: string;
   private things: Thing[]; // what each note is of
 
   constructor(l: Level, notes = l.things.map((t) => noteOf(t, l.grid)), land = landOf(l.grid)) {
-    (this.land = land), (this.notes = notes), (this.things = l.things.slice()), (this.groves = (l.groves ?? []).map((g) => ({ ...g }))), (this.rest = restOf(l));
+    (this.land = land), (this.notes = notes), (this.things = l.things.slice()), (this.groves = (l.groves ?? []).map((g) => ({ ...g }))), (this.trails = l.trails), (this.rest = restOf(l));
   }
 
   /** What changed since last time, or undefined. The copy is up to date after it. `part`: all that can have changed is the land there, and things that are gone. */
@@ -105,9 +107,10 @@ export class Memory {
     const groves = (l.groves ?? []).map((p) => ({ ...p }));
     if (!sameGroves(groves, this.groves)) c.groves = { was: this.groves, now: groves };
     this.groves = groves;
+    if (l.trails !== this.trails) (c.trails = { was: this.trails, now: l.trails }), (this.trails = l.trails);
     const rest = restOf(l);
     if (rest !== this.rest) (c.rest = { was: this.rest, now: rest }), (this.rest = rest);
-    return c.land || c.tiles || c.soil || c.things || c.groves || c.rest ? c : undefined;
+    return c.land || c.tiles || c.soil || c.things || c.groves || c.trails || c.rest ? c : undefined;
   }
 
   private found(things: readonly Thing[], was: readonly Note[], g: IsoGrid): Note[] {
@@ -140,6 +143,7 @@ export class Memory {
       if (c.groves.now.length) l.groves = c.groves.now.map((g) => ({ ...g })); else delete l.groves;
       this.groves = c.groves.now;
     }
+    if (c.trails) { this.trails = c.trails.now; if (this.trails) l.trails = this.trails; else delete l.trails; }
     if (c.rest) {
       const now = JSON.parse(c.rest.now) as Partial<Level>;
       for (const k of Object.keys(JSON.parse(c.rest.was)) as (keyof Level)[]) if (!(k in now)) delete l[k];

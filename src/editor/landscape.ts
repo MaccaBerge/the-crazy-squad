@@ -196,7 +196,8 @@ export function* landSteps(l: Level, look: LandLook, cells?: ReadonlySet<number>
   ].filter((g) => g.cells.length) : [];
   // Areas that were planted before lose what is not theirs any more.
   const old = (l.groves ?? []).map((g) => ({ ...g, cells: g.cells.filter((c) => !free[c]) })).filter((g) => g.cells.length);
-  return { level: { ...l, grid, things, groves: old }, groves };
+  const trails = l.trails?.filter((t) => ![...t.line, ...t.gaps, ...t.tiles.map(([k]) => k)].some((k) => free[k])); // nor is a trail that was there one any more
+  return { level: { ...l, grid, things, groves: old, ...(trails ? { trails } : {}) }, groves };
 }
 const clampTo = (v: number, n: number) => Math.max(0, Math.min(n - 1, v));
 
@@ -208,4 +209,4 @@ export function* landscapeSteps(l: Level, look: LandLook, cells?: ReadonlySet<nu
   return level;
 }
 /** Puts it in the level. */
-export function settleIn(l: Level, made: Level) { (l.grid = made.grid), (l.things = made.things), (l.groves = made.groves); if (made.limits) l.limits = made.limits; else delete l.limits; }
+export function settleIn(l: Level, made: Level) { (l.grid = made.grid), (l.things = made.things), (l.groves = made.groves); if (made.trails) l.trails = made.trails; else delete l.trails; if (made.limits) l.limits = made.limits; else delete l.limits; }

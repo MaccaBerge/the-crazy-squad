@@ -13,19 +13,12 @@ import { coversEdge } from '../world/painterly/ledges';
 import { flora, isFlora, isSolidFlora, MATERIALS, type FloraId } from '../world/painterly/pack';
 import { placed } from '../world/painterly/place';
 import { cornersAt, materialOf } from '../world/painterly/soil';
+import { TRAIL_RANGES, type Trail, type TrailLook } from '../world/trails';
 import { goes } from './landscape';
 import { guardsOf, plantSteps } from './nature';
 import { dice, flowing, FOUR, route } from './terrain';
 
-export interface TrailLook {
-  room: number; // tiles beside the trail that stay open
-  soft: number; // and how far on into the trees the squad can wander, at most
-  land: number; // per cent: how much of the edge is banks and water. 0: all of it is forest
-  depth: number; // tiles from the trail to where the forest ends
-  seed: number;
-}
 export const DEFAULT_TRAIL: Readonly<TrailLook> = { room: 2, soft: 3, land: 50, depth: 14, seed: 57 };
-export const TRAIL_RANGES = { room: [0, 5], soft: [0, 6], land: [0, 100], depth: 24 } as const;
 /** The forest begins where the squad can't go on, and has to be thick there. */
 export const leastDepth = ({ room, soft }: TrailLook) => room + soft + 6;
 
@@ -36,9 +29,68 @@ const TREES = [['spruce', 'spruce', 'windswept-pine'], ['silver-birch', 'silver-
 const FEET = [['fern', 'juniper', 'fern', 'blueberry', 'fern'], ['berry-bush', 'fern', 'fern', 'blueberry', 'berry-bush'], ['fern', 'blueberry', 'juniper', 'fern', 'blueberry']], YOUNG = ['young-spruce', 'young-birch', 'leaning-pine', 'round-shrub', 'young-spruce'];
 const OWN = 1, OLD = 2; // open ground: of this trail, or beside one that was there before
 
-/** The level with these trails and hidden ways. The level itself is left alone. */
-export const withTrail = (l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: ReadonlySet<number> = new Set()): Level => finish(trailSteps(l, look, line, gaps));
-export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: ReadonlySet<number>): Slices<Level> {
+/** The level with this trail and its hidden ways. The level itself is left alone. `open`: the trail that this is instead of; with
+ *  nothing drawn it goes. Trails whose edges meet grow as one, and one whose forest reaches into this one grows again beside it. */
+export const withTrail = (l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: ReadonlySet<number> = new Set(), open?: number): Level => finish(trailSteps(l, look, line, gaps, open));
+export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: ReadonlySet<number>, open?: number): Slices<Level> {
+  const { w, h } = l.grid, all = l.trails ?? [], one = new Set(all.filter((t) => t.id === open)), edge = (k: TrailLook) => k.room + k.soft + 3, woods = (k: TrailLook) => Math.max(k.depth, leastDepth(k)) + 4;
+  const now = { look, line: new Set(line), gaps: new Set(gaps) };
+  /** Takes in every trail that comes this near to one that is in, until there are no more. */
+  const gather = function* (into: Set<Trail>, from: { on: ReadonlySet<number>[]; r: number }[], r: (k: TrailLook) => number, found: (t: Trail) => void): Slices<void> {
+    const near = new Int16Array(w * h).fill(-9999), spread = (all: { on: Iterable<number>[]; r: number }[]) => { for (const { on, r } of all) for (const cells of on) for (const k of cells) near[k] = Math.max(near[k], r); widen(near, w, h); };
+    for (let more = from; more.length;) {
+      spread(more), (more = []);
+      yield;
+      for (const t of all) if (!into.has(t) && [t.line, t.gaps].some((on) => on.some((k) => near[k] >= -r(t.look)))) into.add(t), found(t), more.push({ on: [new Set(t.line), new Set(t.gaps)], r: r(t.look) });
+    }
+  };
+  if (all.length && line.size + gaps.size) yield* gather(one, [{ on: [line, gaps], r: edge(look) }], edge, (t) => {
+    if (open === undefined && !line.size && !now.line.size) now.look = t.look; // a hidden way that is drawn beside a trail is one of its own
+    for (const k of t.line) now.line.add(k);
+    for (const k of t.gaps) now.gaps.add(k);
+  });
+  const again = new Set(one);
+  if (all.length) yield* gather(again, [{ on: [now.line, now.gaps], r: woods(now.look) }, ...[...one].map((t) => ({ on: [new Set(t.line), new Set(t.gaps)], r: woods(t.look) }))], woods, () => {});
+  const order = all.filter((t) => again.has(t)), [first] = one, id = open ?? first?.id ?? l.things.reduce((n, t) => Math.max(n, t.made ?? 0), [...(l.groves ?? []), ...all].reduce((n, g) => Math.max(n, g.id), 0)) + 1;
+  let out = order.length ? yield* withoutSteps(l, order) : l;
+  // Each once more, in the order they were made.
+  const mine = { id, ...now }, todo = order.flatMap((t) => (t === first ? [mine] : one.has(t) ? [] : [{ id: t.id, look: t.look, line: new Set(t.line), gaps: new Set(t.gaps) }]));
+  if (!first) todo.push(mine);
+  const others = (id: number) => todo.flatMap((t) => (t.id === id ? [] : [...t.line, ...t.gaps]));
+  for (const t of todo) if (t.line.size + t.gaps.size) out = yield* growSteps(out, t.look, t.line, t.gaps, t.id, others(t.id));
+  return out === l ? { ...l } : out;
+}
+/** Every number becomes the most of those round it, less one for every tile between. */
+function widen(on: Int16Array, w: number, h: number) {
+  const over = (k: number, to: number) => { if (on[to] - 1 > on[k]) on[k] = on[to] - 1; };
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (x) over(k, k - 1); if (y) { over(k, k - w); if (x) over(k, k - w - 1); if (x < w - 1) over(k, k - w + 1); } }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; if (x < w - 1) over(k, k + 1); if (y < h - 1) { over(k, k + w); if (x) over(k, k + w - 1); if (x < w - 1) over(k, k + w + 1); } }
+}
+/** The level as if these trails had never been made. What was built or painted there by hand since then stays. */
+function* withoutSteps(l: Level, trails: readonly Trail[]): Slices<Level> {
+  const { w } = l.grid, ids = new Set(trails.map((t) => t.id)), tiles = [...l.grid.tiles], soil = [...l.grid.soil!];
+  const things = l.things.filter((t) => t.made === undefined || !ids.has(t.made) || t.locked).map((t) => { if (t.made === undefined || !ids.has(t.made)) return t; const { made: _, ...own } = t; return own; });
+  yield;
+  for (const t of [...trails].reverse()) {
+    for (const [k, c] of t.tiles) {
+      const now = tiles[k], bank = '01234567'.indexOf(c), cut = 'abcdefgh'.indexOf(c);
+      if (now.ramp || now.ground === 'bridge' || isHole(now)) continue;
+      if (c === '~') { if (now.water) tiles[k] = makeTile(now.h, '.')!; }
+      else if (now.water) continue;
+      else if (c === '.') tiles[k] = makeTile(now.h, '~')!;
+      else if (bank >= 0 ? now.h === bank + 1 : now.h === cut) tiles[k] = { ...now, h: bank >= 0 ? bank : cut + 1 };
+    }
+    for (const [k, was] of t.soil) if (soil[k] === DEEP || soil[k] === DAMP || soil[k] === TRAIL) soil[k] = was;
+  }
+  yield;
+  const full = new Set(things.map((t) => t.y * w + t.x)), areas = new Set(l.groves?.map((g) => g.id));
+  const back = trails.flatMap((t) => t.gone).filter((t) => !(t.made !== undefined && ids.has(t.made)) && !full.has(t.y * w + t.x) && !tiles[t.y * w + t.x].water && !isHole(tiles[t.y * w + t.x]));
+  const { trails: all, ...rest } = l, left = all!.filter((t) => !ids.has(t.id));
+  return { ...rest, grid: { ...l.grid, tiles, soil }, things: things.concat(back.map((t) => { if (t.made === undefined || areas.has(t.made)) return { ...t }; const { made: _, ...own } = t; return own; })), ...(left.length ? { trails: left } : {}) };
+}
+
+/** One trail more. `others`: where trails go that are made beside it, which stay open. */
+function* growSteps(l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: ReadonlySet<number>, id: number, others: readonly number[]): Slices<Level> {
   const { w, h } = l.grid, { room, soft, land, seed } = look, depth = Math.max(look.depth, leastDepth(look)), soil = [...l.grid.soil!], tiles = [...l.grid.tiles], grid = { ...l.grid, soil, tiles }, out: Level = { ...l, grid, things: l.things, groves: l.groves ?? [] };
   // Only the land round it is looked at, however big the level is.
   const box = { x0: w, y0: h, x1: 0, y1: 0 }, wide = depth + 3;
@@ -74,6 +126,7 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
   const guards = guardsOf(l, box), visited: number[] = [];
   for (const k of guards) if (far[k] <= depth) open[k] = OWN;
   for (const t of stays) if (far[t.y * w + t.x] <= depth) { visited.push(t.y * w + t.x); for (const [x, y] of footprint(t)) if (inside(x, y)) round(y * w + x, 1, (to) => { open[to] = OWN; }); }
+  for (const k of others) if (far[k] <= depth) open[k] ||= OLD;
   // A path that was there runs on into this one, with the ground beside it.
   const blocked = new Set(near.filter((t) => isFlora(t.kind) && isSolidFlora(t.kind)).flatMap((t) => placed(flora(t.kind as FloraId), t).blockers.map((b) => Math.floor(b.y / TILE) * w + Math.floor(b.x / TILE))));
   let edge: number[] = [];
@@ -178,7 +231,7 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
       kind = lone && roll(3) < 0.5 ? (dead.add(k), slim || roll(1) < 0.3 ? 'twilight-stump' : 'twilight-fallen-log') : rock && (hard < 0.42 || beside(snag, k, 1) || roll(3) > 0.75) ? of(ROCKS[sorts(x, y) > 0.5 ? 1 : 0]) : (snag.add(k), of(SNAGS));
     }
     if (flora(kind).canopy) tree.add(k);
-    made.push({ kind, x, y, ...(dx ? { dx } : {}), ...(flip ? { flip } : {}) });
+    made.push({ kind, x, y, ...(dx ? { dx } : {}), ...(flip ? { flip } : {}), made: id });
   }
   // The first trees, where the squad still walks between them: more of them further in, and never two so close that they shut a way.
   yield* each((k, x, y) => {
@@ -187,7 +240,7 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
     round(k, 2, (to) => { clear &&= !first.has(to); }), round(k, 1, (to) => { clear &&= !gaps.has(to) && !line.has(to) && (!open[to] || wood[to] === 1 || far[to] <= room + 3); });
     const kind = sortAt(x, y, dice(x, y, seed, 121)), flip = dice(x, y, seed, 122) < 0.5;
     if (!clear || before(kind, TILE * (x - y), (TILE * (x + y + 1)) / 2, flip, seen)) return;
-    first.add(k), tree.add(k), made.push({ kind, x, y, ...(flip ? { flip } : {}) });
+    first.add(k), tree.add(k), made.push({ kind, x, y, ...(flip ? { flip } : {}), made: id });
   });
   // Whatever else grew in their place goes, also what blocks beside the middle.
   for (const t of standing) if (goes(t) && sides.has(t.y * w + t.x) && middle.get(t.y * w + t.x) !== t) gone.add(t);
@@ -217,7 +270,7 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
     const up = roll(5) < 0.3 && !beside(young, k, 3), all = up ? YOUNG : FEET[sortOf(x, y)], kind = `twilight-${all[Math.floor(roll(1) * all.length)]}` as FloraId, flip = roll(2) < 0.5, dx = Math.round(roll(3) * 10) - 5, dy = Math.round(roll(4) * 10) - 5;
     if (before(kind, TILE * (x - y) + dx - dy, (TILE * (x + y + 1) + dx + dy) / 2, flip, up ? seen : goals)) continue;
     if (up) young.add(k);
-    full.add(k), woods.push({ kind, x, y, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(flip ? { flip } : {}) });
+    full.add(k), woods.push({ kind, x, y, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(flip ? { flip } : {}), made: id });
   }
   // Behind the sides trees stand close, where none of them hides the trail, so it gets dark within a few steps. Fewer further out.
   for (const [n, k] of forest.entries()) {
@@ -226,17 +279,27 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
     if (roll(0) > 0.72 - (0.45 * far[k]) / depth || full.has(k) || guards.has(k) || FOUR.some(([dx, dy]) => tree.has(k + dy * w + dx)) || materialOf(grid, x, y).clear) continue;
     const kind = sortAt(x, y, roll(1)), flip = roll(2) < 0.5, dx = Math.round(roll(3) * 8) - 4, dy = Math.round(roll(4) * 8) - 4;
     if (before(kind, TILE * (x - y) + dx - dy, (TILE * (x + y + 1) + dx + dy) / 2, flip, seen)) continue;
-    tree.add(k), full.add(k), woods.push({ kind, x, y, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(flip ? { flip } : {}) });
+    tree.add(k), full.add(k), woods.push({ kind, x, y, ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(flip ? { flip } : {}), made: id });
   }
   out.things = out.things.concat(woods);
 
   // ---------- what grows ----------
-  const usual: GroveLook = { ...DEFAULT_GROVE, seed: seed % 10000 }, all = out.things, plant = function* (look: Partial<GroveLook>, cells: number[]): Slices<void> { if (cells.length) yield* plantSteps(out, { ...usual, ...look }, cells, undefined, sight); };
+  const usual: GroveLook = { ...DEFAULT_GROVE, seed: seed % 10000 }, all = out.things, past = new Set(all), plant = function* (look: Partial<GroveLook>, cells: number[]): Slices<void> { if (cells.length) yield* plantSteps(out, { ...usual, ...look }, cells, undefined, sight); };
   out.things = all.filter((t) => about[t.y * w + t.x]); // the rest is too far away to matter
   yield* plant({ preset: 'Forest edge', density: 260, cluster: 20, solids: true }, forest);
   yield* plant({ preset: 'Sparse clearing', density: 130, shrubs: false }, light);
   yield* plant({ preset: 'Forest edge', density: 170, cluster: 60 }, shrubs);
   yield* plant({ density: 200 }, hidden); // only bushes stand in a hidden way: the squad walks through them, here as everywhere
+  // It is all one trail, and no areas of the nature brush.
+  const known = new Set(l.groves?.map((g) => g.id));
+  for (const t of out.things) if (t.made !== undefined && t.made !== id && !known.has(t.made) && !past.has(t)) t.made = id;
   out.things = all.filter((t) => !about[t.y * w + t.x]).concat(out.things);
+  if (l.groves) out.groves = l.groves; else delete out.groves;
+  yield;
+  // What it changed, so that it can be taken back.
+  const dug: [number, string][] = [], ground: [number, number][] = [];
+  yield* each((k) => { const a = l.grid.tiles[k], b = tiles[k]; if (a !== b) dug.push([k, b.water ? '~' : a.water ? '.' : b.h > a.h ? `${a.h}` : 'abcdefgh'[b.h]]); });
+  for (let y = box.y0; y <= box.y1; y++) for (let x = box.x0; x <= box.x1; x++) { const k = y * row + x; if (soil[k] !== l.grid.soil![k]) ground.push([k, l.grid.soil![k]]); }
+  out.trails = [...(l.trails ?? []), { id, look, line: [...line], gaps: [...gaps], tiles: dug, soil: ground, gone: [...gone] }];
   return out;
 }

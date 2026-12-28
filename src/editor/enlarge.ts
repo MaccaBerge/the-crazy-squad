@@ -4,6 +4,7 @@
 import { tileAt, type IsoTile } from '../world/iso';
 import { footprint, MIN_SIZE, mostFor, type Level, type Thing } from '../world/levelFile';
 import { movedLimits } from '../world/limits';
+import { movedTrails } from '../world/trails';
 import { relink } from '../world/story';
 import { tidyStairs } from './edit';
 
@@ -29,8 +30,8 @@ function runsOn(n: number, is: (i: number) => boolean): boolean[] {
   return out;
 }
 
-/** The no-go areas go with the land. */
-function moveLimits(l: Level, dx: number, dy: number) { const all = movedLimits(l.limits, dx, dy, l.grid.w, l.grid.h); if (all) l.limits = all; else delete l.limits; }
+/** The trails and no-go areas go with the land. `old`: how wide it was. */
+function moveMarks(l: Level, old: number, dx: number, dy: number) { const trails = movedTrails(l.trails, old, dx, dy, l.grid.w, l.grid.h); if (trails) l.trails = trails; else delete l.trails; const all = movedLimits(l.limits, dx, dy, l.grid.w, l.grid.h); if (all) l.limits = all; else delete l.limits; }
 
 /** Puts up to `rows` rows of land on a side. Returns how many there was room for. */
 export function enlarge(l: Level, side: Side, rows: number, room = roomFor(l, side)): number {
@@ -68,7 +69,7 @@ export function enlarge(l: Level, side: Side, rows: number, room = roomFor(l, si
     relink(t, (id) => id, (c) => ({ x: c.x + dx, y: c.y + dy }));
   }
   for (const g of l.groves ?? []) g.cells = g.cells.map((c) => (Math.floor(c / old.w) + dy) * w + c % old.w + dx);
-  tidyStairs(l.grid), moveLimits(l, dx, dy);
+  tidyStairs(l.grid), moveMarks(l, old.w, dx, dy);
   return n;
 }
 
@@ -97,7 +98,7 @@ export function cut(l: Level, side: Side, rows: number): number {
   }
   for (const g of l.groves ?? []) g.cells = g.cells.flatMap((c) => { const at = cell(c % old.w, Math.floor(c / old.w)); return at ? [at.y * w + at.x] : []; });
   l.grid = { w, h, tiles: part(old.tiles, 0), ...(old.soil ? { soil: part(old.soil, 1) } : {}) };
-  tidyStairs(l.grid), moveLimits(l, -dx, -dy);
+  tidyStairs(l.grid), moveMarks(l, old.w, -dx, -dy);
   return n;
 }
 
