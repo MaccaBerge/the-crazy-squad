@@ -89,6 +89,8 @@ const DIRT = ['No dirt', 'Top corner', 'Right corner', 'Upper right edge', 'Bott
 const SHORE = ['Open water', 'Upper right', 'Lower right', 'Right', 'Lower left', 'Upper right and lower left', 'Bottom', 'All but the upper left', 'Upper left', 'Top', 'Upper left and lower right', 'All but the lower left', 'Left', 'All but the lower right', 'All but the upper right', 'All round'];
 
 export class Panel {
+  private sliding = false; // a slider is in the hand. Drawn anew it would fall out of it, so the panel waits
+  private late = false;
   constructor(private readonly root: HTMLElement, private readonly art: Art, /** `held`: a slider still in the hand, so the panel must stay as it is. */ private readonly act: (what: string, value: string, held?: boolean) => void) {
     root.addEventListener('click', (e) => {
       const b = (e.target as Element).closest<HTMLElement>('button[data-act]');
@@ -101,11 +103,14 @@ export class Panel {
     });
     root.addEventListener('toggle', (e) => folded(e.target as HTMLDetailsElement), true);
     root.addEventListener('change', (e) => { if ((e.target as HTMLInputElement).type === 'range') act('settled', ''); });
+    root.addEventListener('pointerdown', (e) => { this.sliding = (e.target as HTMLInputElement).type === 'range'; });
+    for (const up of ['pointerup', 'pointercancel']) addEventListener(up, () => { if (!this.sliding) return; this.sliding = false; if (this.late) setTimeout(() => this.late && act('settled', '')); }, true);
     root.addEventListener('pointerup', (e) => { if ((e.target as HTMLInputElement).type === 'range') (e.target as HTMLElement).blur(); }); // the shortcuts work again
   }
 
   /** `checks`: what is wrong with the level, when that is asked for. */
   show(o: Options, l: Level, picked?: Thing, checks = '') {
+    if ((this.late = this.sliding)) return;
     const on = document.activeElement as HTMLElement | null, { act, v } = on?.dataset ?? {}, focused = !on || !this.root.contains(on) ? '' : on.id ? `#${on.id}` : act ? `[data-act="${act}"]${v ? `[data-v="${CSS.escape(v)}"]` : ''}` : ''; // what has the keyboard keeps it
     this.root.innerHTML = o.live || o.side === 'level' ? settingsPanel(o, l) : o.side === 'checks' ? checks : picked ? this.picked(o, l, picked) : this.tool(o, l);
     this.titled(o, l, picked);

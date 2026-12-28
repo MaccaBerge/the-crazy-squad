@@ -25,7 +25,9 @@ export interface TrailLook {
   seed: number;
 }
 export const DEFAULT_TRAIL: Readonly<TrailLook> = { room: 2, soft: 3, land: 50, depth: 14, seed: 57 };
-export const TRAIL_RANGES = { room: [0, 5], soft: [0, 6], land: [0, 100], depth: [5, 20] } as const;
+export const TRAIL_RANGES = { room: [0, 5], soft: [0, 6], land: [0, 100], depth: 24 } as const;
+/** The forest begins where the squad can't go on, and has to be thick there. */
+export const leastDepth = ({ room, soft }: TrailLook) => room + soft + 6;
 
 const GRASS = MATERIALS.indexOf('forest-grass'), DEEP = MATERIALS.indexOf('deep-floor'), TRAIL = MATERIALS.indexOf('trail'), DAMP = MATERIALS.indexOf('wet-ground');
 /** What stands along the sides. All of them block round the middle of their tile, so two side by side leave no gap. */
@@ -37,7 +39,7 @@ const OWN = 1, OLD = 2; // open ground: of this trail, or beside one that was th
 /** The level with these trails and hidden ways. The level itself is left alone. */
 export const withTrail = (l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: ReadonlySet<number> = new Set()): Level => finish(trailSteps(l, look, line, gaps));
 export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: ReadonlySet<number>): Slices<Level> {
-  const { w, h } = l.grid, { room, soft, land, seed } = look, depth = Math.max(look.depth, room + soft + 6), soil = [...l.grid.soil!], tiles = [...l.grid.tiles], grid = { ...l.grid, soil, tiles }, out: Level = { ...l, grid, things: l.things, groves: l.groves ?? [] };
+  const { w, h } = l.grid, { room, soft, land, seed } = look, depth = Math.max(look.depth, leastDepth(look)), soil = [...l.grid.soil!], tiles = [...l.grid.tiles], grid = { ...l.grid, soil, tiles }, out: Level = { ...l, grid, things: l.things, groves: l.groves ?? [] };
   // Only the land round it is looked at, however big the level is.
   const box = { x0: w, y0: h, x1: 0, y1: 0 }, wide = depth + 3;
   for (const on of [line, gaps]) for (const k of on) { const x = k % w, y = (k - x) / w; (box.x0 = Math.min(box.x0, x - wide)), (box.y0 = Math.min(box.y0, y - wide)), (box.x1 = Math.max(box.x1, x + wide + 1)), (box.y1 = Math.max(box.y1, y + wide + 1)); }
