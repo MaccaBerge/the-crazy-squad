@@ -12,6 +12,8 @@ import { SQUARE, squaresIn, type Box, type Land } from './land';
 import type { Air } from './sky';
 import { rippling, waterWay } from './river';
 import { FLAT, type LandSheet, type Slab } from './slabs';
+import { flowOf, stones } from './flow';
+import { goOn, finish, type Slices } from '../../slices';
 import { Waves, wetIn, type Hit, type Wet } from './waves';
 
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
@@ -47,7 +49,7 @@ interface Square { mark: number; flat?: WebGLBuffer; count: number; /** What is 
 const ROUND = 16, POOLS = ROUND * SQUARE * PER_TILE;
 const KEEP = 160; // squares the graphics card remembers
 const SOON = 256, FRAME = 5; // px outside the view that are made ready, and ms a frame that puddles may take
-const LOOSE = 6, SQUAD = 7, BASIN = 7, LIT = 8, HIGH = 9, WAVES = 10, NOISE = 11; // the land needs no colours, and the last pass no puddles
+const LOOSE = 6, SQUAD = 7, BASIN = 7, LIT = 8, HIGH = 9, WAVES = 10, NOISE = 11, FLOW = 12; // the land needs no colours, and the last pass no puddles
 
 /** Tells apart the 32 × 32 × 32 colours the last pass looks up: the nearest Squad 64 colour, green weighed most. */
 export function squadTable(): Uint8Array {
@@ -107,7 +109,9 @@ export class Stage {
   private readonly waves: Waves; // the ripples on clear water
   private readonly watery = new Map<number, Wet[]>(); // place in the puddle map → where there is water in that square
   private lakes: Wet[] = []; // those in view
-  private readonly rough: WebGLTexture;
+  private readonly rough: WebGLTexture; // red is noise, green and blue the stones of a river bed
+  private flowTex?: WebGLTexture; // which way each tile of river runs: flow.ts
+  private flowing?: Slices<Uint8Array | undefined>; // it is being worked out
   private rippled = false; // and moves, this frame
   private lit = false;
   runs: Run[] = [];
@@ -124,7 +128,7 @@ export class Stage {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.exact = 'RGBA32F' in gl ? gl.RGBA32F : gl.getExtension('OES_texture_float') ? gl.RGBA : undefined;
     this.waves = new Waves(this);
-    this.rough = this.texture(Uint8Array.from({ length: 256 * 256 * 4 }, () => Math.random() * 256), 256, 256);
+    this.rough = this.texture(stones(Uint8Array.from({ length: 256 * 256 * 4 }, () => Math.random() * 256)), 256, 256);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.max = 'MAX' in gl ? gl.MAX : gl.getExtension('EXT_blend_minmax')?.MAX_EXT;
   }
@@ -216,6 +220,7 @@ export class Stage {
   private square(sx: number, sy: number): Square {
     const { gl, squares } = this, key = sy * 65536 + sx, had = squares.get(key), mark = this.level!.mark(sx, sy);
     if (had?.mark === mark) return squares.delete(key), squares.set(key, had), had;
+    if (had && (this.watery.has(this.slot(sx, sy)) || this.level!.shores(sx, sy))) this.flowing = flowOf(this.level!.grid); // a brush changed a river, maybe
     this.heights(this.level!.box(sx, sy));
     const all = this.level!.slabs(sx, sy), flat = all.filter((s) => s.depth === FLAT), slabs = all.filter((s) => s.depth !== FLAT).sort((a, b) => a.depth - b.depth);
     const made: Square = { mark, flat: had?.flat, count: flat.length, verts: this.corners(slabs), slabs, tallest: all.reduce((n, s) => Math.max(n, s.hi), 0) };
@@ -231,7 +236,7 @@ export class Stage {
   settled(view: View, pool: number): boolean {
     const { level } = this;
     if (!level) return true;
-    if (!this.highs) return false;
+    if (!this.highs || this.flowing) return false;
     const near = squaresIn(level.grid, view, SOON);
     return near.every(({ sx, sy }) => this.squares.get(sy * 65536 + sx)?.mark === level.mark(sx, sy) && this.pooled.get(this.slot(sx, sy)) === this.lain(sx, sy, pool)) && this.known === this.nameOf(squaresIn(level.grid, view));
   }
@@ -241,7 +246,7 @@ export class Stage {
   look(view: View, pool = 0, ahead = true) {
     const { gl, level, squares } = this;
     if (!level) return;
-    if (!this.highs) (this.highs = true), this.heights({ x0: 0, y0: 0, x1: level.grid.w, y1: level.grid.h }, true);
+    if (!this.highs) (this.highs = true), this.heights({ x0: 0, y0: 0, x1: level.grid.w, y1: level.grid.h }, true), (this.flowing = flowOf(level.grid));
     const list = squaresIn(level.grid, view), name = this.nameOf(list);
     this.near = list.map(({ sx, sy }) => this.square(sx, sy));
     const soon = squaresIn(level.grid, view, SOON), next = ahead && soon.find(({ sx, sy }) => squares.get(sy * 65536 + sx)?.mark !== level.mark(sx, sy));
@@ -254,6 +259,18 @@ export class Stage {
     }
     if (name !== this.known) (this.known = name), this.raise();
     this.puddle(list, soon, pool);
+    this.course(ahead);
+  }
+
+  /** Works out which way the rivers run, a little each frame, and brings it to the graphics card. Until then they run as they did. */
+  private course(ahead: boolean) {
+    if (!this.flowing) return;
+    const { gl } = this, { w, h } = this.level!.grid, done = ahead ? goOn(this.flowing, 2) : { value: finish(this.flowing) };
+    if (!done) return;
+    this.flowing = undefined;
+    if (this.flowTex) gl.deleteTexture(this.flowTex);
+    this.flowTex = done.value && this.texture(done.value, w, h);
+    if (this.flowTex) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR), gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
 
   /** Puts the raised land of the squares in view together, from the back to the front. */
@@ -426,7 +443,7 @@ export class Stage {
     const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
     gl.uniform2f(p.to('uLevel'), POOLS * GAP, POOLS * GAP);
     gl.uniform4f(p.to('uRain'), m.rain, waterLine(pool), pool, m.blow);
-    gl.uniform1i(p.to('uSheet'), WAVES), gl.uniform1i(p.to('uNoise'), NOISE), gl.uniform4f(p.to('uWaves'), waterWay() === 'pure' ? 2 : waterWay() === 'clear' ? 1 : 0, this.rippled ? this.waves.now?.size ?? 0 : 0, m.lean ?? 1, air.sun.moon ? 0 : Math.min(1, air.shade));
+    gl.uniform1i(p.to('uSheet'), WAVES), gl.uniform1i(p.to('uNoise'), NOISE), gl.uniform1i(p.to('uFlow'), FLOW), gl.uniform1f(p.to('uRuns'), this.flowTex ? 1 : 0), gl.uniform4f(p.to('uWaves'), waterWay() === 'pure' ? 2 : waterWay() === 'clear' ? 1 : 0, this.rippled ? this.waves.now?.size ?? 0 : 0, m.lean ?? 1, air.sun.moon ? 0 : Math.min(1, air.shade));
     gl.uniform3f(p.to('uSkyDeep'), deep[0], deep[1], deep[2]), gl.uniform3f(p.to('uSkyPale'), pale[0], pale[1], pale[2]);
     const middle = { x: view.x + view.w / 2, y: view.y + view.h / 2 }, near = <T extends { x: number; y: number }>(list: readonly T[], most: number) => (list.length <= most ? list : [...list].sort((a, b) => Math.hypot(a.x - middle.x, a.y - middle.y) - Math.hypot(b.x - middle.x, b.y - middle.y)).slice(0, most));
     const seen = (a: AirSpot) => a.on && a.power > 0 && AIR[a.kind].zone >= 0 && Math.abs(a.x - middle.x) < view.w / 2 + 3 * a.radius && Math.abs(a.y - middle.y) < view.h / 2 + 2.2 * a.radius;
@@ -467,6 +484,7 @@ export class Stage {
     gl.activeTexture(gl.TEXTURE0 + HIGH), gl.bindTexture(gl.TEXTURE_2D, this.highTex ?? this.squad);
     gl.activeTexture(gl.TEXTURE0 + WAVES), gl.bindTexture(gl.TEXTURE_2D, this.waves.now?.tex ?? this.squad);
     gl.activeTexture(gl.TEXTURE0 + NOISE), gl.bindTexture(gl.TEXTURE_2D, this.rough);
+    gl.activeTexture(gl.TEXTURE0 + FLOW), gl.bindTexture(gl.TEXTURE_2D, this.flowTex ?? this.squad);
   }
   private points(buffer: WebGLBuffer, alpha: WebGLBuffer, from: number) {
     const { gl } = this, { at } = this.scene, wide = FLOATS * 4, start = from * 4 * wide;
@@ -597,7 +615,7 @@ export class Stage {
     const { gl } = this;
     this.waves.destroy();
     for (const t of this.targets.values()) gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.frame);
-    for (const t of [...this.sheets, this.squad, this.rough, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : []), ...(this.highTex ? [this.highTex] : [])]) gl.deleteTexture(t);
+    for (const t of [...this.sheets, this.squad, this.rough, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : []), ...(this.highTex ? [this.highTex] : []), ...(this.flowTex ? [this.flowTex] : [])]) gl.deleteTexture(t);
     for (const b of [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones, ...[...this.squares.values()].flatMap((q) => q.flat ?? [])]) gl.deleteBuffer(b);
     for (const p of [this.scene, this.shade, this.mirror, this.last]) gl.deleteProgram(p.program);
   }

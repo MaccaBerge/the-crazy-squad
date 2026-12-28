@@ -63,7 +63,9 @@ uniform float uLampRows;
 uniform sampler2D uHigh; // how high each tile is: land.ts
 uniform vec2 uGrid; // tiles of the level, across and down
 uniform vec4 uRing[${RINGS}]; // x, y, radius, strength
-uniform sampler2D uNoise;
+uniform sampler2D uNoise; // noise, and the stones of a river bed: stage.ts
+uniform sampler2D uFlow; // which way each tile of river runs, and how fast: flow.ts
+uniform float uRuns; // whether any does
 uniform sampler2D uSheet; // waves.ts: how clear water slopes
 uniform vec4 uWaves; // whether lakes are clear water (1) or pure water (2), px across its sheet or 0, which way it blows, how bright the sun is
 varying vec2 vUv;
@@ -253,6 +255,17 @@ vec3 bedAt(vec2 at, float depth) {
   }
   return mix(sand, open, plain);
 }
+/** A stone of the bed. x: how bright, 0 between them. y: which one. w: px of the world. */
+vec2 stoneAt(vec2 w) { return texture2D(uNoise, w / 256.0).gb; }
+/** Water that runs one of sixteen ways. x: white lines and sparks that ride on it. y: broad, soft bands of light and dark. */
+vec2 runs(vec2 at, vec2 w, float way, float bend) {
+  vec2 d = vec2(cos(way * 0.3926991), sin(way * 0.3926991)), s = vec2(d.x - d.y, (d.x + d.y) * 0.5);
+  float along = dot(w, d), across = (at.x * s.y - at.y * s.x) / max(abs(s.x), abs(s.y)) + bend; // rows of px that lie along the river, bent a little
+  float row = floor(across / 3.0), own = hash(vec2(row, way + 3.0));
+  float ride = along + own * 300.0 - uTime * (15.0 + 13.0 * own), cell = floor(ride / 30.0), f = ride / 30.0 - cell, h = hash(vec2(cell, row + way * 57.0)), size = 0.25 + 2.3 * h;
+  float line = h < 0.3 ? step(f, size) * f / size : h > 0.86 ? step(abs(f - 0.5), 0.035) : 0.0;
+  return vec2(line * step(abs(floor(mod(across, 3.0)) - floor(own * 7.0 - 3.0 * floor(own * 7.0 / 3.0))), 0.5), soft(vec2((along - uTime * 13.0) * 0.03, across * 0.14)));
+}
 void main() {
   vec4 c = sheet();
   if (c.a < 0.004) discard;
@@ -381,29 +394,51 @@ void main() {
       vec3 day = (opened(vec3(110.0)) * gain + uLift) / 110.0;
       day = mix(day, vec3(dot(day, vec3(0.25, 0.4, 0.35))), 0.7) * mix(1.0, dim, 0.25) + 0.1 * uDark; // the light of the hour, but hardly its tint: that would muddy the blue
       vec3 pool = mix(vec3(50.0, 132.0, 160.0), vec3(15.0, 68.0, 120.0), pow(smoothstep(0.0, 42.0, depth), 0.7)) * day;
+      // The bed below it: round stones, lit by the sun that the surface gathers. The water swallows red first and blue last.
+      vec2 world = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
+      vec4 flow = uRuns > 0.5 ? texture2D(uFlow, world / 16.0 / uGrid) : vec4(0.0);
+      float run = flow.b;
+      vec3 through = mix(0.5, 0.78, run) * exp(-depth / mix(vec3(7.0, 14.0, 18.0), vec3(14.0, 44.0, 56.0), run));
+      if (through.b > 0.03) {
+        vec2 stone = stoneAt(world + tilt * 0.4);
+        vec3 bed = mix(vec3(10.0, 62.0, 96.0), mix(vec3(62.0, 164.0, 182.0), vec3(108.0, 158.0, 178.0), step(0.85, stone.y)), stone.x) * (0.82 + 0.36 * stone.y);
+        float net = (1.0 - smoothstep(0.0, 0.3, stoneAt(world * 0.7 + vec2(uTime * 2.1, uTime * 1.2)).x)) * (1.0 - smoothstep(0.0, 0.3, stoneAt(world * 0.83 + vec2(90.0 - uTime * 1.7, uTime * 1.9)).x));
+        pool = mix(pool, bed * day * (1.0 + (0.35 + 0.65 * uWaves.w * (1.0 - shade)) * net), through);
+      }
       vec3 shone = 1.0 + max(vec3(0.0), lit - (opened(o) * gain + uLift)) / 170.0; // lamps and moonlight here
       pool *= shone;
       // The sky in it, as the puddles show it: the colour of the hour overhead, and clouds that drift by. The more of them, the paler the light and the less of the hour's own colour.
       vec2 up = at + vec2(uTime * 2.0 * uWaves.z + 1.3 * at.y, 0.0); // slanted, or the grid of the noise shows
-      up.y += 14.0 * soft(up * 0.018);
-      float cloud = smoothstep(0.5 - 0.2 * uCover, 0.85, 0.68 * soft(up * vec2(0.007, 0.03)) + 0.32 * soft(up * vec2(0.021, 0.08) + 9.0));
+      float cloud = 0.0;
+      if (run < 1.0) { // running water breaks the clouds up, and the stars and long lines below
+        up.y += 14.0 * soft(up * 0.018);
+        cloud = smoothstep(0.5 - 0.2 * uCover, 0.85, 0.68 * soft(up * vec2(0.007, 0.03)) + 0.32 * soft(up * vec2(0.021, 0.08) + 9.0));
+      }
       float glow = smoothstep(20.0, 130.0, uSkyPale.r - uSkyPale.b); // a low sun: rose overhead and gold in the clouds
       vec3 rose = vec3(-14.0, -6.0, 40.0) * glow;
       vec3 grey = vec3(0.45, 0.95, 1.3) * dot(uSkyPale, vec3(0.3, 0.45, 0.25)), over = mix(uSkyDeep + rose, 0.62 * grey, 0.35 * uCover * (1.0 - glow)), pale = mix(uSkyPale + rose, grey, 0.6 * uCover * (1.0 - glow));
-      pool = mix(pool, over * mix(1.0, dim, 0.25) * shone, 0.4 + 0.35 * uCover + 0.22 * glow);
-      pool += pale * (1.0 - min(vec3(1.0), pool / 255.0)) * cloud * (0.5 + 0.2 * glow - 0.2 * uCover);
+      pool = mix(pool, over * mix(1.0, dim, 0.25) * shone, (0.4 + 0.35 * uCover + 0.22 * glow) * (1.0 - 0.4 * run));
+      pool += pale * (1.0 - min(vec3(1.0), pool / 255.0)) * cloud * (0.5 + 0.2 * glow - 0.2 * uCover) * (1.0 - run);
       pool *= (0.78 + uCover * (0.2 * uDark - 0.06)) * mix(vec3(1.0), vec3(0.7, 1.05, 1.13), uCover * (1.0 - glow)); // a mirror gives back less than it gets: brighter than the land, it would turn what it mirrors into shadows
       if (seen.a > 0.0) {
         vec3 s = seen.rgb * 255.0;
         bool shining = s.r > 247.0 && s.g > 140.0 && s.r - s.b > 107.0;
         if (shining) pool = mix(pool, mix(s * uStand.rgb, s, uRaise.a), 0.85);
-        else pool = mix(pool, pool * vec3(0.12, 0.18, 0.24) + (opened(s) / 255.0 * min(uStand.rgb, vec3(1.2)) * vec3(232.0, 222.0, 232.0) + uRaise.rgb * 0.3) * shone, 0.9 * seen.a * (1.0 - 0.25 * uRain.x));
+        else pool = mix(pool, pool * vec3(0.12, 0.18, 0.24) + (opened(s) / 255.0 * min(uStand.rgb, vec3(1.2)) * vec3(232.0, 222.0, 232.0) + uRaise.rgb * 0.3) * shone, 0.9 * seen.a * (1.0 - 0.25 * uRain.x) * (1.0 - 0.35 * run));
       }
-      else pool = mix(pool, vec3(226.0, 240.0, 255.0), 0.7 * (1.0 - uCover) * (1.0 - 0.7 * cloud) * smoothstep(4.0, 14.0, depth) * starAt(at));
+      else if (run < 1.0) pool = mix(pool, vec3(226.0, 240.0, 255.0), 0.7 * (1.0 - run) * (1.0 - uCover) * (1.0 - 0.7 * cloud) * smoothstep(4.0, 14.0, depth) * starAt(at));
       if (glint.a > 0.0) pool = mix(pool, glint.rgb / glint.a * 250.0, min(0.7, glint.a));
+      if (run > 0.02) { // the current: which of sixteen ways it runs, or two where it bends
+        float turn = atan(flow.g * 2.0 - 1.004, flow.r * 2.0 - 1.004) / 0.3926991 + 16.0, way = floor(turn), to = smoothstep(0.3, 0.7, turn - way), bend = 9.0 * soft(world * 0.04);
+        vec2 now = vec2(0.0);
+        if (to < 1.0) now += runs(at, world, mod(way, 16.0), bend) * (1.0 - to);
+        if (to > 0.0) now += runs(at, world, mod(way + 1.0, 16.0), bend) * to;
+        pool *= 1.0 + 0.7 * (now.y - 0.5) * run;
+        pool = mix(pool, uSkyPale * 0.6 + day * vec3(84.0, 100.0, 104.0), run * min(0.75, 0.26 * smoothstep(10.0, 1.0, depth) + 0.8 * now.x * smoothstep(0.5, 4.0, depth)));
+      }
       // Long, thin lines of light, one in some of the rows. They bend a little, drift slowly, and come and go.
       float bent = at.y + 4.0 * soft(vec2(at.x * 0.04, floor(at.y / 40.0))), row = floor(bent / 13.0), own = hash(vec2(row, 47.0));
-      if (floor(mod(bent, 13.0)) == floor(own * 13.0)) pool = mix(pool, uSkyPale * 0.7 + vec3(50.0, 78.0, 86.0), 0.4 * smoothstep(0.6, 0.85, soft(vec2((at.x + uTime * (1.5 + 2.0 * own) * uWaves.z) * 0.032 + own * 90.0, row * 7.0 + uTime * 0.03))) * smoothstep(3.0, 9.0, depth));
+      if (run < 1.0 && floor(mod(bent, 13.0)) == floor(own * 13.0)) pool = mix(pool, uSkyPale * 0.7 + vec3(50.0, 78.0, 86.0), 0.4 * smoothstep(0.6, 0.85, soft(vec2((at.x + uTime * (1.5 + 2.0 * own) * uWaves.z) * 0.032 + own * 90.0, row * 7.0 + uTime * 0.03))) * smoothstep(3.0, 9.0, depth) * (1.0 - run));
       pool += (vec3(20.0, 150.0, 150.0) * uDark * 0.12 + uSkyPale * 0.13) * smoothstep(0.04, 0.13, slope.z) + lightsAt(at - tilt * 0.3, depth, 0.14);
       if (depth < 3.0 && deepAt(at - vec2(0.0, 1.0), z) < 0.0) pool = lit * 0.45; // the far bank throws a line of shade
       else if (depth < 1.0) pool = mix(pool, uSkyPale, 0.42);
