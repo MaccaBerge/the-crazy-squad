@@ -7,25 +7,20 @@ import { valleyArt, type ValleyArt } from '../world/valleyNature';
 import type { LevelDoc } from './document';
 import { GROWN_COLOURS, keepWild, loosen, MIXES, startGrowth, wildPlants, type GrownColour, type Growth, type MixName, type MixKind } from './grow';
 import { CATALOGUE } from './tools';
-import { NATURE_SIZES } from './naturePanel';
+import { newBrush, type Brush } from './brushSize';
 import { card, fold, seg, slider, toggle } from './widgets';
 
 export interface PlantOptions {
   show: 'plant' | 'wild';
-  how: 'brush' | 'fill' | 'clear';
-  wide: number; // tiles across the brush
+  clear: boolean; // the brush takes plants away
+  brush: Brush;
   mix?: MixName; // the ready mix it started from, while nothing was changed
   growth: Growth;
   last: boolean; // the area planted last still follows the settings
 }
-export const startPlants = (): PlantOptions => ({ show: 'plant', how: 'brush', wide: 5, mix: 'forest', growth: startGrowth('forest'), last: false });
+export const startPlants = (): PlantOptions => ({ show: 'plant', clear: false, brush: newBrush(5), mix: 'forest', growth: startGrowth('forest'), last: false });
 
 const MIX_NAMES: Record<MixName, string> = { forest: 'Forest', grove: 'Birches', autumn: 'Autumn', bushes: 'Bushes', meadow: 'Meadow', rocks: 'Rocky' };
-const HOW: Record<PlantOptions['how'], string> = {
-  brush: '',
-  fill: 'Click to plant everywhere joined to that spot at the same height, up to paths and water.',
-  clear: 'Drag to take plants and tall grass away. Wild plants have their own settings.',
-};
 const COLOURS: Record<GrownColour, [name: string, dot: string]> = {
   natural: ['Natural', '#4f8a3a'], fresh: ['Fresh', '#a9d65a'], dark: ['Dark', '#23483a'], gold: ['Gold', '#dca233'], red: ['Red', '#c4502c'],
   autumn: ['Autumn mix', 'linear-gradient(90deg,#dca233 50%,#c4502c 50%)'],
@@ -39,10 +34,10 @@ type Dial = keyof typeof DIALS;
 const ROOM = [[0, 'None'], [1, 'Some'], [2, 'More'], [3, 'Most']] as [number, string][];
 const PLACE_NAMES: Record<Place, string> = { water: 'By water', cliffs: 'By cliffs', paths: 'By paths', open: 'Elsewhere', meadow: 'Tufts' };
 
-export function plantPanel({ plants: p }: { plants: PlantOptions }): string {
-  const g = p.growth, dials = (list: readonly Dial[]) => list.map((k) => share(`grow-${k}`, DIALS[k], g[k], k === 'size' ? SIZES : [0, 100])).join(''), clear = p.how === 'clear';
-  return `<section>${seg('grow-how', clear ? 'clear' : 'brush', [['brush', 'Plant'], ['clear', 'Clear']], 'What the brush does')}${HOW[p.how] ? `<p>${HOW[p.how]}</p>` : ''}</section>
-    <section><h3>Brush</h3>${seg('grow-wide', p.how === 'fill' ? 'fill' : p.wide, [...(NATURE_SIZES as [unknown, string][]), ...(clear ? [] : [['fill', 'Fill']] as [string, string][])], 'Brush')}</section>
+export function plantPanel({ plants: p }: { plants: PlantOptions }, brush: string): string {
+  const g = p.growth, dials = (list: readonly Dial[]) => list.map((k) => share(`grow-${k}`, DIALS[k], g[k], k === 'size' ? SIZES : [0, 100])).join(''), { clear } = p;
+  return `<section>${seg('grow-how', clear ? 'clear' : 'brush', [['brush', 'Plant'], ['clear', 'Clear']], 'What the brush does')}${clear ? '<p>Takes plants and tall grass away. Wild plants have their own settings.</p>' : p.brush.how === 'fill' ? '<p>It stops at paths, water and other heights.</p>' : ''}</section>
+    ${brush}
     ${clear ? '' : `${p.last ? '<section class="last"><p>The outlined area follows the settings below.</p><div class="row"><button class="wide" data-act="grow-shuffle">Shuffle</button><button class="wide" data-act="grow-done">Done</button></div></section>' : ''}
     <section><h3>Start from</h3><div class="grid">${(Object.keys(MIXES) as MixName[]).map((m) => card('mix', m, MIX_NAMES[m], m === p.mix)).join('')}</div>${dials(['amount'])}</section>
     <section><h3>Colour</h3>${dots('grow-colour', GROWN_COLOURS, g.colour)}</section>`}
@@ -73,8 +68,7 @@ export function plantAct(doc: LevelDoc, p: PlantOptions, what: string, v: string
   if (group === 'wild') return wildAct(doc, key, v);
   if (group !== 'grow') return;
   if (key === 'show') p.show = v as PlantOptions['show'];
-  if (key === 'how') p.how = v as PlantOptions['how'];
-  if (key === 'wide') (p.how = v === 'fill' ? 'fill' : p.how === 'fill' ? 'brush' : p.how), (p.wide = +v || p.wide);
+  if (key === 'how') p.clear = v === 'clear';
   const plant = (valleyArt as readonly string[]).includes(key) ? (key as MixKind) : undefined, dial = key in DIALS ? (key as Dial) : undefined;
   if (plant || dial) {
     if (plant) g.mix[plant] = +v; else g[dial!] = +v;

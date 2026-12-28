@@ -16,19 +16,16 @@ import { esc } from './html';
 export const MATERIAL_NAMES: Record<Material, string> = { 'forest-grass': 'Forest grass', 'deep-floor': 'Deep forest', 'packed-earth': 'Packed earth', trail: 'Trail', 'rocky-ground': 'Rocky ground', 'wet-ground': 'Wet ground' };
 const LAYERS = { solids: 'Trees and boulders', shrubs: 'Bushes', details: 'Small plants', keepClear: 'Keep trails clear' } as const;
 
-/** How wide the brush is, or everything joined to the spot. Nature has a wider one than Land. */
-const wide = (n: NatureOptions) => seg('nat-wide', n.how === 'fill' ? 'fill' : n.wide, [...(NATURE_SIZES as [unknown, string][]), ...(n.how === 'less' ? [] : [['fill', 'Fill']] as [string, string][])], 'Brush');
-export const NATURE_SIZES: [number, string][] = [[1, 'Tiny'], [3, 'Small'], [5, 'Medium'], [9, 'Large']];
-const how = (n: NatureOptions) => seg('nat-how', n.how === 'less' ? 'less' : 'brush', [['brush', n.show === 'keep' ? 'Protect' : 'Pick area'], ['less', 'Take away']], 'What the brush does');
+const how = (n: NatureOptions) => seg('nat-how', n.less ? 'less' : 'brush', [['brush', n.show === 'keep' ? 'Protect' : 'Pick area'], ['less', 'Take away']], 'What the brush does');
 
 /** Ground where nothing is planted. */
-export const keepPanel = (n: NatureOptions) => `<section>${how(n)}<p>Nothing is planted on protected ground, and nothing tall where it would hide it. The start, exits, stairs, bridges and enemies are protected by themselves.</p></section><section><h3>Brush</h3>${wide(n)}</section>`;
+export const keepPanel = (n: NatureOptions, brush: string) => `<section>${how(n)}<p>Nothing is planted on protected ground, and nothing tall where it would hide it. The start, exits, stairs, bridges and enemies are protected by themselves.</p></section>${brush}`;
 
-export function naturePanel(n: NatureOptions, l: Level): string {
+export function naturePanel(n: NatureOptions, l: Level, brush: string): string {
   const { look } = n, ready = n.cells.size, groves = l.groves ?? [];
   return `${ready ? `<section class="last"><p>${n.count} plants on ${ready} tiles</p><div class="row"><button class="wide go" data-act="nat-plant">${n.id ? 'Plant again' : 'Plant'}</button><button class="wide" data-act="nat-cancel">Cancel</button></div>${n.id ? '<button class="wide" data-act="nat-drop">Remove this area</button>' : ''}</section>` : ''}
     <section>${how(n)}${ready ? '' : '<p>Drag over the level. You see what will grow before you plant it.</p>'}</section>
-    <section><h3>Brush</h3>${wide(n)}</section>
+    ${brush}
     <section><h3>Kind of place</h3><div class="seg pairs" role="group" aria-label="Kind of place">${PRESET_NAMES.map((p) => `<button data-act="nat-preset" data-v="${p}" aria-pressed="${p === look.preset}">${p}</button>`).join('')}</div>${slider('nat-density', 'Density', look.density, GROVE_RANGES.density, 'share')}</section>
     <div class="folds">${fold('nature', 'More settings', `${slider('nat-cluster', 'In clumps', look.cluster, GROVE_RANGES.cluster, 'share')}
       <div class="field"><label for="nat-seed">Arrangement</label><input id="nat-seed" type="number" min="0" max="9999" value="${look.seed}" data-act="nat-seed"><button class="wide" data-act="nat-roll">Another</button></div>
@@ -40,9 +37,8 @@ export function naturePanel(n: NatureOptions, l: Level): string {
 export function natureAct(doc: LevelDoc, n: NatureOptions, what: string, v: string) {
   if (!what.startsWith('nat-')) return;
   const key = what.slice(4), { look } = n, l = doc.level;
-  if (key === 'show') (n.show = v as NatureOptions['show']), (n.how = 'brush'), letGo(n);
-  if (key === 'how') n.how = v as NatureOptions['how'];
-  if (key === 'wide') (n.how = v === 'fill' ? 'fill' : n.how === 'fill' ? 'brush' : n.how), (n.wide = +v || n.wide);
+  if (key === 'show') (n.show = v as NatureOptions['show']), (n.less = false), letGo(n);
+  if (key === 'how') n.less = v === 'less';
   if (key === 'preset') look.preset = v as GrovePreset;
   if (key === 'density' || key === 'cluster') look[key] = +v;
   if (key === 'seed') look.seed = Math.max(0, Math.min(9999, Math.round(+v) || 0));

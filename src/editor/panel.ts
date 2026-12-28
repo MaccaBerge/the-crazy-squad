@@ -14,6 +14,8 @@ import { drawGround, floraPanel, keepPanel, MATERIAL_NAMES, naturePanel } from '
 import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
+import { brushOf, brushRow } from './brushPanel';
+import type { Brush } from './brushSize';
 import type { SettingsTab } from './find';
 import type { Eraser } from './eraser';
 import { eraserPanel, type What } from './eraserPanel';
@@ -54,11 +56,10 @@ export interface Options {
   ground: Ground;
   piece: number; // the piece picked by hand, 0–15
   auto: boolean; // automatic edges
-  size: number;
+  brush: Brush; // Ground, Height, Snow and the floor of a room
   eraser: Eraser; // how wide the eraser is, and what it takes
   rubbed?: () => What; // what there is for it to take
   limits?: () => LimitsShown; // the no-go areas
-  fill: boolean;
   pull: boolean; // Land: pull heights, or level them out
   thing: Placeable;
   chip: Chip; // which kind of thing Build and Nature show
@@ -136,7 +137,7 @@ export class Panel {
   private tool(o: Options, l: Level): string {
     switch (o.mode) {
       case 'select': return this.select(o, l);
-      case 'ground': case 'height': case 'trail': case 'random': case 'snow': return l.room ? this.floor(o) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...((l.look === 'painterly' ? [['trail', 'Trail'], ['random', 'Random']] : [['snow', 'Snow']]) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l.look) : o.mode === 'trail' ? trailPanel(o.trail) : o.mode === 'random' ? landPanel(o.land) : snowPanel(o, l, this.brush(o))}`;
+      case 'ground': case 'height': case 'trail': case 'random': case 'snow': return l.room ? this.floor(o, l) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...((l.look === 'painterly' ? [['trail', 'Trail'], ['random', 'Random']] : [['snow', 'Snow']]) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l) : o.mode === 'trail' ? trailPanel(o.trail, this.brush(o, l)) : o.mode === 'random' ? landPanel(o.land, this.brush(o, l)) : snowPanel(o, l, this.brush(o, l))}`;
       case 'plants': case 'single': return this.nature(o, l);
       case 'build': return this.build(o, l);
       case 'enemies': return enemyPalette(l, o.armed ? o.thing : undefined);
@@ -155,28 +156,28 @@ export class Panel {
     return `${toggle('auto', 'Automatic edges', o.auto)}<p>${about}</p>`;
   }
 
-  /** The same row in every tool that paints. `fill`: it can also take everything joined to a spot. */
-  private brush = (o: Options, fill = true) => `<section><h3>Brush</h3>${seg('size', fill && o.fill ? 'fill' : o.size, [[1, 'Small'], [3, 'Medium'], [5, 'Large'], ...(fill ? [['fill', 'Fill']] as [string, string][] : [])], 'Brush')}</section>`;
+  /** The same in every tool that has a brush. */
+  private brush = (o: Options, l: Level) => { const b = brushOf(o, l); return b ? brushRow(b) : ''; };
 
-  private floor = (o: Options) => `<section><h2>Floor</h2><div class="grid two">${card('floor', 'true', 'Floor', o.floor)}${card('floor', 'false', 'No floor', !o.floor)}</div><p>Walls stand by themselves along the far edges. The near side stays open, so you can see in.</p></section>${this.brush(o, false)}<button class="wide" data-act="settings">Room settings</button>`;
+  private floor = (o: Options, l: Level) => `<section><h2>Floor</h2><div class="grid two">${card('floor', 'true', 'Floor', o.floor)}${card('floor', 'false', 'No floor', !o.floor)}</div><p>Walls stand by themselves along the far edges. The near side stays open, so you can see in.</p></section>${this.brush(o, l)}<button class="wide" data-act="settings">Room settings</button>`;
 
   private ground(o: Options, l: Level) {
     if (l.look === 'painterly') return `<section><div class="grid">${[...MATERIALS, 'water' as const].map((m) => card('ground', m, m === 'water' ? 'Water' : MATERIAL_NAMES[m], m === o.ground)).join('')}</div>
-      <p>${o.ground === 'water' ? 'Water joins up by itself and falls over cliffs.' : 'Grounds blend where they meet. Start a stroke on water to turn it into land.'}</p></section>${this.brush(o)}${o.ground === 'water' ? toggle('soak', 'Wet banks', o.soak) : ''}`;
+      <p>${o.ground === 'water' ? 'Water joins up by itself and falls over cliffs.' : 'Grounds blend where they meet. Start a stroke on water to turn it into land.'}</p></section>${this.brush(o, l)}${o.ground === 'water' ? toggle('soak', 'Wet banks', o.soak) : ''}`;
     const names = o.ground === 'water' ? SHORE : DIRT, byHand = l.grid.tiles.filter((t) => t.piece).length, joins = o.ground !== 'tall' && !isFloor(o.ground);
     return `<section><div class="grid">${(l.look === 'twilight' ? TWILIGHT_NAMES : GROUND_NAMES).map(([g, name]) => card('ground', g, name, g === o.ground)).join('')}</div>${o.ground === 'tall' ? '<p>Sways in the wind, and bends for the squad, the dogs and blades. Paint grass over it to cut it.</p>' : ''}</section>`
       + (o.auto || !joins || o.ground === 'grass' ? '' : `<section><h3>Piece</h3><div class="grid four">${names.map((n, i) => card('piece', i, '', i === o.piece, n)).join('')}</div></section>`)
-      + this.brush(o) + fold('land', 'More settings', (joins ? this.edges(o) : '') + (byHand ? `<p>${byHand === 1 ? '1 tile has a look' : `${byHand} tiles have looks`} set by hand.</p><button class="wide" data-act="tidy">Make automatic again</button>` : ''));
+      + this.brush(o, l) + fold('land', 'More settings', (joins ? this.edges(o) : '') + (byHand ? `<p>${byHand === 1 ? '1 tile has a look' : `${byHand} tiles have looks`} set by hand.</p><button class="wide" data-act="tidy">Make automatic again</button>` : ''));
   }
 
-  private height(o: Options, look: Look) {
-    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out']])}<p>${o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.brush(o, false)}${look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
+  private height(o: Options, l: Level) {
+    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out']])}<p>${o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
   }
 
   private nature(o: Options, l: Level) {
     const painterly = l.look === 'painterly', now = o.mode === 'single' ? 'single' : painterly ? (o.nature.show === 'keep' ? 'keep' : 'area') : o.plants.show === 'wild' ? 'wild' : 'area';
     const inside = now === 'single' ? this.palette(o, l)
-      : now === 'keep' ? keepPanel(o.nature) : now === 'wild' ? wildPanel(l) : painterly ? naturePanel(o.nature, l) : plantPanel(o);
+      : now === 'keep' ? keepPanel(o.nature, this.brush(o, l)) : now === 'wild' ? wildPanel(l) : painterly ? naturePanel(o.nature, l, this.brush(o, l)) : plantPanel(o, this.brush(o, l));
     return `<h2>Nature</h2>${tabs('tab', now, [['area', 'Area'], ['single', 'Single'], painterly ? ['keep', 'Protect'] : ['wild', 'Wild']])}${inside}`;
   }
 

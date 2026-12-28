@@ -1,7 +1,7 @@
 // The eraser's options: how it works, and what goes. The rules are in eraser.ts.
 
 import type { Level } from '../world/levelFile';
-import { placeOf, SIZES } from './brushSize';
+import { howButtons, howText, sizeRow } from './brushPanel';
 import type { Placeable } from './edit';
 import { GOALS, grouped, rides, wants, type Eraser } from './eraser';
 import { esc } from './html';
@@ -13,14 +13,6 @@ export interface What { all: ReadonlyMap<Placeable, number>; here?: { count: Rea
 
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const TICK = '<path d="m5 12.5 4.5 4.5L19 7.5"/>', SOME = '<path d="M6 12h12"/>', DOWN = '<path d="m6 9 6 6 6-6"/>';
-const HOWS = [
-  ['brush', 'Brush', '<circle cx="12" cy="12" r="7.5" stroke-dasharray="3 3"/><circle cx="12" cy="12" r="1"/>', 'Hold and rub. It goes at once.'],
-  ['box', 'Box', '<path d="m12 5 9 6-9 6-9-6z"/>', 'Drag a box along the tiles.'],
-  ['shape', 'Shape', '<path d="M5 17 7 6l7 3 5-4 1 13-8-3z"/>', 'Hold and draw round it, or click corner by corner.'],
-  ['patch', 'Patch', '<path d="m7 4 4 7H3zM17 4l4 7h-8zM12 12l4 8H8z"/>', 'Point at a tree to get all that stand close to it. Click to mark them.'],
-] as const;
-/** The pictures to choose how it is drawn. */
-export const howButtons = (act: string, now: string, which: readonly string[] = HOWS.map(([v]) => v)) => `<div class="hows" role="group" aria-label="How">${HOWS.filter(([v]) => which.includes(v)).map(([v, name, icon]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${now === v}">${svg(icon)}${name}</button>`).join('')}</div>`;
 const open = new Set<string>(); // the groups that show each kind
 export const unfold = (name: string) => { if (!open.delete(name)) open.add(name); };
 
@@ -51,8 +43,8 @@ function goes(e: Eraser, l: Level, w: What): string {
 export function eraserPanel(e: Eraser, l: Level, w: What): string {
   const marked = !!w.here, less = e.only || [...e.kinds].some((k) => !GOALS.has(k));
   return `<h2>Erase</h2>
-    <section>${howButtons('eraser-how', e.how)}<p>${HOWS.find(([v]) => v === e.how)![3]}</p></section>
-    ${e.how === 'brush' ? `<section><h3>Size</h3>${slider('eraser-size', 'Size', placeOf(e.size), [0, SIZES.length - 1], 'brush', 1, true)}${seg('eraser-round', e.size ? e.round : '', [[true, 'Round'], [false, 'Square']], 'Form')}</section>` : ''}
+    <section>${howButtons('eraser-how', e.how, ['brush', 'box', 'shape', 'patch'])}<p>${howText(e.how) || 'Hold and rub. It goes at once.'}</p></section>
+    ${e.how === 'brush' ? sizeRow(e, 0) : ''}
     ${e.how === 'patch' ? `<section><h3>How far apart they may stand</h3>${slider('eraser-loose', 'How far apart', e.loose, [1, 9], 'loose', 1, true)}${seg('eraser-alike', e.alike, [[true, 'All of that sort'], [false, 'Only that kind']], 'Which')}</section>` : ''}
     <section><div class="kinds"><h3>${marked ? 'What goes, in this area' : 'What goes'}</h3><button data-act="eraser-all" data-v="${less ? 'all' : ''}">${less ? 'Choose all' : 'Choose none'}</button></div>${goes(e, l, w)}${e.ground ? `<p>${l.room ? 'Takes up the floor, with all that stands on it.' : 'Leaves a hole nobody can walk over. All that stands there goes with it, but not the start.'}</p>` : ''}</section>
     ${e.ground ? '' : `<section><h3>How much of it</h3>${slider('eraser-part', 'How much of it', e.part, [10, 100], 'part', 5, true)}<p>${e.part >= 100 ? 'Turn it down to thin things out.' : 'Some are left standing here and there.'}</p></section>`}

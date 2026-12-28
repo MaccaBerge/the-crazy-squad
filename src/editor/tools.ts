@@ -51,6 +51,8 @@ const HINTS: Record<Mode, string> = {
 };
 /** The eraser, while it marks what goes. */
 export const markHint = (how: 'brush' | 'box' | 'shape' | 'patch', drawing: boolean) => (drawing ? 'Come near the yellow start to close it|⌫: last corner|Esc lets it go' : how === 'patch' ? 'Click a tree, a bush or a rock to mark all of them that stand close|Drag moves the view' : how === 'box' ? 'Drag a box over what should go|⌥ drag keeps a part' : 'Draw round what should go, or click corner by corner|⌥ drag keeps a part');
+/** The same where a brush paints or picks what was drawn round. */
+export const roundHint = (how: 'box' | 'shape', drawing: boolean) => (drawing ? markHint(how, true) : how === 'box' ? 'Drag a box over the land' : 'Draw round the land, or click corner by corner');
 /** The same for no-go areas. */
 export const limitHint = (drawing: boolean, picked: boolean, key?: string) => (drawing ? markHint('shape', true) : picked ? `Drag it to move it, or pull its corners|${key ? `${key}: removes it|` : ''}Esc lets go` : HINTS.limits);
 const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to change it, or drag it', ground: 'Drag to lay floor. The walls follow by themselves' };

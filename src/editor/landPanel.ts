@@ -5,16 +5,16 @@ import { TILE } from '../world/constants';
 import type { Level } from '../world/levelFile';
 import { LAND_KINDS } from './landscape';
 import { IDEAS, type LandOptions } from './landTool';
-import { NATURE_SIZES } from './naturePanel';
 import { smallPixels, type Colours } from './small';
 import { fold, seg, slider, toggle } from './widgets';
 
-export function landPanel(o: LandOptions): string {
+export function landPanel(o: LandOptions, brush: string): string {
   const area = o.where === 'area', { look } = o, wants = area && !o.cells.size, tried = o.chosen !== undefined;
   const last = tried ? `<section class="last"><p>This is how it would look. Nothing has changed yet.</p><div class="row"><button class="wide go" data-act="land-use"${o.ready.has(o.chosen!) ? '' : ' disabled'}>Use this one</button><button class="wide" data-act="land-cancel">Cancel</button></div></section>` : '';
   return `<section>${seg('land-where', o.where, [['level', 'Whole level'], ['area', 'Pick an area']], 'What gets new land')}
-      ${area ? `${seg('land-how', o.how, [['brush', 'Add'], ['less', 'Take away']], 'What the brush does')}${seg('land-wide', o.wide, NATURE_SIZES, 'Brush')}` : ''}
+      ${area ? `${seg('land-how', o.less ? 'less' : 'brush', [['brush', 'Add'], ['less', 'Take away']], 'What the brush does')}` : ''}
       ${wants ? '<p>Drag over the level where you want new land. It meets the land round it.</p>' : ''}</section>
+    ${brush}
     <section><h3>Kind of land</h3><div class="seg pairs" role="group" aria-label="Kind of land">${LAND_KINDS.map((k) => `<button data-act="land-kind" data-v="${k}" aria-pressed="${k === look.kind}">${k}</button>`).join('')}</div></section>
     ${wants ? '' : `<section><h3>Pick one to try it</h3>${o.full ? `<p>${area ? 'Pick a larger area.' : 'Too little of this level may change. Protected ground stays as it is.'}</p>` : `<div class="grid two ideas">${Array.from({ length: IDEAS }, (_, i) => `<button class="pic" data-act="land-idea" data-v="${i}" aria-pressed="${i === o.chosen}" aria-label="Idea ${o.page * IDEAS + i + 1}"><canvas data-art="land-idea:${i}"></canvas></button>`).join('')}</div>
       <div class="row">${o.page ? '<button class="wide" data-act="land-back">Back</button>' : ''}<button class="wide" data-act="land-more">Four others</button></div>`}</section>${last}`}

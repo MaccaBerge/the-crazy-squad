@@ -3,8 +3,9 @@
 
 import { project, STEP, tileAt, type IsoGrid } from '../world/iso';
 import { TILE } from '../world/constants';
+import { tilesIn, type Rect } from '../world/near';
 import type { Cell } from './edit';
-import type { Corner } from './kept';
+import { mix, sideAt, type Corner, type Overlay } from './kept';
 
 /** `listed`: these cells as numbers. `all`: those of the whole area, when these are only a part of it. `w`, `h`: how much shows. */
 export function drawArea(ctx: CanvasRenderingContext2D, g: IsoGrid, cells: readonly Cell[], listed: ReadonlySet<number>, all: ReadonlySet<number>, { left, top, scale: s, dpr }: Corner, w: number, h: number, line: string, fill: string, width: number) {
@@ -37,4 +38,17 @@ export function drawArea(ctx: CanvasRenderingContext2D, g: IsoGrid, cells: reado
   }
   (ctx.fillStyle = fill), ctx.fill(tiles);
   (ctx.strokeStyle = line), (ctx.lineWidth = width * dpr), ctx.stroke(edges);
+}
+
+/** An area that can be most of a gigantic level, drawn in squares that are kept. */
+export class AreaLine implements Overlay {
+  readonly name: string;
+  constructor(private readonly g: IsoGrid, private readonly on: ReadonlySet<number>, private readonly line: string, private readonly fill: string, private readonly width: number) { this.name = `area ${line}${fill}`; }
+  more() { return 4; }
+  private cells(part: Rect) { const { g, on } = this, out: Cell[] = []; tilesIn(g, { left: part.left - TILE, right: part.right + TILE, top: part.top - TILE, bottom: part.bottom + TILE }, (x, y) => { if (on.has(y * g.w + x)) out.push({ x, y }); }); return out; }
+  mark(part: Rect) { let n = 7, any = false; for (const { x, y } of this.cells(part)) (any = true), (n = mix(mix(n, y * this.g.w + x), this.g.tiles[y * this.g.w + x].h)); return any ? n || 1 : 0; }
+  paint(ctx: CanvasRenderingContext2D, part: Rect, at: Corner) {
+    const cells = this.cells(part), side = sideAt(at.scale);
+    drawArea(ctx, this.g, cells, new Set(cells.map((c) => c.y * this.g.w + c.x)), this.on, at, side, side, this.line, this.fill, this.width);
+  }
 }
