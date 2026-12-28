@@ -30,7 +30,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Build | stairs, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
 | Enemies | dogs and groups |
 | Goals | the start, checkpoints, the exit, treats and secrets |
-| Story | Pieces: scenes, puzzles, gates. No-go areas: where the squad can't go, and what is said there |
+| Story | Pieces: scenes, puzzles, gates. No-go areas: where the squad can't go or has to stay, and what is said there |
 | Effects | light and air at one spot, and sounds at one spot |
 | Erase | how wide it is, and what goes: all things, only some kinds, or the ground |
 
@@ -223,7 +223,7 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed. `21` brought ground that was taken away. `22` brought no-go areas. `23` brought trails that can be worked on again |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed. `21` brought ground that was taken away. `22` brought no-go areas. `23` brought trails that can be worked on again. `25` brought areas to stay inside, which an older editor would turn round |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -236,7 +236,7 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `tall` | `^` where tall grass grows. Left out when there is none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
-| `limits` | no-go areas: `at` (its corners, `[x, y]` in world px), `says` (up to 140 letters, may be empty) and `who` (as in a scene's speech; left out: whoever is played). Left out when there are none |
+| `limits` | no-go areas: `at` (its corners, `[x, y]` in world px), `says` (up to 140 letters, may be empty) and `who` (as in a scene's speech; left out: whoever is played). `stay: true`: the squad stays inside it instead. Left out when there are none |
 | `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, group, hidden path (`hidden`), cracked wall (`wall`), treat chest (`chest`), and the story pieces below |
 | `kind` | `lib:<id>` as a `kind` is a thing from the [art library](art-library.md). One that is missing stays in the file |
 | `says` | what is written on a thing from the art library that can be read, when it is not what all of them say. A new line is a new page |
@@ -461,6 +461,8 @@ Story has a No-go areas tab. The builder draws round a place, and the squad can'
 
 - **Drawn like the eraser's areas** (`outlineTool.ts`): Box or Shape, corners to pull, the same snap to the start. It is in the level at once, as one step of undo. Click one to pick it, drag it to move it.
 - **Exactly as drawn.** The game holds the middle of the feet against the shape itself, not against tiles, and nothing gets through it, also not someone who is thrown or lunges.
+- **Stay inside is the same thing turned round** (`stay`). Marcus wanted one square round the map that the squad can't leave. Choose it before drawing or on one that is there, or press "Round the whole level". Where several meet, the squad walks from one to the next, so a way can be made of more than one. No-go areas inside it work as always. It ends half a tile before the land does, so they stop there too before they walk against the end of the level. Whoever starts outside is free until they walk in, and the panel says so.
+- **Red is where the squad can't go,** in both kinds: in a no-go area, and all round an area to stay inside, which has a broken line. One to stay inside is picked by its line, because the rest of the level is drawn on inside it.
 - **They stop, they don't collide** (`steer`). Marcus: it must not look like someone running into an invisible wall. A few px before the edge they slow down as if the key was let go, and stand there looking at it. Who is within 35 degrees of going past walks on along the edge instead.
 - **Only the squad is stopped,** also when it is thrown or dashes. Dogs, shots and drones pass.
 - **Nobody gets stuck.** Only a step into an area is stopped. Whoever is in one already walks on in it and out. The panel says so when the squad starts in one, and Play from where the view is starts beside one, not in it.

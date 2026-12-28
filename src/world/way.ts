@@ -127,11 +127,13 @@ function pastShapes(near: readonly { t: Thing; p: Body }[], from: Vec, dx: numbe
 }
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
-/** Stands on every tile of a no-go area. */
+/** Stands on every tile where the squad can't go. */
 const LIMIT = {} as Thing;
-function closeOff(s: Solid, l: Level, w: number, start: Thing) {
+function* closeOff(s: Solid, l: Level, w: number, start: Thing): Slices<void> {
+  let done = 0;
   if (l.limits) for (const n of limitedTiles(l.limits, l.grid.w, l.grid.h, start)) {
     const x = n % l.grid.w, y = Math.floor(n / l.grid.w), k = y * w + x;
+    if (++done % PART === 0) yield; // beside an area to stay inside is nearly the whole level
     if (!s.on.has(k)) s.on.set(k, LIMIT);
     for (const [dx, dy] of AROUND) if (x + dx >= 0 && x + dx < w && s.near[k + dy * w + dx] === 0) s.near[k + dy * w + dx] = 1;
   }
@@ -210,7 +212,7 @@ export function* surveySteps(from: Level): Slices<Way> {
   const start = l.things.find((t) => t.kind === 'start'), exits = l.things.filter((t) => t.kind === 'exit');
   const key = (t: { x: number; y: number }) => t.y * w + t.x;
   const solid = solidTiles(l.things.filter((t) => standsInTheWay(t) && !(isFlora(t.kind) && givesWay(t.kind))), w, l.grid.h); // what the squad can break or push is no wall
-  if (start) closeOff(solid, from, w, start);
+  if (start) yield* closeOff(solid, from, w, start);
   const shut = () => { const grid = walls(l); startStory(storyRun(l.things, placeId).story, grid); return grid; }; // gates shut
 
   // Where a room's tiles are in the builder's own level.
@@ -322,7 +324,7 @@ export function* surveySteps(from: Level): Slices<Way> {
   }
   const got = (t: Thing) => seen.has(key(t)), could = (t: Thing) => open.has(key(t));
   /** Trees in the way are told apart from land in the way: they are the easier mistake to miss, and to put right. */
-  const whose = (stops: Stop[]) => (stops.every((s) => s.why === 'tree') ? 'Trees block' : stops.every((s) => s.why === 'limit') ? 'A no-go area blocks' : 'Something blocks');
+  const whose = (stops: Stop[]) => (stops.every((s) => s.why === 'tree') ? 'Trees block' : stops.every((s) => s.why === 'limit') ? (from.limits!.some((a) => a.stay) ? 'The edge of an area blocks' : 'A no-go area blocks') : 'Something blocks');
   if (!exits.length) findings.push({ text: 'There is no exit yet.', stops: [] });
   else {
     way.route = wayTo(exits).flatMap(({ k }) => spot(k) ?? []);
