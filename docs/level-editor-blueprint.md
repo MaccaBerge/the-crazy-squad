@@ -438,7 +438,7 @@ Story has a No-go areas tab. The builder draws round a place, and the squad can'
 - **Drawn like the eraser's areas** (`outlineTool.ts`): Box or Shape, corners to pull, the same snap to the start. It is in the level at once, as one step of undo. Click one to pick it, drag it to move it.
 - **Exactly as drawn.** The game holds the middle of the feet against the shape itself, not against tiles, and the squad glides along a slanted edge as along any wall.
 - **Only the squad is stopped,** also when it is thrown or dashes. Dogs, shots and drones pass.
-- **Nobody gets stuck.** Only a step into an area is stopped. Whoever is in one already walks on in it and out. The panel says so when the squad starts in one.
+- **Nobody gets stuck.** Only a step into an area is stopped. Whoever is in one already walks on in it and out. The panel says so when the squad starts in one, and Play from where the view is starts beside one, not in it.
 - **The line doesn't stop the game.** It stands above the portraits while someone walks into the edge and long enough to be read after. A cutscene takes it away.
 - **Checks** says when one closes the way to the exit, a checkpoint or a treat. Land behind one is not a problem: it was meant to be closed.
 - **They move with the land** when a level grows or is cut. Copying an area of the level doesn't bring them, and there are none inside buildings.

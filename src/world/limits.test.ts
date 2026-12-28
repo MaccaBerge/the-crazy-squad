@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { cut, enlarge } from '../editor/enlarge';
-import { LevelDoc } from '../editor/document';
-import { landAt } from '../editor/document';
+import { nearestStand } from '../editor/edit';
+import { landAt, LevelDoc } from '../editor/document';
 import { TILE } from './constants';
 import { glideFeet, moveFeet } from './iso';
 import { newPainterly, readLevel, toIsoLevel, writeLevel, type Level } from './levelFile';
@@ -79,4 +79,10 @@ test('Checks: one across the way is told, land behind one is not, and one round 
   expect([f.text, f.stops[0].why, f.stops[0].spots[0].x]).toEqual(['A no-go area blocks the way from the start to the exit.', 'limit', 10]);
   l.limits = [{ at: box(6, 6, 11, 11), says: '' }];
   expect(surveyWay(l).findings).toEqual([]);
+});
+
+test('Play in the middle of one starts beside it, unless the level itself starts in there', () => {
+  const inIt = (c: { x: number; y: number }, x0: number, x1: number) => c.x >= x0 && c.x < x1;
+  expect(inIt(nearestStand(level({ at: box(10, 0, 14, 16), says: '' }), { x: 12, y: 8 }), 10, 14)).toBe(false);
+  expect(nearestStand(level({ at: box(4, 0, 14, 16), says: '' }), { x: 12, y: 8 })).toEqual({ x: 12, y: 8 });
 });

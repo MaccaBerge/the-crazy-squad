@@ -62,11 +62,11 @@ export class Limits {
   }
 }
 /** The tiles nobody gets to the middle of. An area that the squad starts in keeps it from nothing at first, so it is left out. */
-export function limitedTiles(limits: readonly Limit[], w: number, h: number, start: { x: number; y: number }): number[] {
+export function limitedTiles(limits: readonly Limit[], w: number, h: number, start?: { x: number; y: number }): number[] {
   const mid = (n: number) => (n + 0.5) * TILE, out: number[] = [];
   for (const { at } of limits) {
     const b = boundsOf(at), has = within(at);
-    if (has({ x: mid(start.x), y: mid(start.y) })) continue;
+    if (start && has({ x: mid(start.x), y: mid(start.y) })) continue;
     for (let y = Math.max(0, Math.floor(b.y0 / TILE)); y < Math.min(h, b.y1 / TILE); y++) for (let x = Math.max(0, Math.floor(b.x0 / TILE)); x < Math.min(w, b.x1 / TILE); x++) if (has({ x: mid(x), y: mid(y) })) out.push(y * w + x);
   }
   return out;

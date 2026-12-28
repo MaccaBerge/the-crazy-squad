@@ -1,5 +1,6 @@
 // What the tools do to a level. Pure functions on the data, so every rule is tested without a screen (edit.test.ts).
 
+import { limitedTiles } from '../world/limits';
 import { HOLE, isHole, tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, isPlant, isWide, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { writePlant } from '../world/plants';
@@ -365,6 +366,7 @@ export function nearestStand(l: Level, to: Cell): Cell {
   let best: Cell | undefined, near = Infinity;
   const taken = solidOn(l.things, l.grid.w, l.grid.h); // gone through once: a big level has a hundred thousand things
   for (const t of l.things) if (t.kind !== 'start' && !isAir(t.kind) && !isFlora(t.kind) && layerOf(t.kind) === 'stands') for (const [x, y] of footprint(t)) taken.add(y * l.grid.w + x);
+  for (const k of limitedTiles(l.limits ?? [], l.grid.w, l.grid.h, l.things.find((t) => t.kind === 'start'))) taken.add(k); // whoever starts in one isn't stopped by it
   for (let y = 0; y < l.grid.h; y++) for (let x = 0; x < l.grid.w; x++) {
     const d = (x - to.x) ** 2 + (y - to.y) ** 2;
     if (d >= near || (l.room && !hasFloor(l.grid, x, y)) || wet(l.grid, x, y) || isHole(tileAt(l.grid, x, y)) || tileAt(l.grid, x, y)!.ramp) continue;
