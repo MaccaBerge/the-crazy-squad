@@ -5,7 +5,7 @@ import type { Level, Thing } from '../world/levelFile';
 import { GROVE_RANGES, PRESET_NAMES, type GrovePreset } from '../world/painterly/groves';
 import { blocks, flora, groundCut, looksOf, isFlora, isUnknown, MATERIALS, type FloraId, type Material } from '../world/painterly/pack';
 import { WORDS } from '../library/extras';
-import { groundAt, tileset } from '../world/painterly/tilesets';
+import { tileset } from '../world/painterly/tilesets';
 import type { Art } from './art';
 import type { LevelDoc } from './document';
 import { stand } from './edit';
@@ -83,14 +83,14 @@ export function floraAct(doc: LevelDoc, t: Thing, what: string, v = ''): boolean
 export function drawGround(c: HTMLCanvasElement, art: Art, kind: string) {
   const ctx = c.getContext('2d')!, m = MATERIALS.indexOf(kind as Material), set = tileset(kind, 'ground');
   (c.width = 64), (c.height = 48);
+  if (set) { // one picture that repeats, not a diamond for each tile
+    const [w, h] = [set.size[0], set.size[1] - set.lip];
+    for (let y = 0; y < 48; y += h) for (let x = 0; x < 64; x += w) ctx.drawImage(art.painterly['twilight-pass'], set.x, set.y, w, h, x, y, w, h);
+    return;
+  }
   for (let y = -1; y < 5; y++) for (let x = -1; x < 5; x++) {
     const px = 16 + 16 * (x - y), py = -8 + 8 * (x + y), g = groundCut(m, m, m, m, (x * 3 + y * 5 + 8) % 8);
     if (kind === 'water') ctx.drawImage(art.painterly.water, x + y < 5 ? 40 * 32 : 0, 0, 32, 16, px, py, 32, 16);
-    else if (set) {
-      const { sx, sy } = groundAt(set, x + 8, y + 8);
-      ctx.save(), ctx.beginPath();
-      for (const [dx, dy] of [[16, 0], [32, 8], [16, 16], [0, 8]]) ctx.lineTo(px + dx, py + dy);
-      ctx.clip(), ctx.drawImage(art.painterly['twilight-pass'], sx, sy, 32, 16, px, py, 32, 16), ctx.restore();
-    } else ctx.drawImage(art.painterly[g.sheet], g.x, g.y, 32, 16, px, py, 32, 16);
+    else ctx.drawImage(art.painterly[g.sheet], g.x, g.y, 32, 16, px, py, 32, 16);
   }
 }

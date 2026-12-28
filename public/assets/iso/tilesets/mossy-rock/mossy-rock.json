@@ -1,0 +1,13 @@
+{
+  "id": "mossy-rock",
+  "name": "Mossy rock",
+  "kind": "wall",
+  "size": [
+    128,
+    80
+  ],
+  "top": 1,
+  "middle": 2,
+  "foot": 1,
+  "single": true
+}

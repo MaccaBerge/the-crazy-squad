@@ -1,0 +1,11 @@
+{
+  "id": "tidefall-meadow",
+  "name": "Tidefall meadow",
+  "size": [
+    128,
+    72
+  ],
+  "kind": "ground",
+  "like": "forest-grass",
+  "lip": 8
+}

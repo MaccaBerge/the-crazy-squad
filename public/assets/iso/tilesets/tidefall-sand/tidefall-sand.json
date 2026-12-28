@@ -1,0 +1,11 @@
+{
+  "id": "tidefall-sand",
+  "name": "Tidefall sand",
+  "size": [
+    128,
+    64
+  ],
+  "kind": "ground",
+  "like": "wet-ground",
+  "lip": 0
+}

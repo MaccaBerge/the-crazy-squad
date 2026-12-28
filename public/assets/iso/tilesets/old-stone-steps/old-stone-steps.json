@@ -1,0 +1,9 @@
+{
+  "id": "old-stone-steps",
+  "name": "Old stone steps",
+  "kind": "stairs",
+  "size": [
+    32,
+    32
+  ]
+}
