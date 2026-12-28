@@ -341,7 +341,13 @@ The first piece of the sound director Marcus asked for on 2026-12-28. It only re
 - **Steps** are heard on the frame where a foot comes down, by the ground under it (`src/audio/steps.ts`).
 - **From afar a sound is dull**, and clear close by. So are wind, rain and birds heard from inside a building.
 - **Nothing sounds the same twice in a row:** an effect has several takes, each a little higher or lower.
-- **Not built yet:** echo in caves, dogs' own steps, sounds that make room for the important ones, themes for people in the story, and sounds for the other effects in `SFX`.
+- **What matters is heard.** When someone is hurt, a dog barks, a puzzle is solved or a secret is found, the music and nature step back for a moment. While someone speaks they stay a little lower.
+- **Echo comes by itself** inside caves and buildings, stronger the more floor they have. It can't tell wood from stone.
+- **Slow-mo dulls the music**, and it clears again as time picks up.
+- **Dogs have paws you can hear**, as long as they are in the picture.
+- **A hidden theme:** five notes that lie in the music now and then in calm moments, after 50 seconds and then every two to three minutes, in the key of the piece and on a bar where they fit (`src/audio/theme.ts`). `hunt` has none.
+- **Swapping a sound:** put a file named after the effect in `src/audio/sounds/` and it goes before ours.
+- **Not built yet:** layers for the other five pieces, a level's own say over the theme and the echo, themes for others in the story.
 
 ## Several things at once
 

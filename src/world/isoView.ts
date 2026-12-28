@@ -428,6 +428,8 @@ export class IsoView {
   }
 
   /** Which place a spot in the world is in: a room, or -1 outside. */
+  /** How big the hall is that these feet are in, in tiles of floor; 0 in the open. */
+  hall(p: Vec) { return this.placeOf(p) >= 0 ? 6 : 0; }
   placeOf(p: Vec) { return this.rooms.length ? roomAt(this.rooms, Math.floor(p.x / TILE), Math.floor(p.y / TILE)) : -1; }
   get shown() { return this.room; }
 

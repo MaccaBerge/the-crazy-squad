@@ -33,6 +33,7 @@ const FLASH = 0.06; // s of white after a hit
 const DIZZY = 0.6; // s of spinning with stars when knocked out, before the poof
 const POOF = 0.25; // s of the poof
 const COMING = 20; // s a dog that came for you knows where you are, unless it sees you first
+const STRIDE = 15; // px between two of its steps that are heard
 const SLOW_PUSH = 2; // hits in slow-mo push this much harder (still played out in slow motion): the reward for hitting then
 
 /**
@@ -136,6 +137,7 @@ export class DogAI {
     if (this.health.down) {
       // shortcut: knocked-out dogs spin and poof in code; run off screen once there's a KO animation.
       this.ko = 0;
+      sfx(this.scene, 'poof', this.display);
       this.sprite.disableBody(false, false);
     }
     return true;
@@ -270,6 +272,7 @@ export class DogAI {
     if (this.frozen) return this.iced();
     s.anims.resume(); // thawed
     const speed = this.sprite.body.velocity.length();
+    this.tread(speed, now);
     const anim = speed > 5 && (state === 'chase' || state === 'search' || this.strolling) ? 'walk' : 'idle';
     const { dir, flip } = animDir(this.dir);
     const key = `dog-${this.kind}/${anim}-${dir}`;
@@ -312,6 +315,18 @@ export class DogAI {
 
     this.label.setVisible(showDebug).setText(`${state} ${this.health.hp}`).setPosition(Math.round(s.x), Math.round(s.y - 35));
   }
+
+  /** Its paws are heard while it is in the picture, so one behind you gives itself away. */
+  private tread(speed: number, now: number) {
+    const { worldView: v } = this.scene.cameras.main, { x, y } = this.display;
+    this.stride += (speed * Math.min(100, now - this.trod)) / 1000;
+    this.trod = now;
+    if (this.stride < STRIDE) return;
+    this.stride = 0;
+    if (speed > 5 && v.contains(x, y)) sfx(this.scene, 'paws', this.display);
+  }
+  private stride = 0;
+  private trod = 0;
 
   /** Frozen solid: still, blue, in a pale block of ice that cracks in its last half second. */
   private iced() {

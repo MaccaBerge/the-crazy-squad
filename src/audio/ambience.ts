@@ -7,7 +7,7 @@ import { settings } from '../save/storage';
 import { TILE } from '../world/constants';
 import type { IsoLevel } from '../world/isoTestLevel';
 import { DEFAULT_SOUND, LOOPS, Soundscape, type Air, type LevelSound, type Loop, type Source } from '../world/levelSound';
-import { fetchSound, LOOP_FILES } from './sound';
+import { fetchSound, LOOP_FILES, roomLeft } from './sound';
 
 /** How loud each is at its loudest, so they sit under the music and the fighting. */
 const MIX: Record<Loop, number> = { river: 0.45, falls: 0.6, wind: 0.5, fire: 0.8, rain: 0.55, birds: 0.4, crickets: 0.4, hum: 0.3, creak: 0.45, drip: 0.5 };
@@ -59,7 +59,7 @@ export class Ambience {
       if (p.now && p.sound.isPaused) p.sound.resume();
       else if (!p.now && p.sound.isPlaying) p.sound.pause();
     }
-    this.volumes(1);
+    this.volumes(roomLeft());
   }
 
   private volumes(share: number) {

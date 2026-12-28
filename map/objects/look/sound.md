@@ -19,12 +19,15 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 ## Shape
 
 - `SFX`, the effect names and when each plays: `src/audio/sound.ts#SFX`
-- `FILES`, found by a Vite glob: `src/audio/sound.ts#FILES`
+- `FILES`, found by a Vite glob. A file straight in `sounds/` goes before all of ours in `effects/` with that name: `src/audio/sound.ts#FILES`
 - `sfx`: `src/audio/sound.ts#sfx`
 - `playMusic` (same track keeps playing; no key is silence), `fetchSound`: `src/audio/sound.ts`
 - `Ambience`: one loop of each kind, its volume and side set every frame: `src/audio/ambience.ts`
 - `Mood`: from where the dogs are to how quiet the animals go and which music layers play, without Phaser: `src/audio/mood.ts`, fed by `src/scenes/LevelScene.ts#feel`
-- `musicMood` and the layers `<piece>-tense`, `<piece>-fight`: `src/audio/sound.ts`. Music uses Web Audio directly, to keep the layers in time
+- `mixSound`, once a frame from `feel`: the layers `<piece>-tense` and `<piece>-fight`, the room made for what matters (`FIRST`), the duller music in slow-mo and the echo. `restSound` lets it all go when the level pauses or ends: `src/audio/sound.ts`. Music uses Web Audio directly, to keep the layers in time
+- `roomLeft`, how loud nature may be beside something important: `src/audio/sound.ts`, used in `src/audio/ambience.ts`
+- how much it echoes: `hall`, the floor of what the squad stands in: `src/world/painterlyView.ts#hall`, `src/world/isoView.ts#hall`
+- `Whisper` and `FITS`, when the hidden theme comes and on which bars it fits, without Phaser: `src/audio/theme.ts`
 - `stepOn`, `footDown`, the sound of a step and when: `src/audio/steps.ts`, used in `src/scenes/LevelScene.ts#tread`
 - `Soundscape`: what is heard where, without Phaser: `src/world/levelSound.ts`
 - the title plays silence, a level plays its `music`: `src/scenes/TitleScene.ts#create`, `src/scenes/LevelScene.ts#create`
@@ -41,6 +44,7 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 - **Hits:** the level editor listens through `src/editor/listen.ts`, not `<audio>`: the Mac app's `squad://` address can't feed one.
 - **Hits:** renaming an effect breaks the files named after it, and `sound.test.ts` fails on any file with an unknown name.
 - **Hits:** `DOWN` in `steps.ts` knows the walk has 6 frames and the run 8. Art with other counts has silent steps until it is told.
+- **Hits:** new chords, bars or tempo in a piece move the places in `FITS` (`theme.ts`).
 - **Hits:** a layer must be as long as its piece, or go into it a whole number of times.
 - **Does not hit:** anything when a file is missing: that sound is just silent.
 
