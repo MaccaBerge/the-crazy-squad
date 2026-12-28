@@ -3,7 +3,7 @@
 
 import { readTurn } from '../world/painterly/turn';
 import { isHole, tileAt, type IsoGrid } from '../world/iso';
-import { footprint, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
+import { footprint, highestIn, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { relink } from '../world/story';
 import { isAir } from '../world/painterly/air';
@@ -132,7 +132,7 @@ export function stamp(l: Level, s: Stamp, a: Area, ground: boolean): Thing[] | u
 function lay(g: IsoGrid, s: IsoGrid, a: Area) {
   const from: number[] = [], to: number[] = [];
   for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) from.push(tileAt(s, x, y)!.h), to.push(tileAt(g, a.x + x, a.y + y)!.h);
-  const up = Math.max(-from.reduce((a, b) => Math.min(a, b)), Math.min(MAX_HEIGHT - from.reduce((a, b) => Math.max(a, b)), level(to) - level(from)));
+  const up = Math.max(-from.reduce((a, b) => Math.min(a, b)), Math.min(highestIn(g) - from.reduce((a, b) => Math.max(a, b)), level(to) - level(from)));
   if (g.soil && s.soil) for (let y = 0; y <= a.h; y++) for (let x = 0; x <= a.w; x++) g.soil[(a.y + y) * (g.w + 1) + a.x + x] = s.soil[y * (s.w + 1) + x];
   const had = new Map<number, boolean>();
   for (let y = a.y; y <= Math.min(g.h - 1, a.y + a.h); y++) for (let x = a.x; x <= Math.min(g.w - 1, a.x + a.w); x++) had.set(y * g.w + x, !!g.tiles[y * g.w + x].path);

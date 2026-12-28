@@ -1,7 +1,7 @@
 // Finding what is near a part of the level without looking at the rest of it, however big the level is. No Phaser.
 
 import { TILE } from './constants';
-import { STEP, type IsoGrid } from './iso';
+import { MAX_HEIGHT, STEP, type IsoGrid } from './iso';
 
 export interface Rect { left: number; top: number; right: number; bottom: number }
 const CELL = 256, WIDE = 2 ** 20; // px a side of a cell
@@ -37,7 +37,7 @@ export class Near<T> {
 }
 
 /** Every tile that can be seen in this part of the screen, row by row. `high`: the highest land there is, in levels. */
-export function tilesIn(g: Pick<IsoGrid, 'w' | 'h'>, r: Rect, visit: (x: number, y: number) => void, high = 8) {
+export function tilesIn(g: Pick<IsoGrid, 'w' | 'h'>, r: Rect, visit: (x: number, y: number) => void, high = MAX_HEIGHT + 1) {
   const least = Math.floor((2 * r.top) / TILE) - 2, most = Math.ceil((2 * (r.bottom + high * STEP)) / TILE), left = Math.floor(r.left / TILE) - 1, right = Math.ceil(r.right / TILE) + 1; // x + y, and x - y
   for (let y = Math.max(0, Math.floor((least - right) / 2)); y < Math.min(g.h, Math.ceil((most - left) / 2) + 1); y++)
     for (let x = Math.max(0, least - y, left + y); x <= Math.min(g.w - 1, most - y, right + y); x++) visit(x, y);

@@ -2,6 +2,7 @@
 // on all that stands on it. Lamps reach both. Sparks, smoke and signs keep their own colours.
 // The very last step finds the nearest of the Squad 64 colours for every pixel, without a dither.
 
+import { MAX_HEIGHT, STEP } from '../iso';
 import { CELLS } from './lampMap';
 import { LOOK, MARK, SHADE } from './ledges';
 import { DEEPEST, DRY } from './shores';
@@ -100,7 +101,7 @@ vec3 atLedge(vec3 lit, vec2 at, float z, float drop) {
   vec2 w = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
   if (drop > 0.5) {
     float fray = noise(at * vec2(0.2, 0.4)) - 0.5, most = drop * 16.0 + ${SHADE.far}.0 + 3.0, shade = 0.0;
-    for (int i = 1; i <= 36; i++) {
+    for (int i = 1; i <= ${Math.ceil((MAX_HEIGHT * STEP + SHADE.far + 3) / LOOK)}; i++) {
       float far = float(i) * ${LOOK}.0 + 1.5 * fray;
       if (far > most) break;
       float up = highAt(w + far) - z, past = far - up; // what the ledge hides ends where this is 0

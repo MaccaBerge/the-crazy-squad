@@ -15,6 +15,8 @@ export interface TrailLook {
   depth: number; // tiles from the trail to where the forest ends
   seed: number;
 }
+/** Heights from 0 up. */
+export const BANKS = '0123456789ABCD', CUTS = 'abcdefghijklmn';
 export const TRAIL_RANGES = { room: [0, 5], soft: [0, 6], land: [0, 100], depth: 24 } as const;
 
 /** Never changed, only put another in its place. Tiles and corners by their number. */
@@ -23,7 +25,7 @@ export interface Trail {
   readonly look: Readonly<TrailLook>;
   readonly line: readonly number[];
   readonly gaps: readonly number[]; // the hidden ways
-  readonly tiles: readonly (readonly [number, string])[]; // what it did there: 0-7 a bank on land this high, a-h a cut that is this high now (a is 0) through a bank a step up, ~ water where there was land, . land where there was water
+  readonly tiles: readonly (readonly [number, string])[]; // what it did there: one of BANKS: a bank on land this high. One of CUTS: a cut that is this high now, through a bank a step up, ~ water where there was land, . land where there was water
   readonly soil: readonly (readonly [number, number])[]; // what lay there before
   readonly gone: readonly Thing[]; // what stood in its way
 }
@@ -56,7 +58,7 @@ export function readTrails(all: unknown, { w, h }: IsoGrid, read: (t: ThingFile)
       if (!whole(look.room, ...TRAIL_RANGES.room) || !whole(look.soft, ...TRAIL_RANGES.soft) || !whole(look.land, ...TRAIL_RANGES.land) || !whole(look.depth, 0, TRAIL_RANGES.depth) || !whole(look.seed, 0, 10000)) return [];
       const each = (rows: string[] | undefined, row: number, visit: (k: number, c: string) => void) => rows?.forEach((r, j) => { for (let i = 0; i < Math.min(r.length, wide); i++) if (r[i] !== '.' && f.x + i < row && j < way.length) visit((f.y + j) * row + f.x + i, r[i]); });
       each(way, w, (k, c) => { if (k >= w * h) return; if (c !== 'o') line.push(k); if (c !== '#') gaps.push(k); });
-      each(unpackRows(f.tiles), w, (k, c) => { if (k < w * h && /[0-7a-h~,]/.test(c)) tiles.push([k, c === ',' ? '.' : c]); });
+      each(unpackRows(f.tiles), w, (k, c) => { if (k < w * h && `${BANKS}${CUTS}~,`.includes(c)) tiles.push([k, c === ',' ? '.' : c]); });
       each(unpackRows(f.soil), w + 1, (k, c) => { const n = soilFrom(c, names); if (n !== undefined) soil.push([k, n]); });
       const gone = [...unpackPlants(f.gone, wide, way.length).map((t) => ({ ...t, x: t.x + f.x, y: t.y + f.y })), ...(Array.isArray(f.rest) ? f.rest.map(read) : [])].filter((t) => whole(t.x, 0, w - 1) && whole(t.y, 0, h - 1));
       return line.length + gaps.length ? [{ id: f.id, look, line, gaps, tiles, soil, gone }] : [];

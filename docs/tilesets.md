@@ -11,6 +11,10 @@ Marcus wants a system that is flexible and scalable, works with every tileset th
 - **Any ground can slope,** and the wall beside a slope is cut along it.
 - **Stairs, slopes and gentle slopes climb a cliff of any height,** and stay when the ground under them is changed.
 
+## How high
+
+Land goes up to 14 steps (`MAX_HEIGHT` in `src/world/iso.ts`). The older looks stay at 7. A level with land over 7 is format 27, where `heights` goes on with `8`, `9` and `a` to `e`.
+
 ## The three kinds
 
 Each is `public/assets/iso/tilesets/<id>/<id>.png` with `<id>.json` beside it. Put them there, and they are in the editor and the game. Nothing else has to be listed. `readTileset` in `src/world/painterly/tilesets.ts` says what is wrong with a description, and `art/painterlyTilesets.test.mjs` checks the pictures: the size, Squad 64 only, and no half clear px.
@@ -63,7 +67,7 @@ A tileset that is missing stays in the file, and its place looks like the first 
 
 ## Not there
 
-- **Higher than 7 steps.** Mountains are next.
+- **Higher than 14 steps.** The shader keeps the height of a spot in one byte, 16 for each step. More would need another kind of texture for it.
 - **The older looks.** They have no slopes and no tilesets. A level with slopes that is turned back to one of them shows stairs there.
 - **Corners of slopes.** A hill has cliffs at its corners.
 - **An inbox like the art library's.** A tileset is put in the folder by hand, until there are enough of them to be worth it.

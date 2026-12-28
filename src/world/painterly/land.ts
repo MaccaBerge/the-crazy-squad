@@ -2,7 +2,7 @@
 // gigantic level costs a frame no more than a small one. stage.ts draws them. No Phaser.
 
 import { TILE } from '../constants';
-import { isHole, shapeOf, STEP, type IsoGrid, type IsoTile } from '../iso';
+import { isHole, MAX_HEIGHT, shapeOf, STEP, type IsoGrid, type IsoTile } from '../iso';
 import { bridgeRunsNorth, findFalls } from '../tileLook';
 import { basinsOf, inPuddle, type Basins } from './puddles';
 import { landHigh, slopeHigh } from './ledges';
@@ -17,17 +17,17 @@ export const SQUARE = 32;
 export interface Box { x0: number; y0: number; x1: number; y1: number } // tiles, without the last
 interface Rect { left: number; top: number; right: number; bottom: number }
 
-/** Where a square can be on screen, with land up to eight levels high on it. */
+/** Where a square can be on screen, with the highest land there can be on it. */
 export function rectOf(sx: number, sy: number): Rect {
   const x0 = sx * SQUARE, y0 = sy * SQUARE, x1 = x0 + SQUARE, y1 = y0 + SQUARE;
-  return { left: (x0 - y1) * TILE, right: (x1 - y0) * TILE, top: ((x0 + y0) * TILE) / 2 - 9 * STEP, bottom: ((x1 + y1) * TILE) / 2 + STEP };
+  return { left: (x0 - y1) * TILE, right: (x1 - y0) * TILE, top: ((x0 + y0) * TILE) / 2 - (MAX_HEIGHT + 2) * STEP, bottom: ((x1 + y1) * TILE) / 2 + STEP };
 }
 
 /** The squares that touch this part of the screen, from the back. `more`: also those that begin less than so many px outside it. */
 export function squaresIn(g: { w: number; h: number }, v: { x: number; y: number; w: number; h: number }, more = 0): { sx: number; sy: number }[] {
   const out: { sx: number; sy: number }[] = [], across = Math.ceil(g.w / SQUARE), down = Math.ceil(g.h / SQUARE), px = SQUARE * TILE;
   // x + y and x - y of the corners of the view say which rows of squares can be there at all.
-  const lowest = (2 * (v.y - more)) / px - 1, highest = (2 * (v.y + v.h + more + 9 * STEP)) / px, left = (v.x - more) / px, right = (v.x + v.w + more) / px;
+  const lowest = (2 * (v.y - more)) / px - 1, highest = (2 * (v.y + v.h + more + (MAX_HEIGHT + 2) * STEP)) / px, left = (v.x - more) / px, right = (v.x + v.w + more) / px;
   for (let sy = Math.max(0, Math.floor((lowest - right) / 2) - 1); sy <= Math.min(down - 1, Math.ceil((highest - left) / 2) + 1); sy++)
     for (let sx = Math.max(0, Math.floor(left + sy) - 1); sx <= Math.min(across - 1, Math.ceil(right + sy) + 1); sx++) {
       const r = rectOf(sx, sy);
@@ -83,7 +83,7 @@ export const tileNumber = (t: IsoTile) => t.h + (t.water ? 16 : 0) + (isHole(t) 
 export const soilNumber = (s: readonly number[], c: number, row: number) => s[c] + 97 * (s[c + 1] + 97 * (s[c + row] + 97 * s[c + row + 1]));
 
 /** A tile's picture goes by the tiles round it too: how far a river runs, and the shade of a ledge (river.ts, ledges.ts). */
-const BLOCK = 8, RING = 2; // tiles along a side of what gets a number, and how many of those round a square count: 16 tiles, and none needs more than 10
+const BLOCK = 8, RING = 2; // tiles along a side of what gets a number, and how many of those round a square count: 16 tiles, and none needs more than MAX_HEIGHT + 2
 /** The land of a level that is being changed: which squares are other than before shows in the level itself. */
 export class LiveLand extends Land {
   private readonly across: number;

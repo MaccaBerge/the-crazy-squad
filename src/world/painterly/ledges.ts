@@ -4,14 +4,14 @@
 // behind the ledge at every hour of the clock. glsl.ts draws both, from the map of heights that stage.ts keeps. No Phaser.
 
 import { TILE } from '../constants';
-import { isHole, slopes, tileAt, type IsoGrid, type IsoTile } from '../iso';
+import { isHole, MAX_HEIGHT, slopes, tileAt, type IsoGrid, type IsoTile } from '../iso';
 
 /** World px that the shade reaches past what the ledge hides, along each side of a tile: the dark part, and all of it. */
 export const SHADE = { near: 10, far: 29 } as const;
 /** World px between two looks towards the viewer. */
 export const LOOK = 4;
-/** What `kind` of a slab gets more for each step (slabs.ts), so the shader leaves all other ground alone. */
-export const MARK = 0.05;
+/** What `kind` of a slab gets more for each step (slabs.ts), so the shader leaves all other ground alone. With shade from MAX_HEIGHT steps up it is still under a half, where another kind would begin. */
+export const MARK = 0.03;
 
 /** How high the land is with a cracked wall or a false cliff on it, in levels. -1 where there is none. */
 export function landHigh(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number): number {
@@ -26,12 +26,12 @@ export const slopeHigh = (t: IsoTile | undefined) => (slopes(t) ? (t.slope === '
 export const isRim = (g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)) =>
   [[x - 1, y], [x, y - 1]].some(([i, j]) => { const n = landHigh(g, blocks, i, j); return n >= 0 && n + (slopeHigh(tileAt(g, i, j)) > 7 ? 1 : 0) < h; });
 
-/** How many steps higher the land is whose shade can reach this tile. 0 for none. */
-export function shadeOn(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)): number {
+/** How many steps higher the land is whose shade can reach this tile. 0 for none. `top`: how high the land is that can be near, if that is known: it saves most of the looking. */
+export function shadeOn(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y), top = MAX_HEIGHT): number {
   let most = 0;
-  if (!blocks.size) { // the same, without a look at each of the thirty tiles for a wall on it: this is asked for every tile that is drawn anew
+  if (!blocks.size) { // the same, without a look at each of the tiles for a wall on it: this is asked for every tile that is drawn anew
     const { w, h: high, tiles } = g;
-    for (let d = 0; d <= 9; d++) for (let n = 0; n < 3; n++) {
+    for (let d = 0; d <= top - h + 1; d++) for (let n = 0; n < 3; n++) {
       const i = x + d + (n === 1 ? 1 : 0), j = y + d + (n === 2 ? 1 : 0);
       if (i < 0 || j < 0 || i >= w || j >= high) continue;
       const t = tiles[j * w + i], drop = t.h - h;
@@ -40,16 +40,24 @@ export function shadeOn(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: numb
     return most;
   }
   // Straight towards the viewer. A step hides as much ground behind it as it is high, one tile.
-  for (let d = 0; d <= 9; d++) for (const [i, j] of [[d, d], [d + 1, d], [d, d + 1]]) {
+  for (let d = 0; d <= top - h + 1; d++) for (const [i, j] of [[d, d], [d + 1, d], [d, d + 1]]) {
     const drop = landHigh(g, blocks, x + i, y + j) - h;
     if (drop > most && d * TILE < drop * TILE + SHADE.far) most = drop;
   }
   return most;
 }
 
+/** The highest land from which shade can reach any of these tiles. */
+export function topNear({ w, h, tiles }: IsoGrid, blocks: ReadonlyMap<number, number>, { x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }): number {
+  if (blocks.size) return MAX_HEIGHT;
+  let top = 0;
+  for (let y = y0; y < Math.min(h, y1 + MAX_HEIGHT + 2); y++) for (let k = y * w + x0; k < y * w + Math.min(w, x1 + MAX_HEIGHT + 2); k++) if (tiles[k].h > top) top = tiles[k].h;
+  return top;
+}
+
 /** The part of `kind` that says so: 0 for ground with no such edge near it. */
-export function ledgeMark(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h?: number): number {
-  const shade = shadeOn(g, blocks, x, y, h);
+export function ledgeMark(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h?: number, top?: number): number {
+  const shade = shadeOn(g, blocks, x, y, h, top);
   return shade || isRim(g, blocks, x, y, h) ? MARK * (shade + 1) : 0;
 }
 

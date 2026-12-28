@@ -105,6 +105,8 @@ export function edgeHeight(t: IsoTile, side: Rise): number | undefined {
 /** A slope of the ground, which bends the picture of what lies there. Stairs are a picture of their own. */
 export const slopes = (t: IsoTile | undefined): t is IsoTile & { ramp: Rise; slope: Slope } => !!t?.slope && !!t.ramp;
 const SHAPES = ['steep', 'low', 'high'];
+/** The highest land there can be, in steps. The shader keeps the height of a spot in one byte (heights in painterly/land.ts), and a step is 16 of it. */
+export const MAX_HEIGHT = 14;
 /** A number for how a tile climbs, up to 16: 0 for level ground. */
 export const shapeOf = (t: IsoTile) => (t.ramp ? 1 + 'NWSE'.indexOf(t.ramp) + 4 * (t.slope ? SHAPES.indexOf(t.slope) + 1 : 0) : 0);
 export const shapeFrom = (n: number): Pick<IsoTile, 'ramp' | 'slope'> => (n ? { ramp: 'NWSE'[(n - 1) & 3] as Rise, ...(n > 4 ? { slope: SHAPES[((n - 1) >> 2) - 1] as Slope } : {}) } : {});

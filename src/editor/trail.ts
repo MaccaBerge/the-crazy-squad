@@ -3,7 +3,7 @@
 // them the forest gets dark. Only what blocks everywhere else blocks here, so a bush never does. No screen (trail.test.ts).
 
 import { finish, type Slices } from '../slices';
-import { isHole, passable, reachable, tileAt } from '../world/iso';
+import { isHole, MAX_HEIGHT, passable, reachable, tileAt } from '../world/iso';
 import { footprint, makeTile, type Level, type Thing } from '../world/levelFile';
 import { isSound } from '../world/levelSound';
 import { TILE } from '../world/constants';
@@ -13,7 +13,7 @@ import { coversEdge } from '../world/painterly/ledges';
 import { flora, isFlora, isSolidFlora, MATERIALS, type FloraId } from '../world/painterly/pack';
 import { placed } from '../world/painterly/place';
 import { cornersAt, materialOf } from '../world/painterly/soil';
-import { TRAIL_RANGES, type Trail, type TrailLook } from '../world/trails';
+import { BANKS, CUTS, TRAIL_RANGES, type Trail, type TrailLook } from '../world/trails';
 import { goes } from './landscape';
 import { guardsOf, plantSteps } from './nature';
 import { dice, flowing, FOUR, route } from './terrain';
@@ -73,7 +73,7 @@ function* withoutSteps(l: Level, trails: readonly Trail[]): Slices<Level> {
   yield;
   for (const t of [...trails].reverse()) {
     for (const [k, c] of t.tiles) {
-      const now = tiles[k], bank = '01234567'.indexOf(c), cut = 'abcdefgh'.indexOf(c);
+      const now = tiles[k], bank = BANKS.indexOf(c), cut = CUTS.indexOf(c);
       if (now.ramp || now.ground === 'bridge' || isHole(now)) continue;
       if (c === '~') { if (now.water) tiles[k] = makeTile(now.h, '.')!; }
       else if (now.water) continue;
@@ -165,7 +165,7 @@ function* growSteps(l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: 
     yield* each((k, x, y) => { if (shape[k] === BANK) for (const [dx, dy] of [[-1, 0], [0, -1], [-1, -1], [-2, -1], [-1, -2], [-2, -2]]) if (inside(x + dx, y + dy) && (line.has(k + dy * w + dx) || verge[k + dy * w + dx] || open[k + dy * w + dx])) return void (shape[k] = 0); });
     // No teeth: a tile with fewer than two like it beside it goes.
     for (let n = 0; n < 3; n++) yield* each((k, x, y) => { if (shape[k] && FOUR.filter(([dx, dy]) => inside(x + dx, y + dy) && shape[k + dy * w + dx] === shape[k]).length < 2) shape[k] = 0; });
-    yield* each((k) => { if (shape[k] === WATER) tiles[k] = makeTile(tiles[k].h, '~')!; else if (shape[k] === BANK) tiles[k] = { ...tiles[k], h: Math.min(7, tiles[k].h + 1) }; });
+    yield* each((k) => { if (shape[k] === WATER) tiles[k] = makeTile(tiles[k].h, '~')!; else if (shape[k] === BANK) tiles[k] = { ...tiles[k], h: Math.min(MAX_HEIGHT, tiles[k].h + 1) }; });
   }
   // Wider here and narrower there, with a small clearing now and then, so it is no corridor. Then come the first trees, with room
   // between them: the squad can wander in there, and it gets darker and closer until there is no way on.
@@ -299,7 +299,7 @@ function* growSteps(l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: 
   yield;
   // What it changed, so that it can be taken back.
   const dug: [number, string][] = [], ground: [number, number][] = [];
-  yield* each((k) => { const a = l.grid.tiles[k], b = tiles[k]; if (a !== b) dug.push([k, b.water ? '~' : a.water ? '.' : b.h > a.h ? `${a.h}` : 'abcdefgh'[b.h]]); });
+  yield* each((k) => { const a = l.grid.tiles[k], b = tiles[k]; if (a !== b) dug.push([k, b.water ? '~' : a.water ? '.' : b.h > a.h ? BANKS[a.h] : CUTS[b.h]]); });
   for (let y = box.y0; y <= box.y1; y++) for (let x = box.x0; x <= box.x1; x++) { const k = y * row + x; if (soil[k] !== l.grid.soil![k]) ground.push([k, l.grid.soil![k]]); }
   out.trails = [...(l.trails ?? []), { id, look, line: [...line], gaps: [...gaps], tiles: dug, soil: ground, gone: [...gone] }];
   return out;
