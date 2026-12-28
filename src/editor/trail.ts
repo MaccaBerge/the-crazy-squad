@@ -37,9 +37,9 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
   const now = { look, line: new Set(line), gaps: new Set(gaps) };
   /** Takes in every trail that comes this near to one that is in, until there are no more. */
   const gather = function* (into: Set<Trail>, from: { on: ReadonlySet<number>[]; r: number }[], r: (k: TrailLook) => number, found: (t: Trail) => void): Slices<void> {
-    const near = new Int16Array(w * h).fill(-9999), spread = (all: { on: Iterable<number>[]; r: number }[]) => { for (const { on, r } of all) for (const cells of on) for (const k of cells) near[k] = Math.max(near[k], r); widen(near, w, h); };
+    const near = new Int16Array(w * h).fill(-9999), spread = function* (all: { on: Iterable<number>[]; r: number }[]): Slices<void> { for (const { on, r } of all) for (const cells of on) for (const k of cells) near[k] = Math.max(near[k], r); yield* widen(near, w, h); };
     for (let more = from; more.length;) {
-      spread(more), (more = []);
+      yield* spread(more), (more = []);
       yield;
       for (const t of all) if (!into.has(t) && [t.line, t.gaps].some((on) => on.some((k) => near[k] >= -r(t.look)))) into.add(t), found(t), more.push({ on: [new Set(t.line), new Set(t.gaps)], r: r(t.look) });
     }
@@ -61,10 +61,10 @@ export function* trailSteps(l: Level, look: TrailLook, line: ReadonlySet<number>
   return out === l ? { ...l } : out;
 }
 /** Every number becomes the most of those round it, less one for every tile between. */
-function widen(on: Int16Array, w: number, h: number) {
+function* widen(on: Int16Array, w: number, h: number): Slices<void> {
   const over = (k: number, to: number) => { if (on[to] - 1 > on[k]) on[k] = on[to] - 1; };
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = y * w + x; if (x) over(k, k - 1); if (y) { over(k, k - w); if (x) over(k, k - w - 1); if (x < w - 1) over(k, k - w + 1); } }
-  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) { const k = y * w + x; if (x < w - 1) over(k, k + 1); if (y < h - 1) { over(k, k + w); if (x) over(k, k + w - 1); if (x < w - 1) over(k, k + w + 1); } }
+  for (let y = 0; y < h; y++) { if (y % 128 === 127) yield; for (let x = 0; x < w; x++) { const k = y * w + x; if (x) over(k, k - 1); if (y) { over(k, k - w); if (x) over(k, k - w - 1); if (x < w - 1) over(k, k - w + 1); } } }
+  for (let y = h - 1; y >= 0; y--) { if (y % 128 === 127) yield; for (let x = w - 1; x >= 0; x--) { const k = y * w + x; if (x < w - 1) over(k, k + 1); if (y < h - 1) { over(k, k + w); if (x) over(k, k + w - 1); if (x < w - 1) over(k, k + w + 1); } } }
 }
 /** The level as if these trails had never been made. What was built or painted there by hand since then stays. */
 function* withoutSteps(l: Level, trails: readonly Trail[]): Slices<Level> {
@@ -83,7 +83,8 @@ function* withoutSteps(l: Level, trails: readonly Trail[]): Slices<Level> {
     for (const [k, was] of t.soil) if (soil[k] === DEEP || soil[k] === DAMP || soil[k] === TRAIL) soil[k] = was;
   }
   yield;
-  const full = new Set(things.map((t) => t.y * w + t.x)), areas = new Set(l.groves?.map((g) => g.id));
+  const spots = new Set(trails.flatMap((t) => t.gone.map((g) => g.y * w + g.x))), full = new Set<number>(), areas = new Set(l.groves?.map((g) => g.id));
+  for (const t of things) { const k = t.y * w + t.x; if (spots.has(k)) full.add(k); }
   const back = trails.flatMap((t) => t.gone).filter((t) => !(t.made !== undefined && ids.has(t.made)) && !full.has(t.y * w + t.x) && !tiles[t.y * w + t.x].water && !isHole(tiles[t.y * w + t.x]));
   const { trails: all, ...rest } = l, left = all!.filter((t) => !ids.has(t.id));
   return { ...rest, grid: { ...l.grid, tiles, soil }, things: things.concat(back.map((t) => { if (t.made === undefined || areas.has(t.made)) return { ...t }; const { made: _, ...own } = t; return own; })), ...(left.length ? { trails: left } : {}) };
