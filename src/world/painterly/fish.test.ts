@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { TILE } from '../constants';
-import { project, type IsoGrid, type IsoTile } from '../iso';
+import { project, sortKey, type IsoGrid, type IsoTile } from '../iso';
 import { Fish, FISH_CELL, FISH_KINDS, fishArt, roomy, swimming, type FishAround, type Rise } from './fish';
 import { flora } from './pack';
 
@@ -68,5 +68,24 @@ test('its strips hang together from nose to tail, whichever way it swims', () =>
     const strips = swimming({ x: 100, y: 80, z: 0, dir: i * 0.4, kind, beat: i, turn: 0, show: 1 }), [l, , r] = flora(fishArt(kind)).bounds;
     strips.forEach((q, n) => { const next = strips[n + 1]; if (!next) return; const back = (q.ox - 1) * q.scale!, a = (q.turn! * Math.PI) / 180; expect(q.x - Math.cos(a) * back).toBeCloseTo(next.x, 1); expect(q.y - Math.sin(a) * back).toBeCloseTo(next.y, 1); });
     expect(strips.reduce((n, q) => n + q.w, 0) - strips.length + 1).toBeCloseTo(r - l);
+  }
+});
+
+test('they swim under water that has frozen over, are drawn under the ice and never break it', () => {
+  for (const h of [0, 1]) {
+    const g = land(lake, h), fish = new Fish(g, seeded(5)), view = { ...around().view, y: middle.y - 135 - h * 16 }, a = around({ view }), frozen = (x: number, y: number) => Math.floor(y / TILE) === 20 && lake(Math.floor(x / TILE), 20);
+    run(fish, a, 5);
+    for (let x = 13; x < 28; x++) g.tiles[20 * 40 + x].water = false; // as syncGate does
+    const ice = (x: number) => (h ? sortKey((x + 0.5) * TILE, 20.5 * TILE, 0) + 0.03 : -2e6); // floorDepth in painterlyView.ts
+    let under = 0;
+    const rises = run(fish, a, 240, () => {
+      for (const f of fish.all) if (frozen(f.x, f.y)) under++;
+      for (const { quad, key } of fish.drawn(view)) {
+        const sx = quad.x - Math.cos((quad.turn! * Math.PI) / 180) * 2, sy = quad.y - Math.sin((quad.turn! * Math.PI) / 180) * 2 + h * 16, x = sy + sx / 2, y = sy - sx / 2;
+        if (!quad.flip && quad.exact && frozen(x, y)) expect(key).toBeLessThan(ice(Math.floor(x / TILE)));
+      }
+    });
+    expect(under).toBeGreaterThan(20);
+    for (const r of rises) expect(frozen(r.x, r.y)).toBe(false);
   }
 });
