@@ -328,6 +328,7 @@ Three pieces, and the cat treats. Pick one and click, or drag to make a path lon
 - **The nearest of a kind is the one you hear**, so ten campfires are not ten times as loud.
 - **A level has one piece of music, or none.** It starts with none.
 - **Listen plays a piece or a sound while building.** In Play they are chosen with "Light, weather and sound".
+- **Hear the level** (the speaker at the bottom right, or K) plays the level while building: its music, and what the squad would hear from the middle of the view (`ears.ts`, with the rules of `src/world/levelSound.ts`). It is off until it is switched on, and each computer remembers it. It rests while the game, the art library or the game plan is open, and while Listen plays. It is as loud as the game's own volumes. Dogs don't silence the birds here, and showers that come and go aren't heard.
 - **Music and nature are our own**, written and made by the scripts in `art/sounds/`. Steps, blows and barks start from free recordings (CC0), listed in `src/audio/sounds/CREDITS.md`. A better recording can replace a file of the same name.
 - Volumes follow Music and Sound effects in Settings. While the game is paused, nature is quieter.
 

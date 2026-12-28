@@ -12,7 +12,7 @@ const LIST = {
   undo: ['Undo', 'Level', 'mod+z'], redo: ['Redo', 'Level', 'mod+shift+z'], save: ['Save now', 'Level', 'mod+s'], find: ['Find anything', 'Level', '/', 'mod+k'],
   level: ['Level settings', 'Level', 's'], checks: ['Checks', 'Level', 'w'], play: ['Play from here', 'Level', 'p'], start: ['Play from the start', 'Level', 'shift+p'],
   'zoom-in': ['Zoom in', 'View', '+', '='], 'zoom-out': ['Zoom out', 'View', '-'], fit: ['See the whole level', 'View', '0'],
-  map: ['Level map on or off', 'View', 'm'], grid: ['Tile grid on or off', 'View', '#'], light: ["The level's light on or off", 'View', 'l'], settings: ['Settings', 'View', 'mod+,', '?'],
+  map: ['Level map on or off', 'View', 'm'], grid: ['Tile grid on or off', 'View', '#'], light: ["The level's light on or off", 'View', 'l'], hear: ['Hear the level on or off', 'View', 'k'], settings: ['Settings', 'View', 'mod+,', '?'],
 } as const satisfies Record<string, readonly [name: string, group: string, ...keys: string[]]>;
 
 export type Command = keyof typeof LIST;

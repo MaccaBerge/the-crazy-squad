@@ -56,6 +56,14 @@ export function writeVoice(kind: SoundKind, data: unknown): Partial<Voice> | und
   return Object.keys(changed).length ? changed : undefined;
 }
 
+// ---------- how it is played ----------
+/** How loud each is at its loudest, so they sit under the music and the fighting. */
+export const MIX: Record<Loop, number> = { river: 0.45, falls: 0.6, wind: 0.5, fire: 0.8, rain: 0.55, birds: 0.4, crickets: 0.4, hum: 0.3, creak: 0.45, drip: 0.5 };
+export const EASE = 2.5; // how fast a sound comes and goes, per second
+export const DULL = 650; // Hz: how much of a sound comes through from far off or through a wall
+/** And how much for `clear` in `Heard`. */
+export const clearTo = (clear: number) => DULL * (18000 / DULL) ** clear;
+
 // ---------- what is heard where ----------
 /** Something that sounds, in tiles. */
 /** `of`: the plant or prop it comes from, by its place in the level's list. */

@@ -134,7 +134,7 @@ export function fetchSound(scene: Phaser.Scene, key: string, url: string | undef
 export const LAYER_FILES = pack(import.meta.glob('./sounds/layers/*.ogg', { eager: true, query: '?url', import: 'default' })) as Partial<Record<string, string>>;
 
 /** Under the effects and the voices of the level. */
-const UNDER = 0.6;
+export const UNDER = 0.6;
 const PARTS = ['tense', 'fight'] as const;
 type Part = (typeof PARTS)[number];
 /** The music goes round Phaser's sounds, straight to its context: the layers of a piece have to keep time to the sample. */

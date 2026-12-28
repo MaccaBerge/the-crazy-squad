@@ -14,7 +14,7 @@ import { readLimits, writeLimits, type Limit, type LimitFile } from './limits';
 import { readTrails, writeTrails, type Trail, type TrailFile } from './trails';
 import { packPlants, packRows, unpackPlants, unpackRows, type PlantRows } from './compact';
 import { cornerOf, hasOffset, offOf, onTile, spotOf } from './offGrid';
-import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Voice } from './levelSound';
+import { DEFAULT_SOUND, isSound, loopOf, readSound, readVoice, writeSound, writeVoice, type LevelSound, type SoundKind, type Source, type Voice } from './levelSound';
 import { isAir, readAir, writeAir, type AirKind, type AirLook } from './painterly/air';
 import { readGrove, writeGrove, type Grove, type GroveFile } from './painterly/groves';
 import { isLib } from '../library/card';
@@ -296,6 +296,13 @@ export const placeId = (t: Thing) => t.place ?? (t.x < OLD_SIZE && t.y < OLD_SIZ
 /** Where a level is bigger than levels used to be, places have numbers of their own, far above the others and those in buildings (rooms.ts). */
 const FAR = 2 ** 26;
 
+/** What is heard from a sound that was placed, or from art that has one. */
+export function soundFrom(t: Thing): Source | undefined {
+  if (isSound(t.kind)) { const { x, y } = cornerOf(t); return { loop: loopOf(t.kind), x: x + 0.5, y: y + 0.5, ...readVoice(t.kind, t.voice) }; }
+  const heard = isFlora(t.kind) && FLORA.get(t.kind)?.card?.sound, at = heard && spotOf(t);
+  return heard && at ? { ...heard, x: at.x / TILE, y: at.y / TILE } : undefined;
+}
+
 /** The level as the game plays it. */
 export function toIsoLevel(from: Level): IsoLevel {
   const { level: l, rooms } = wholeWorld(from, placeId);
@@ -313,12 +320,12 @@ export function toIsoLevel(from: Level): IsoLevel {
     else if (isLight(t.kind)) lights.push({ kind: t.kind, tx: at.x, ty: at.y, ...(t.lamp ? { look: t.lamp } : {}) });
     else if (isFlora(t.kind)) {
       flora.push({ kind: t.kind, x: t.x, y: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, flip: !!t.flip, ...(readTurn(t.turn) ? { turn: readTurn(t.turn) } : {}), ...(t.says ? { says: t.says } : {}) });
-      const heard = FLORA.get(t.kind)?.card?.sound, at = spotOf(t);
-      if (heard) sounds.push({ ...heard, x: at.x / TILE, y: at.y / TILE, of: flora.length - 1 });
+      const heard = soundFrom(t);
+      if (heard) sounds.push({ ...heard, of: flora.length - 1 });
     }
     else if (isAir(t.kind)) air.push({ kind: t.kind, tx: t.x, ty: t.y, dx: t.dx ?? 0, dy: t.dy ?? 0, look: readAir(t.kind, t.air) });
     else if (t.kind === 'sunbeam') beams.push({ tx: at.x, ty: at.y });
-    else if (isSound(t.kind)) sounds.push({ loop: loopOf(t.kind), x: at.x + 0.5, y: at.y + 0.5, ...readVoice(t.kind, t.voice) });
+    else if (isSound(t.kind)) sounds.push(soundFrom(t)!);
   }
   const homes = l.things.filter((t) => t.kind === 'cabin'), story = storyRun(l.things, placeId);
   zones.push(...story.zones);

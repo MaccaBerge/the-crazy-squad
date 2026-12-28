@@ -6,13 +6,9 @@ import type { Vec } from '../movement';
 import { settings } from '../save/storage';
 import { TILE } from '../world/constants';
 import type { IsoLevel } from '../world/isoTestLevel';
-import { DEFAULT_SOUND, LOOPS, Soundscape, type Air, type LevelSound, type Loop, type Source } from '../world/levelSound';
+import { clearTo, DEFAULT_SOUND, DULL, EASE, LOOPS, MIX, Soundscape, type Air, type LevelSound, type Loop, type Source } from '../world/levelSound';
 import { fetchSound, LOOP_FILES, roomLeft } from './sound';
 
-/** How loud each is at its loudest, so they sit under the music and the fighting. */
-const MIX: Record<Loop, number> = { river: 0.45, falls: 0.6, wind: 0.5, fire: 0.8, rain: 0.55, birds: 0.4, crickets: 0.4, hum: 0.3, creak: 0.45, drip: 0.5 };
-const EASE = 2.5; // how fast a sound comes and goes, per second
-const CLEAR = 18000, DULL = 650; // Hz: how much of a sound comes through close by, and from far off or through a wall
 const DUCK = 0.35; // what is left while the game is paused
 
 export class Ambience {
@@ -54,7 +50,7 @@ export class Ambience {
       p.now += (loud - p.now) * Math.min(1, dt * EASE);
       if (!loud && p.now < 0.004) p.now = 0;
       if (!p.sound) continue;
-      if (loud && p.veil) p.veil.frequency.value += (DULL * (CLEAR / DULL) ** clear - p.veil.frequency.value) * Math.min(1, dt * EASE);
+      if (loud && p.veil) p.veil.frequency.value += (clearTo(clear) - p.veil.frequency.value) * Math.min(1, dt * EASE);
       if (loud) p.sound.setPan(p.sound.pan + (pan - p.sound.pan) * Math.min(1, dt * EASE)); // while it fades it stays on its side
       if (p.now && p.sound.isPaused) p.sound.resume();
       else if (!p.now && p.sound.isPlaying) p.sound.pause();
