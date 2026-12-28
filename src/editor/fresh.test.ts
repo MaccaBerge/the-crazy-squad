@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { newLevel, newPainterly, readLevel, writeLevel, type Level } from '../world/levelFile';
 import { LevelDoc } from './document';
-import { FRESH, freshAct, missing, songFor } from './fresh';
+import { FRESH, freshAct, missing, Offered, songFor } from './fresh';
 
 const text = (l: Level) => JSON.stringify(writeLevel(l)), ids = (l: Level) => missing(l).map((f) => f.id);
 
@@ -38,4 +38,17 @@ test('an older look is only offered what it can show, and the music follows the 
   expect(ids(newLevel('older', 16))).toEqual(['edge', 'music']);
   const l = newPainterly('hour', 16), at = (time: number) => songFor({ ...l, light: { ...l.light, time } });
   expect([at(12), at(20.5), at(23), at(2)]).toEqual(['valley', 'woods', 'night', 'night']);
+});
+
+test('what a level was offered is not offered again, and something newer is', () => {
+  const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
+  const l = newPainterly('old', 16), left = (id: string) => new Offered(storage).left(id, l).map((f) => f.id);
+  expect(left('a')).toHaveLength(FRESH.length);
+  const o = new Offered(storage);
+  o.done('a'), o.copied('a', 'b');
+  expect([left('a'), left('b'), left('c').length]).toEqual([[], [], FRESH.length]);
+  kept.set('crazy-squad/editor-fresh', JSON.stringify({ a: FRESH.slice(1).map((f) => f.id) }));
+  expect(left('a')).toEqual([FRESH[0].id]);
+  kept.set('crazy-squad/editor-fresh', 'no');
+  expect(left('a')).toHaveLength(FRESH.length);
 });

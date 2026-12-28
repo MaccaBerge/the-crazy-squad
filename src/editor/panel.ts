@@ -54,6 +54,7 @@ export interface Options {
   side?: 'level' | 'checks'; // the panel shows this in place of the tool's options
   settings: SettingsTab;
   fresh?: { of: Level; ids: ReadonlySet<FreshId>; song?: Listening; day?: boolean }; // while "Bring it up to date" is open: what the level didn't have then, and what plays so it can be tried
+  offers?: () => number; // how many new things the level hasn't been offered
   sized?: () => Sizing; // the size that is planned for the level
   ground: Ground;
   piece: number; // the piece picked by hand, 0–15

@@ -54,16 +54,29 @@ export const missing = (l: Level): Fresh[] => FRESH.filter((f) => (!f.twilight |
 /** What the page lists: what was missing when it was opened, also once it is switched on. */
 const listed = (l: Level, ids?: ReadonlySet<FreshId>) => { const now = missing(l); return FRESH.filter((f) => ids?.has(f.id) || now.includes(f)); };
 
-/** The way to the page, in Level settings. */
-export function freshDoor(l: Level): string { const n = missing(l).length; return `<section><button class="wide lv" data-act="settings" data-v="fresh">Bring this level up to date<i>${n ? `${n} to try` : 'Done'}</i></button></section>`; }
+const KEY = 'crazy-squad/editor-fresh';
+/** What each level was offered already, on this computer: it is not offered again, whether it was taken or not. By what the level is called in the folders. */
+export class Offered {
+  private readonly all: Record<string, readonly string[]> = {};
+  constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'>) { try { const d = JSON.parse(storage.getItem(KEY) ?? '{}'); if (d && typeof d === 'object') for (const [id, on] of Object.entries(d)) if (Array.isArray(on)) this.all[id] = on; } catch { /* all of it is offered once more */ } }
+  /** What there is still to offer. */
+  left(id: string, l: Level) { const had = this.all[id]; return missing(l).filter((f) => !had?.includes(f.id)); }
+  /** The level was offered all there is now. */
+  done(id: string) { this.put(id, FRESH.map((f) => f.id)); }
+  /** A copy was offered what the level it is from was. */
+  copied(from: string, to: string) { const had = this.all[from]; if (had) this.put(to, had); }
+  private put(id: string, what: readonly string[]) { this.all[id] = what; try { this.storage.setItem(KEY, JSON.stringify(this.all)); } catch { /* it is offered again next time */ } }
+}
+
+/** The way to the page, in Level settings, as long as there is something to offer. */
+export const freshDoor = (left: number) => (left ? `<section><button class="wide lv" data-act="settings" data-v="fresh">Bring this level up to date<i>${left} to try</i></button></section>` : '');
 
 export function freshPanel(o: Options, l: Level): string {
   const list = listed(l, o.fresh?.ids), left = missing(l).length;
-  return `${heading('Bring it up to date')}<section><button class="wide" data-act="settings" data-v="sky">Back to Level settings</button>
-      <p>${list.length ? 'These are new, but only come to a level when you want them. Switch one on to see or hear it here. Switch it off, or press Undo, and the level is as before.' : 'This level has everything that is new.'}</p></section>
+  return `${heading('Bring it up to date')}<section><p>${list.length ? 'These are new, but only come to a level when you want them. Switch one on to see or hear it here. Switch it off, or press Undo, and the level is as before. Press Done when it is as you like it.' : 'This level has everything that is new.'}</p></section>
     ${list.map((f) => `<section>${toggle(`fresh-${f.id}`, f.name, f.has(l))}<p>${f.about(l)}</p></section>`).join('')}
-    ${left > 1 ? '<section><button class="wide" data-act="fresh-all">Switch on all of them</button></section>' : ''}
-    ${l.look === 'painterly' ? '' : '<section><h3>This level has an older look</h3><p>Most of what is new is only in the Twilight look. Look, in Level settings, makes a copy of the level in it, and leaves this one as it is.</p></section>'}`;
+    ${l.look === 'painterly' ? '' : '<section><h3>This level has an older look</h3><p>Most of what is new is only in the Twilight look. Look, in Level settings, makes a copy of the level in it, and leaves this one as it is.</p></section>'}
+    <section>${left > 1 ? '<button class="wide" data-act="fresh-all">Switch on all of them</button>' : ''}<button class="wide" data-act="fresh-done">Done</button></section>`;
 }
 
 /** A click on the page. `what` without `fresh-`. */
