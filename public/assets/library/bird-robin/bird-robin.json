@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "bird-robin",
+  "name": "Robin",
+  "group": "prop",
+  "frame": [32, 32],
+  "frames": 8,
+  "speed": 6,
+  "foot": [15, 23],
+  "blocks": [0, 0],
+  "words": ["bird"],
+  "made": {
+    "by": "ChatGPT"
+  },
+  "rev": 1,
+  "shows": [11, 17, 20, 27]
+}
