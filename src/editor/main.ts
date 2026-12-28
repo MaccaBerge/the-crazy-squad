@@ -77,7 +77,7 @@ import { clearPlants, Planting } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
-import { FRESH, freshAct, missing, type FreshId } from './fresh';
+import { FRESH, freshAct, missing, Offered, type FreshId } from './fresh';
 import { WeatherScreen } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
 import { heading, moved as slid } from './widgets';
@@ -182,7 +182,7 @@ function run(art: Art) {
     levels: () => { const aside = new Set(folders.now.list.filter((f) => plan.shelf.now.aside.includes(f.id)).flatMap((f) => f.levels)); return rowsNow().map((r) => { const word = r.shared ? wordFor(shared.listed(r.i)) : 'Building'; return { id: r.id, name: r.name, word: word === 'Building' && GAME_LEVELS.includes(slug(r.name)) ? 'In the game' : word, by: r.by, at: r.at, aside: aside.has(r.id) }; }); },
     level(id) { const i = indexOf(id); return i < 0 ? undefined : { level: levels[i], ...(i === open ? { version: doc.version } : {}) }; },
     open(id) { const i = indexOf(id); if (i >= 0 && i !== open) show(i); },
-    make(name, size) { const id = idOf(newLevelAt(newPainterly(name.slice(0, 40), size), true)); keep(), sendSoon(), menusSoon(); return id; },
+    make(name, size) { const id = idOf(newLevelAt(newPainterly(name.slice(0, 40), size), true)); offers.done(id), keep(), sendSoon(), menusSoon(); return id; },
     changed(here) { if (here && !idsKept) (idsKept = true), keep(); if (here) sendSoon(); if (!plan.isOpen) drawPops(); },
     closed() { menusSoon(), view.focus(), redraw(); },
   }), planSide = document.createElement('div');
@@ -1874,6 +1874,7 @@ function run(art: Art) {
       add(level);
       return void ($('hint').textContent = left.length ? `Left out, because there is no art for it yet: ${left.join(', ')}.` : 'This is the copy. The other level is still in the menu.');
     }
+    if (what === 'fresh-done') return offers.done(idOf(open)), keep(), (o.settings = 'sky'), openSide('level');
     if (what.startsWith('fresh-')) doc.edit((_, l) => freshAct(l, what.slice(6)));
     soundAct(doc, what, v), lightAct(doc, what, v), weatherAct(doc, what, v);
     if (o.live) tellGame();
@@ -1901,6 +1902,8 @@ function run(art: Art) {
     natureAct(doc, o.nature, 'nat-show', v === 'keep' ? 'keep' : 'plant');
     setMode('plants');
   }
+  const offers = new Offered(localStorage);
+  o.offers = () => offers.left(idOf(open), doc.whole).length;
   /** Switched on in "Bring it up to date" since that was opened, so the level shows it. */
   const tried = (id: FreshId) => !!o.fresh?.ids.has(id) && FRESH.find((f) => f.id === id)!.has(doc.whole);
   /** The page goes by the level, also after Undo: the day passes and the music plays while they are switched on. */
@@ -2389,6 +2392,7 @@ function run(art: Art) {
     const l = readLevel(writeLevel(levels[i])), f = folders.now.list.find((k) => k.levels.includes(idOf(i))), next = f?.levels[f.levels.indexOf(idOf(i)) + 1];
     l.name = `${l.name.slice(0, 33)} (copy)`;
     const id = idOf(newLevelAt(l, true));
+    offers.copied(idOf(i), id);
     if (f) folders.take({ do: 'put', level: id, folder: f.id, ...(next ? { before: next } : {}) });
     return id;
   }
@@ -2469,7 +2473,7 @@ function run(art: Art) {
     if (m === 'shareall') levels.forEach((_, i) => shared.share(i)), void shared.now();
     if (m === 'bring') try { await shared.do('POST', `levels/${v}/away`, { away: false }); } catch (err) { said = (err as Error).message; }
     if (m === 'sizes') sizing = sizing === undefined ? '' : undefined;
-    if (m === 'new') { const into = sizing; add(newPainterly(`Level ${levels.length + 1}`, +v!), true), setMode('random'); if (into && folderOf(into)) folders.take({ do: 'put', level: idOf(open), folder: into }); else if (into) plan.change('new level', () => ask.putLevel(plan.shelf.now, idOf(open), doc.whole.name, into)); } // an empty level starts with ideas for its land
+    if (m === 'new') { const into = sizing; add(newPainterly(`Level ${levels.length + 1}`, +v!), true), offers.done(idOf(open)), setMode('random'); if (into && folderOf(into)) folders.take({ do: 'put', level: idOf(open), folder: into }); else if (into) plan.change('new level', () => ask.putLevel(plan.shelf.now, idOf(open), doc.whole.name, into)); } // an empty level starts with ideas for its land
     if (m === 'game') try { add(await gameLevel(v!), true); } catch (err) { said = (err as Error).message; }
     menu();
   });
