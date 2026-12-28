@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "fish-minnow",
+  "name": "Minnow",
+  "group": "prop",
+  "frame": [48, 24],
+  "frames": 2,
+  "speed": 1,
+  "foot": [24, 12],
+  "blocks": [0, 0],
+  "words": ["fish"],
+  "made": {
+    "by": "ChatGPT"
+  },
+  "rev": 1,
+  "shows": [19, 11, 29, 14]
+}
