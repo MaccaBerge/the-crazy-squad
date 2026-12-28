@@ -1,0 +1,13 @@
+{
+  "id": "practice-wall",
+  "name": "Practice wall",
+  "kind": "wall",
+  "top": 1,
+  "middle": 2,
+  "foot": 1,
+  "single": true,
+  "size": [
+    128,
+    80
+  ]
+}

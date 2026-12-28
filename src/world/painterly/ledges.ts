@@ -4,7 +4,7 @@
 // behind the ledge at every hour of the clock. glsl.ts draws both, from the map of heights that stage.ts keeps. No Phaser.
 
 import { TILE } from '../constants';
-import { isHole, tileAt, type IsoGrid } from '../iso';
+import { isHole, slopes, tileAt, type IsoGrid, type IsoTile } from '../iso';
 
 /** World px that the shade reaches past what the ledge hides, along each side of a tile: the dark part, and all of it. */
 export const SHADE = { near: 10, far: 29 } as const;
@@ -19,9 +19,12 @@ export function landHigh(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: num
   return !t || isHole(t) ? -1 : Math.max(t.h, blocks.get(y * g.w + x) ?? 0);
 }
 
+/** What a slope gets more in the map of heights: it reaches almost as high as the land it leads to, so no edge is seen between them. */
+export const slopeHigh = (t: IsoTile | undefined) => (slopes(t) ? (t.slope === 'low' ? 7 : 15) : 0);
+
 /** True for the top of an edge that faces away: the ground up the screen from it is lower. `h`: another height than the tile's own. */
 export const isRim = (g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)) =>
-  [landHigh(g, blocks, x - 1, y), landHigh(g, blocks, x, y - 1)].some((n) => n >= 0 && n < h);
+  [[x - 1, y], [x, y - 1]].some(([i, j]) => { const n = landHigh(g, blocks, i, j); return n >= 0 && n + (slopeHigh(tileAt(g, i, j)) > 7 ? 1 : 0) < h; });
 
 /** How many steps higher the land is whose shade can reach this tile. 0 for none. */
 export function shadeOn(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)): number {

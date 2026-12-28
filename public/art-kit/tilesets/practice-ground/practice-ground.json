@@ -1,0 +1,11 @@
+{
+  "id": "practice-ground",
+  "name": "Practice ground",
+  "kind": "ground",
+  "like": "packed-earth",
+  "lip": 8,
+  "size": [
+    128,
+    72
+  ]
+}
