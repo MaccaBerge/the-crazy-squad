@@ -372,6 +372,8 @@ export class PainterlyView {
     if (q.x + dx < r.left || q.x + dx > r.right || q.y + dy < r.top || q.y + dy > r.bottom || dy > -12) return;
     return { x: q.x + dx, y: q.y, up: -dy, key: s.key + 0.002, root: s.root, of: s, sway: () => (q.bow ?? 0) * (dy / q.oy) ** 2, alpha: () => q.alpha ?? 1 };
   };
+  /** How loud the water of a tile runs: a pond only laps. */
+  private readonly runs = (x: number, y: number): number => { const { flow } = this.stage, k = 4 * (y * this.grid.w + x); return flow ? (flow[k + 2] * Math.min(170, flow[k + 4 * this.grid.w * this.grid.h])) / 43350 : 1; };
   /** Which way the river runs there, for the fish. */
   private readonly current = (x: number, y: number): Vec | undefined => { const { flow } = this.stage, k = 4 * (Math.floor(y / TILE) * this.grid.w + Math.floor(x / TILE)); return flow?.[k + 2] ? { x: ((flow[k] - 128) * flow[k + 2]) / 32385, y: ((flow[k + 1] - 128) * flow[k + 2]) / 32385 } : undefined; };
   /** Every frame: the birds and the fish live on. `danger`: how things stand for the squad, in world px. */
@@ -566,7 +568,7 @@ export class PainterlyView {
       },
       indoors(_on: boolean) {},
       light: light as Readonly<LevelLight>,
-      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain, swell: swollen(left), gust: blow, birds: birds.singing }),
+      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain, swell: swollen(left), runs: this.runs, gust: blow, birds: birds.singing }),
       clock,
     });
   }

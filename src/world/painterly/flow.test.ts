@@ -28,7 +28,7 @@ it('a lake lies still and takes in the river, and so does a pond', () => {
   const shore = '.....................', lake = '..........~~~~~~~~~..', at = flow(shore, lake, lake, lake, '1111111111~~~~~~~~~..', lake, lake, lake, lake, shore)!;
   expect(at(2, 4)).toEqual([1, 0, 1]);
   expect(at(14, 5)[2]).toBe(0);
-  expect(flow(NONE, '...~~~~.....', '...~~~~.....', NONE)).toBeUndefined();
+  expect(flow(NONE, '...~~~~.....', '...~~~~.....', NONE)!(4, 1)[2]).toBe(0);
   expect(flow(NONE, NONE)).toBeUndefined();
 });
 it('knows where falls land, and how far down', () => {

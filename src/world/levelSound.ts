@@ -70,7 +70,7 @@ export const clearTo = (clear: number) => DULL * (18000 / DULL) ** clear;
 export interface Source extends Vec, Voice { loop: Loop; of?: number }
 /** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. `clear`: 0 far off or behind a wall, 1 close by. */
 export type Heard = Record<Loop, { loud: number; pan: number; clear: number }>;
-export interface Air { night: number; rain: number; /** How far the rivers have risen, 0 to 1. */ swell?: number; wind: Wind; /** How hard it blows at this moment, 0 to 1, where that is known: gusts are heard. */ gust?: number; /** How much of the birdsong comes from birds that are really there, 0 to 1. */ birds?: number; snowy: boolean; indoors?: boolean }
+export interface Air { night: number; rain: number; /** How far the rivers have risen, 0 to 1. */ swell?: number; /** How much of a river the water of a tile is, 0 to 1. Unset: all water runs. */ runs?: (x: number, y: number) => number; wind: Wind; /** How hard it blows at this moment, 0 to 1, where that is known: gusts are heard. */ gust?: number; /** How much of the birdsong comes from birds that are really there, 0 to 1. */ birds?: number; snowy: boolean; indoors?: boolean }
 
 /** How much of the weather and the animals outside is heard inside a building. */
 const THROUGH_WALLS = 0.3;
@@ -105,7 +105,7 @@ export class Soundscape {
         const t = grid.tiles[j * grid.w + i], dx = i + 0.5 - at.x, dy = j + 0.5 - at.y, d = Math.hypot(dx, dy);
         if (d >= r || !(t.water || t.ground === 'bridge')) continue;
         const k = (1 - d / r) ** 2;
-        (far = Math.min(far, d)), count++, (x += dx * k), (y += dy * k);
+        (far = Math.min(far, d)), (count += air.runs ? 0.15 + 0.85 * air.runs(i, j) : 1), (x += dx * k), (y += dy * k);
       }
       const way = Math.hypot(x, y) || 1;
       if (count) near({ x: at.x + (x / way) * far, y: at.y + (y / way) * far, loop: 'river', reach: r, loud: 100 }, Math.min(1, count / WATER.enough));
