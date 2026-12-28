@@ -181,7 +181,7 @@ select{height:40px;padding:0 32px 0 12px;text-overflow:ellipsis;appearance:none;
 .dots button{height:32px;display:grid;place-items:center}
 .dots button::after{content:"";width:20px;height:20px;border-radius:50%;background:var(--dot)}
 .dots button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
-#playbar #tune{background:none;color:var(--ink);font-weight:500}#playbar #tune:hover,#playbar #tune[aria-pressed=true]{background:var(--raise)}
+#playbar :is(#tune,#playfps){background:none;color:var(--ink);font-weight:500}#playbar :is(#tune,#playfps):is(:hover,[aria-pressed=true]){background:var(--raise)}
 body.playing.tuning #side{display:flex;z-index:1;max-height:calc(100% - 88px)}
 .grid.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .count b{font-weight:400;color:var(--soft)}.count.some b{font-weight:600;color:var(--ink)}
@@ -284,3 +284,5 @@ kbd{font:600 13px/20px 'Figtree Variable',system-ui,sans-serif;background:var(--
 #map .size{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 8px;font-size:14px}#map .size b{font-weight:600}#map .size span{color:var(--soft)}#map .size span::before{content:none}#map .size:hover span{color:var(--ink)}
 #kept{left:50%;bottom:76px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 8px 8px 16px;width:max-content;max-width:min(620px,calc(100% - 2*var(--side) - 48px));z-index:3}#kept[hidden],body.playing #kept{display:none}#kept:has(button[hidden]){padding-right:16px}#kept .wide{width:auto;flex:none}
 @media(max-width:720px){#kept{top:64px;bottom:auto;max-width:calc(100% - 16px)}}
+/* The performance numbers (src/numbers.ts). They lie over everything, so over the game they make way for its own. */
+body.playing #numbers{display:none}.slim #numbers{top:132px!important}

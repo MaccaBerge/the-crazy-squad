@@ -33,7 +33,7 @@ export interface MenuState {
   levels: readonly string[]; open: number; tool: ToolId; tools: readonly { id: ToolId; name: string }[]; indoors: boolean;
   /** Somebody else has the level, so its name stays. */ frozen: boolean;
   /** It is in the shared project, which keeps older versions. */ shared: boolean;
-  map: boolean; grid: boolean; light: boolean; hear: boolean; snap: boolean; over?: CheckView; views: readonly (readonly [CheckView, string])[];
+  map: boolean; grid: boolean; light: boolean; hear: boolean; numbers: boolean; snap: boolean; over?: CheckView; views: readonly (readonly [CheckView, string])[];
 }
 /** What the art library has a use for. */
 const IN_LIBRARY: ReadonlySet<MenuId> = new Set<MenuId>(['save', 'undo', 'redo', 'duplicate', 'turn', 'remove', 'find', 'zoom-in', 'zoom-out', 'fit']);
@@ -62,7 +62,7 @@ export function appMenu(s: MenuState): MenuList[] {
     ] },
     { name: 'View', items: [
       item('zoom-in', 'Zoom In'), item('zoom-out', 'Zoom Out'), item('fit', 'See the Whole Level'), '-',
-      item('map', 'Level Map', { on: s.map }), item('grid', 'Tile Grid', { on: s.grid }), item('light', "The Level's Light", { on: s.light }), item('hear', 'Hear the Level', { on: s.hear }),
+      item('map', 'Level Map', { on: s.map }), item('grid', 'Tile Grid', { on: s.grid }), item('light', "The Level's Light", { on: s.light }), item('hear', 'Hear the Level', { on: s.hear }), item('numbers', 'Performance Numbers', { on: s.numbers }),
       { name: 'Draw over the Level', off: away, items: s.views.map(([v, name]) => item(`over:${v}`, name, { on: v === s.over, off: s.indoors && v !== 'way' })) }, '-',
       role('togglefullscreen'),
     ] },

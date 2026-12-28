@@ -21,6 +21,7 @@ The shorter screen side always shows 240 world pixels and the longer side shows 
 - `VIEW = 240`, `viewSize()` and `fitView()` (re-run on window resize) in `src/view.ts`; `nativeView()` switches a screen (the title) to one game px per CSS px, and `uiView()` zooms that screen's camera back to the usual text size. `denseView()` gives isometric levels two game px per world pixel; `LevelScene` turns it on, level select and the title turn it off: `src/main.ts#game`
 - the config (`pixelArt`, `roundPixels`, arcade physics, `Scale.FIT`): `src/main.ts#game`
 - the scene list; `PreloadScene` is first, so it starts: `src/main.ts#game`
+- performance numbers, if they were left on: `src/numbers.ts#startNumbers`
 - the dev tuning panel is wired below it: [tuning](../play/tuning.md)
 
 ## Connected to

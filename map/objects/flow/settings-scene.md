@@ -4,7 +4,7 @@ cluster: flow
 universe: live
 status: verified
 verified: 2026-12-05 99f8182
-description: Music, effects and screen-shake settings
+description: Music, effects, screen-shake and performance-number settings
 entity: src/scenes/SettingsScene.ts
 ---
 
@@ -22,6 +22,7 @@ The screen that opened it pauses and resumes on Back (`data.from`). Left and rig
 - volumes 0–10: `src/scenes/SettingsScene.ts#volume`
 - Back resumes `data.from`: `src/scenes/SettingsScene.ts`
 - a window resize lays it out again (restarts with the cursor where it was, `data.at`); the title under it waits for Back to lay itself out
+- performance numbers on or off, kept by `src/numbers.ts` and shared with the level editor, so not in `SettingsV1`
 
 ## Connected to
 
