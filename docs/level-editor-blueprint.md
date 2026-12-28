@@ -36,6 +36,8 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 Level settings holds what is true for the whole level: Sky, Weather, Sound, Size, Look for the older looks, and Plan, which is what the game plan says about it. Inside a building it is Room settings. The same panel changes the level live in Play.
 
+**Bring this level up to date**, at the top of Level settings, lists what is new but doesn't come to a level by itself (Marcus, 28 December: the way going forward). Nothing there changes a level until somebody switches it on. Each one shows or is heard in the level at once, "Switch on all of them" is one step to undo, and a switch goes by what is in the level, so nothing about it is saved. The list is `FRESH` in `src/editor/fresh.ts`.
+
 The level menu holds the levels, in folders with a name and a colour, one level deep. The episodes of the [game plan](game-plan.md) come first, as folders that the plan fills. Folders and levels are dragged into place, or moved from their "…", and what was just moved can be undone there. Removing a folder keeps its levels. Everyone in the shared project has the same folders ([how](shared-project.md)), but each person folds them in and out for themselves. A level shows a picture of the ground around its start, where it is on its way, who changed it last and when. What can be done with a level is behind its "…", also when it isn't open: move, share, rename, copy, older versions, save as a file, put away. Share holds the level's way into the game ([shared project](shared-project.md)).
 
 **Several levels, or several steps of a scene, can be chosen and changed together.** The button with the ticks beside the search puts a box on every level, and "Choose several" does it for steps. ⌘ (Ctrl on Windows) or Shift and a click starts it too, and ⌘ and a click on a folder takes all in it. ⌘A takes all that are in sight, Esc or Done lets go. While boxes show, a click ticks a level and never opens it, as opening the wrong one is slower to put right than a tick. Dragging one that is chosen takes all of them, in the order they had. Levels are moved, copied, shared, and put away or deleted; steps are moved, copied and removed. Those that are chosen but folded in or not found are counted as "not in sight". Which one a click takes is in `listChoice.ts`, as in the art library.
@@ -50,6 +52,7 @@ Settings is for the person, not the level. It is one window with four pages: Sho
 
 Rules for anything new:
 
+- **Older levels are not forgotten.** A new feature either works in every level by itself, or, when it would change what somebody built, gets a place in `FRESH` (`src/editor/fresh.ts`): a name, a sentence, how to see that a level has it, how to add it and how to take it back. If it isn't in the level's own picture while building, `tryOut` in `main.ts` shows it.
 - **One home for each thing.** Something for the whole level goes in Level settings, something at one spot goes in a tool.
 - **The everyday settings show, the rest is folded** under "More settings".
 - **One brush everywhere** (Marcus, 28 December: "implement the newest controls in every place it would make sense"). Ground, Height, Snow, Floor, Trail, Random, Nature, Protect and Erase have the same row (`brushPanel.ts`):
@@ -113,6 +116,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/settingsDialog.ts` | the Settings window, which holds the pages |
 | `src/editor/keysDialog.ts` | its Shortcuts page: finding and changing them |
 | `src/editor/settingsPanel.ts` | Level settings and Room settings |
+| `src/editor/fresh.ts` | Bring this level up to date: what older levels can get |
 | `src/editor/lightPanel.ts`, `lightPreview.ts` | the Sky tab, a picked lamp's options, and the light on the canvas |
 | `src/editor/weatherPanel.ts`, `weatherPreview.ts` | the Weather tab, and rain and snow on a canvas of their own, on every frame |
 | `src/editor/area.ts`, `areaPanel.ts` | copying a whole area: taking it, turning it and putting it down, and its options in Select |

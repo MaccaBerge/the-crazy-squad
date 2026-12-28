@@ -17,6 +17,7 @@ import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './ed
 import { brushOf, brushRow } from './brushPanel';
 import type { Brush } from './brushSize';
 import type { SettingsTab } from './find';
+import type { FreshId } from './fresh';
 import type { Eraser } from './eraser';
 import { eraserPanel, type What } from './eraserPanel';
 import { isPlaced, lampPanel } from './lightPanel';
@@ -52,6 +53,7 @@ export interface Options {
   mode: Mode;
   side?: 'level' | 'checks'; // the panel shows this in place of the tool's options
   settings: SettingsTab;
+  fresh?: { of: Level; ids: ReadonlySet<FreshId>; song?: Listening; day?: boolean }; // while "Bring it up to date" is open: what the level didn't have then, and what plays so it can be tried
   sized?: () => Sizing; // the size that is planned for the level
   ground: Ground;
   piece: number; // the piece picked by hand, 0–15

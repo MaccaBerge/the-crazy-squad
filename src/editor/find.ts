@@ -7,7 +7,7 @@ import type { Look } from '../world/levelFile';
 import type { Ground, Placeable } from './edit';
 import { CATALOGUE, homeOf, nameFor, nameIn, offered, placeables, toolOf, type Category, type Mode } from './tools';
 
-export type SettingsTab = 'sky' | 'weather' | 'sound' | 'size' | 'look' | 'plan';
+export type SettingsTab = 'sky' | 'weather' | 'sound' | 'size' | 'look' | 'plan' | 'fresh';
 /** Where the search leads. */
 export interface Place { mode?: Mode; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; editor?: 'keys' | 'people' | 'mac' | 'news'; art?: true; share?: true; plan?: true; snap?: true; hear?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
@@ -75,6 +75,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Music', 'song sound track', { settings: 'sound' }],
   ['Nature sounds', 'sound birds crickets water', { settings: 'sound' }],
   ['Make the level bigger or smaller', 'size resize expand extend grow larger shrink cut crop trim world map land add edge frame new forest meadow water', { settings: 'size' }],
+  ['Bring this level up to date', 'new features newest older old update upgrade modern latest missing add', { settings: 'fresh' }],
   ['Look of the level', 'art style valley summer twilight', { settings: 'look' }, 'old'],
   ['Shortcuts', 'keyboard keys hotkeys controls change editor settings', { editor: 'keys' }],
   ['People and access', 'invite christian friend permission admin who may shared project account', { editor: 'people' }],
