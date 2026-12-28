@@ -3,11 +3,12 @@
 // same shader (stage.ts). Each picture also knows how high the ground it shows is, so shadows bend over cliffs. No Phaser.
 
 import { TILE } from '../constants';
-import { project, sortKey, STEP, isHole, tileAt, type IsoGrid } from '../iso';
+import { climbed, project, slopes, sortKey, STEP, isHole, tileAt, type IsoGrid, type IsoTile, type Rise } from '../iso';
 import { bridgeRunsNorth, fallsAt, findFalls, type Fall } from '../tileLook';
-import { PASS, variation } from './pack';
-import { ledgeMark } from './ledges';
-import { groundAt } from './soil';
+import { groundCut, PASS, variation } from './pack';
+import { ledgeMark, MARK } from './ledges';
+import { cornersAt } from './soil';
+import { groundId, layersAt, lipAt, stairsAt, tileset, wallAt } from './tilesets';
 import { waterAt, waterWay } from './river';
 
 export type LandSheet = 'terrain-0' | 'terrain-1' | 'twilight-pass' | 'water';
@@ -24,7 +25,7 @@ export interface Slab {
   y: number;
   flip?: boolean;
   kind: Kind;
-  /** Near an edge that faces away from the viewer (ledges.ts). The shader reads it as part of `kind`. */
+  /** Near an edge that faces away from the viewer (ledges.ts), or which way a slope climbs (SLOPING). The shader reads it as part of `kind`. */
   ledge?: number;
   /** The height of the ground at a px of the picture: `z + zx * px + zy * py`, kept between `lo` and `hi`. */
   z: number;
@@ -32,11 +33,23 @@ export interface Slab {
   zy: number;
   lo: number;
   hi: number;
+  /** Px that each corner of the picture goes up or down with a slope: top left, top right, bottom left, bottom right. */
+  bend?: Corners;
+  /** Only this much of the picture shows, as rows of it at the same corners: a cliff beside a slope. */
+  cut?: Corners;
+  /** Ground out of a tileset: the corners of the tile it lies on (tilesets.ts). Its picture is no diamond, so the slab is one. */
+  mask?: number;
   steps?: number; // it moves: so many pictures, side by side in the sheet
   phase?: number;
   depth: number; // sortKey, or FLAT
   tile: number; // which tile it belongs to; a cracked wall or a false cliff on it has that number plus the tiles of the grid
 }
+
+export type Corners = readonly [number, number, number, number];
+/** Which way a slope climbs, as its `ledge`: the shader gives each its own light. */
+export const SLOPING: Record<Rise, number> = { N: MARK, W: 2 * MARK, S: 3 * MARK, E: 4 * MARK };
+/** The first and the last row of the screen that a slab can reach. */
+export const spanOf = ({ y, h, bend }: Slab): [number, number] => (bend ? [y + Math.min(bend[0], bend[1]), y + h + Math.max(bend[2], bend[3])] : [y, y + h]);
 
 /** Ground at height 0 lies under everything, in the order of the list. */
 export const FLAT = -Infinity;
@@ -56,6 +69,12 @@ function rowsBack(g: IsoGrid, x: number, y: number): number {
 const NO_BLOCKS: ReadonlyMap<number, number> = new Map();
 const mid = (n: number) => (n + 0.5) * TILE;
 const S = PASS.size;
+/** Where the corners of a tile's picture are on the tile, which lies aslant in it. */
+const OUTER = [[-0.5, 0.5], [0.5, -0.5], [0.5, 1.5], [1.5, 0.5]];
+/** Both ends of the edge that a side of the land comes down from, and of the same edge on the tile below it: from the left. */
+const SOUTH = [0, 1, 1, 1, 0, 0, 1, 0], EAST = [1, 1, 1, 0, 0, 1, 0, 0];
+const highAt = (t: IsoTile | undefined, fx: number, fy: number) => (!t ? 0 : slopes(t) ? t.h + climbed(t, fx, fy) : t.h);
+const kept = (n: number) => Math.max(0, Math.min(1, n));
 
 /** `blocks`: how high a cracked wall or a false cliff on a tile reaches, in levels. It is a piece of cliff like any other. `box`: only these tiles. */
 export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks: ReadonlyMap<number, number> = NO_BLOCKS, { x0, y0, x1, y1 } = { x0: 0, y0: 0, x1: g.w, y1: g.h }): Slab[] {
@@ -65,24 +84,53 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     if (isHole(tileAt(g, x, y))) continue;
     const t = tileAt(g, x, y)!, tile = y * g.w + x, high = t.h * STEP, cx = mid(x), cy = mid(y), p = project(x * TILE, y * TILE, high);
     const level = (z: number) => ({ z, zx: 0, zy: 0, lo: z, hi: z });
+    const slope = slopes(t), wall = t.wall === undefined ? undefined : tileset(t.wall, 'wall'), most = t.h + (slope ? 1 : 0);
     const pass = (frame: number, at: { x: number; y: number }, rest: Pick<Slab, 'z' | 'zx' | 'zy' | 'lo' | 'hi' | 'depth'> & Partial<Slab>) =>
       out.push({ sheet: 'twilight-pass', sx: frame * S, sy: 0, w: S, h: S, x: at.x - TILE, y: at.y, kind: 1, tile, ...rest });
     // The faces below it, from the bottom up. A cliff's picture has its south side on the left and its east side on the right.
     const raised = (k: number) => sortKey(cx, cy, k * STEP);
+    /** What hangs over the edge from the ground on top, when all of that edge has it. */
+    const lip = (left: number, right: number) => { const n = g.soil![left], set = n === g.soil![right] ? tileset(groundId(n), 'ground') : undefined; return set?.lip ? set : undefined; };
     const faces = (k: number, on = tile) => {
-      const at = project(x * TILE, y * TILE, (k + 1) * STEP), top = (k + 1) * STEP;
-      const open = (i: number, j: number) => (tileAt(g, i, j)?.h ?? 0) <= k && !(on !== tile && i < g.w && j < g.h && (blocks.get(j * g.w + i) ?? 0) > k);
-      if (open(x, y + 1)) pass(PASS.face, at, { tile: on, w: S / 2, z: top + 7.75, zx: 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
-      if (open(x + 1, y)) pass(PASS.face, { x: at.x + S / 2, y: at.y }, { tile: on, sx: PASS.face * S + S / 2, w: S / 2, z: top + 15.25, zx: -0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) });
+      const at = project(x * TILE, y * TILE, (k + 1) * STEP), top = (k + 1) * STEP, up = blocks.get(tile) ?? 0;
+      for (const east of [false, true]) {
+        const i = east ? x + 1 : x, j = east ? y : y + 1, n = tileAt(g, i, j), e = east ? EAST : SOUTH;
+        if ((n?.h ?? 0) > k || (on !== tile && i < g.w && j < g.h && (blocks.get(j * g.w + i) ?? 0) > k)) continue;
+        const side = { tile: on, w: S / 2, z: top + (east ? 15.25 : 7.75), zx: east ? -0.5 : 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) }, to = east ? { x: at.x + S / 2, y: at.y } : at;
+        let cut: Corners | undefined;
+        if ((slope && k === t.h) || slopes(n)) { // the land beside it or on top of it slopes, so there is less of the side to see
+          const [a, b] = on === tile ? [kept(highAt(t, e[0], e[1]) - k), kept(highAt(t, e[2], e[3]) - k)] : [1, 1], c = Math.min(a, kept(highAt(n, e[4], e[5]) - k)), d = Math.min(b, kept(highAt(n, e[6], e[7]) - k));
+          if (a <= c && b <= d) continue;
+          if (a < 1 || b < 1 || c > 0 || d > 0) { const l = east ? S / 2 : S / 4, r = east ? S / 4 : S / 2; cut = [l + STEP * (1 - a) - 0.7, r + STEP * (1 - b) - 0.7, l + STEP * (1 - c) + 0.7, r + STEP * (1 - d) + 0.7]; }
+        }
+        const high = on === tile ? most : up, c = wall && wallAt(wall, east ? -y : x, high - 1 - k, k - Math.min(k, n?.h ?? 0));
+        pass(PASS.face, to, { ...side, sx: (c ? c.sx : PASS.face * S) + (east ? S / 2 : 0), ...(c ? { sy: c.sy } : {}), ...(cut ? { cut } : {}) });
+        const hangs = !slope && k === high - 1 && g.soil ? lip((y + 1) * (g.w + 1) + x + (east ? 1 : 0), (east ? y : y + 1) * (g.w + 1) + x + 1) : undefined;
+        if (hangs) { const c = lipAt(hangs, east ? -y : x); pass(PASS.face, to, { ...side, sx: c.sx + (east ? S / 2 : 0), sy: c.sy, ...(cut ? { cut } : {}) }); }
+      }
+    };
+    /** The ground of the tile: a finished picture for the first grounds, and over it what tilesets lay there. */
+    const lay = (rest: Omit<Slab, 'sheet' | 'sx' | 'sy' | 'w' | 'h' | 'x'>) => {
+      const { base, over } = layersAt(cornersAt(g, x, y), x, y), c = groundCut(base[0], base[1], base[2], base[3], variation(x, y));
+      if (over[0]?.mask !== 15 || rest.kind === 2) out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, ...rest });
+      for (const o of over) out.push({ sheet: 'twilight-pass', ...o, w: S, h: S / 2, x: p.x - TILE, ...rest });
     };
     for (let k = 0; k < t.h - (t.ramp ? 0 : 1); k++) faces(k);
+    if (slope) {
+      // The ground that lies there, bent. Px of its picture go straight on with the height, so its corners say all.
+      const up = OUTER.map(([fx, fy]) => STEP * climbed(t, fx, fy)), zx = (up[1] - up[0]) / S, zy = (up[2] - up[0]) / (S / 2), flat = t.slope === 'low' ? 0 : t.slope === 'high' ? STEP / 2 : 0;
+      lay({ y: p.y, kind: 1, tile, z: high + up[0], zx, zy, lo: high + flat, hi: high + (t.slope === 'low' ? STEP / 2 : STEP), depth: raised(t.h), ledge: SLOPING[t.ramp], bend: [-up[0], -up[1], -up[2], -up[3]] });
+      faces(t.h);
+      continue;
+    }
     if (t.ramp) {
+      const set = t.steps === undefined ? undefined : tileset(t.steps, 'stairs');
       const north = t.ramp === 'N';
-      pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
+      pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { ...(set ? stairsAt(set, variation(x, y)) : {}), flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
       continue;
     }
     const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h) };
-    const ground = (kind: Kind = 1) => { const c = groundAt(g, x, y); out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, y: p.y, kind, tile, ...flat }); };
+    const ground = (kind: Kind = 1) => lay({ y: p.y, kind, tile, ...flat });
     if (t.water || t.ground === 'bridge') {
       if (waterWay() !== 'codex') ground(2); // the shader lays the water on it
       else {
@@ -94,9 +142,9 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     if (t.h) faces(t.h - 1);
     const up = blocks.get(tile) ?? 0;
     if (up > t.h) {
-      const c = groundAt(g, x, y), on = tile + g.w * g.h, at = project(x * TILE, y * TILE, up * STEP);
+      const on = tile + g.w * g.h, at = project(x * TILE, y * TILE, up * STEP);
       for (let k = t.h; k < up; k++) {
-        if (k === up - 1) out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: at.x - TILE, y: at.y, kind: 1, tile: on, ...level(up * STEP), depth: raised(k), ledge: ledgeMark(g, blocks, x, y, up) });
+        if (k === up - 1) lay({ y: at.y, kind: 1, tile: on, ...level(up * STEP), depth: raised(k), ledge: ledgeMark(g, blocks, x, y, up) });
         faces(k, on);
       }
     }

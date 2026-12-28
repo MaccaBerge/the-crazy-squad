@@ -2,19 +2,18 @@
 // each tile has a finished picture for the four it touches. No Phaser.
 
 import { tileAt, type IsoGrid } from '../iso';
-import { groundCut, MATERIALS, variation, type Material } from './pack';
+import { groundId, groundNumber, likeOf, soilFrom, soilMark } from './tilesets';
 
-/** Digits of MATERIALS, (w + 1) a row and (h + 1) rows. */
+/** Numbers of grounds (tilesets.ts), (w + 1) a row and (h + 1) rows. */
 export type Soil = number[];
 export const newSoil = (w: number, h: number, m = 0): Soil => Array.from({ length: (w + 1) * (h + 1) }, () => m);
 export const soilAt = (g: IsoGrid, x: number, y: number) => g.soil![y * (g.w + 1) + x];
 
 /** North, east, south and west corner of a tile. */
 export const cornersAt = (g: IsoGrid, x: number, y: number) => [soilAt(g, x, y), soilAt(g, x + 1, y), soilAt(g, x + 1, y + 1), soilAt(g, x, y + 1)] as const;
-export const groundAt = (g: IsoGrid, x: number, y: number) => groundCut(...cornersAt(g, x, y), variation(x, y));
 
-export function layAt(g: IsoGrid, x: number, y: number, m: Material) {
-  if (x >= 0 && y >= 0 && x <= g.w && y <= g.h) g.soil![y * (g.w + 1) + x] = MATERIALS.indexOf(m);
+export function layAt(g: IsoGrid, x: number, y: number, m: string) {
+  if (x >= 0 && y >= 0 && x <= g.w && y <= g.h) g.soil![y * (g.w + 1) + x] = groundNumber(m);
 }
 
 /** Every corner joined to this one with the same material. It stops at a change of height, so a hill keeps its own ground. */
@@ -30,16 +29,18 @@ export function sameSoil(g: IsoGrid, x: number, y: number): { x: number; y: numb
   return out;
 }
 
-export const writeSoil = (g: IsoGrid): string[] | undefined => g.soil && Array.from({ length: g.h + 1 }, (_, y) => g.soil!.slice(y * (g.w + 1), (y + 1) * (g.w + 1)).join(''));
+/** `names`: the tilesets of the file, which gets those that lie here. */
+export const writeSoil = (g: IsoGrid, names: string[]): string[] | undefined => g.soil && Array.from({ length: g.h + 1 }, (_, y) => g.soil!.slice(y * (g.w + 1), (y + 1) * (g.w + 1)).map((n) => soilMark(n, names)).join(''));
 /** Refuses rows that don't fit: a ground that was guessed would look like the builder's own. */
-export function readSoil(g: IsoGrid, rows: unknown): Soil {
-  if (!Array.isArray(rows) || rows.length !== g.h + 1 || !rows.every((r) => typeof r === 'string' && r.length === g.w + 1 && /^[0-5]+$/.test(r))) throw new Error('The ground of this level can\'t be read.');
-  return rows.flatMap((r: string) => [...r].map(Number));
+export function readSoil(g: IsoGrid, rows: unknown, names: readonly string[]): Soil {
+  const no = () => new Error('The ground of this level can\'t be read.');
+  if (!Array.isArray(rows) || rows.length !== g.h + 1 || !rows.every((r) => typeof r === 'string' && r.length === g.w + 1)) throw no();
+  return rows.flatMap((r: string) => [...r].map((c) => { const n = soilFrom(c, names); if (n === undefined) throw no(); return n; }));
 }
 
-/** The material most of a tile has, whether another one meets it there, and whether a path or a clearing runs over it. */
+/** The one of the first six materials that most of a tile is like, whether another ground meets it there, and whether a path or a clearing runs over it. */
 export function materialOf(g: IsoGrid, x: number, y: number) {
-  const c = cornersAt(g, x, y), count = (m: number) => c.filter((k) => k === m).length;
+  const own = cornersAt(g, x, y), c = own.map(likeOf), count = (m: number) => c.filter((k) => k === m).length;
   const m = [...c].sort((a, b) => count(b) - count(a) || a - b)[0];
-  return { m, edge: count(m) < 4, clear: c.includes(2) || c.includes(3) };
+  return { m, edge: own.some((n) => n !== own[0]), clear: c.includes(2) || c.includes(3) };
 }

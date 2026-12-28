@@ -16,13 +16,13 @@ import { haloOf, lampsOn, shines } from '../world/painterly/glow';
 import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf, sparksAt } from '../world/painterly/moment';
 import { layered } from '../world/painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
-import { flora, isFlora, PASS, type Flora, type FloraId } from '../world/painterly/pack';
+import { flora, isFlora, PASS, variation, type Flora, type FloraId } from '../world/painterly/pack';
 import { casts, put } from '../world/painterly/parts';
 import { leanOf, loopStep, poseCut, POSE_PAD } from '../world/painterly/poses';
 import { airAt, phaseOf, type Air } from '../world/painterly/sky';
-import { FLAT, landOf, type Slab } from '../world/painterly/slabs';
-import { groundAt } from '../world/painterly/soil';
+import { FLAT, landOf, SLOPING, spanOf, type Slab } from '../world/painterly/slabs';
 import { squaresIn } from '../world/painterly/land';
+import { tileset, wallAt } from '../world/painterly/tilesets';
 import { rectAt, type Rect } from '../world/near';
 import { REACH } from './nearby';
 import { Places } from './places';
@@ -44,8 +44,41 @@ const ROUND = 140;
 /** Flat ground is under everything, small plants just over it. */
 const GROUND = -4e6;
 
+const shaped = new WeakMap<Picture, Map<string, HTMLCanvasElement>>();
+const LIT = new Map([[SLOPING.W, 0.12], [SLOPING.S, 0.26], [SLOPING.E, 0.34]]);
+/** A slab that isn't the whole of its picture: bent with a slope, cut beside one, or ground of a tileset that ends on this tile. The shader does the same. */
+function shapedBy({ sx, sy, w, h, x, y, bend, cut, mask, ledge }: Slab, img: Picture): HTMLCanvasElement {
+  let made = shaped.get(img);
+  if (!made) shaped.set(img, (made = new Map()));
+  const key = [sx, sy, w, bend, cut, mask, bend && ledge].join(), fray = mask && mask < 15 ? `${key},${x & 127},${y & 63}` : key, had = made.get(fray);
+  if (had) return had;
+  if (made.size > 4000) made.clear();
+  const lift = bend ? Math.floor(Math.min(bend[0], bend[1])) : 0, c = document.createElement('canvas'), ctx = c.getContext('2d')!;
+  (c.width = w), (c.height = bend ? Math.ceil(h + Math.max(bend[2], bend[3])) - lift : h), (ctx.imageSmoothingEnabled = false);
+  for (let i = 0; i < w; i++) {
+    const f = (i + 0.5) / w, at = (a: number, b: number) => a + (b - a) * f;
+    if (cut) { const a = Math.max(0, Math.round(at(cut[0], cut[1]))), b = Math.min(h, Math.round(at(cut[2], cut[3]))); if (b > a) ctx.drawImage(img, sx + i, sy + a, 1, b - a, i, a, 1, b - a); continue; }
+    // A tile of a tileset is cut to the diamond here. The rest have it in their pictures.
+    const n = i < w / 2 ? i : w - 1 - i, from = mask ? Math.floor((15 - n + 1) / 2) : 0, rows = h - 2 * from, up = bend ? at(bend[0], bend[1]) : 0, down = h + (bend ? at(bend[2], bend[3]) : 0), tall = (down - up) / h, a = Math.round(up + from * tall - lift), b = Math.round(down - from * tall - lift);
+    if (rows > 0 && b > a) ctx.drawImage(img, sx + i, sy + from, 1, rows, i, a, 1, b - a);
+  }
+  if (mask && mask < 15) {
+    const px = ctx.getImageData(0, 0, c.width, c.height), on = (k: number) => (mask >> k) & 1;
+    for (let j = 0; j < c.height; j++) for (let i = 0; i < w; i++) {
+      const f = (i + 0.5) / w, up = bend ? bend[0] + (bend[1] - bend[0]) * f : 0, down = h + (bend ? bend[2] + (bend[3] - bend[2]) * f : 0), v = (j + 0.5 + lift - up) / (down - up), u = f * 2 - 1, a = Math.max(0, Math.min(1, v + u / 2)), b = Math.max(0, Math.min(1, v - u / 2));
+      if ((on(0) * (1 - a) + on(1) * a) * (1 - b) + (on(3) * (1 - a) + on(2) * a) * b + 0.5 * (variation((x + i) >> 2, (y + j) >> 1) / 8 - 0.44) <= 0.5) px.data[(j * w + i) * 4 + 3] = 0;
+    }
+    ctx.putImageData(px, 0, 0);
+  }
+  const dark = bend && LIT.get(ledge!);
+  if (dark) (ctx.globalCompositeOperation = 'source-atop'), (ctx.fillStyle = `rgba(0,0,0,${dark})`), ctx.fillRect(0, 0, w, c.height);
+  made.set(fray, c);
+  return c;
+}
 const slabItem = (s: Slab, art: Art): Item => {
-  const img = art.painterly[s.sheet], cut = (tick: number): Cut => ({ img, x: s.sx + (s.steps ? ((tick + s.phase!) % s.steps) * PASS.size : 0), y: s.sy, w: s.w, h: s.h });
+  const img = art.painterly[s.sheet];
+  if (s.bend || s.cut || s.mask) { const c = shapedBy(s, img); return { cut: { img: c, x: 0, y: 0, w: c.width, h: c.height }, x: s.x, y: Math.floor(spanOf(s)[0]), ox: 0, oy: 0, scale: 1, depth: s.depth === FLAT ? GROUND : s.depth, land: true }; }
+  const cut = (tick: number): Cut => ({ img, x: s.sx + (s.steps ? ((tick + s.phase!) % s.steps) * PASS.size : 0), y: s.sy, w: s.w, h: s.h });
   return { cut: cut(0), x: s.x + (s.flip ? s.w : 0), y: s.y, ox: 0, oy: 0, scale: 1, depth: s.depth === FLAT ? GROUND : s.depth, flip: s.flip, land: true, ...(s.steps ? { frame: cut } : {}) };
 };
 
@@ -78,11 +111,12 @@ export function inOrder(given: readonly Item[]): Item[] {
 
 /** A cracked wall or a false cliff, in the pictures of the cliffs. */
 function wall(l: Level, art: Art, t: Thing): Item[] {
-  const h = tileAt(l.grid, t.x, t.y)!.h, top = h + riseOf(l.grid, l.things, t), items: Item[] = [], cut = (img: Picture, x: number, y: number, w: number, tall: number): Cut => ({ img, x, y, w, h: tall });
+  const { grid: g } = l, tile = tileAt(g, t.x, t.y)!, { h } = tile, top = h + riseOf(g, l.things, t), items: Item[] = [], set = tileset(tile.wall, 'wall'), own = t.y * g.w + t.x, box = { x0: t.x, y0: t.y, x1: t.x + 1, y1: t.y + 1 };
+  const cut = (img: Picture, x: number, y: number): Cut => ({ img, x, y, w: 32, h: 32 });
+  for (const s of landOf(g, [], new Map([[own, top]]), box)) if (s.tile !== own && (s.mask || s.sheet !== 'twilight-pass')) items.push({ ...slabItem(s, art), land: false, thing: t, z: h * STEP, depth: s.depth + 0.04 });
   for (let k = h; k < top; k++) {
-    const p = project(t.x * TILE, t.y * TILE, (k + 1) * STEP), depth = sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, k * STEP) + 0.04, base = { x: p.x, y: p.y, ox: 16, oy: 0, scale: 1, thing: t, z: h * STEP };
-    if (k === top - 1) { const g = groundAt(l.grid, t.x, t.y); items.push({ ...base, cut: cut(art.painterly[g.sheet], g.x, g.y, 32, 16), depth }); }
-    items.push({ ...base, cut: cut(art.painterly['twilight-pass'], PASS.face * 32, 0, 32, 32), depth: depth + 0.002 });
+    const p = project(t.x * TILE, t.y * TILE, (k + 1) * STEP), depth = sortKey((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, k * STEP) + 0.04, base = { x: p.x, y: p.y, ox: 16, oy: 0, scale: 1, thing: t, z: h * STEP }, face = set ? wallAt(set, t.x, top - 1 - k, k - h) : { sx: PASS.face * 32, sy: 0 };
+    items.push({ ...base, cut: cut(art.painterly['twilight-pass'], face.sx, face.sy), depth: depth + 0.002 });
     if (t.kind === 'wall') items.push({ ...base, ox: 32, cut: art.cracks, scale: 0.5, depth: depth + 0.003 });
   }
   return items;
@@ -158,7 +192,7 @@ export class Scene {
       const key = sy * 65536 + sx;
       let had = this.squares.get(key);
       if (!had) this.squares.set(key, (had = this.places.land.slabs(sx, sy)));
-      return had.filter((s) => p.x > s.x - 4 && p.x < s.x + s.w + 4 && p.y > s.y - 4 && p.y < s.y + s.h + 4).map((s) => slabItem(s, this.art));
+      return had.filter((s) => p.x > s.x - 4 && p.x < s.x + s.w + 4 && p.y > spanOf(s)[0] - 4 && p.y < spanOf(s)[1] + 4).map((s) => slabItem(s, this.art));
     });
     return inOrder([...land, ...this.places.near({ left: p.x, right: p.x, top: p.y, bottom: p.y }).flatMap(this.drawn)]);
   }

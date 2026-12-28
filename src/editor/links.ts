@@ -2,7 +2,7 @@
 // joined with the best links there are, a few more make ways round, and what can't be joined is levelled with the land beside it.
 
 import type { Slices } from '../slices';
-import { edgeHeight, isHole, passable, tileAt, type IsoGrid, type IsoTile } from '../world/iso';
+import { edgeHeight, isHole, leads, passable, tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { makeTile } from '../world/levelFile';
 import { dice, FOUR } from './terrain';
 
@@ -120,7 +120,7 @@ export function tidyLinks(g: IsoGrid, free: Uint8Array) {
   for (let i = 0; i < tiles.length; i++) {
     const t = tiles[i], x = i % w, y = Math.floor(i / w), keep = t.keep ? { keep: true } : {};
     if (!free[i]) continue;
-    if (t.ramp) { const [dx, dy] = t.ramp === 'N' ? [0, -1] : [-1, 0], up = tileAt(g, x + dx, y + dy), down = tileAt(g, x - dx, y - dy); if (!up || !down || up.ramp || edgeHeight(up, 'S') !== t.h + 1 || edgeHeight(down, 'N') !== t.h) tiles[i] = { ...makeTile(t.h, '.')!, ...keep }; }
+    if (t.ramp) { if (!leads(g, x, y, 1) || !leads(g, x, y, -1)) tiles[i] = { ...makeTile(t.h, '.')!, ...keep }; }
     else if (t.ground === 'bridge') {
       const leads = (dx: number, dy: number) => [1, -1].every((s) => { let a = x, b = y; while (tileAt(g, a, b)?.ground === 'bridge') (a += s * dx), (b += s * dy); const e = tileAt(g, a, b); return dry(e) && e.h === t.h; });
       if (!leads(1, 0) && !leads(0, 1)) tiles[i] = { ...makeTile(t.h, '~')!, ...keep };

@@ -32,6 +32,7 @@ A top-down pixel-art game in Phaser 4, TypeScript and Vite, made by Marcus ('Mac
 | changing how levels are packed for saving and sharing | [docs/level-packing.md](docs/level-packing.md) |
 | making or generating art | the `create-game-assets` skill, then [art/art-direction-brief.md](art/art-direction-brief.md) and [art/asset-manifest.json](art/asset-manifest.json) |
 | adding art for levels (trees, rocks, props, buildings), or changing how it gets in | [docs/art-library.md](docs/art-library.md) |
+| changing heights, slopes, cliffs, or adding a tileset | [docs/tilesets.md](docs/tilesets.md) |
 | finishing any change to the editor or the game | [notes/AGENTS.md](notes/AGENTS.md): its release note |
 | adding a sound | [src/audio/sounds/README.md](src/audio/sounds/README.md) |
 

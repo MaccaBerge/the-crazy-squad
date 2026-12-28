@@ -2,13 +2,14 @@
 // gigantic level costs a frame no more than a small one. stage.ts draws them. No Phaser.
 
 import { TILE } from '../constants';
-import { isHole, STEP, type IsoGrid } from '../iso';
+import { isHole, shapeOf, STEP, type IsoGrid, type IsoTile } from '../iso';
 import { bridgeRunsNorth, findFalls } from '../tileLook';
 import { basinsOf, inPuddle, type Basins } from './puddles';
-import { landHigh } from './ledges';
+import { landHigh, slopeHigh } from './ledges';
 import { landOf, type Slab } from './slabs';
 import { waterWay } from './river';
 import { shoresOf } from './shores';
+import { setNumber } from './tilesets';
 import type { Vec } from '../../movement';
 
 /** Tiles along a side of a square. */
@@ -50,12 +51,12 @@ export class Land {
 
   box(sx: number, sy: number): Box { return { x0: sx * SQUARE, y0: sy * SQUARE, x1: Math.min(this.grid.w, (sx + 1) * SQUARE), y1: Math.min(this.grid.h, (sy + 1) * SQUARE) }; }
   slabs(sx: number, sy: number): Slab[] { const box = this.box(sx, sy); return landOf(this.grid, findFalls(this.grid, box), this.blocks, box); }
-  /** The heights of these tiles for the shader: 0 where there is no land, and 16 more for each step from 16 up. */
+  /** The heights of these tiles for the shader: 0 where there is no land, and 16 more for each step from 16 up. What lies between is a slope. */
   heights({ x0, y0, x1, y1 }: Box): Uint8Array {
     const out = new Uint8Array((x1 - x0) * (y1 - y0)), { tiles, w } = this.grid;
     // The whole of a gigantic level goes through here when it opens, so nothing is looked up twice.
-    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1); return out; }
-    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1);
+    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1) + (tiles[k].slope ? slopeHigh(tiles[k]) : 0); return out; }
+    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1) + slopeHigh(tiles[y * w + x]);
     return out;
   }
   /** How low the ground lies there, for puddles. */
@@ -75,6 +76,11 @@ export class Land {
     return pool > 0 && sx >= 0 && sy >= 0 && pos.x < this.grid.w * TILE && pos.y < this.grid.h * TILE && inPuddle(this.low(sx, sy), pos, pool);
   }
 }
+
+/** What a tile is drawn from, in one number, but for which way a bridge runs. */
+export const tileNumber = (t: IsoTile) => t.h + (t.water ? 16 : 0) + (isHole(t) ? 32 : t.ground === 'bridge' ? 64 : 0) + 128 * shapeOf(t) + (t.wall || t.steps ? 4096 * (setNumber(t.wall) + 97 * setNumber(t.steps)) : 0);
+/** The same for the ground on its corners. `c`: the first of them, `row`: corners in a row. */
+export const soilNumber = (s: readonly number[], c: number, row: number) => s[c] + 97 * (s[c + 1] + 97 * (s[c + row] + 97 * s[c + row + 1]));
 
 /** A tile's picture goes by the tiles round it too: how far a river runs, and the shade of a ledge (river.ts, ledges.ts). */
 const BLOCK = 8, RING = 2; // tiles along a side of what gets a number, and how many of those round a square count: 16 tiles, and none needs more than 10
@@ -110,7 +116,8 @@ export class LiveLand extends Land {
     for (let y = by * BLOCK; y < Math.min(g.h, (by + 1) * BLOCK); y++) for (let x = bx * BLOCK; x < Math.min(g.w, (bx + 1) * BLOCK); x++) {
       const t = g.tiles[y * g.w + x], c = y * (g.w + 1) + x;
       if (t.ground === 'bridge') this.bridges.add(k);
-      n = Math.imul(n ^ (t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? (bridgeRunsNorth(g, x, y) ? 64 : 128) : isHole(t) ? 192 : 0) + (s ? 256 * (s[c] + 6 * (s[c + 1] + 6 * (s[c + g.w + 1] + 6 * s[c + g.w + 2]))) : 0)), 16777619);
+      n = Math.imul(n ^ (tileNumber(t) + (t.ground === 'bridge' && bridgeRunsNorth(g, x, y) ? 32 : 0)), 16777619);
+      if (s) n = Math.imul(n ^ soilNumber(s, c, g.w + 1), 16777619);
       n ^= n >>> 15;
     }
     return (own[k] = n || 1);

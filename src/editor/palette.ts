@@ -4,7 +4,7 @@ import { isLib } from '../library/card';
 import { isLight } from '../world/lighting';
 import type { Look } from '../world/levelFile';
 import { flora } from '../world/painterly/pack';
-import type { Placeable } from './edit';
+import { isClimb, type Placeable } from './edit';
 import { entries, find } from './find';
 import { CATALOGUE, homeOf, offered, placeables, type Mode } from './tools';
 
@@ -20,7 +20,7 @@ export function chipsOf(k: Placeable): Chip[] {
   const { category } = CATALOGUE[k];
   if (homeOf(k) === 'single') return category === 'Plants' ? [] : [category as Chip];
   const lamp = isLight(k) || (isLib(k) && !!flora(k).card!.lights?.length && category !== 'Buildings') || /\b(lamp|lantern|light|torch|candles?|campfire|brazier|beacon)\b/.test(words(k));
-  const way = k === 'stairs' || k === 'bridge' || /\b(arch|archway|bridge|stairs|steps|ramp|gate|gatehouse|entrance|pier|door|doorway)\b/.test(words(k));
+  const way = isClimb(k) || k === 'bridge' || /\b(arch|archway|bridge|stairs|steps|ramp|gate|gatehouse|entrance|pier|door|doorway)\b/.test(words(k));
   return [...(lamp ? ['Lamps' as const] : []), ...(category === 'Buildings' || k === 'cabin' ? ['Buildings' as const] : category === 'Props' && !lamp ? ['Props' as const] : []), ...(way ? ['Ways' as const] : [])];
 }
 

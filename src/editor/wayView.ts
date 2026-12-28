@@ -2,7 +2,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, STEP, tileAt, type IsoGrid } from '../world/iso';
+import { climbed, project, shapeOf, STEP, tileAt, type IsoGrid } from '../world/iso';
 import { tilesIn, type Rect } from '../world/near';
 import type { Level, Thing } from '../world/levelFile';
 import type { Spot, Stop, Way, Why } from '../world/way';
@@ -53,7 +53,7 @@ export class Walks implements Overlay {
     const { way, l: { grid: g }, home } = this;
     let n = 5381, any = 0;
     // The tiles round it count too: whether there is a line goes by the next one.
-    tilesIn(g, { left: part.left - TILE, top: part.top - TILE, right: part.right + TILE, bottom: part.bottom + TILE }, (x, y) => { const t = g.tiles[y * g.w + x], r = AT[way.reach(x, y, home)]; (any |= r), (n = mix(n, 16 + t.h * 4 + r + (t.ramp === 'N' ? 32 : t.ramp ? 64 : 0))); });
+    tilesIn(g, { left: part.left - TILE, top: part.top - TILE, right: part.right + TILE, bottom: part.bottom + TILE }, (x, y) => { const t = g.tiles[y * g.w + x], r = AT[way.reach(x, y, home)]; (any |= r), (n = mix(n, 1024 + t.h * 2048 + r + 32 * shapeOf(t))); });
     const lines = scale >= 0.4 ? this.lines.mark(part) : 7;
     return any || lines !== 7 ? mix(n, lines) || 1 : 0;
   }
@@ -92,8 +92,8 @@ type Pt = readonly [number, number];
 const quad = (to: Path2D, c: readonly Pt[]) => { c.forEach((p, i) => (i ? to.lineTo(...p) : to.moveTo(...p))); to.closePath(); };
 /** The corners of a tile's top, on the slope if it is stairs. */
 function corners(g: IsoGrid, x: number, y: number, at: (x: number, y: number, h: number) => Pt) {
-  const t = tileAt(g, x, y)!, up = (side: string) => t.h + (t.ramp && side.includes(t.ramp) ? 1 : 0);
-  return [at(x, y, up('NW')), at(x + 1, y, up('NE')), at(x + 1, y + 1, up('SE')), at(x, y + 1, up('SW'))] as const;
+  const t = tileAt(g, x, y)!;
+  return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => at(x + i, y + j, t.h + climbed(t, i, j)));
 }
 
 let last: Walks | undefined, lastOf: readonly unknown[] = [];

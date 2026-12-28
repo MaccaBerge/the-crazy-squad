@@ -53,11 +53,17 @@ export function sortKey(x: number, y: number, z: number): number {
 /** Where a ramp or stairs rises toward. North is -y, west is -x: both climb up the screen, so their steps show. */
 export type Rise = 'N' | 'S' | 'W' | 'E';
 
+/** A slope climbs its whole step on one tile, or half of it on each of two: `low` is the first of them and `high` the second. Only the gentle kind can climb S and E, as a steep one that rises towards the viewer is seen from its edge. */
+export type Slope = 'steep' | 'low' | 'high';
+
 export interface IsoTile {
   tall?: boolean; // tall grass grows here, and bends for whoever walks through (tallGrass.ts)
   h: number; // height level of its top; a ramp's lower end
   ground: string; // what it looks like: 'grass', 'sand', 'path', 'water', 'rock' ... or HOLE
-  ramp?: Rise; // a ramp or stairs from h up to h + 1
+  ramp?: Rise; // stairs or a slope from h up to h + 1
+  slope?: Slope; // it is a slope of the ground that lies there. Unset: stairs
+  wall?: string; // Painterly Twilight: which tileset its sides are drawn with (painterly/tilesets.ts). Unset: the first cliff there was
+  steps?: string; // and which its stairs are
   gate?: boolean; // closed gate blocks the whole tile
   built?: boolean; // a building off the grid stands on part of it, so nothing grows here
   off?: boolean; // nothing at all: outside the walls of a room (rooms.ts)
@@ -75,7 +81,7 @@ export interface IsoGrid {
   w: number;
   h: number;
   tiles: IsoTile[]; // row by row
-  soil?: number[]; // the ground of a Painterly Twilight level: a material on every corner (painterly/soil.ts)
+  soil?: number[]; // the ground of a Painterly Twilight level: a number of GROUNDS on every corner (painterly/materials.ts)
 }
 
 /** Ground that was taken away: nothing is drawn there and nobody walks there, but what flies passes over it. */
@@ -92,9 +98,31 @@ const OPPOSITE: Record<Rise, Rise> = { N: 'S', S: 'N', W: 'E', E: 'W' };
 export function edgeHeight(t: IsoTile, side: Rise): number | undefined {
   if (t.water || t.gate || isHole(t)) return undefined;
   if (!t.ramp) return t.h;
-  if (side === t.ramp) return t.h + 1;
-  if (side === OPPOSITE[t.ramp]) return t.h;
+  if (side === t.ramp) return t.h + (t.slope === 'low' ? 0.5 : 1);
+  if (side === OPPOSITE[t.ramp]) return t.h + (t.slope === 'high' ? 0.5 : 0);
   return undefined;
+}
+/** A slope of the ground, which bends the picture of what lies there. Stairs are a picture of their own. */
+export const slopes = (t: IsoTile | undefined): t is IsoTile & { ramp: Rise; slope: Slope } => !!t?.slope && !!t.ramp;
+const SHAPES = ['steep', 'low', 'high'];
+/** A number for how a tile climbs, up to 16: 0 for level ground. */
+export const shapeOf = (t: IsoTile) => (t.ramp ? 1 + 'NWSE'.indexOf(t.ramp) + 4 * (t.slope ? SHAPES.indexOf(t.slope) + 1 : 0) : 0);
+export const shapeFrom = (n: number): Pick<IsoTile, 'ramp' | 'slope'> => (n ? { ramp: 'NWSE'[(n - 1) & 3] as Rise, ...(n > 4 ? { slope: SHAPES[((n - 1) >> 2) - 1] as Slope } : {}) } : {});
+/** The way back down. */
+export const opposite = (r: Rise): Rise => OPPOSITE[r];
+/** One tile that way. */
+export const sideOf = (r: Rise): Vec => SIDES[r];
+/** How high ground that slopes is above the tile's `h`, at a spot `fx`, `fy` of the tile, in steps. */
+export function climbed(t: IsoTile, fx: number, fy: number): number {
+  if (!t.ramp) return 0;
+  const up = t.ramp === 'N' ? 1 - fy : t.ramp === 'S' ? fy : t.ramp === 'W' ? 1 - fx : fx;
+  return t.slope === 'low' ? up / 2 : t.slope === 'high' ? (1 + up) / 2 : up;
+}
+
+/** Whether stairs or a slope end at land that is as high as they are there, or at more of the same. `way`: 1 at the top, -1 at the foot. */
+export function leads(g: IsoGrid, x: number, y: number, way: 1 | -1): boolean {
+  const t = tileAt(g, x, y)!, side = way > 0 ? t.ramp! : OPPOSITE[t.ramp!], n = tileAt(g, x + SIDES[side].x, y + SIDES[side].y), h = n && edgeHeight(n.gate ? { ...n, gate: false } : n, OPPOSITE[side]);
+  return h !== undefined && h === edgeHeight(t, side);
 }
 
 /** Can a character walk from one tile straight into the next one? Only where the shared edge is at the same height: stairs side by side are one wide flight. */
@@ -103,7 +131,7 @@ export function passable(g: IsoGrid, ax: number, ay: number, bx: number, by: num
   if (!a || !b) return false;
   const dx = bx - ax, dy = by - ay, side: Rise | undefined = dx === 1 && !dy ? 'E' : dx === -1 && !dy ? 'W' : dy === 1 && !dx ? 'S' : dy === -1 && !dx ? 'N' : undefined;
   if (!side) return false;
-  if (a.ramp && a.ramp === b.ramp && a.h === b.h && side !== a.ramp && side !== OPPOSITE[a.ramp]) return !a.gate && !b.gate && !a.water && !b.water; // wide stairs: no wall down the middle
+  if (a.ramp && a.ramp === b.ramp && a.h === b.h && a.slope === b.slope && side !== a.ramp && side !== OPPOSITE[a.ramp]) return !a.gate && !b.gate && !a.water && !b.water; // wide stairs: no wall down the middle
   const ha = edgeHeight(a, side), hb = edgeHeight(b, OPPOSITE[side]);
   return ha !== undefined && ha === hb;
 }
@@ -113,9 +141,7 @@ export function surfaceZ(g: IsoGrid, x: number, y: number): number {
   const t = tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE));
   if (!t) return 0;
   if (!t.ramp) return t.h * STEP;
-  const fx = (x % TILE) / TILE, fy = (y % TILE) / TILE;
-  const up = t.ramp === 'N' ? 1 - fy : t.ramp === 'S' ? fy : t.ramp === 'W' ? 1 - fx : fx;
-  return (t.h + up) * STEP;
+  return (t.h + climbed(t, (x % TILE) / TILE, (y % TILE) / TILE)) * STEP;
 }
 
 /** Can a body standing in tile (cx, cy) reach tile (tx, ty)? Diagonals need both ways round open, so no corner cutting. */
@@ -133,9 +159,9 @@ export function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: nu
  * the ground. `want`: the step as steered; `got`: what the terrain leaves of it, as the sides of the stairs take some.
  */
 export function stairPace(g: IsoGrid, p: Vec, want: Vec, got: Vec): number {
-  const ramp = tileAt(g, Math.floor(p.x / TILE), Math.floor(p.y / TILE))?.ramp;
+  const { ramp, slope } = tileAt(g, Math.floor(p.x / TILE), Math.floor(p.y / TILE)) ?? {};
   if (!ramp) return 1;
-  const climb = (got.x * SIDES[ramp].x + got.y * SIDES[ramp].y) * (STEP / TILE);
+  const climb = (got.x * SIDES[ramp].x + got.y * SIDES[ramp].y) * (STEP / TILE) * (slope && slope !== 'steep' ? 0.5 : 1);
   const flat = project(want.x, want.y), stairs = project(got.x, got.y, climb);
   const len = Math.hypot(stairs.x, stairs.y);
   return len > 0 ? Math.min(1, Math.hypot(flat.x, flat.y) / len) : 1;

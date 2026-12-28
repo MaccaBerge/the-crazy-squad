@@ -22,6 +22,8 @@ import { isLib, type LibId } from '../library/card';
 import { pictureOf } from '../library/pictures';
 import { FLORA, isFlora, sheetFile } from '../world/painterly/pack';
 import { layOut, paintPoses, poseCut, POSE_SHEET } from '../world/painterly/poses';
+import { withTilesets } from '../world/painterly/tilesetArt';
+import { tilesets } from '../world/painterly/tilesets';
 import { paintAir } from './airPanel';
 import { paintSound } from './soundPanel';
 import { paintStory } from './storyArt';
@@ -86,6 +88,7 @@ const sunMark = () => canvas(30, 56, (ctx) => {
 /** The pictures of Phase 5I, with the plants in every bend, and Codex's water. */
 async function loadPainterly() {
   const [a, b, trees, props, details, pass, water] = await Promise.all((['terrain-0', 'terrain-1', 'trees', 'props', 'details', 'twilight-pass', 'water'] as const).map((n) => load(sheetFile(n))));
+  const sets = new Map(await Promise.all((['wall', 'ground', 'stairs'] as const).flatMap(tilesets).map(async (s) => [s, await load(s.file).catch(() => undefined)] as const)));
   const loaded = new Map<LibId, { url: string; img: HTMLImageElement | undefined }>();
   /** The pictures of the asset library, in the plants' sheet with the others. Again after each change of the library. `trying`: one that is only being looked at. */
   async function restock(trying?: { id: LibId; img: CanvasImageSource }) {
@@ -98,7 +101,7 @@ async function loadPainterly() {
     out.poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees, props, details }, (id) => (id === trying?.id ? trying.img : loaded.get(id as LibId)?.img)));
   }
   const contact: Cut = { img: canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }), x: 0, y: 0, w: 18, h: 6 };
-  const out = { 'terrain-0': a as Picture, 'terrain-1': b as Picture, 'twilight-pass': pass as Picture, water: water as Picture, poses: water as Picture, contact, restock };
+  const out = { 'terrain-0': a as Picture, 'terrain-1': b as Picture, 'twilight-pass': withTilesets(pass, (s) => sets.get(s)), water: water as Picture, poses: water as Picture, contact, restock };
   await restock();
   return out;
 }

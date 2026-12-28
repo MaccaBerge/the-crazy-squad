@@ -24,7 +24,7 @@ export const WORDS: Record<Exclude<Placeable, LibId>, string> = {
   sapling: 'tree young conifer', 'young-birch': 'tree young leaf', shrub: 'bush', blueberry: 'bush berry fruit', juniper: 'bush conifer', boulder: 'rock stone big', stones: 'rock',
   stump: 'tree dead wood', log: 'tree dead wood trunk', snag: 'dead wood',
   'k9-cop': 'police', bruiser: 'big strong', 'heavy-gunner': 'gun shoot big', 'long-shot': 'sniper gun shoot', 'mad-bomber': 'bomb explode', group: 'wave ambush pack many',
-  stairs: 'steps climb height', bridge: 'cross water river', cabin: 'house home hut door inside', lantern: 'lamp light', campfire: 'fire light lamp camp warm', sunbeam: 'sun ray shaft',
+  stairs: 'steps climb height', slope: 'ramp hill climb height steep', gentle: 'ramp hill climb height easy', bridge: 'cross water river', cabin: 'house home hut door inside', lantern: 'lamp light', campfire: 'fire light lamp camp warm', sunbeam: 'sun ray shaft',
   scene: 'talk dialogue speech cutscene camera', hack: 'puzzle computer switch', repair: 'puzzle engine switch', freeze: 'puzzle pipe water ice switch', gate: 'door lock block', crossing: 'water frozen bridge way',
   hidden: 'way passage tree cliff', wall: 'break rock cliff', chest: 'treasure box health power', treat: 'collect fish food',
   'sound-river': 'water', 'sound-falls': 'water', 'sound-wind': 'weather', 'sound-fire': 'campfire', 'sound-birds': 'animal day', 'sound-crickets': 'insect animal night',

@@ -2,9 +2,11 @@
 
 import { isPlant, type Level, type Look, type Thing } from '../world/levelFile';
 import { isFloor } from '../world/twilight';
+import type { IsoTile } from '../world/iso';
 import { isAir } from '../world/painterly/air';
 import { isLib } from '../library/card';
-import { headOf, isFlora, isMaterial, MATERIALS, MISSING } from '../world/painterly/pack';
+import { headOf, isFlora, MATERIALS, MISSING } from '../world/painterly/pack';
+import { isGround, tilesets, type SetKind } from '../world/painterly/tilesets';
 import { airPanel } from './airPanel';
 import type { LandOptions } from './landTool';
 import { landPanel } from './landPanel';
@@ -13,7 +15,7 @@ import type { NatureOptions } from './nature';
 import { drawGround, floraPanel, keepPanel, MATERIAL_NAMES, naturePanel } from './naturePanel';
 import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
-import { canErase, handPiece, ONLY_ONE, type Ground, type Placeable } from './edit';
+import { canErase, handPiece, isClimb, ONLY_ONE, type Climb, type Ground, type Placeable } from './edit';
 import { brushOf, brushRow } from './brushPanel';
 import type { Brush } from './brushSize';
 import type { SettingsTab } from './find';
@@ -63,7 +65,9 @@ export interface Options {
   eraser: Eraser; // how wide the eraser is, and what it takes
   rubbed?: () => What; // what there is for it to take
   limits?: () => LimitsShown; // the no-go areas
-  pull: boolean; // Land: pull heights, or level them out
+  pull: boolean | 'wall'; // Land: pull heights, level them out, or choose what the cliffs look like
+  cliff?: string; // which tileset that is. Unset: the first cliff there was
+  stairs?: string; // and which one stairs are built with
   thing: Placeable;
   chip: Chip; // which kind of thing Build and Nature show
   query: string; // what is searched for there
@@ -164,8 +168,11 @@ export class Panel {
 
   private floor = (o: Options, l: Level) => `<section><h2>Floor</h2><div class="grid two">${card('floor', 'true', 'Floor', o.floor)}${card('floor', 'false', 'No floor', !o.floor)}</div><p>Walls stand by themselves along the far edges. The near side stays open, so you can see in.</p></section>${this.brush(o, l)}<button class="wide" data-act="settings">Room settings</button>`;
 
+  /** The tilesets of a kind to choose from, after the one that was there first. */
+  private styles = (act: string, kind: SetKind, first: string, now?: string) => `<div class="grid">${[card(act, '', first, !now), ...tilesets(kind).map((s) => card(act, s.id, esc(s.name), s.id === now))].join('')}</div>`;
+
   private ground(o: Options, l: Level) {
-    if (l.look === 'painterly') return `<section><div class="grid">${[...MATERIALS, 'water' as const].map((m) => card('ground', m, m === 'water' ? 'Water' : MATERIAL_NAMES[m], m === o.ground)).join('')}</div>
+    if (l.look === 'painterly') return `<section><div class="grid">${[...MATERIALS, 'water' as const].map((m) => card('ground', m, m === 'water' ? 'Water' : MATERIAL_NAMES[m], m === o.ground)).join('')}${tilesets('ground').map((s) => card('ground', s.id, esc(s.name), s.id === o.ground)).join('')}</div>
       <p>${o.ground === 'water' ? 'Water joins up by itself and falls over cliffs.' : 'Grounds blend where they meet. Start a stroke on water to turn it into land.'}</p></section>${this.brush(o, l)}${o.ground === 'water' ? toggle('soak', 'Wet banks', o.soak) : ''}`;
     const names = o.ground === 'water' ? SHORE : DIRT, byHand = l.grid.tiles.filter((t) => t.piece).length, joins = o.ground !== 'tall' && !isFloor(o.ground);
     return `<section><div class="grid">${(l.look === 'twilight' ? TWILIGHT_NAMES : GROUND_NAMES).map(([g, name]) => card('ground', g, name, g === o.ground)).join('')}</div>${o.ground === 'tall' ? '<p>Sways in the wind, and bends for the squad, the dogs and blades. Paint grass over it to cut it.</p>' : ''}</section>`
@@ -174,7 +181,7 @@ export class Panel {
   }
 
   private height(o: Options, l: Level) {
-    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out']])}<p>${o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
+    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out'], ...(l.look === 'painterly' && tilesets('wall').length ? [['wall', 'Cliffs'] as [unknown, string]] : [])])}${o.pull === 'wall' ? this.styles('cliff', 'wall', 'Rock', o.cliff) : ''}<p>${o.pull === 'wall' ? 'Paint the land that is to have these cliffs. They show where it is higher than what is in front of it.' : o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
   }
 
   private nature(o: Options, l: Level) {
@@ -200,7 +207,7 @@ export class Panel {
 
   private build(o: Options, l: Level) {
     const { look } = l, lamps = l.room ? inCategory('Build', true, look) : [];
-    return l.room ? `<h2>Build</h2><section><h3>Furniture</h3>${this.cards(o, l, inCategory('Furniture', true))}</section><section><h3>Lamps</h3>${this.cards(o, l, lamps)}</section>` : `<h2>Build</h2>${this.palette(o, l)}${look === 'painterly' ? `<p>${MISSING.cabin}</p>` : ''}`;
+    return l.room ? `<h2>Build</h2><section><h3>Furniture</h3>${this.cards(o, l, inCategory('Furniture', true))}</section><section><h3>Lamps</h3>${this.cards(o, l, lamps)}</section>` : `<h2>Build</h2>${o.armed && o.thing === 'stairs' && look === 'painterly' && tilesets('stairs').length ? `<section><h3>Kind of stairs</h3>${this.styles('stairs', 'stairs', 'Stone', o.stairs)}</section>` : ''}${this.palette(o, l)}${look === 'painterly' ? `<p>${MISSING.cabin}</p>` : ''}`;
   }
 
   private effects(o: Options, l: Level) {
@@ -243,7 +250,8 @@ export class Panel {
       const s = v === 'hand' ? o.copying.stamp! : o.stamps[+v];
       miniature(c, asLevel(s), a, v === 'hand' ? 400 : 200, v === 'hand' ? 240 : 128);
       c.className = 'mini';
-    } else if (act === 'ground' && look === 'painterly' && (isMaterial(v) || v === 'water')) drawGround(c, a, v);
+    } else if (act === 'ground' && look === 'painterly' && (isGround(v) || v === 'water')) drawGround(c, a, v);
+    else if (act === 'cliff' || act === 'stairs' || (look === 'painterly' && isClimb(v))) miniature(c, sampleOf(act === 'cliff' ? 'wall' : act === 'stairs' ? 'stairs' : (v as Climb), act === 'thing' ? undefined : v), a, 72, 60), (c.style.height = '60px');
     else if (act === 'ground') {
       size(64, 48, 48);
       put(v === 'water' ? a.banks(look, 511) : isFloor(v as Ground) ? a.floor(v as never) : a.valley(look, v === 'path' ? 15 : 0));
@@ -283,6 +291,15 @@ export class Panel {
       put(cut);
     }
   }
+}
+/** A bit of land with a cliff or a way up on it, for its card. */
+function sampleOf(kind: Climb | 'wall', set?: string): Level {
+  const deep = kind === 'gentle' ? 2 : 1, tiles: IsoTile[] = Array.from({ length: 2 * (2 + deep) }, (_, i): IsoTile => {
+    const y = i >> 1, up = kind === 'wall' ? 2 : y ? 0 : 1;
+    if (kind === 'wall' || !y || y > deep) return { h: up, ground: 'grass', ...(set ? { wall: set } : {}) };
+    return { h: 0, ground: kind === 'stairs' ? 'stairs' : 'grass', ramp: 'N', ...(kind === 'stairs' ? (set ? { steps: set } : {}) : { slope: kind === 'slope' ? 'steep' : y === 1 ? 'high' : 'low' }) };
+  });
+  return { name: '', look: 'painterly', grid: { w: 2, h: 2 + deep, tiles, soil: new Uint8Array(3 * (3 + deep)).fill(2) }, things: [] } as unknown as Level;
 }
 /** Small art is shown bigger, by a whole number. */
 const shownHeight = (cut: Cut, furniture = false) => (furniture ? Math.min(64, cut.h) : cut.h <= 14 ? cut.h * 3 : cut.h <= 32 ? cut.h * 2 : Math.min(60, cut.h));

@@ -12,7 +12,7 @@ import { headOf, isFlora } from '../world/painterly/pack';
 import { hasFloor } from '../world/rooms';
 import { isTree } from '../world/valleyNature';
 import type { Brush } from './brushSize';
-import { canErase, clearBuilt, clearGround, paintFloor, type Cell, type Placeable } from './edit';
+import { canErase, clearBuilt, clearGround, climbOf, CLIMBS, flightOf, paintFloor, type Cell, type Climb, type Placeable } from './edit';
 import { without } from './nearby';
 import { CATALOGUE, type Category } from './tools';
 
@@ -50,10 +50,12 @@ export function diceOf(t: Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy'>) {
 /** Whether this one goes when the eraser is on it, or the ground under it when that goes. */
 export const takes = (e: Eraser, t: Thing) => { if (!canErase(t)) return false; const k = kindOf(t); return e.ground && rides(k) ? true : wants(e, k) && (e.part >= 100 || GOALS.has(k) || diceOf(t) < e.part); };
 /** Stairs or a bridge on a tile. */
-export function builtOn(l: Level, x: number, y: number): 'stairs' | 'bridge' | undefined {
+export function builtOn(l: Level, x: number, y: number): Climb | 'bridge' | undefined {
   const t = tileAt(l.grid, x, y);
-  return t?.ramp ? 'stairs' : t?.ground === 'bridge' ? 'bridge' : undefined;
+  return t?.ramp ? climbOf(t) : t?.ground === 'bridge' ? 'bridge' : undefined;
 }
+
+export const takesBuilt = (e: Eraser) => [...CLIMBS, 'bridge' as const].some((k) => wants(e, k));
 
 /** A brush at a spot, in world px: how far it reaches each way, and what is in it. A square covers whole tiles, as many as its size says. */
 export function reachOf(e: Pick<Eraser, 'size' | 'round'>, s: Vec) {
@@ -76,7 +78,7 @@ export function takenBy(l: Level, e: Eraser, spots: readonly Vec[], among: reado
   const { grid: g } = l, reaches = spots.map((s) => reachOf(e, s)), out: Taken = { things: [], built: [], ground: [] };
   const near = (p: Vec) => reaches.some((r) => r.has(p));
   const cells = new Map<number, Cell>();
-  if (e.ground || wants(e, 'stairs') || wants(e, 'bridge')) for (const [i, s] of spots.entries()) {
+  if (e.ground || takesBuilt(e)) for (const [i, s] of spots.entries()) {
     const r = reaches[i];
     const add = (x: number, y: number) => { if (tileAt(g, x, y)) cells.set(y * g.w + x, { x, y }); };
     if (e.round) add(Math.floor(s.x / TILE), Math.floor(s.y / TILE)); // the tile under the pointer, however small the brush is
@@ -93,14 +95,19 @@ export function takenBy(l: Level, e: Eraser, spots: readonly Vec[], among: reado
   }
   if (e.ground) out.ground = [...cells.values()].filter((c) => isThere(l, c));
   else for (const c of cells.values()) { const b = builtOn(l, c.x, c.y); if (b && wants(e, b)) out.built.push(c); }
+  out.built = whole(l, out.built);
   return out;
 }
+/** Every tile of the stairs and slopes that these are parts of. */
+export const whole = ({ grid: g }: Level, built: readonly Cell[]): Cell[] => { const all = new Map(built.map((c) => [c.y * g.w + c.x, c])); for (const c of built) if (tileAt(g, c.x, c.y)?.ramp) for (const f of flightOf(g, c.x, c.y)) all.set(f.y * g.w + f.x, f); return [...all.values()]; };
 /** There is ground here that can be taken away. */
 export const isThere = (l: Level, c: Cell) => (l.room ? hasFloor(l.grid, c.x, c.y) : !isHole(tileAt(l.grid, c.x, c.y)));
 /** Takes it out of the level. False when there was nothing. */
-export function takeOut(l: Level, { things, built, ground }: Taken): boolean {
+export function takeOut(l: Level, taken: Taken): boolean {
+  const { things, built, ground } = taken;
   if (things.length) l.things = without(l.things, new Set(things));
-  for (const c of built) clearBuilt(l, c.x, c.y);
+  if (built.length) taken.built = whole(l, built);
+  for (const c of taken.built) clearBuilt(l, c.x, c.y);
   if (ground.length) { if (l.room) paintFloor(l, ground, false); else clearGround(l, ground); }
   return things.length + built.length + ground.length > 0;
 }

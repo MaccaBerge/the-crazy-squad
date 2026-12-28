@@ -7,7 +7,7 @@ import { TILE } from '../world/constants';
 import { within } from '../world/limits';
 import { footprint, isWide, type Level, type Thing } from '../world/levelFile';
 import { spotOf } from '../world/offGrid';
-import { canErase, type Placeable } from './edit';
+import { canErase, climbOf, type Placeable } from './edit';
 import { builtOn, diceOf, floating, GOALS, isThere, kindOf, takes, wants, type Eraser, type Taken } from './eraser';
 
 export interface Area {
@@ -142,11 +142,10 @@ export class Census {
 /** How many there are of each kind in all of a level, for when nothing is marked. */
 export function tally({ grid, things }: Level): Map<Placeable, number> {
   const by = new Map<Thing['kind'], number>(), out = new Map<Placeable, number>(), add = (k: Placeable, n: number) => { if (n) out.set(k, (out.get(k) ?? 0) + n); };
-  let stairs = 0, bridges = 0;
   for (const t of things) by.set(t.kind, (by.get(t.kind) ?? 0) + 1);
   for (const [kind, n] of by) if (canErase({ kind, x: 0, y: 0 })) add(kindOf({ kind }), n);
-  for (const t of grid.tiles) if (t.ramp) stairs++; else if (t.ground === 'bridge') bridges++;
-  return add('stairs', stairs), add('bridge', bridges), out;
+  for (const t of grid.tiles) if (t.ramp || t.ground === 'bridge') add(t.ramp ? climbOf(t) : 'bridge', 1);
+  return out;
 }
 /** What is in the areas, and how much of it goes. */
 export interface Sums { count: Map<Placeable, number>; going: Map<Placeable, number>; things: number; ground: boolean }

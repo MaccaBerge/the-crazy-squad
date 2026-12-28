@@ -8,7 +8,7 @@ import { MAX_HEIGHT, type Level, type Thing, type ThingKind } from '../world/lev
 import type { Rect } from '../world/near';
 import type { Part } from './document';
 import { isAir } from '../world/painterly/air';
-import { LiveLand } from '../world/painterly/land';
+import { LiveLand, soilNumber, tileNumber } from '../world/painterly/land';
 import { shines } from '../world/painterly/glow';
 import { FLORA, isFlora } from '../world/painterly/pack';
 import { about, REACH } from './nearby';
@@ -182,7 +182,8 @@ export class Places {
       const x = (u + v) / 2, y = (u - v) / 2;
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
       const t = tiles[y * w + x], c = y * row + x;
-      n = mix(n, (soil ? soil[c] + 6 * (soil[c + 1] + 6 * (soil[c + row] + 6 * soil[c + row + 1])) : 0) * 256 + t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.ground === 'bridge' ? 64 : isHole(t) ? 128 : 0));
+      n = mix(n, tileNumber(t));
+      if (soil) n = mix(n, soilNumber(soil, c, row));
     }
     let all = 0;
     for (let q = from[k]; q < from[k + 1]; q++) if (!away[order[q]]) all = (all + lookOf(things[order[q]])) | 0;

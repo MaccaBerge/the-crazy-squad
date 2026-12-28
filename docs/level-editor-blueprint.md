@@ -27,7 +27,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Select | change, move or remove what is there. Drag over the ground to copy an area, hold ⌘ and drag to choose several things |
 | Land | Ground, Height, Trail and Random, or Snow in the older looks. Inside a building: the floor |
 | Nature | Area (a mix of plants), Single (one plant), and Protect, or Wild in the older looks |
-| Build | stairs, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
+| Build | stairs, slopes, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
 | Enemies | dogs and groups |
 | Goals | the start, checkpoints, the exit, treats and secrets |
 | Story | Pieces: scenes, puzzles, gates. No-go areas: where the squad can't go or has to stay, and what is said there |
@@ -227,14 +227,15 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed. `21` brought ground that was taken away. `22` brought no-go areas. `23` brought trails that can be worked on again. `25` brought areas to stay inside, which an older editor would turn round |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed. `21` brought ground that was taken away. `22` brought no-go areas. `23` brought trails that can be worked on again. `25` brought areas to stay inside, which an older editor would turn round. `26` brought slopes and [tilesets](tilesets.md) |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
 | `weather` | what is not as usual of `rain` (`natural`, `clear`, `cloudy`, `drizzle`, `heavy`), `puddles` (`rain`, `always`, `none`; Painterly Twilight only), `leaves` (`some`, `none`, `many`; Painterly Twilight only), `wind` (`still`, `breeze`, `windy`, `storm`) and `blows` (`right`, `left`) |
 | `heights` | a digit per tile, 0 to 7 |
-| `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way, a space where there is no ground (`format` 21) |
+| `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way, a space where there is no ground (`format` 21), and the letters of [slopes](tilesets.md) (`format` 26) |
+| `sets`, `walls`, `steps` | the names of the [tilesets](tilesets.md) in the level, and where cliffs and stairs are made of them |
 | `path` | `#` where dirt lies on the tile's north corner |
 | `floor` | what lies on the tile's north corner in the twilight look: `d` deep forest floor, `e` packed earth, `r` rock, `w` wet ground. Left out when there is none |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
@@ -394,7 +395,7 @@ Drag over empty ground with Select and press Copy (⌘C), then click to put the 
 - **Paths join at its rim.** Everything else in the area is replaced.
 - **A copy stands on its own.** A copied terminal opens the copied gate. A link to something outside the area is let go, and Checks says what is missing.
 - **"Bring the ground" off** puts down only the things, where they fit.
-- **Mirror swaps left and right.** There is no turning, because stairs climb north or west only.
+- **Mirror swaps left and right.** There is no turning, because stairs and steep slopes climb north or west only.
 - **The squad's start is never copied or covered**. A copied cabin brings a copy of its inside.
 - **A saved area is a small level** in the same format, kept with the work in progress (`stamps`). A new thing a level can hold is copied by itself. If it points at another thing or a tile, add it to `relink` in `story.ts`.
 

@@ -3,8 +3,9 @@
 
 import { isHole } from '../world/iso';
 import type { Level } from '../world/levelFile';
-import { flora, groundCut, isFlora, MATERIALS, PASS, type Flora } from '../world/painterly/pack';
+import { flora, groundCut, isFlora, PASS, type Flora } from '../world/painterly/pack';
 import { poseCut } from '../world/painterly/poses';
+import { groundAt, groundCount, groundId, likeOf, tileset } from '../world/painterly/tilesets';
 import type { Art, Picture } from './art';
 
 type Rgb = readonly [number, number, number];
@@ -15,7 +16,7 @@ export interface Colours { soil: readonly Rgb[]; water: Rgb; bridge: Rgb; plant:
 export function smallPixels(l: Level, c: Colours): Uint8ClampedArray<ArrayBuffer> {
   const { w, h, tiles, soil } = l.grid, px = new Uint8ClampedArray(w * h * 4), row = w + 1;
   // The four corners of a tile mostly have the same ground, so a sum of quarters is all it takes.
-  const quarter = c.soil.map((m) => m.map((v) => v / 4)), high = Array.from({ length: 8 }, (_, n) => 1 + 0.05 * n);
+  const quarter = Array.from({ length: groundCount() }, (_, n) => (c.soil[n] ?? c.soil[likeOf(n)]).map((v) => v / 4)), high = Array.from({ length: 8 }, (_, n) => 1 + 0.05 * n);
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
     const t = tiles[i], k = y * row + x, up = t.h, at = i * 4;
     // High land is a little lighter, and the side of a cliff that faces the viewer darker.
@@ -63,7 +64,7 @@ function meanOf(img: Picture, x: number, y: number, w: number, h: number): { col
 export function coloursOf(art: Art): Colours {
   const p = art.painterly, plants = new Map<Flora, { colour: Rgb; hides: number }>(), pass = (i: number) => meanOf(p['twilight-pass'], i * PASS.size, 0, PASS.size, PASS.size).colour;
   return {
-    soil: MATERIALS.map((_, m) => { const g = groundCut(m, m, m, m, 0); return meanOf(p[g.sheet], g.x, g.y, 32, 16).colour; }), water: meanOf(p.water, 40 * PASS.size, 0, PASS.size, PASS.size / 2).colour, bridge: pass(PASS.deck),
+    soil: Array.from({ length: groundCount() }, (_, n) => { const set = tileset(groundId(n), 'ground'), m = likeOf(n), g = groundCut(m, m, m, m, 0), at = set && groundAt(set, 0, 0); return (at ? meanOf(p['twilight-pass'], at.sx, at.sy, 32, 16) : meanOf(p[g.sheet], g.x, g.y, 32, 16)).colour; }), water: meanOf(p.water, 40 * PASS.size, 0, PASS.size, PASS.size / 2).colour, bridge: pass(PASS.deck),
     plant(a) {
       let had = plants.get(a);
       if (!had) { const cut = poseCut(a.id, 0), { colour, px } = meanOf(p.poses, cut.x, cut.y, cut.w, cut.h); plants.set(a, (had = { colour, hides: Math.min(0.85, px / 256 / Math.min(6, 1 + Math.floor((a.anchor[1] - a.bounds[1]) / 16))) })); }

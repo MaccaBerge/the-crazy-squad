@@ -11,7 +11,7 @@ import { CELLS, LampMap } from './lampMap';
 import { SQUARE, squaresIn, type Box, type Land } from './land';
 import type { Air } from './sky';
 import { rippling, waterWay } from './river';
-import { FLAT, type LandSheet, type Slab } from './slabs';
+import { FLAT, spanOf, type LandSheet, type Slab } from './slabs';
 import { flowOf, stones } from './flow';
 import { goOn, finish, type Slices } from '../../slices';
 import { Waves, wetIn, type Hit, type Wet } from './waves';
@@ -31,7 +31,7 @@ export interface Dot { x: number; y: number; w: number; h: number; c: number; a:
 export interface Run { depth: number; from: number; count: number; left: number; top: number; right: number; bottom: number }
 
 const SHEET_NUMBER: Record<LandSheet, number> = { 'terrain-0': 0, 'terrain-1': 1, 'twilight-pass': 2, water: 3 };
-const SIZES: Record<LandSheet, readonly [number, number]> = { 'terrain-0': SHEETS['terrain-0'], 'terrain-1': SHEETS['terrain-1'], 'twilight-pass': SHEETS['twilight-pass'], water: SHEETS.water };
+const DIAMOND = [[0, 0.5], [0.5, 0], [0.5, 1], [1, 0.5]], BETWEEN = [[0, 2], [0, 1], [2, 3], [1, 3]]; // the corners of the picture that each of them is between
 const FLOATS = 12, SPRITES = 512;
 /**
  * Where a bent picture is cut, as shares of the way from its foot to its top. Each piece leans in a straight line, which moves
@@ -119,12 +119,15 @@ export class Stage {
   private rippled = false; // and moves, this frame
   private lit = false;
   runs: Run[] = [];
+  private readonly sizes: Record<LandSheet, readonly [number, number]>;
 
   constructor(readonly gl: WebGLRenderingContext | WebGL2RenderingContext, pictures: Record<LandSheet, Picture>) {
     this.scene = this.compile(SCENE_VERT, SCENE_FRAG);
     this.shade = this.compile(CAST_VERT, SHADE_FRAG);
     this.mirror = this.compile(CAST_VERT, MIRROR_FRAG);
     this.last = this.compile(FINAL_VERT, FINAL_FRAG);
+    const { 'twilight-pass': pass } = pictures; // it is as high as there are tilesets in it
+    this.sizes = { 'terrain-0': SHEETS['terrain-0'], 'terrain-1': SHEETS['terrain-1'], 'twilight-pass': [pass.width, pass.height], water: SHEETS.water };
     this.sheets = [this.texture(pictures['terrain-0']), this.texture(pictures['terrain-1']), this.texture(pictures['twilight-pass']), this.texture(pictures.water)];
     this.squad = this.texture(squadTable(), 1024, 32);
     [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones] = Array.from({ length: 7 }, () => gl.createBuffer()!);
@@ -132,7 +135,8 @@ export class Stage {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.exact = 'RGBA32F' in gl ? gl.RGBA32F : gl.getExtension('OES_texture_float') ? gl.RGBA : undefined;
     this.waves = new Waves(this);
-    this.rough = this.texture(stones(Uint8Array.from({ length: 256 * 256 * 4 }, () => Math.random() * 256)), 256, 256);
+    let n = 1; // the same every time, so the edge of a ground is where whoever built the level saw it
+    this.rough = this.texture(stones(Uint8Array.from({ length: 256 * 256 * 4 }, () => (n = Math.imul(n, 1664525) + 1013904223) >>> 24)), 256, 256);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.max = 'MAX' in gl ? gl.MAX : gl.getExtension('EXT_blend_minmax')?.MAX_EXT;
   }
@@ -210,12 +214,13 @@ export class Stage {
     const out = new Float32Array(slabs.length * 4 * FLOATS);
     let n = 0;
     for (const s of slabs) {
-      const [sw, sh] = SIZES[s.sheet], sheet = SHEET_NUMBER[s.sheet];
+      const [sw, sh] = this.sizes[s.sheet], sheet = SHEET_NUMBER[s.sheet], { bend, cut, mask } = s;
       for (let c = 0; c < 4; c++) {
-        const px = (c & 1) * s.w, py = (c >> 1) * s.h;
-        (out[n++] = s.x + px), (out[n++] = s.y + py), (out[n++] = (s.sx + (s.flip ? s.w - px : px)) / sw), (out[n++] = (s.sy + py) / sh), (out[n++] = sheet), (out[n++] = s.kind ? s.kind + (s.ledge ?? 0) : TAKES.stands);
+        // A diamond has its corners at its left, top, bottom and right.
+        const px = mask ? DIAMOND[c][0] * s.w : (c & 1) * s.w, py = mask ? DIAMOND[c][1] * s.h : cut ? cut[c] : (c >> 1) * s.h, up = !bend ? 0 : mask ? BETWEEN[c].reduce((n, k) => n + bend[k] / 2, 0) : bend[c];
+        (out[n++] = s.x + px), (out[n++] = s.y + py + up), (out[n++] = (s.sx + (s.flip ? s.w - px : px)) / sw), (out[n++] = (s.sy + py) / sh), (out[n++] = sheet), (out[n++] = s.kind ? s.kind + (s.ledge ?? 0) : TAKES.stands);
         if (!s.kind) { (out[n++] = s.z), (out[n++] = s.y + s.h), (out[n++] = s.x + s.w / 2), (out[n++] = -1), (out[n++] = 0), (out[n++] = 0); continue; } // it stands, and any lamp may reach it
-        (out[n++] = s.z + s.zx * px + s.zy * py), (out[n++] = s.lo), (out[n++] = s.hi), (out[n++] = s.steps ?? 0), (out[n++] = s.phase ?? 0), (out[n++] = PASS.size / sw);
+        (out[n++] = s.z + s.zx * px + s.zy * py), (out[n++] = s.lo), (out[n++] = s.hi), (out[n++] = s.steps ?? 0), (out[n++] = mask ? 1 + mask : (s.phase ?? 0)), (out[n++] = PASS.size / sw);
       }
     }
     return out;
@@ -289,12 +294,13 @@ export class Stage {
     (this.runs = near.some((q) => q.count) ? [{ depth: FLAT, from: 0, count: 0, left: -Infinity, top: -Infinity, right: Infinity, bottom: Infinity }] : []), this.tiles.clear();
     this.tallest = near.reduce((n, q) => Math.max(n, q.tallest), 0);
     order.forEach(({ s, from, at }, i) => {
+      const [top, bottom] = spanOf(s);
       verts.set(from.subarray(at, at + 4 * FLOATS), i * 4 * FLOATS);
       const on = this.tiles.get(s.tile), a = this.seen.get(s.tile), run = this.runs[this.runs.length - 1];
       if (on) on.push(i); else this.tiles.set(s.tile, [i]);
       if (a !== undefined) this.alphas.fill(a, i * 4, i * 4 + 4);
-      if (run?.depth === s.depth) run.count++, (run.left = Math.min(run.left, s.x)), (run.top = Math.min(run.top, s.y)), (run.right = Math.max(run.right, s.x + s.w)), (run.bottom = Math.max(run.bottom, s.y + s.h));
-      else this.runs.push({ depth: s.depth, from: i, count: 1, left: s.x, top: s.y, right: s.x + s.w, bottom: s.y + s.h });
+      if (run?.depth === s.depth) run.count++, (run.left = Math.min(run.left, s.x)), (run.top = Math.min(run.top, top)), (run.right = Math.max(run.right, s.x + s.w)), (run.bottom = Math.max(run.bottom, bottom));
+      else this.runs.push({ depth: s.depth, from: i, count: 1, left: s.x, top, right: s.x + s.w, bottom });
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.land), gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.alpha), gl.bufferData(gl.ARRAY_BUFFER, this.alphas, gl.DYNAMIC_DRAW);
