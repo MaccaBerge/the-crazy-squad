@@ -39,7 +39,13 @@ export interface Scene {
   steps: Step[];
 }
 
-export const LINE = 140, TITLE = 32, SIZES = [1, 3, 5], WAITS = [1, 2, 4], STEPS = 40;
+export const LINE = 140, TITLE = 32, STEPS = 40;
+/** How wide the area is that starts a scene or a group, in tiles: an odd number, so it has a middle. And how long a scene waits, in seconds. */
+export const NEAR = [1, 31] as const, WAIT = [0.5, 10] as const;
+export const nearSize = (v: unknown, or: number) => (Number.isInteger(v) && (v as number) % 2 === 1 && (v as number) >= NEAR[0] && (v as number) <= NEAR[1] ? (v as number) : or);
+const waitTime = (v: unknown) => (typeof v === 'number' && v >= WAIT[0] && v <= WAIT[1] ? Math.round(v * 2) / 2 : 1);
+/** It has a size or a wait that editors before format 24 don't know. They would quietly put another one in its place. */
+export const anySize = (t: Pick<Thing, 'scene' | 'group'>) => { const has = (list: readonly number[], n?: number) => n === undefined || list.includes(n); return !has([1, 3, 5], t.scene?.size) || !has([1, 3, 5], t.group?.size) || !!t.scene?.steps?.some((s) => s.do === 'wait' && !has([1, 2, 4], s.s)); };
 
 export const SPEAKERS: [string, string][] = [...SQUAD.map((c): [string, string] => [c.id, c.name]), ...Object.entries(DOG_NAMES), ['', 'Nobody']];
 export const speakerName = (who: string) => (who ? SPEAKERS.find(([id]) => id === who)?.[1] ?? '' : '');
@@ -57,7 +63,7 @@ function readStep(s: Step): Step {
     case 'look': return Number.isInteger(s.x) && Number.isInteger(s.y) ? { do: 'look', x: s.x, y: s.y, ...(whole(s.on) ? { on: s.on } : {}) } : { do: 'look' };
     case 'open': return { do: 'open', ...(whole(s.gate) ? { gate: s.gate } : {}) };
     case 'shake': return { do: 'shake' };
-    case 'wait': return { do: 'wait', s: oneOf(WAITS, s.s, 1) };
+    case 'wait': return { do: 'wait', s: waitTime(s.s) };
   }
   throw new Error(`This level has something unknown in a scene: ${JSON.stringify(s)}`);
 }
@@ -69,7 +75,7 @@ export function storyFields(t: Thing): Pick<Thing, 'id' | 'opens' | 'scene'> {
     ...(whole(t.id) ? { id: t.id } : {}),
     ...(isPuzzle(t.kind) ? { opens: Array.isArray(t.opens) ? [...new Set(t.opens.filter(whole))] : [] } : {}),
     ...(t.kind === 'scene' ? { scene: {
-      start: oneOf(STARTS, s?.start, 'walk'), size: oneOf(SIZES, s?.size, 1), ...(whole(s?.puzzle) ? { puzzle: s.puzzle } : {}), ...(whole(s?.group) ? { group: s.group } : {}),
+      start: oneOf(STARTS, s?.start, 'walk'), size: nearSize(s?.size, 1), ...(whole(s?.puzzle) ? { puzzle: s.puzzle } : {}), ...(whole(s?.group) ? { group: s.group } : {}),
       steps: (Array.isArray(s?.steps) ? s.steps : []).slice(0, STEPS).map(readStep),
     } } : {}),
   };

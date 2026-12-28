@@ -2,7 +2,7 @@
 
 import type { Limit } from '../world/limits';
 import { LINE, SPEAKERS } from '../world/story';
-import { howButtons } from './eraserPanel';
+import { howButtons } from './brushPanel';
 import { esc } from './html';
 import { button } from './storyPanel';
 import { acts, heading } from './widgets';

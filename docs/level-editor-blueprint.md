@@ -52,7 +52,11 @@ Rules for anything new:
 
 - **One home for each thing.** Something for the whole level goes in Level settings, something at one spot goes in a tool.
 - **The everyday settings show, the rest is folded** under "More settings".
-- **One brush row everywhere:** Small, Medium, Large, Fill. Nature has Tiny too. Erase has a slider instead, from one thing to 100 tiles (`brushSize.ts`), made so that the others can take it over.
+- **One brush everywhere** (Marcus, 28 December: "implement the newest controls in every place it would make sense"). Ground, Height, Snow, Floor, Trail, Random, Nature, Protect and Erase have the same row (`brushPanel.ts`):
+  - **Size** is a slider from 1 to 100 tiles, Round or Square. Shift and a drag up or down on the level does the same, as does Shift with two fingers, `[` and `]`. A new tool with a brush gets all of it from `brushOf`, never its own buttons.
+  - **Box, Shape and Fill** stand beside Brush wherever an area is painted or picked (`areaBrush.ts`). What is drawn round is done at once, as one step to undo. Only the eraser keeps the area to be changed first, as what it does is harder to look over. A trail is a line, and pulling the land follows the hand, so those two have only the brush.
+  - **A small brush shows its tiles, a wide one a ring.** One that is an even number of tiles wide lies round the nearest corner.
+  - **Any number that isn't a choice between named things is a slider**: how wide a scene or a group starts, and how long a scene waits, are free too.
 - **What is outlined is what a click picks.** The pointer picks by the pixels that are drawn: the thing under it gets a line round its whole shape, and the ground gets its tile only where the ground itself shows. White is pointed at, gold is picked, red goes away with Erase. A gap of one pixel between leaves still counts as the tree. Fingers and Erase also take what stands on the tile, since small things are hard to hit.
 - **A tool looks past plants to what it works on.** With Enemies a dog behind a tree can be picked; with Select the tree in front is.
 - **Everything can be searched for by general words.** "Tree" finds every kind of tree. A new thing needs its words in `src/editor/find.ts`; the types demand them.
@@ -138,7 +142,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/sizeTool.ts`, `sizePanel.ts`, `frame.ts` | pulling the frame, the Size page, and the line with its handles |
 | `src/editor/areaLine.ts` | the line round an area of tiles and the light over it |
 | `src/editor/plots.ts` | the same for a wide eraser that hovers, in plots of 8 × 8 tiles, so only its rim is looked at closely |
-| `src/editor/brushSize.ts` | the sizes a brush slider goes through |
+| `src/editor/brushSize.ts`, `brushPanel.ts`, `areaBrush.ts` | the brush every tool shares: its sizes, its row in the panel and which tool has which ways, and painting a box or a shape |
 | `src/editor/plantPanel.ts` | Nature's options in the older looks, and a picked plant's |
 | `src/world/tallGrass.ts` | tall grass: where its tufts stand, how it sways and bends |
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
@@ -279,7 +283,9 @@ Six pieces, placed like anything else. Click one to change it.
 | Gate | `gate` | blocks a tile until something opens it |
 | Ice path | `crossing` | lies on water, which freezes over when something opens it |
 
-**A scene starts** when the squad walks into its area (1, 3 or 5 tiles across), when the level begins, when a chosen puzzle is solved, when every enemy is down, or when the squad reaches the exit.
+**A scene starts** when the squad walks into its area (1 to 31 tiles across, always an odd number, so it has a middle), when the level begins, when a chosen puzzle is solved, when every enemy is down, or when the squad reaches the exit.
+
+A level with a size other than 1, 3 or 5, or a wait other than 1, 2 or 4 seconds, is format 24: an older editor would quietly put another one in its place, so it refuses the level instead.
 
 **Its steps:** Speech (a squad member, a kind of dog, or nobody), Camera (a tile, an enemy it follows, or back to the squad), Title, Gate opens, Shake, Wait. Watch plays that one scene in the real game.
 
@@ -344,7 +350,7 @@ Four ways: **Brush** takes at once. **Box**, **Shape** and **Patch** mark an are
 
 - **The brush's ring is what it reaches, and red is what goes**, before the click. At its smallest it takes the one thing that is pointed at.
 - **Round or square.** The square covers whole tiles, as many each way as its size says, so it makes straight edges along the grid. On the screen it lies on the land like a tile does.
-- **Shift changes the brush's size without the panel**: hold it and drag up for bigger, down for smaller, with one finger pressed or two fingers swiping (a wheel does too). The ring stays where it is and nothing is erased. What a trackpad rolls on after the fingers left never moves the view (`SizeSwipe` in `brushSize.ts`).
+- **Shift changes the brush's size without the panel**, in every tool with a brush: hold it and drag up for bigger, down for smaller, with one finger pressed or two fingers swiping (a wheel does too). The ring stays where it is and nothing is erased. What a trackpad rolls on after the fingers left never moves the view (`SizeSwipe` in `brushSize.ts`).
 - **Box** lies along the tiles. **Shape** is drawn by hand or corner by corner, and the two can be mixed. Near its yellow start the line jumps there and says so ("Click to close"): it pulls from 26 px and holds until 34, so it doesn't flicker. Double click and Return close it too, ⌫ takes back a corner.
 - **Patch** takes all of one sort that stand close to each other, or all of that very kind. What is pointed at lights up. It need not be hit exactly, small plants give way to what is bigger, and another patch has to be meant for a moment before it takes over. A click marks it, a click on a marked one lets go, and a drag moves the view.
 - **Several areas add up.** "Keep this part" (or ⌥ for one of them) takes a piece out again. Corners, the dots between them and the handle in the middle can be dragged. Undo goes back through the marking first, one step at a time, and then through the level.

@@ -7,6 +7,7 @@ import type { Vec } from '../movement';
 import { TILE } from './constants';
 import { passable, tileAt, type IsoGrid } from './iso';
 import type { Thing } from './levelFile';
+import { nearSize } from './story';
 
 export type Cell = { x: number; y: number };
 export const isEnemy = (k: string) => k === 'group' || isDogKind(k);
@@ -55,7 +56,7 @@ export function enemyFields(t: Thing, grid: IsoGrid): Pick<Thing, 'dog' | 'group
     if (n) (who[k] = n), (room -= n);
   }
   return { group: {
-    who, start: g.start === 'after' ? 'after' : 'walk', size: [1, 3, 5].includes(g.size) ? g.size : 3,
+    who, start: g.start === 'after' ? 'after' : 'walk', size: nearSize(g.size, 3),
     ...(whole(g.after) ? { after: g.after } : {}), ...(g.from && on(g.from.x, g.from.y) ? { from: { x: g.from.x, y: g.from.y } } : {}),
   } };
 }

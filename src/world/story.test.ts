@@ -139,3 +139,12 @@ test('says what a story thing still needs', () => {
   s.scene = scene({ start: 'clear', steps: [{ do: 'shake' }] });
   expect(need(s)).toContain('no enemies');
 });
+
+test('any width and any wait is kept, in a format older editors refuse', () => {
+  const l = newLevel('x', 16), format = () => writeLevel(l).format, was = format();
+  const s = add(l, { kind: 'scene', x: 4, y: 6, scene: scene({ size: 3, steps: [{ do: 'wait', s: 2 }] }) });
+  expect(format()).toBeLessThan(24);
+  s.scene!.size = 17, s.scene!.steps = [{ do: 'wait', s: 7.5 }];
+  expect(was).toBeLessThan(24), expect(format()).toBe(24);
+  expect(readLevel(writeLevel(l)).things.find((t) => t.kind === 'scene')!.scene).toMatchObject({ size: 17, steps: [{ s: 7.5 }] });
+});

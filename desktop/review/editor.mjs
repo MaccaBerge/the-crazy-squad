@@ -39,10 +39,10 @@ export default async ({ go, level, ev, log, profile, args }) => {
       for (const z of [0.5, 2]) {
         const at = await ev((z) => review.zoomTo(z), z);
         await ev(() => review.tool('land'));
-        for (const [g, s] of [['trail', '5'], ['water', '5']]) { await ev(([g, s]) => (review.act('ground', g), review.act('size', s)), g, s); await one(`paint ${g}, size ${s}, ${at}×`, () => review.stroke()); await one('  undo', () => review.settle(() => review.click('undo'))); }
-        await ev(() => (review.act('tab', 'height'), review.act('size', '5'))); await one(`pull land up, ${at}×`, async () => { const v = review, p = v.spot(0); v.ev('pointermove', p.x, p.y); v.ev('pointerdown', p.x, p.y); const r = await v.run(1500, (n) => v.ev('pointermove', p.x, p.y - 40 * Math.sin(n / 8), { buttons: 1 })); return { ...r, end: await v.settle(() => v.ev('pointerup', p.x, p.y - 20)) }; });
+        for (const [g, s] of [['trail', '5'], ['water', '5']]) { await ev(([g, s]) => (review.act('ground', g), review.act('brush-size', s)), g, s); await one(`paint ${g}, size ${s}, ${at}×`, () => review.stroke()); await one('  undo', () => review.settle(() => review.click('undo'))); }
+        await ev(() => (review.act('tab', 'height'), review.act('brush-size', '5'))); await one(`pull land up, ${at}×`, async () => { const v = review, p = v.spot(0); v.ev('pointermove', p.x, p.y); v.ev('pointerdown', p.x, p.y); const r = await v.run(1500, (n) => v.ev('pointermove', p.x, p.y - 40 * Math.sin(n / 8), { buttons: 1 })); return { ...r, end: await v.settle(() => v.ev('pointerup', p.x, p.y - 20)) }; });
         await ev(() => review.act('tab', 'ground'));
-        await ev(() => (review.act('ground', 'deep-floor'), review.act('size', 'fill'))); await one(`fill deep-floor, ${at}×: hover`, () => review.hover(1000));
+        await ev(() => (review.act('ground', 'deep-floor'), review.act('brush-how', 'fill'))); await one(`fill deep-floor, ${at}×: hover`, () => review.hover(1000));
       }
     },
     async erase() {

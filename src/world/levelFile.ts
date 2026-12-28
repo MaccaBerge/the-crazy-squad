@@ -25,7 +25,7 @@ import { PAINTERLY_LIGHT } from './painterly/sky';
 import { newSoil, readSoil, writeSoil } from './painterly/soil';
 import { isPickupKind, type PickupKind } from './pickups';
 import { DEFAULT_WILD, readWild, writePlant, writeWild, type PlantLook, type Wild } from './plants';
-import { isStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
+import { anySize, isStory, storyFields, storyRun, tidyStory, type Scene, type StoryKind } from './story';
 import { isFurniture, isSolid, readFloor, readRoom, roomLevel, sizeOf, tidyRoom, wholeWorld, writeFloor, type FurnitureKind, type Room, type RoomFile } from './rooms';
 import { isSecret, secretFields, secretSpots, type Secret, type SecretKind } from './secrets';
 import { readSnow, writeSnow } from './snow';
@@ -99,7 +99,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -192,7 +192,7 @@ export function* writeSteps(l: Level): Slices<LevelFile> {
   yield;
   const heights = yield* rows((t) => t.h), ground = yield* rows(letter), path = yield* rows((t) => (t.path ? '#' : '.')), own = l.look === 'painterly' ? yield* painterlyRows(l, rows) : {};
   const file: LevelFile = {
-    format: trails ? 23 : limits ? 22 : tiles.some(isHole) ? 21 : big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: things.some(anySize) ? 24 : trails ? 23 : limits ? 22 : tiles.some(isHole) ? 21 : big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights, ground, path,
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -236,7 +236,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   let f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   if (f.format >= 20) f = spread(f);
   const h = f.heights?.length, w = f.heights?.[0]?.length;

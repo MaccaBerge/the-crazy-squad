@@ -35,24 +35,31 @@ const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); r
 /** What stands on a tile. Light in the air stands on nothing, so it is never in the way. */
 export const thingAt = (l: Pick<Level, 'things'>, x: number, y: number) => about(l.things, x, y).find((t) => !isAir(t.kind) && footprint(t).some(([a, b]) => a === x && b === y));
 
-/** The cells a square brush covers; the largest loses its corners so it feels round. `corners`: tile corners, of which there is a row more. */
-export function brush(g: IsoGrid, at: Cell, size: number, corners = false): Cell[] {
-  const r = (size - 1) / 2, out: Cell[] = [], round = (x: number, y: number) => r <= 2 || Math.hypot(x - at.x, y - at.y) <= r + 0.3;
-  for (let y = at.y - r; y <= at.y + r; y++) for (let x = at.x - r; x <= at.x + r; x++)
-    if ((corners ? x >= 0 && y >= 0 && x <= g.w && y <= g.h : tileAt(g, x, y)) && round(x, y) && !(r > 1 && Math.abs(x - at.x) === r && Math.abs(y - at.y) === r)) out.push({ x, y });
+/**
+ * The cells a brush covers, so many across. `off`: how far the pointer is from the middle of the tile, in world px. One that is an
+ * even number of tiles wide lies round the tile corner that is nearest. `corners`: tile corners, of which there is a row more.
+ */
+export function brush(g: Pick<IsoGrid, 'w' | 'h'>, at: Cell & { off?: Cell }, size: number, corners = false, round = true): Cell[] {
+  const r = (size - 1) / 2, first = (n: number, off = 0) => Math.round(n + off / TILE + (corners ? 0.5 : 0) - r), x0 = first(at.x, at.off?.x), y0 = first(at.y, at.off?.y), [w, h] = corners ? [g.w + 1, g.h + 1] : [g.w, g.h], out: Cell[] = [];
+  for (let y = Math.max(0, y0); y < Math.min(h, y0 + size); y++) {
+    const wide = round ? Math.sqrt((size / 2) ** 2 - (y - y0 - r) ** 2) : r;
+    for (let x = Math.max(0, Math.ceil(x0 + r - wide)); x <= Math.min(w - 1, Math.floor(x0 + r + wide)); x++) out.push({ x, y });
+  }
   return out;
 }
 
 /** Everything joined to a cell that has the same ground, path and height. `tall`: tall grass is a ground of its own. */
 export function sameGround(g: IsoGrid, at: Cell, tall = true): Cell[] {
-  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}${t.floor ?? ''}${tall && !!t.tall}`; };
-  const want = like(at), seen = new Set([at.y * g.w + at.x]), out = [at];
-  for (const c of out) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const n = { x: c.x + dx, y: c.y + dy }, k = n.y * g.w + n.x;
-    if (!seen.has(k) && like(n) === want) (seen.add(k), out.push(n));
+  const a = tileAt(g, at.x, at.y)!, like = (t: IsoTile | undefined) => !!t && t.h === a.h && t.ground === a.ground && !t.path === !a.path && t.floor === a.floor && (!tall || !t.tall === !a.tall);
+  const seen = new Uint8Array(g.w * g.h), out: Cell[] = [{ x: at.x, y: at.y }];
+  seen[at.y * g.w + at.x] = 1;
+  for (const c of out) for (const [dx, dy] of BESIDE) {
+    const x = c.x + dx, y = c.y + dy, k = y * g.w + x;
+    if (!seen[k] && like(tileAt(g, x, y))) (seen[k] = 1), out.push({ x, y });
   }
   return out;
 }
+const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 /** With automatic edges off, everything round a change keeps the look it has. */
 function keepLooks(g: IsoGrid, cells: Cell[]) {

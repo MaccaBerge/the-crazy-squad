@@ -1,5 +1,9 @@
-// How wide a brush is, in tiles: any size there is use for, not a few ready ones. Fine steps while it is small, wider ones
-// when it is large, so a slider reaches all of them. Made for Erase; other brushes can take it as it is.
+// The brush that every tool shares: how it works, its form, and how wide it is, in tiles. Any size there is use for, not a few
+// ready ones: fine steps while it is small, wider ones when it is large, so a slider reaches all of them.
+
+/** Brush rubs. Box and shape are drawn round an area. Fill takes all that is joined to a spot, and patch is the eraser's own. */
+export interface Brush { how: 'brush' | 'box' | 'shape' | 'fill' | 'patch'; size: number; round: boolean }
+export const newBrush = (size: number): Brush => ({ how: 'brush', size, round: true });
 
 /** 0: no brush, only what the pointer is on. */
 export const SIZES: readonly number[] = [...Array.from({ length: 21 }, (_, n) => n), ...Array.from({ length: 10 }, (_, n) => 22 + 2 * n), ...Array.from({ length: 12 }, (_, n) => 45 + 5 * n)];

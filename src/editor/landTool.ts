@@ -4,13 +4,14 @@
 import type { Slices } from '../slices';
 import type { Level } from '../world/levelFile';
 import { LAND_KINDS, landscapeSteps, landSteps, LEAST, lookFor, roomIn, settleIn, type LandKind, type LandLook } from './landscape';
+import { newBrush, type Brush } from './brushSize';
 import type { LevelDoc } from './document';
 
 export const IDEAS = 4;
 export interface LandOptions {
   where: 'level' | 'area';
-  how: 'brush' | 'less';
-  wide: number;
+  less: boolean; // the brush takes away
+  brush: Brush;
   cells: Set<number>; // the area, when it is not the whole level
   past: number[][]; // that area before each stroke
   look: LandLook; // its number is that of the first idea ever
@@ -20,7 +21,7 @@ export interface LandOptions {
   full: boolean; // too little of the level may change
 }
 /** `from`: a number to begin with, so that not every level gets the same ideas. */
-export const startLand = (from: number): LandOptions => ({ where: 'level', how: 'brush', wide: 5, cells: new Set(), past: [], look: lookFor('River valley', from), page: 0, ready: new Set(), full: false });
+export const startLand = (from: number): LandOptions => ({ where: 'level', less: false, brush: newBrush(5), cells: new Set(), past: [], look: lookFor('River valley', from), page: 0, ready: new Set(), full: false });
 /** The area goes, and the idea that was tried on. */
 export function letLandGo(o: LandOptions) { (o.cells = new Set()), (o.past = []), (o.chosen = undefined); }
 /** The tab opens: a level that has no exit yet gets a start and an exit too. */
@@ -28,7 +29,9 @@ export const landFor = (o: LandOptions, l: Level) => { o.look = { ...o.look, end
 
 export const lookOf = (o: LandOptions, idea: number): LandLook => ({ ...o.look, ends: o.look.ends && o.where === 'level', seed: o.look.seed + o.page * IDEAS + idea });
 /** What the ideas are made from. Another one means other ideas. */
-export const wishes = (o: LandOptions, version: string) => JSON.stringify([version, o.look, o.page, o.where, o.where === 'area' ? [...o.cells] : 0]);
+export const wishes = (o: LandOptions, version: string) => JSON.stringify([version, o.look, o.page, o.where, o.where === 'area' ? [o.cells.size, markOf(o.cells)] : 0]);
+/** One number for all of them, as an area can be most of a gigantic level. */
+const markOf = (cells: Iterable<number>) => { let n = 0; for (const k of cells) { const h = Math.imul(k + 1, 0x9e3779b1); n = (n + (Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0)) % 2 ** 52; } return n; };
 /** The land it is for, or undefined while no area is picked. */
 export const landCells = (o: LandOptions) => (o.where === 'area' ? o.cells : undefined);
 /** Whether there is enough land to make something of. */
@@ -39,9 +42,8 @@ const SLIDERS = ['hills', 'water', 'trees', 'open'] as const;
 export function landAct(doc: LevelDoc, o: LandOptions, what: string, v: string, made?: Level): boolean {
   if (!what.startsWith('land-')) return false;
   const key = what.slice(5);
-  if (key === 'where') letLandGo(o), (o.where = v as LandOptions['where']), (o.how = 'brush');
-  if (key === 'how') o.how = v as LandOptions['how'];
-  if (key === 'wide') o.wide = +v;
+  if (key === 'where') letLandGo(o), (o.where = v as LandOptions['where']), (o.less = false);
+  if (key === 'how') o.less = v === 'less';
   if (key === 'kind' && LAND_KINDS.includes(v as LandKind)) (o.look = { ...lookFor(v as LandKind, o.look.seed, o.look.trails, o.look.ends) }), (o.page = 0), (o.chosen = undefined);
   const slid = SLIDERS.find((s) => s === key);
   if (slid) o.look = { ...o.look, [slid]: +v };

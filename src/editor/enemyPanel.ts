@@ -3,7 +3,7 @@
 import { DOG_KINDS, isDogKind } from '../dogs/kinds';
 import { headCount, MOST, MOST_IN_ALL, SEES, STOPS, USUAL_SIGHT } from '../world/enemies';
 import type { Level, Thing } from '../world/levelFile';
-import { SIZES } from '../world/story';
+import { NEAR } from '../world/story';
 import { needs, sight } from './enemyTool';
 import { ASK, button, nameOf, type Aim } from './storyPanel';
 import { esc } from './html';
@@ -39,7 +39,7 @@ export function enemyThing(l: Level, t: Thing, aim?: Aim): string {
     return `<div class="bar count${has ? ' some' : ''}"><b>${name}</b><span>${step(`less:${k}`, '<path d="M6 12h12"/>', `One ${name} less`, !has)}<output>${has}</output>${step(`more:${k}`, '<path d="M6 12h12M12 6v12"/>', `One ${name} more`, has >= MOST || all >= MOST_IN_ALL)}</span></div>`;
   }).join('')}</section>
     <section><h3>Comes</h3>${seg('comes', g.start, [['walk', 'When reached'], ['after', 'After…']], 'Comes')}
-      ${g.start === 'walk' ? `<p>When the squad walks here. The outline in the level shows how close.</p>${seg('near', g.size, SIZES.map((s, i) => [s, ['Close', 'Near', 'Wide'][i]]), 'How close')}`
+      ${g.start === 'walk' ? `<p>When the squad walks here. The outline in the level shows where.</p>${slider('near', 'How wide', g.size, NEAR, 'tiles', 2)}`
     : `<p>${g.after === undefined ? 'After a puzzle, a scene, or another group is beaten.' : `After ${say(g.after)}`}</p>${button('aim', 'after', g.after === undefined ? 'Choose in the level' : 'Change')}`}</section>
     <section><h3>From</h3>${button('aim', 'from', g.from ? 'Choose another spot' : 'Choose where they come from')}</section>
     <section>${button('watch', '', 'Try it', need ? ' disabled' : '')}</section>`;

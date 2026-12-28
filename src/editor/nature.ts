@@ -2,6 +2,7 @@
 // areas planted earlier, which can be grown again. What grows where is world/painterly/groves.ts. No screen.
 
 import { finish, type Slices } from '../slices';
+import { newBrush, type Brush } from './brushSize';
 import { isHole, tileAt, type IsoTile } from '../world/iso';
 import { isDog, footprint, walls, type Level, type Thing } from '../world/levelFile';
 import { isAir } from '../world/painterly/air';
@@ -11,8 +12,8 @@ import { groundReached, solidOn, Walked } from '../world/way';
 
 export interface NatureOptions {
   show: 'plant' | 'keep';
-  how: 'brush' | 'fill' | 'less';
-  wide: number;
+  less: boolean; // the brush takes away
+  brush: Brush;
   look: GroveLook;
   cells: Set<number>; // the area that is being prepared
   past: number[][]; // that area before each stroke
@@ -20,7 +21,7 @@ export interface NatureOptions {
   count: number; // plants in the preview
   walked?: { key: string; of: Walked }; // where the squad gets in the level without it
 }
-export const startNature = (): NatureOptions => ({ show: 'plant', how: 'brush', wide: 5, look: { ...DEFAULT_GROVE }, cells: new Set(), past: [], count: 0 });
+export const startNature = (): NatureOptions => ({ show: 'plant', less: false, brush: newBrush(5), look: { ...DEFAULT_GROVE }, cells: new Set(), past: [], count: 0 });
 export function letGo(n: NatureOptions) { (n.cells = new Set()), (n.past = []), (n.id = undefined), (n.count = 0), (n.walked = undefined); }
 
 /** It is an area that was planted before, just as it is. */
@@ -113,10 +114,10 @@ function* growthSteps(l: Level, look: GroveLook, cells: Iterable<number>, id?: n
 
 const thingOf = ({ kind, x, y, dx, dy, flip }: Sprout, id?: number): Thing => ({ kind, x, y, ...(flip ? { flip } : {}), ...(dx ? { dx } : {}), ...(dy ? { dy } : {}), ...(id === undefined ? {} : { made: id }) });
 /** The level as it would be. The level itself is left alone. `key`: another one for every version of it. */
-export function natured(l: Level, n: NatureOptions, key?: string): Level {
-  const sprouts = growth(l, n.look, n.cells, n.id, key === undefined ? undefined : { n, key });
+export function* naturedSteps(l: Level, n: NatureOptions, key?: string): Slices<Level> {
+  const { id } = n, sprouts = yield* growthSteps(l, { ...n.look }, n.cells, id, key === undefined ? undefined : { n, key });
   n.count = sprouts.length;
-  return { ...l, things: [...l.things.filter((t) => !isGrown(t, n.id)), ...sprouts.map((s) => thingOf(s, n.id))] };
+  return { ...l, things: [...l.things.filter((t) => !isGrown(t, id)), ...sprouts.map((s) => thingOf(s, id))] };
 }
 
 /** Plants an area, or grows one again. Returns its number. */

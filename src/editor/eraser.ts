@@ -11,11 +11,12 @@ import { isAir } from '../world/painterly/air';
 import { headOf, isFlora } from '../world/painterly/pack';
 import { hasFloor } from '../world/rooms';
 import { isTree } from '../world/valleyNature';
+import type { Brush } from './brushSize';
 import { canErase, clearBuilt, clearGround, paintFloor, type Cell, type Placeable } from './edit';
 import { without } from './nearby';
 import { CATALOGUE, type Category } from './tools';
 
-export interface Eraser {
+export interface Eraser extends Brush {
   /** Brush takes at once. The others mark an area first (areas.ts). */
   how: 'brush' | 'box' | 'shape' | 'patch';
   size: number; // tiles across; 0: only what the pointer is on

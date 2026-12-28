@@ -213,7 +213,7 @@ export async function check(win, home, site) {
     await click('#lvl');
     await click('[data-tool=land]');
     await click('[data-act=ground][data-v=water]');
-    await click('[data-act=size][data-v="5"]');
+    await ask(`(() => { const s = document.querySelector('#brush-size'); s.value = '5'; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`);
     await paint();
     await until('painted water is saved', () => water(saved()) > wet);
     await share();
