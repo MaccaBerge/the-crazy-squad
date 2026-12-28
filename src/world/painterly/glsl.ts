@@ -631,14 +631,20 @@ vec3 squadNear(vec3 c) {
   vec3 bin = clamp(floor(c * 255.0 / 8.0), 0.0, 31.0);
   return texture2D(uSquad, vec2((bin.b * 32.0 + bin.r + 0.5) / 1024.0, (bin.g + 0.5) / 32.0)).rgb;
 }
-vec3 squad64(vec3 c, float a, vec2 at) {
-  if (a < 0.99) return c; // someone: they have colours the 64 lack, and the nearest of those would turn olive purple
+vec3 squadStep(vec3 c, vec2 at) {
   vec3 n = floor(c * 63.75 + 0.125), mark = abs(floor(c * 255.0 + 0.5) - n * 4.0 - ${LEFT});
   if (mark.r + mark.g + mark.b + mod(n.r + n.g + n.b, 2.0) < 0.5) return c; // pure water, which goes evenly from one colour to the next
   vec3 own = squadNear(c), off = abs(own - c);
   if (max(off.r, max(off.g, off.b)) < 0.006) return own; // already one of the 64: plants the light leaves alone
   float lean = 0.8 * squadNoise(at / vec2(52.0, 26.0)) + 0.2 * squadNoise(at / vec2(7.0, 4.0));
   return squadNear(c + (lean - 0.5) * 11.0 / 255.0);
+}
+vec3 squad64(vec3 c, float a, vec2 at) {
+  if (a > 0.998) return squadStep(c, at);
+  // Someone: they have colours the 64 lack, and the nearest of those would turn olive purple. But where much scenery shows through
+  // them, as when they blink after a hit, its colours are still those from before this step, and would look green.
+  float through = smoothstep(0.25, 0.6, (a - ${ALIVE}) / ${(1 - ALIVE).toFixed(2)});
+  return through > 0.0 ? mix(c, squadStep(c, at), through) : c;
 }`;
 export const FINAL_VERT = `
 attribute vec2 aPos;

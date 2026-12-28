@@ -16,18 +16,23 @@ export class Squad64 extends Phaser.Filters.Controller {
   }
 }
 
-const modes = new WeakMap<Phaser.Renderer.WebGL.WebGLRenderer, number>();
-/** The blend mode for people and dogs: drawn as always, and marked as someone (`ALIVE`) for the last step. Needs `readyAlive`. */
-export function aliveMode(renderer: Phaser.Renderer.WebGL.WebGLRenderer): number {
-  const { gl } = renderer;
-  let mode = modes.get(renderer);
-  if (mode === undefined) {
+const modes = new WeakMap<Phaser.Renderer.WebGL.WebGLRenderer, { alive: number; glow: number }>();
+/** Our own blend modes, added to the renderer once. */
+function modesOf(renderer: Phaser.Renderer.WebGL.WebGLRenderer) {
+  const { gl } = renderer, add = (...func: number[]) => {
     renderer.addBlendMode([gl.ONE, gl.ONE_MINUS_SRC_ALPHA], gl.FUNC_ADD);
-    modes.set(renderer, (mode = renderer.blendModes.length - 1)); // addBlendMode answers one too few
-    renderer.blendModes[mode].func = [gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ONE_MINUS_SRC_ALPHA];
-  }
-  return mode;
+    const mode = renderer.blendModes.length - 1; // addBlendMode answers one too few
+    renderer.blendModes[mode].func = func;
+    return mode;
+  };
+  let m = modes.get(renderer);
+  if (!m) modes.set(renderer, (m = { alive: add(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ONE_MINUS_SRC_ALPHA), glow: add(gl.ONE, gl.ONE, gl.ZERO, gl.ONE) }));
+  return m;
 }
+/** The blend mode for people and dogs: drawn as always, and marked as someone (`ALIVE`) for the last step. Needs `readyAlive`. */
+export const aliveMode = (renderer: Phaser.Renderer.WebGL.WebGLRenderer) => modesOf(renderer).alive;
+/** Light laid over the level. Phaser's own ADD also multiplies by how opaque the picture is, so over someone each layer made a hole deeper. */
+export const glowMode = ({ renderer }: Phaser.Game): number => (renderer.type === Phaser.WEBGL ? modesOf(renderer as Phaser.Renderer.WebGL.WebGLRenderer).glow : Phaser.BlendModes.ADD);
 
 /** The number the mode marks with. Phaser clears it before each Extern, so each of ours sets it again. Nothing else in Phaser uses it. */
 export const readyAlive = (renderer: Phaser.Renderer.WebGL.WebGLRenderer) => renderer.glWrapper.updateBlendColor({ blend: { color: [0, 0, 0, ALIVE] } } as never, true);
@@ -45,7 +50,7 @@ ${SQUAD64}
 void main() {
   vec4 c = boundedSampler(uMainSampler, outTexCoord);
   vec2 px = floor(vec2(outTexCoord.x, 1.0 - outTexCoord.y) * resolution);
-  gl_FragColor = vec4(squad64(c.rgb, c.a, px + uAt), 1.0) * step(0.5, c.a);
+  gl_FragColor = vec4(squad64(c.rgb, c.a, px + uAt), 1.0);
 }`;
 
 export class Squad64Node extends Phaser.Renderer.WebGL.RenderNodes.BaseFilterShader {
