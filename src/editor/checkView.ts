@@ -24,13 +24,13 @@ export const VIEWS = { way: 'Where the squad can walk', feet: 'What blocks', ord
 export type CheckView = keyof typeof VIEWS;
 const ABOUT: Record<CheckView, string> = {
   way: '', feet: 'Red is where nobody can put their feet. The yellow line is the edge of what is in the way.', order: 'Everything is drawn in the order of its number, from the dot at its foot. The highest is in front.',
-  height: 'How many steps up the land is. Lines show edges that need stairs.', dogs: 'How each dog would run to the start, past everything in its way. In the game a dog sets off when it notices the squad.',
+  height: 'How many steps up the land is. Lines show edges that need stairs.', dogs: 'How each dog would run to the start, past everything in its way. Water that the squad can freeze counts as ice. In the game a dog sets off when it notices the squad.',
 };
 
 export interface Checked { way: Way; routes: DogRoute[]; level: Level; dogs?: DogLines; feet?: Feet }
 /** Everything that is wrong with a level: what stops the squad first. */
 export function* checkSteps(l: Level): Slices<Checked> {
-  const way = yield* surveySteps(l), routes = yield* dogRouteSteps(l), more = yield* closerSteps(l, way, routes);
+  const way = yield* surveySteps(l), routes = yield* dogRouteSteps(l, way.frozen), more = yield* closerSteps(l, way, routes);
   return { way: { ...way, findings: [...way.findings, ...more], stops: [...way.stops, ...more.flatMap((f) => f.stops)] }, routes, level: l };
 }
 

@@ -41,6 +41,8 @@ export interface Way {
   behindTrees: (x: number, y: number) => boolean;
   /** What stands on a tile and is as solid as a tree trunk. */
   solid: readonly Thing[];
+  /** The ice paths that the squad gets to freeze, outdoors. */
+  frozen: readonly Thing[];
 }
 
 /** What nobody walks through, though its tile is open ground. Hidden paths and cracked walls are ways. */
@@ -234,7 +236,7 @@ export function* surveySteps(from: Level): Slices<Way> {
     if (!t || (home && !r)) return 'closed';
     return seen.has(j * w + i) ? 'here' : t.water || t.gate || isHole(t) || solid.on.has(j * w + i) ? 'closed' : 'ends';
   };
-  const way: Way = { findings: [], route: [], stops: [], reach, behindTrees: () => false, solid: from.things.filter(standsInTheWay) };
+  const way: Way = { findings: [], route: [], stops: [], reach, behindTrees: () => false, solid: from.things.filter(standsInTheWay), frozen: from.things.filter((t) => t.kind === 'crossing' && !tileAt(grid, t.x, t.y)?.water) };
   if (!start) return (way.findings = [{ text: 'The squad has no start point.', stops: [] }]), way;
 
   // ---------- the easiest way to everywhere, through whatever is in it ----------
