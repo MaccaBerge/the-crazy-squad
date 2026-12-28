@@ -88,6 +88,7 @@ import { Shockwave, shockwaveAt } from '../fx/shockwave';
 
 // Dev: ?grass=20000 covers the map in that many blades, with an fps readout (nature blueprint §8, step 2).
 const FAR_OFF = 60 * TILE; // much further than a screen shows or a dog sees
+const BIRDS_SEE = 24; // tiles: birds in view notice a dog this near to the squad
 const STRESS_BLADES = Number(new URLSearchParams(location.search).get('grass')) || 0;
 const NUDGE_SPEED = 0.6; // corner assist sideways speed, as a share of top speed
 const SKIP_CALM = 400; // ms without a press before a press counts towards skipping a cutscene
@@ -2227,14 +2228,16 @@ export class LevelScene extends Phaser.Scene {
 
   /** What the sound makes of the dogs around: the animals go quiet, the music gains its layers. */
   private feel(dt: number) {
-    const s = this.playerFeet, d = { hunted: Infinity, prowling: Infinity, waiting: (this.arrivals?.ahead(s) ?? Infinity) / TILE }, place = this.iso!.placeOf(s);
+    const s = this.playerFeet, d = { hunted: Infinity, prowling: Infinity, waiting: (this.arrivals?.ahead(s) ?? Infinity) / TILE }, place = this.iso!.placeOf(s), dogs: Vec[] = [];
     for (const dog of this.brains) {
       if (dog.out) continue;
       const f = dog.feet, far = Math.hypot(f.x - s.x, f.y - s.y) / TILE, how = HUNTING.has(dog.state) ? 'hunted' : 'prowling';
+      if (far < BIRDS_SEE) dogs.push(f);
       if (far < d[how] && this.iso!.placeOf(f) === place) d[how] = far;
     }
     if (this.runner) d.prowling = d.waiting = Infinity; // a cutscene sets its own mood
     this.mood.step(dt, d);
+    if (this.iso instanceof PainterlyView) this.iso.wildlife(Math.min(dt, 0.05) * this.slow, { hush: this.mood.hush, running: this.sprinting, dogs }, !!this.ambience?.nature);
     const { tense, fight, hush } = this.mood, talk = !!this.speech || !!this.warned, hall = this.iso!.hall(s);
     mixSound(this, dt, { tense, fight, talk, slow: tuning.slowmo < 1 ? Math.max(0, (1 - this.slow) / (1 - tuning.slowmo)) : 0, echo: hall && Math.min(0.5, 0.1 + hall / 40) });
     if (this.theme.step(dt, !talk && !this.runner && tense < 0.05 && hush < 0.5)) whisper(this);

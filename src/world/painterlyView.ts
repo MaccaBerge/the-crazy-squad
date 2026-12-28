@@ -9,10 +9,11 @@ import type { Vec } from '../movement';
 import { AURA, springStep } from '../nature/grass';
 import type { WindParams } from '../nature/weather';
 import { ofWind, windFrame } from '../nature/wind';
+import { sfx } from '../audio/sound';
 import { Squad64 } from '../fx/squad64';
 import { probe } from '../valleyPerf';
 import { TILE } from './constants';
-import { moveTrunks, project, sortKey, STEP, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
+import { isHole, moveTrunks, project, sortKey, STEP, surfaceZ, tileAt, unproject, type IsoGrid, type Trunk } from './iso';
 import type { IsoSnow } from './isoSnow';
 import type { IsoLevel } from './isoTestLevel';
 import { addLight } from './lamps';
@@ -37,6 +38,8 @@ import { andLater, flora, FLORA_IDS, INK, type Flora, type FloraId } from './pai
 import type { Layer } from '../library/mask';
 import { casts, put, SMALL } from './painterly/parts';
 import { trunksOf, type Planted } from './painterly/place';
+import { BIRD_KINDS, Birds, birdArt, topsOf, type Around, type Perch, type Seen } from './painterly/birds';
+import { BIRD_CELL, BIRD_SHEET, paintBirds } from './painterly/birdSheet';
 import { between, sizeOf, whereIs, type Room } from './painterly/within';
 import { Land } from './painterly/land';
 import { Near, rectAt, type Rect } from './near';
@@ -110,6 +113,9 @@ export class PainterlyView {
   private readonly spots = new Map<FloraId, Spot[]>(); // and where they come off
   private readonly leaves = new Leaves();
   private blown: LeafDot[] = [];
+  private readonly birds = new Birds();
+  private birdTex!: WebGLTexture;
+  private readonly tops = new Map<FloraId, Vec[]>(); // where birds can sit on it
   private readonly grown: Grown[] = []; // in the order of the level's list
   private readonly slides = new Map<Sprig, { x: number; y: number; dx: number; dy: number; t: number }>(); // pushed, and still on the way
   private readonly pieces: { p: Piece; q: Quad; foot: readonly number[]; x: number; y: number; flip: boolean; t: number }[] = []; // of what broke
@@ -208,6 +214,8 @@ export class PainterlyView {
       const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, (id) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; }));
       this.poses = this.stage.texture(poses);
       if (!this.spots.size) for (const a of this.inUse) if (shedOf(a)) this.spots.set(a.id, spotsOn(a, poses));
+      this.birdTex = this.stage.texture(canvas(BIRD_SHEET.w, BIRD_SHEET.h, (ctx) => paintBirds(ctx, (k) => { const key = 'painterly:' + birdArt(k); return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; })));
+      if (!this.tops.size) this.findTops(poses);
       this.contact = this.stage.texture(canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }));
       this.cracks = this.stage.texture(halved(paintCracks()));
     });
@@ -261,7 +269,7 @@ export class PainterlyView {
   /** Number `i` of the level's list is this now, and stands here. Without `now` it is gone. `slides`: it moves there from where it was. */
   change(i: number, now: FloraId | undefined, t: Planted, slides = false) {
     const old = this.grown[i], gone = new Set(old.sprigs), from = old.sprigs[0]?.quad, drop = <T,>(all: T[], out: readonly T[]) => { for (const x of out) { const k = all.indexOf(x); if (k >= 0) all.splice(k, 1); } };
-    drop(this.effects, old.effects);
+    drop(this.effects, old.effects), this.birds.shake(gone);
     for (const l of old.lamps) this.lamps.delete(l);
     for (const c of old.crowns) this.crowns.delete(c);
     if (old.inn) this.inns.delete(old.inn);
@@ -324,6 +332,47 @@ export class PainterlyView {
     if (pose === s.pose) return;
     const c = poseCut(s.a.id, (s.pose = pose), s.layer), q = s.quad;
     (q.u0 = (c.x + s.from) / POSE_SHEET.w), (q.v0 = c.y / POSE_SHEET.h), (q.u1 = (c.x + s.to) / POSE_SHEET.w), (q.v1 = (c.y + c.h) / POSE_SHEET.h);
+  }
+
+  // ---------- birds ----------
+
+  /** Where birds can sit on what stands in this level, from its pictures. */
+  private findTops(poses: HTMLCanvasElement) {
+    const ctx = poses.getContext('2d', { willReadFrequently: true })!;
+    for (const a of this.inUse) {
+      if (a.layer === 'ground' || a.category === 'detail') continue;
+      const c = poseCut(a.id), px = ctx.getImageData(c.x + POSE_PAD, c.y, a.w, a.h).data, tops = topsOf(a, (x, y) => px[(y * a.w + x) * 4 + 3] > 200);
+      if (tops.length) this.tops.set(a.id, tops);
+    }
+  }
+  /** Somewhere to sit in that part of the picture. */
+  private readonly perch: Around['perch'] = (r, ground) => {
+    const { grid } = this, any = <T,>(all: readonly T[]) => all[Math.floor(Math.random() * all.length)];
+    if (ground) {
+      const x = r.left + Math.random() * (r.right - r.left), y = r.top + Math.random() * (r.bottom - r.top);
+      for (let h = 0; h < 5; h++) { // the same spot on the screen can be ground of any height
+        const root = unproject(x, y, h * STEP), tx = Math.floor(root.x / TILE), ty = Math.floor(root.y / TILE), t = tileAt(grid, tx, ty);
+        if (!t || t.h !== h || t.water || t.ramp || isHole(t) || this.blocks.has(ty * grid.w + tx)) continue;
+        if (this.sprigs.in({ left: x - 10, right: x + 10, top: y - 6, bottom: y + 24 }).some((s) => s.a.layer !== 'ground')) return; // it would sit in a trunk, or unseen behind a tree
+        return { x, y, up: 0, key: sortKey(root.x, root.y, h * STEP + 0.5), root };
+      }
+      return;
+    }
+    const s = any(this.sprigs.in(r).filter((s) => this.tops.has(s.a.id) && s.layer !== 'under' && !this.slides.has(s))), top = s && any(this.tops.get(s.a.id)!), px = top && top.x + s.a.anchor[0] + POSE_PAD;
+    if (!s || !top || px! < s.from || px! >= s.to) return;
+    const [dx, dy] = turned([s.flip ? -top.x - 1 : top.x, top.y], s.quad.turn), { quad: q } = s;
+    if (q.x + dx < r.left || q.x + dx > r.right || q.y + dy < r.top || q.y + dy > r.bottom || dy > -12) return;
+    return { x: q.x + dx, y: q.y, up: -dy, key: s.key + 0.002, root: s.root, of: s, sway: () => (q.bow ?? 0) * (dy / q.oy) ** 2, alpha: () => q.alpha ?? 1 };
+  };
+  /** Every frame: the birds live on. `danger`: how things stand for the squad, in world px. */
+  wildlife(dt: number, danger: Pick<Around, 'hush' | 'running' | 'dogs'>, heard: boolean) {
+    const v = this.seen(0), { rain, gust, night } = this.weather.air();
+    for (const { what, at } of this.birds.step(dt, { ...danger, view: rectAt(v), night, rough: Math.max(rain * 1.4, (gust - 0.6) * 2.5), squad: this.pos, perch: this.perch }))
+      if (heard) sfx(this.scene, what === 'wings' ? what : `bird-${what}`, { x: at.x + this.origin.x, y: at.y + this.origin.y });
+  }
+  private birdQuad({ kind, pose, x, y, flip, alpha }: Seen): Quad {
+    const { w, h, foot } = BIRD_CELL, u = pose * w, v = BIRD_KINDS.indexOf(kind) * h;
+    return { tex: this.birdTex, u0: u / BIRD_SHEET.w, v0: v / BIRD_SHEET.h, u1: (u + w) / BIRD_SHEET.w, v1: (v + h) / BIRD_SHEET.h, w, h, ox: foot[0], oy: foot[1], x, y, z: 0, flip, alpha, takes: 'stands' };
   }
 
   // ---------- secrets ----------
@@ -454,7 +503,7 @@ export class PainterlyView {
   // ---------- the hour, the weather, the wind ----------
 
   private makeWeather(light: LevelLight, sky: LevelWeather) {
-    const clock = new ValleyClock(), params = new URLSearchParams(location.search), preview = params.has('rain') ? 'heavy' : params.get('weather');
+    const { birds } = this, clock = new ValleyClock(), params = new URLSearchParams(location.search), preview = params.has('rain') ? 'heavy' : params.get('weather');
     (clock.phase = phaseAt(light.time)), (clock.running = light.moves);
     const preset = ['dawn', 'midday', 'golden-hour', 'night'].indexOf(params.get('time') ?? '');
     if (preset >= 0) clock.select(preset);
@@ -502,7 +551,7 @@ export class PainterlyView {
       },
       indoors(_on: boolean) {},
       light: light as Readonly<LevelLight>,
-      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain, gust: blow }),
+      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain, gust: blow, birds: birds.singing }),
       clock,
     });
   }
@@ -597,6 +646,7 @@ export class PainterlyView {
       extra.push({ q: { tex: this.cracks, u0: stage * n, v0: 0, u1: (stage + 1) * n, v1: 1, w: 32, h: 32, ox: 16, oy: 0, x: p.x, y: p.y, z: 0, takes: 'stands' }, key: sortKey((s.tx + 0.5) * TILE, (s.ty + 0.5) * TILE, k * STEP) + 0.04 });
     }
     for (const { dot, key } of this.blown) extra.push({ q: this.stage.dot(dot, 'stands'), key });
+    for (const b of this.birds.drawn(rectAt(v))) extra.push({ q: this.birdQuad(b), key: b.key });
     extra.sort((a, b) => a.key - b.key), bodies.sort((a, b) => a.key - b.key);
     let e = 0, m = 0;
     for (const s of this.sprigs.in(rectAt(v)).sort(behind)) {

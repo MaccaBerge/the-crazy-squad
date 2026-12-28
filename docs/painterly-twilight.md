@@ -149,6 +149,20 @@ They took the place of Phase 5I's river, which was hard to tell from grass.
 - "Some" is the usual: Claude's choice, not confirmed. No new art: a leaf is a few pixels drawn by code.
 - **Cost in the editor,** headless, Twilight Crossing: 1.6 ms a frame without leaves, 1.6 with 35 of them, 2.2 with 134. There are never more than 200.
 
+## Birds
+
+Marcus, 2026-12-28: "add birds into the game, and bird sounds corresponding to birds nearby. Exactly how that interaction happens is up to you!" The rest here is Claude's choice.
+
+- **Four kinds** (`birds.ts`): robin, blackbird and crow by day, the blackbird a little longer into the evening, and one owl when it gets dark. At most nine are near the view. They come by themselves in every Painterly level; nothing is placed or saved.
+- **They sit** on the tops of trees, bushes, stones and houses, and on open ground, where they hop and peck. What they sit on carries them as the wind moves it, and breaking it sends them up.
+- **Each sings from where it is,** one at a time, and sometimes another of its kind answers. The far-off birdsong is turned down by up to 65 % while they are near.
+- **They warn of dogs.** As a dog or an ambush comes near (`hush` in `src/audio/mood.ts`, from 17 tiles; dogs see 9) they fall silent, one cries out, and they fly off away from it, not all at the same moment. They come back one by one when it is calm. In places with dogs all round there are therefore no birds.
+- **The squad** only makes a bird move to another place: from 2.6 tiles on the ground, 1.1 in a tree, and nearly twice that when running. Nobody cries out, so it can't be mistaken for a warning.
+- **Rain and storm** keep them away.
+- **The pictures** come from the art library: `bird-robin`, `bird-blackbird`, `bird-crow` and `bird-owl`, eight poses of one size side by side in the order of `POSE`. Until one is there, a little shape made by code stands in for it (`birdSheet.ts`, Marcus said yes to that on 2026-12-28). When all four are there, the shapes can go.
+- **Not built:** birds in the editor's own view, the older looks, a setting for how many, their reflection in water, and birds on water.
+- **Cost,** headless, no graphics card, walking for 8 s with 7 birds on average: at most 0.1 ms in 95 of 100 frames and 1.4 ms at worst, the same at 40 × 40 and 512 × 512 (143,000 things). Not measured on a Mac.
+
 ## Storms
 
 Marcus and Christian, 2026-12-26: "When there's a storm the wind should really get the world going." Before, a tree's top moved 2 px at most in any wind.

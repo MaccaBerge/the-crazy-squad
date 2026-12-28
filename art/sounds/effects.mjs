@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { add, bell, drum, filter, hz, random, RATE, ring, tick } from './dsp.mjs';
+import { whistle } from './nature.mjs';
 
 const recording = (name) => {
   const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', fileURLToPath(new URL(`recordings/${name}.mp3`, import.meta.url)), '-f', 'f32le', '-ac', '1', '-ar', RATE, '-']);
@@ -57,6 +58,28 @@ function breath(rnd) {
   return out;
 }
 
+/** Syllables one after another: [sound, s of rest after it, how loud]. */
+const phrase = (parts) => { let at = 0; const put = parts.map(([part, rest, loud = 1]) => { const p = [part, loud, at]; at += part.length / RATE + rest; return p; }); return mix(at, ...put); };
+const some = (n, make) => Array.from({ length: n }, (_, k) => make(k));
+/** A crow: a hoarse voice, bent down at the end. */
+function caw(rnd, d) {
+  const out = ring(d), bands = [[1150, 5, 1], [1750, 6, 0.7], [2900, 5, 0.25]].map(([f, q, a]) => [filter('band', q), f, a]), pitch = 480 + rnd() * 60;
+  let turn = 0;
+  for (let k = 0; k < out.length; k++) {
+    const p = k / out.length, was = turn;
+    turn = (turn + (pitch * (1 + 0.16 * Math.sin(Math.PI * Math.min(1, p * 1.4)) - 0.12 * p) * (1 + 0.1 * (rnd() - 0.5))) / RATE) % 1;
+    const src = (turn < was ? 7 : 0) + (rnd() * 2 - 1) * 0.7;
+    out[k] = bands.reduce((s, [f, hz, a]) => s + f(src, hz * (1 - 0.12 * p)) * a, 0) * Math.sin(Math.PI * p ** 0.55) ** 0.8;
+  }
+  return out;
+}
+/** Wings that beat, quicker and softer as the bird gets away. */
+function wings(rnd) {
+  const out = ring(0.75), f = filter('band', 0.9);
+  for (let k = 0; k < out.length; k++) { const t = k / RATE; out[k] = f(rnd() * 2 - 1, 900 + 900 * t) * Math.max(0, Math.sin(Math.PI * 2 * (11 * t + 3 * t * t))) ** 2.5 * Math.exp(-t * 3.2); }
+  return out;
+}
+
 export const EFFECTS = {
   'step-grass': () => takes(5, (i) => finish(step('grass', i), 0.34)),
   'step-leaves': () => takes(5, (i, rnd) => finish(mix(0.4, [step('grass', i), 0.6], [step('carpet', i), 0.5], [rustle(rnd), 0.55, 0.015]), 0.36)),
@@ -91,6 +114,13 @@ export const EFFECTS = {
   pickup: () => takes(2, (i) => finish(recording(`pluck_00${i + 1}`), 0.3)),
   ready: () => takes(1, () => finish(chime(0.6, [['B5', 0], ['E6', 0.07]], 0.15), 0.6)),
   checkpoint: () => takes(1, () => finish(mix(1.2, [recording('confirmation_002'), 0.4], [chime(1.2, [['E5', 0], ['B5', 0.12]]), 0.7]), 1.2)),
+  // Birds, made like those of the nature loop (nature.mjs), but one at a time and close by.
+  'bird-robin': () => takes(4, (_, rnd) => finish(phrase(some(9 + Math.floor(rnd() * 5), (k) => { const f = 3000 + rnd() * 2600; return [whistle(f, f * (0.8 + rnd() * 0.45), 0.05 + rnd() * 0.1, { bend: (rnd() - 0.5) * 900, warble: rnd() < 0.35 ? 220 : 0, speed: 38 }), 0.015 + rnd() * 0.05 + (k % 5 === 4 ? 0.12 : 0), 0.5 + rnd() * 0.5]; })), 1.7)),
+  'bird-blackbird': () => takes(4, (_, rnd) => finish(phrase([...some(4 + Math.floor(rnd() * 2), () => { const f = 1600 + rnd() * 1000; return [whistle(f, f * (0.85 + rnd() * 0.35), 0.14 + rnd() * 0.18, { bend: (rnd() - 0.5) * 450, warble: rnd() < 0.25 ? 80 : 0 }), 0.03 + rnd() * 0.06]; }), ...some(4, () => { const f = 3800 + rnd() * 1800; return [whistle(f, f * 0.85, 0.04), 0.015, 0.25]; })]), 1.8)),
+  'bird-crow': () => takes(3, (i, rnd) => finish(phrase(some(2 + (i % 2), () => [caw(rnd, 0.24 + rnd() * 0.06), 0.13 + rnd() * 0.05])), 1.2)),
+  'bird-owl': () => takes(2, (i, rnd) => finish(phrase([[whistle(430, 400, 0.45, { bend: 25 }), 0.5], [whistle(395, 390, 0.12), 0.06, 0.6], [whistle(440, 385 - i * 10, 0.85, { bend: 20, warble: 14, speed: 9 + rnd() * 2 }), 0.02]]), 2)),
+  'bird-alarm': () => takes(3, (_, rnd) => finish(phrase(some(6 + Math.floor(rnd() * 4), (k) => [whistle(3300 + rnd() * 250 + k * 40, 2700, 0.045, { bend: 500 }), 0.05 + 0.008 * k])), 1)),
+  wings: () => takes(3, (_, rnd) => finish(wings(rnd), 0.7)),
   solved: () => takes(1, () => finish(mix(1.4, [recording('confirmation_003'), 0.4], [chime(1.4, [['G5', 0], ['B5', 0.1], ['E6', 0.2]]), 0.7]), 1.4)),
   secret: () => takes(1, () => finish(chime(1.8, [['E5', 0], ['F#5', 0.11], ['B5', 0.22], ['D6', 0.33], ['F#6', 0.44]]), 1.8)),
   chest: () => takes(1, () => finish(mix(1.6, [recording('doorOpen_1'), 0.6], [recording('handleCoins'), 0.6, 0.3], [chime(1.2, [['D6', 0], ['A6', 0.1]]), 0.35, 0.4]), 1.6)),

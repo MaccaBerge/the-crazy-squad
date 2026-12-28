@@ -59,7 +59,7 @@ function rain() {
 }
 
 /** One whistled syllable, from one pitch to another by way of a bend, with a fast warble if wanted. */
-function whistle(from, to, d, { bend = 0, warble = 0, speed = 28 } = {}) {
+export function whistle(from, to, d, { bend = 0, warble = 0, speed = 28 } = {}) {
   const out = ring(d);
   let turn = 0;
   for (let i = 0; i < out.length; i++) { const t = i / RATE, k = t / d; turn += (TAU * (from + (to - from) * k + bend * Math.sin(Math.PI * k) + warble * Math.sin(TAU * speed * t))) / RATE; out[i] = (Math.sin(turn) + 0.08 * Math.sin(2 * turn)) * Math.sin(Math.PI * k ** 0.6) ** 1.2; }
