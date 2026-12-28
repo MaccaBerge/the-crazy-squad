@@ -411,7 +411,7 @@ function run(art: Art) {
   store.onPacked = keep;
   addEventListener('pagehide', () => { typed(), finishWork(true), saveNow(); });
   function history() {
-    $<HTMLButtonElement>('undo').disabled = !doc.canUndo && !(marking() && areas.canUndo) && !sizer.any;
+    $<HTMLButtonElement>('undo').disabled = !doc.canUndo && !(marking() && areas.canUndo) && !outlining()?.drawing && !sizer.any;
     $<HTMLButtonElement>('redo').disabled = !doc.canRedo && !(marking() && areas.canRedo);
   }
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };

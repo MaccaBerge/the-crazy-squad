@@ -49,7 +49,8 @@ export class AreaBrush extends OutlineTool<AreaBrushHost> {
   chip() {
     if (this.home) return this.held ? 'Let go to close' : 'Click to close';
     const [a] = this.areas;
-    return a ? `${(a.at[2].x - a.at[0].x) / TILE} × ${(a.at[2].y - a.at[0].y) / TILE}` : '';
+    const wide = (k: 'x' | 'y') => Math.abs(a.at[2][k] - a.at[0][k]) / TILE;
+    return a ? `${wide('x')} × ${wide('y')}` : '';
   }
   cursor() { return this.home ? 'pointer' : 'crosshair'; }
   draw(origin: Vec) {
