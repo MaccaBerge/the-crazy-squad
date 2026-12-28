@@ -4,6 +4,7 @@
 
 import type { Slices } from '../../slices';
 import type { IsoGrid } from '../iso';
+import type { Box } from './land';
 import { noise } from './puddles';
 import { likeOf } from './tilesets';
 
@@ -16,7 +17,7 @@ const between = (v: number, low: number, high: number) => Math.max(low, Math.min
 export function paceOf({ tiles, long, drop, ends }: Reach): number {
   const wide = tiles / long, slim = long / wide;
   // It has to be longer than it is wide, and the less it has to come from and to go to, the more so.
-  const runs = long >= 6 && (drop > 0 ? slim > 1.5 : ends > 1 ? slim > 2 : ends ? slim > 4 && long >= 10 : slim > 6 && long >= 16);
+  const runs = long >= 6 && (drop > 0 ? slim > 1.5 : ends > 1 ? slim > 2 : ends ? slim > 4 && long >= 10 : slim > 10 && long >= 16);
   return runs ? between((ends || drop ? 0.65 : 0.35) + Math.min(0.55, (8 * drop) / long), 0, 1.2) * between((3 / wide) ** 0.4, 0.8, 1.25) : 0;
 }
 
@@ -30,6 +31,12 @@ export function likeOfWater({ reach, high, walls, rock, woods, own }: { reach: n
     deep: between(0.15 + 0.4 * size + 0.4 * shut + 0.15 * rock + 0.5 * (own - 0.5), 0, 1),
     cold: between(0.5 + 0.4 * up + 0.35 * rock - 0.4 * woods + 0.5 * (own - 0.5), 0, 1),
   };
+}
+
+/** Whether these tiles have their water where it was when `flow` was worked out. `open` is odd on water and even beside it. */
+export function sameWater({ w, h, tiles }: IsoGrid, flow: Uint8Array | undefined, { x0, y0, x1, y1 }: Box): boolean {
+  for (let y = y0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) if ((!!tiles[k].water || tiles[k].ground === 'bridge' || tiles[k].ground === 'water') !== !!(flow && flow[4 * (w * h + k) + 1] & 1)) return false;
+  return true;
 }
 
 /** Puts four numbers for every tile of water into `out`, and for the land beside it. `wide`: how far each is from the shore. One water is all that is joined at one height. */
@@ -55,13 +62,13 @@ export function* watersOf(g: IsoGrid, list: readonly number[], wide: Uint8Array,
     }
     // Where it lies gives it its own character: a little more water hardly moves its middle, so it stays the same while someone paints.
     const own = noise(x / all.length / 9 + 31, y / all.length / 9 + 17), of = Math.max(1, banks);
-    const { open, deep, cold } = likeOfWater({ reach, high, walls: walls / of, rock: rock / of, woods: woods / of, own }), b = Math.max(1, Math.round(255 * open)), c = Math.round(255 * deep), d = Math.round(255 * cold);
+    const { open, deep, cold } = likeOfWater({ reach, high, walls: walls / of, rock: rock / of, woods: woods / of, own }), b = Math.round(255 * open) | 1, c = Math.round(255 * deep), d = Math.round(255 * cold);
     for (const k of all) {
       const cx = k % w, a = Math.round((255 * pace[k]) / FASTEST);
       for (let j = -w; j <= w; j += w) for (let i = -1; i <= 1; i++) {
         const to = k + i + j;
         if (cx + i < 0 || cx + i >= w || to < 0 || to >= w * h || (to !== k && (wide[to] || out[4 * to + 1]))) continue;
-        (out[4 * to] = a), (out[4 * to + 1] = b), (out[4 * to + 2] = c), (out[4 * to + 3] = d);
+        (out[4 * to] = a), (out[4 * to + 1] = to === k ? b : Math.max(2, b - 1)), (out[4 * to + 2] = c), (out[4 * to + 3] = d);
       }
       if (++n % 1024 === 0) yield;
     }

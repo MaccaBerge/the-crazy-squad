@@ -13,6 +13,7 @@ import type { Air } from './sky';
 import { rippling, waterWay } from './river';
 import { FLAT, spanOf, type LandSheet, type Slab } from './slabs';
 import { flowOf, stones } from './flow';
+import { sameWater } from './waters';
 import { goOn, finish, type Slices } from '../../slices';
 import { Waves, wetIn, type Hit, type Wet } from './waves';
 
@@ -229,7 +230,8 @@ export class Stage {
   private square(sx: number, sy: number): Square {
     const { gl, squares } = this, key = sy * 65536 + sx, had = squares.get(key), mark = this.level!.mark(sx, sy);
     if (had?.mark === mark) return squares.delete(key), squares.set(key, had), had;
-    if (had && (this.watery.has(this.slot(sx, sy)) || this.level!.shores(sx, sy))) this.flowing = flowOf(this.level!.grid); // a brush changed a river, maybe
+    // A brush changed a river, maybe, or the land was made anew while nobody looked here.
+    if (had ? this.watery.has(this.slot(sx, sy)) || this.level!.shores(sx, sy) : !this.flowing && !sameWater(this.level!.grid, this.flow, this.level!.box(sx, sy))) this.flowing = flowOf(this.level!.grid);
     this.heights(this.level!.box(sx, sy));
     const all = this.level!.slabs(sx, sy), flat = all.filter((s) => s.depth === FLAT), slabs = all.filter((s) => s.depth !== FLAT).sort((a, b) => a.depth - b.depth);
     const made: Square = { mark, flat: had?.flat, count: flat.length, verts: this.corners(slabs), slabs, tallest: all.reduce((n, s) => Math.max(n, s.hi), 0) };
