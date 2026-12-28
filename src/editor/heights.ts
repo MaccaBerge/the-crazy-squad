@@ -6,13 +6,16 @@ import { STEP, type IsoGrid } from '../world/iso';
 import { tilesIn, type Rect } from '../world/near';
 import { mix, type Corner, type Overlay } from './kept';
 
-const DARK = '#241520', COLOURS = ['#2b4a8f', '#2f7fb0', '#36a894', '#7fc25a', '#d8c84a', '#eb9a3c', '#e0603f', '#c23a6b'], FONT = "'Figtree Variable'";
+const DARK = '#241520', FONT = "'Figtree Variable'";
+/** A colour for every height up to MAX_HEIGHT. */
+export const COLOURS = ['#2b4a8f', '#2f7fb0', '#36a894', '#7fc25a', '#d8c84a', '#eb9a3c', '#e0603f', '#c23a6b',
+  '#9a3fa0', '#7a55c8', '#8580e0', '#a5a8ec', '#c3cbf3', '#dfe6f9', '#ffffff'];
 
 /** A number that changes when the land in this part does. */
 export function markOf(g: IsoGrid, part: Rect): number {
   let n = 5381;
   // The tiles past the edge count too: whether there is a line goes by the next one.
-  tilesIn(g, { ...part, right: part.right + TILE, bottom: part.bottom + TILE }, (x, y) => { const t = g.tiles[y * g.w + x]; n = mix(n, t.h + (t.ramp ? 8 : 0) + 16); });
+  tilesIn(g, { ...part, right: part.right + TILE, bottom: part.bottom + TILE }, (x, y) => { const t = g.tiles[y * g.w + x]; n = mix(n, t.h + (t.ramp ? 16 : 0) + 32); });
   return n;
 }
 

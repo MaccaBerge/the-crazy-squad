@@ -5,7 +5,7 @@
 import { IsoNavigation } from '../ai/isoNavigation';
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { isHole, project, STEP, tileAt } from '../world/iso';
+import { isHole, MAX_HEIGHT, project, STEP, tileAt } from '../world/iso';
 import { tilesIn, type Rect } from '../world/near';
 import { finish, type Slices } from '../slices';
 import { closerSteps, dogRouteSteps, madeDo, trunksIn, type DogRoute } from '../world/checks';
@@ -62,8 +62,8 @@ export class Feet implements Overlay {
     const { grid: g } = this.nav;
     let n = 5381;
     // Feet on a tile can meet the land of the next one, and what stands there.
-    if (scale >= 0.4) tilesIn(g, { left: part.left - 2 * TILE, top: part.top - 2 * TILE, right: part.right + 2 * TILE, bottom: part.bottom + 2 * TILE }, (x, y) => { const t = g.tiles[y * g.w + x]; n = mix(n, 256 + t.h + (t.ramp ? 8 * ' NESW'.indexOf(t.ramp) : 0) + (t.water ? 64 : 0) + (t.gate ? 128 : 0) + (isHole(t) ? 512 : 0) + (t.off ? 1024 : 0)); });
-    return mix(n, this.lines.mark({ left: part.left - TILE, top: part.top - TILE, right: part.right + TILE, bottom: part.bottom + TILE + 8 * STEP })) || 1;
+    if (scale >= 0.4) tilesIn(g, { left: part.left - 2 * TILE, top: part.top - 2 * TILE, right: part.right + 2 * TILE, bottom: part.bottom + 2 * TILE }, (x, y) => { const t = g.tiles[y * g.w + x]; n = mix(n, 2048 + t.h + (t.ramp ? 16 * ' NESW'.indexOf(t.ramp) : 0) + (t.water ? 128 : 0) + (t.gate ? 256 : 0) + (isHole(t) ? 512 : 0) + (t.off ? 1024 : 0)); });
+    return mix(n, this.lines.mark({ left: part.left - TILE, top: part.top - TILE, right: part.right + TILE, bottom: part.bottom + TILE + (MAX_HEIGHT + 1) * STEP })) || 1;
   }
   paint(ctx: CanvasRenderingContext2D, part: Rect, { left, top, scale: s, dpr }: Corner) {
     const { nav, lines } = this, { grid: g } = nav, no = new Path2D(), at = (x: number, y: number, z: number): readonly [number, number] => { const p = project(x, y, z); return [p.x * s - left, p.y * s - top]; };

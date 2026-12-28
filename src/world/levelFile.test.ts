@@ -33,7 +33,7 @@ test('files that are not levels are refused in plain words', () => {
   const bad = (change: (f: ReturnType<typeof writeLevel>) => void) => { const f = copy(newLevel('x', 8)); change(f); return () => readLevel(f); };
   expect(bad((f) => f.heights.pop())).toThrow('wrong size');
   expect(bad((f) => { f.path = []; })).toThrow('wrong size');
-  expect(bad((f) => { f.heights[2] = '00900000'; })).toThrow('Tile 2,2');
+  expect(bad((f) => { f.heights[2] = '00z00000'; })).toThrow('Tile 2,2');
   expect(bad((f) => { f.ground[1] = '?.......'; })).toThrow('Tile 0,1');
   expect(bad((f) => f.things.push({ kind: 'dragon' as 'exit', x: 1, y: 1 }))).toThrow('dragon');
   expect(bad((f) => f.things.push({ kind: 'exit', x: 99, y: 1 }))).toThrow('unknown');

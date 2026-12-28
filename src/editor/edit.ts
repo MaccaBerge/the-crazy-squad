@@ -2,7 +2,7 @@
 
 import { limitedTiles } from '../world/limits';
 import { edgeHeight, HOLE, isHole, leads, opposite, sideOf, tileAt, type IsoGrid, type IsoTile } from '../world/iso';
-import { CABIN, footprint, isPlant, isWide, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
+import { CABIN, footprint, isPlant, isWide, highestIn, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { isTree } from '../world/valleyNature';
 import { hasOffset, isLoose, offOf, onTile, sharesTile, spotOf } from '../world/offGrid';
@@ -179,9 +179,9 @@ export function paintRiver(l: Level, cells: Cell[], banks: boolean, beside?: rea
 /** Sets heights, one step at a time and never under the cabin, which needs level ground. */
 export function setHeights(l: Level, cells: Cell[], height: (i: number) => number, edges: Edges, beside: readonly Thing[] = aboutAll(l.things, cells)) {
   if (edges !== 'auto') keepLooks(l.grid, cells);
-  const cabins = new Nearby(beside.filter((t) => t.kind === 'cabin'));
+  const cabins = new Nearby(beside.filter((t) => t.kind === 'cabin')), highest = highestIn(l.grid);
   cells.forEach((c, i) => {
-    if (!cabins.at(c.x, c.y).length && !isHole(tileAt(l.grid, c.x, c.y))) tileAt(l.grid, c.x, c.y)!.h = Math.max(0, Math.min(MAX_HEIGHT, height(i)));
+    if (!cabins.at(c.x, c.y).length && !isHole(tileAt(l.grid, c.x, c.y))) tileAt(l.grid, c.x, c.y)!.h = Math.max(0, Math.min(highest, height(i)));
   });
   tidyStairs(l.grid, cells);
 }

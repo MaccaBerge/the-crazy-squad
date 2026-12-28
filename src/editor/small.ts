@@ -1,7 +1,7 @@
 // A level at one px a tile: the colour its ground or its trees have there. It is quick however big the level is, so it stands
 // in for the finished picture from far away, and is the map in the corner of a big level.
 
-import { isHole } from '../world/iso';
+import { isHole, MAX_HEIGHT } from '../world/iso';
 import type { Level } from '../world/levelFile';
 import { flora, groundCut, isFlora, PASS, type Flora } from '../world/painterly/pack';
 import { poseCut } from '../world/painterly/poses';
@@ -16,7 +16,7 @@ export interface Colours { soil: readonly Rgb[]; water: Rgb; bridge: Rgb; plant:
 export function smallPixels(l: Level, c: Colours): Uint8ClampedArray<ArrayBuffer> {
   const { w, h, tiles, soil } = l.grid, px = new Uint8ClampedArray(w * h * 4), row = w + 1;
   // The four corners of a tile mostly have the same ground, so a sum of quarters is all it takes.
-  const quarter = Array.from({ length: groundCount() }, (_, n) => (c.soil[n] ?? c.soil[likeOf(n)]).map((v) => v / 4)), high = Array.from({ length: 8 }, (_, n) => 1 + 0.05 * n);
+  const quarter = Array.from({ length: groundCount() }, (_, n) => (c.soil[n] ?? c.soil[likeOf(n)]).map((v) => v / 4)), high = Array.from({ length: MAX_HEIGHT + 1 }, (_, n) => 1 + 0.05 * n);
   for (let y = 0, i = 0; y < h; y++) for (let x = 0; x < w; x++, i++) {
     const t = tiles[i], k = y * row + x, up = t.h, at = i * 4;
     // High land is a little lighter, and the side of a cliff that faces the viewer darker.

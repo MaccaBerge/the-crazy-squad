@@ -6,7 +6,7 @@ import { TILE } from '../constants';
 import { climbed, project, slopes, sortKey, STEP, isHole, tileAt, type IsoGrid, type IsoTile, type Rise } from '../iso';
 import { bridgeRunsNorth, fallsAt, findFalls, type Fall } from '../tileLook';
 import { groundCut, PASS, variation } from './pack';
-import { ledgeMark, MARK } from './ledges';
+import { ledgeMark, MARK, topNear } from './ledges';
 import { cornersAt } from './soil';
 import { groundId, layersAt, lipAt, stairsAt, tileset, wallAt } from './tilesets';
 import { waterAt, waterWay } from './river';
@@ -78,7 +78,7 @@ const kept = (n: number) => Math.max(0, Math.min(1, n));
 
 /** `blocks`: how high a cracked wall or a false cliff on a tile reaches, in levels. It is a piece of cliff like any other. `box`: only these tiles. */
 export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks: ReadonlyMap<number, number> = NO_BLOCKS, { x0, y0, x1, y1 } = { x0: 0, y0: 0, x1: g.w, y1: g.h }): Slab[] {
-  const out: Slab[] = [], spill = new Map<number, Fall[]>();
+  const out: Slab[] = [], spill = new Map<number, Fall[]>(), top = topNear(g, blocks, { x0, y0, x1, y1 });
   for (const f of falls) { const k = f.y * g.w + f.x, on = spill.get(k); if (on) on.push(f); else spill.set(k, [f]); }
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     if (isHole(tileAt(g, x, y))) continue;
@@ -129,7 +129,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
       pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { ...(set ? stairsAt(set, variation(x, y)) : {}), flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
       continue;
     }
-    const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h) };
+    const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h, top) };
     const ground = (kind: Kind = 1) => lay({ y: p.y, kind, tile, ...flat });
     if (t.water || t.ground === 'bridge') {
       if (waterWay() !== 'codex') ground(2); // the shader lays the water on it

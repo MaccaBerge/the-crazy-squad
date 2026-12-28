@@ -233,7 +233,7 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
 | `light` | `time` (the hour it starts at, 0 to 24), `moves` (time passes), `mist` (`natural`, `none`, `thick`), and what is not as usual of `day` (minutes a whole day takes), `lamps` (`dusk`, `always`, `off`), `warmth`, `brightness` (-100 to 100), `haze`, `shadows`, `beams`, `motes` (per cent). Left out when all of it is as usual |
 | `weather` | what is not as usual of `rain` (`natural`, `clear`, `cloudy`, `drizzle`, `heavy`), `puddles` (`rain`, `always`, `none`; Painterly Twilight only), `leaves` (`some`, `none`, `many`; Painterly Twilight only), `wind` (`still`, `breeze`, `windy`, `storm`) and `blows` (`right`, `left`) |
-| `heights` | a digit per tile, 0 to 7 |
+| `heights` | a character per tile, `0` to `7`, and on to `e` (14) in [Painterly Twilight](tilesets.md) (`format` 27) |
 | `ground` | `.` grass, `~` water, `=` bridge, `N` or `W` stairs climbing that way, a space where there is no ground (`format` 21), and the letters of [slopes](tilesets.md) (`format` 26) |
 | `sets`, `walls`, `steps` | the names of the [tilesets](tilesets.md) in the level, and where cliffs and stairs are made of them |
 | `path` | `#` where dirt lies on the tile's north corner |
