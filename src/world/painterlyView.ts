@@ -39,6 +39,7 @@ import type { Layer } from '../library/mask';
 import { casts, put, SMALL } from './painterly/parts';
 import { trunksOf, type Planted } from './painterly/place';
 import { BIRD_KINDS, Birds, birdArt, topsOf, type Around, type Perch, type Seen } from './painterly/birds';
+import { Fish } from './painterly/fish';
 import { BIRD_CELL, BIRD_SHEET, paintBirds } from './painterly/birdSheet';
 import { between, sizeOf, whereIs, type Room } from './painterly/within';
 import { Land } from './painterly/land';
@@ -114,6 +115,7 @@ export class PainterlyView {
   private readonly leaves = new Leaves();
   private blown: LeafDot[] = [];
   private readonly birds = new Birds();
+  private readonly fish: Fish;
   private birdTex!: WebGLTexture;
   private readonly tops = new Map<FloraId, Vec[]>(); // where birds can sit on it
   private readonly grown: Grown[] = []; // in the order of the level's list
@@ -169,7 +171,8 @@ export class PainterlyView {
     for (const s of this.made) this.settle(s);
     this.made = [];
     this.drops = new Drops(grid);
-    this.water = { ice: this.drops.ice };
+    this.fish = new Fish(grid);
+    this.water = { ice: (pos, z) => { this.drops.ice(pos, z), this.fish.scare(pos); } };
     this.zones = [...(level.air ?? []).map((a) => airSpot(grid, a, a.look)), ...this.drops.curtains.map(fallMist)];
     this.weather = this.makeWeather({ ...(level.light ?? DEFAULT_LIGHT) }, level.weather ?? DEFAULT_SKY);
     this.grass = this.makeGrass();
@@ -335,7 +338,7 @@ export class PainterlyView {
     (q.u0 = (c.x + s.from) / POSE_SHEET.w), (q.v0 = c.y / POSE_SHEET.h), (q.u1 = (c.x + s.to) / POSE_SHEET.w), (q.v1 = (c.y + c.h) / POSE_SHEET.h);
   }
 
-  // ---------- birds ----------
+  // ---------- birds and fish ----------
 
   /** Where birds can sit on what stands in this level, from its pictures. */
   private findTops(poses: HTMLCanvasElement) {
@@ -365,11 +368,17 @@ export class PainterlyView {
     if (q.x + dx < r.left || q.x + dx > r.right || q.y + dy < r.top || q.y + dy > r.bottom || dy > -12) return;
     return { x: q.x + dx, y: q.y, up: -dy, key: s.key + 0.002, root: s.root, of: s, sway: () => (q.bow ?? 0) * (dy / q.oy) ** 2, alpha: () => q.alpha ?? 1 };
   };
-  /** Every frame: the birds live on. `danger`: how things stand for the squad, in world px. */
+  /** Which way the river runs there, for the fish. */
+  private readonly current = (x: number, y: number): Vec | undefined => { const { flow } = this.stage, k = 4 * (Math.floor(y / TILE) * this.grid.w + Math.floor(x / TILE)); return flow?.[k + 2] ? { x: ((flow[k] - 128) * flow[k + 2]) / 32385, y: ((flow[k + 1] - 128) * flow[k + 2]) / 32385 } : undefined; };
+  /** Every frame: the birds and the fish live on. `danger`: how things stand for the squad, in world px. */
   wildlife(dt: number, danger: Pick<Around, 'hush' | 'running' | 'dogs'>, heard: boolean) {
     const v = this.seen(0), { rain, gust, night } = this.weather.air();
     for (const { what, at } of this.birds.step(dt, { ...danger, view: rectAt(v), night, rough: Math.max(rain * 1.4, (gust - 0.6) * 2.5), squad: this.pos, perch: this.perch }))
       if (heard) sfx(this.scene, what === 'wings' ? what : `bird-${what}`, { x: at.x + this.origin.x, y: at.y + this.origin.y });
+    for (const r of this.fish.step(dt, { ...danger, view: v, squad: this.pos, current: this.current })) {
+      this.drops.fish(r);
+      if (r.big && heard) sfx(this.scene, 'step-wet', this.at(r.x, r.y, r.z));
+    }
   }
   private birdQuad({ kind, pose, x, y, flip, alpha }: Seen): Quad {
     const { w, h, foot } = BIRD_CELL, u = pose * w, v = BIRD_KINDS.indexOf(kind) * h;
@@ -531,7 +540,7 @@ export class PainterlyView {
       const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), blows = windFrame(elapsed, wind), breeze = blows(view.x + view.w / 2, view.y + view.h / 2);
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
       this.leaves.step(dt, this.grid, view, leaves ? this.crowns.in(rectAt(view, 200)) : [], blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view));
-      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps), above = this.leaves.over(this.grid, view);
+      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps), above = [...this.leaves.over(this.grid, view), ...this.fish.over(view)];
       for (const z of this.zones) if (z.kind === 'air-flies' && Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius) dots.push(...glowAt(z, elapsed, air.flies)), above.push(...sparksAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
       if (wind.windRush > 1) gustLines(this.grid, view, elapsed, blows, (x, y, w, a) => dots.push({ x, y, w, h: 1, c: GUST, a }));
@@ -648,7 +657,7 @@ export class PainterlyView {
       const p = project(s.tx * TILE, s.ty * TILE, (k + 1) * STEP), n = 1 / CRACKS.stages;
       extra.push({ q: { tex: this.cracks, u0: stage * n, v0: 0, u1: (stage + 1) * n, v1: 1, w: 32, h: 32, ox: 16, oy: 0, x: p.x, y: p.y, z: 0, takes: 'stands' }, key: sortKey((s.tx + 0.5) * TILE, (s.ty + 0.5) * TILE, k * STEP) + 0.04 });
     }
-    for (const { dot, key } of this.blown) extra.push({ q: this.stage.dot(dot, 'stands'), key });
+    for (const { dot, key } of [...this.fish.drawn(v), ...this.blown]) extra.push({ q: this.stage.dot(dot, 'stands'), key });
     for (const b of this.birds.drawn(rectAt(v))) extra.push({ q: this.birdQuad(b), key: b.key });
     extra.sort((a, b) => a.key - b.key), bodies.sort((a, b) => a.key - b.key);
     let e = 0, m = 0;

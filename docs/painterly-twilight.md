@@ -76,6 +76,18 @@ Land that drops away up the screen, to the north or the west, has its wall on th
 - **Water behind a bank gets the shade too.** Cliffs, stairs and bridges keep their look.
 - **Cost,** headless and without a graphics card, 960 × 540: 1 to 16% more time a frame, 7% on average. On a Mac (2026-12-25, MacBook with M1, 128 × 128 tiles, flat and hilly, two runs each) 60 frames a second at every zoom, as before. One run froze once for 0.2 s at 4×; it didn't come back in three more, and the cause is unknown. The game itself is not measured there. Only ground near such an edge looks for it.
 
+## Fish
+
+Marcus, 2026-12-28: "Maybe we should add some fish as well?" The rest here is Claude's choice.
+
+- **Two kinds** (`fish.ts`): small ones in shoals of up to six, and trout that swim alone where there are 20 px of water or more. One for every eight tiles of water near the view, 16 at most and six trout among them. They come by themselves in every Painterly level, in all four kinds of water; nothing is placed or saved.
+- **In a river** they face the current that `flow.ts` finds, and hold their place. In lakes they wander and turn before the bank.
+- **They shoot off** from the squad (1.9 tiles, further when someone runs), from dogs and from ice that hits the water. Most trout then go down into the deep, and others come up elsewhere.
+- **Now and then one leaps,** every 18 to 45 s if a trout is in view: a splash and a ring where it leaves the water and where it falls back, and its reflection. A small ring every 5 to 10 s is now where a fish really is.
+- **They are drawn by code,** px by px along a spine that bends, so they turn any way without a picture for each. Dark, nearly solid, in Squad 64 colours: seen through more, the light lines on the water turned purple, and a lighter blue could not be seen over the stones of a river.
+- **Not built:** fish in the editor's own view and the older looks, other kinds, catching them, a setting for how many, and swimming under bridges. The splash borrows the sound of a step on wet ground.
+- **Cost,** headless, no graphics card, 960 × 540 beside a lake with 16 fish: 0.2 ms a frame on average, 0.4 ms in 95 of 100 frames and 0.6 ms at worst, the same at 40 × 40 and 512 × 512 (102,000 things). 23 and 26 frames a second with fish against 28 and 26 without, which is within what runs of the same code differ by. Not measured on a Mac.
+
 ## Water
 
 Marcus wants realistic water in the same palette, and to compare ways of making it (2026-12-25). There are four, and **View > Water** in the editor picks one, for the game on that computer too (`waterWay` in `river.ts`, or `?water=pure`, `clear`, `puddle` or `codex`). Levels don't store which. When he has chosen, the others can go.

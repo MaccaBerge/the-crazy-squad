@@ -31,7 +31,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as pure water (`pure`), clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
 - `flow.ts`: which way each tile of river runs, and the stones of its bed. `stage.ts` asks again when a brush changes water
-- `ripples.ts`: what hits the water and makes waves: waterfalls, fish, leaves and shots. The game (`drops.ts`) and the editor both ask it, and `waves.ts` takes it in
+- `ripples.ts`: what hits the water and makes waves: waterfalls, fish (only in the game), leaves and shots. The game (`drops.ts`) and the editor both ask it, and `waves.ts` takes it in
 - `river.ts`: which of the four waters is drawn (`waterWay`), and for Codex's: how deep it is at each corner, and the picture for it. The sheet comes from `art/packWater.mjs`, and its alpha tells the shader what is water, a fleck or the stone edge
 - `ledges.ts`: edges that face away from the viewer, their shade and rim, and where plants would cover them
 - `land.ts`: the land and its puddles in squares of 32 × 32 tiles, made when they come into view and again when they change
@@ -43,6 +43,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `puddles.ts`: where rain gathers. The shader shows it, and `drops.ts` asks it where feet splash
 - `leaves.ts`: leaves that come off the trees and blow away, in the editor and the game. How one falls is in `src/nature/leafFall.ts`
 - `birds.ts`: where birds sit, when they sing and what makes them fly off. The game asks it once a frame (`wildlife` in `src/world/painterlyView.ts`). `birdSheet.ts`: their pictures
+- `fish.ts`: where fish swim, what scares them and when they leap, and their bodies px by px. The game asks it once a frame (`wildlife`), `drops.ts` makes their rings, and `flow` in `stage.ts` tells them the current
 - `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants
 - `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`. It decides what goes see-through: by `box` for most, by what is really hidden (`hides`) for masked ones and those with a floor
 - `src/editor/painterlyPicture.ts`: the look in the editor, on a canvas behind the tools
@@ -64,6 +65,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** the game's colours, if `setLand` in `stage.ts` touches WebGL: the game calls it where WebGL is still Phaser's. `look` does the uploading.
 - **Hits:** every `kind` test in `glsl.ts`, if a kind gets another fraction: near a hidden edge `kind` carries one (`MARK` in `ledges.ts`).
 - **Hits:** the birds, if the art library's `bird-` assets get another number or order of poses, or are taken out.
+- **Hits:** the fish, if the four numbers of a tile in `flow.ts` change: they swim against that current.
 - **Hits:** the colours of people and dogs, if their blend mode changes (`aliveMode`), or if one is drawn without being in `casters`.
 - **Does not hit:** Valley, Summer and the first Twilight look.
 - **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
@@ -71,5 +73,5 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/birds.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/birds.test.ts`, `src/world/painterly/fish.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`

@@ -111,6 +111,8 @@ export class Stage {
   private lakes: Wet[] = []; // those in view
   private readonly rough: WebGLTexture; // red is noise, green and blue the stones of a river bed
   private flowTex?: WebGLTexture; // which way each tile of river runs: flow.ts
+  /** The same numbers, for whoever swims there. */
+  flow?: Uint8Array;
   private flowing?: Slices<Uint8Array | undefined>; // it is being worked out
   private rippled = false; // and moves, this frame
   private lit = false;
@@ -269,7 +271,7 @@ export class Stage {
     if (!done) return;
     this.flowing = undefined;
     if (this.flowTex) gl.deleteTexture(this.flowTex);
-    this.flowTex = done.value && this.texture(done.value, w, h);
+    this.flowTex = (this.flow = done.value) && this.texture(done.value!, w, h);
     if (this.flowTex) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR), gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
 
