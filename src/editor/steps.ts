@@ -6,7 +6,8 @@ import { isFlora } from '../world/painterly/pack';
 import { FLOORS } from '../world/twilight';
 import { readThing, writeThing, type Level, type Thing } from '../world/levelFile';
 import type { Grove } from '../world/painterly/groves';
-import type { IsoGrid, IsoTile } from '../world/iso';
+import { shapeFrom, shapeOf, type IsoGrid, type IsoTile } from '../world/iso';
+import { setNamed, setNumber } from '../world/painterly/tilesets';
 import type { Piece } from '../world/tileLook';
 import type { SnowDepth } from '../world/snow';
 import type { Slices } from '../slices';
@@ -15,19 +16,22 @@ import type { Part } from './document';
 // ---------- tiles ----------
 const words: string[] = ['', 'grass', 'water', 'bridge', 'stairs'], numbers = new Map(words.map((s, i) => [s, i]));
 const wordOf = (s: string) => { let n = numbers.get(s); if (n === undefined) numbers.set(s, (n = words.push(s) - 1)); return n; };
+const PIECE = 2 ** 24, WALL = 2 ** 34, STAIRS = 2 ** 43;
 /** All a level file says about a tile, in one number. */
 function codeOf(t: IsoTile): number {
-  return t.h + (t.water ? 8 : 0) + (t.ramp === 'N' ? 16 : t.ramp ? 32 : 0) + (t.path ? 64 : 0) + (t.tall ? 128 : 0) + (t.keep ? 256 : 0) + (t.off ? 512 : 0) + (t.snow ?? 0) * 1024 + (t.floor ? FLOORS.indexOf(t.floor) + 1 : 0) * 4096 + (t.ground === 'grass' ? 1 : wordOf(t.ground)) * 32768 + (t.piece ? wordOf(t.piece) : 0) * 1048576;
+  return t.h + (t.water ? 16 : 0) + (t.path ? 32 : 0) + (t.tall ? 64 : 0) + (t.keep ? 128 : 0) + (t.off ? 256 : 0) + (t.snow ?? 0) * 512 + (t.floor ? FLOORS.indexOf(t.floor) + 1 : 0) * 2048 + shapeOf(t) * 16384 + (t.ground === 'grass' ? 1 : wordOf(t.ground)) * 524288
+    + (t.piece || t.wall || t.steps ? (t.piece ? wordOf(t.piece) : 0) * PIECE + setNumber(t.wall) * WALL + setNumber(t.steps) * STAIRS : 0);
 }
 function tileOf(n: number): IsoTile {
-  const t: IsoTile = { h: n & 7, ground: words[(n >> 15) & 31] }, floor = (n >> 12) & 7, piece = Math.floor(n / 1048576);
-  if (n & 8) t.water = true;
-  if (n & 48) t.ramp = n & 16 ? 'N' : 'W';
-  if (n & 64) t.path = true;
-  if (n & 128) t.tall = true;
-  if (n & 256) t.keep = true;
-  if (n & 512) t.off = true;
-  if (n & 3072) t.snow = ((n >> 10) & 3) as SnowDepth;
+  const low = n % PIECE, t: IsoTile = { h: low & 15, ground: words[(low >> 19) & 31], ...shapeFrom((low >> 14) & 31) }, floor = (low >> 11) & 7, piece = Math.floor(n / PIECE) % 1024, wall = setNamed(Math.floor(n / WALL) % 512), steps = setNamed(Math.floor(n / STAIRS));
+  if (low & 16) t.water = true;
+  if (low & 32) t.path = true;
+  if (low & 64) t.tall = true;
+  if (low & 128) t.keep = true;
+  if (low & 256) t.off = true;
+  if (low & 1536) t.snow = ((low >> 9) & 3) as SnowDepth;
+  if (wall) t.wall = wall;
+  if (steps) t.steps = steps;
   if (floor) t.floor = FLOORS[floor - 1];
   if (piece) t.piece = words[piece] as Piece;
   return t;

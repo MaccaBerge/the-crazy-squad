@@ -1,6 +1,6 @@
 // The tilesets of the Painterly Twilight: cliff walls, grounds and stairs, each a picture and a description in a folder of its own
-// (docs/tilesets.md). Any wall goes under any ground, and every ground meets every other. All of them are laid out in one
-// sheet, below the first pictures of `twilight-pass`, so a level with many costs a frame no more than one with none.
+// (docs/tilesets.md). Any wall goes under any ground, and every ground meets every other. All of them lie in one sheet,
+// below the first pictures of `twilight-pass`, so a level with many costs a frame no more than one with none.
 // tilesetArt.ts paints that sheet. No Phaser.
 
 import { MATERIALS } from './materials';
@@ -21,8 +21,9 @@ export interface Tileset {
   like: number;
   /** A ground: px that hang over the edge of a cliff, drawn below the rest of its picture. 0 for none. */
   lip: number;
-  /** Where it begins in the sheet, in cells of 32 × 32. */
-  at: number;
+  /** Where it lies in the sheet, in px. */
+  x: number;
+  y: number;
 }
 
 /** What a picture has to measure up to. The same words for whoever draws it. */
@@ -42,7 +43,7 @@ export function readTileset(d: unknown, file: string): { set?: Tileset; faults: 
   if (c.kind === 'stairs' && (h !== 32 || w % 32 || w > 256)) no('Stairs are 32 × 32 px, or several of those side by side.');
   const like = ground ? MATERIALS.indexOf(c.like as never) : 0;
   if (like < 0) no(`"like" must be one of ${MATERIALS.join(', ')}.`);
-  return faults.length ? { faults } : { faults, set: { id: c.id as string, name: (c.name as string).trim(), kind: c.kind, size, file, top, middle, foot, single, like, lip, at: 0 } };
+  return faults.length ? { faults } : { faults, set: { id: c.id as string, name: (c.name as string).trim(), kind: c.kind, size, file, top, middle, foot, single, like, lip, x: 0, y: 0 } };
 }
 
 // ---------- what there is ----------
@@ -51,18 +52,22 @@ const SETS = new Map<string, Tileset>();
 /** Every ground by its number in `grid.soil`: the six of Phase 5I, then those of the tilesets. The numbers are only good while the game runs. */
 const grounds: string[] = [...MATERIALS];
 const alike: number[] = MATERIALS.map((_, i) => i);
-/** Cells of 32 × 32 in a row of the sheet, and those that were there first. */
-export const ROW = 32, FIRST = 32;
-let cells = FIRST;
-const cellsOf = ({ kind, size: [w, h], lip }: Tileset) => (kind === 'wall' ? (w * h) / 256 : kind === 'stairs' ? w / 32 : spotsOf({ size: [w, h], lip }) * 8 + (lip ? w / 16 : 0));
-/** How many tiles a ground has before it repeats itself. */
-export const spotsOf = ({ size: [w, h], lip }: Pick<Tileset, 'size' | 'lip'>) => (w / 32) * ((h - lip) / 8);
+/** How wide the sheet is, and how high the pictures are that were there first. */
+export const WIDE = 1024, FIRST = 32;
+const PIECE = 32; // px: a piece of wall as both sides of the land, and stairs
+/** Where the next one goes: side by side while there is room, then in a new row below the highest. */
+let left = 0, top = FIRST, under = FIRST;
+/** Room in the sheet. A ground has a rim of itself on two sides, so that no tile of it is cut in two, and its lip below that. */
+const roomFor = ({ kind, size: [w, h], lip }: Tileset): [number, number] => (kind === 'wall' ? [2 * w, 2 * h] : kind === 'stairs' ? [w, h] : [Math.max(w + 16, lip ? 2 * w : 0), h - lip + 8 + (lip ? PIECE : 0)]);
 
 /** Takes a tileset into use. */
 export function addTileset(set: Tileset) {
-  const had = SETS.get(set.id);
-  if (had && had.kind === set.kind && cellsOf(had) === cellsOf(set)) set.at = had.at;
-  else (set.at = cells), (cells += cellsOf(set));
+  const had = SETS.get(set.id), [w, h] = roomFor(set);
+  if (had && had.kind === set.kind && String(roomFor(had)) === String([w, h])) (set.x = had.x), (set.y = had.y);
+  else {
+    if (left + w > WIDE) (left = 0), (top = under);
+    (set.x = left), (set.y = top), (left += w), (under = Math.max(under, top + h));
+  }
   SETS.set(set.id, set);
   if (set.kind === 'ground') alike[groundNumber(set.id)] = set.like;
   return set;
@@ -70,8 +75,7 @@ export function addTileset(set: Tileset) {
 export const tilesets = (kind: SetKind): Tileset[] => [...SETS.values()].filter((s) => s.kind === kind);
 export const tileset = (id: string | undefined, kind: SetKind): Tileset | undefined => { const s = id === undefined ? undefined : SETS.get(id); return s?.kind === kind ? s : undefined; };
 /** How high the sheet is with all of them in it. */
-export const sheetHigh = () => 32 * Math.ceil(cells / ROW);
-export const cellAt = (cell: number) => ({ sx: (cell % ROW) * 32, sy: Math.floor(cell / ROW) * 32 });
+export const sheetHigh = () => under;
 
 /** The number of a ground. One this version has not got gets one too, so the level keeps it. */
 export function groundNumber(id: string): number {
@@ -81,7 +85,28 @@ export function groundNumber(id: string): number {
 export const groundId = (n: number) => grounds[n];
 /** The one of the first six that a ground is most like. */
 export const likeOf = (n: number) => alike[n];
-export const isGround = (id: unknown): id is string => typeof id === 'string' && ((MATERIALS as readonly string[]).includes(id) || SETS.get(id)?.kind === 'ground');
+/** How many grounds there are by now. */
+export const groundCount = () => grounds.length;
+export const isGround = (id: unknown): boolean => typeof id === 'string' && ((MATERIALS as readonly string[]).includes(id) || SETS.get(id)?.kind === 'ground');
+
+// A level file names the tilesets it uses once, and has a letter for each of them in its rows.
+const LETTERS = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz', ...Array.from({ length: 200 }, (_, i) => String.fromCharCode(0x100 + i))];
+/** The letter of a tileset. It joins the names when it isn't there yet. */
+export function letterOf(id: string, names: string[]): string { const n = names.indexOf(id); return LETTERS[n >= 0 ? n : names.push(id) - 1]; }
+export const namedBy = (letter: string, names: readonly string[]): string | undefined => names[LETTERS.indexOf(letter)];
+/** The names in a level file. One this version hasn't got stays, and is drawn as the first of its kind. */
+export function readNames(names: unknown): string[] {
+  if (names === undefined) return [];
+  if (!Array.isArray(names) || names.length > LETTERS.length || !names.every((n) => typeof n === 'string' && /^[a-z][a-z0-9-]{1,39}$/.test(n))) throw new Error('The tilesets of this level can\'t be read.');
+  return names;
+}
+/** A ground as one character: a digit for the first six. */
+export const soilMark = (n: number, names: string[]) => (n < MATERIALS.length ? String(n) : letterOf(grounds[n], names));
+export function soilFrom(c: string, names: readonly string[]): number | undefined {
+  if (c >= '0' && c <= '5') return +c;
+  const id = namedBy(c, names);
+  return id === undefined ? undefined : groundNumber(id);
+}
 
 const named = new Map<string, number>();
 /** A number for the name of a tileset, 0 for none. */
@@ -90,30 +115,29 @@ const ids: string[] = [];
 export const setNamed = (n: number): string | undefined => ids[n - 1];
 
 const mod = (a: number, b: number) => ((a % b) + b) % b;
+/** A place in the sheet. */
+export interface Place { sx: number; sy: number }
 /** Where a piece of wall is: `along` the wall in tiles, `down` steps from its top edge and `up` from its foot. */
-export function wallCell(s: Tileset, along: number, down: number, up: number): number {
-  const wide = s.size[0] / 16, rows = s.top + s.middle + s.foot, only = !down && !up;
-  const row = only && s.single ? rows : down < s.top ? down : up < s.foot ? rows - 1 - up : s.top + mod(down - s.top, s.middle);
-  return s.at + row * wide + mod(along, wide);
+export function wallAt(s: Tileset, along: number, down: number, up: number): Place {
+  const rows = s.top + s.middle + s.foot, row = !down && !up && s.single ? rows : down < s.top ? down : up < s.foot ? rows - 1 - up : s.top + ((down - s.top) % s.middle);
+  return { sx: s.x + mod(along, s.size[0] / 16) * PIECE, sy: s.y + row * PIECE };
 }
-export const stairsCell = (s: Tileset, v: number) => s.at + (v % (s.size[0] / 32));
+export const stairsAt = (s: Tileset, v: number): Place => ({ sx: s.x + (v % (s.size[0] / 32)) * PIECE, sy: s.y });
 /** What hangs over the edge along a wall. */
-export const lipCell = (s: Tileset, along: number) => s.at + spotsOf(s) * 8 + mod(along, s.size[0] / 16);
+export const lipAt = (s: Tileset, along: number): Place => ({ sx: s.x + mod(along, s.size[0] / 16) * PIECE, sy: s.y + s.size[1] - s.lip + 8 });
+/** What a ground has on this tile. It is one picture that runs on over the level. */
+export const groundAt = (s: Tileset, x: number, y: number): Place => ({ sx: s.x + 16 * mod(x - y, s.size[0] / 16), sy: s.y + 8 * mod(x + y, (s.size[1] - s.lip) / 8) });
 
-/** Which of its tiles a ground has here. It is one picture that runs on over the level. */
-export function spotAt(s: Tileset, x: number, y: number): number { const wide = s.size[0] / 32, u = mod(x - y, 2 * wide), v = mod(x + y, (s.size[1] - s.lip) / 8); return v * wide + (u >> 1); }
-/** Where a ground lies on some corners of a tile: 1 north, 2 east, 4 south, 8 west. */
-export const groundCell = (s: Tileset, spot: number, mask: number) => { const n = spot * 16 + mask, { sx, sy } = cellAt(s.at + (n >> 1)); return { sx, sy: sy + 16 * (n & 1) }; };
-
-export interface Layer { sx: number; sy: number }
+/** `mask`: the corners it lies on. 1 north, 2 east, 4 south, 8 west. The shader frays its edge between them (glsl.ts). */
+export interface Layer extends Place { mask: number }
 /** The four corners as the first six grounds have them, and what lies over that, from the lowest. */
 export function layersAt(corners: readonly number[], x: number, y: number): { base: readonly number[]; over: Layer[] } {
   if (corners.every((c) => c < MATERIALS.length)) return { base: corners, over: [] };
-  const over: Layer[] = [], first = corners.filter((c) => c < MATERIALS.length);
+  const over: Layer[] = [], first = corners.some((c) => c < MATERIALS.length);
   for (const n of [...new Set(corners)].sort((a, b) => a - b)) {
     const s = n < MATERIALS.length ? undefined : tileset(grounds[n], 'ground');
     // The lowest of them lies under all the others, so nothing shines through between two that meet.
-    if (s) over.push(groundCell(s, spotAt(s, x, y), !first.length && !over.length ? 15 : corners.reduce((m, c, i) => m | (c === n ? 1 << i : 0), 0)));
+    if (s) over.push({ ...groundAt(s, x, y), mask: !first && !over.length ? 15 : corners.reduce((m, c, i) => m | (c === n ? 1 << i : 0), 0) });
   }
   // Under a new ground lies what is beside it, so that its edge is the only one there.
   return { base: corners.map((c, i) => (c < MATERIALS.length ? c : [corners[(i + 1) % 4], corners[(i + 3) % 4], corners[(i + 2) % 4]].find((o) => o < MATERIALS.length) ?? alike[c])), over };
@@ -123,6 +147,3 @@ export function layersAt(corners: readonly number[], x: number, y: number): { ba
 
 const shipped = (files: Record<string, unknown>) => { for (const [path, d] of Object.entries(files)) { const { set, faults } = readTileset(d, path.replace(/^\/public\//, '').replace(/\.json$/, '.png')); if (set) addTileset(set); else console.warn(`Tileset ${path}: ${faults.join(' ')}`); } };
 shipped(import.meta.glob('/public/assets/iso/tilesets/*/*.json', { eager: true, import: 'default' }));
-/** Plain ones to measure by, for trying the editor without finished art. Never in the lists of whoever builds. */
-export const usePractice = () => shipped(import.meta.glob('/public/art-kit/tilesets/*/*.json', { eager: true, import: 'default' }));
-if (globalThis.location && new URLSearchParams(location.search).get('tilesets') === 'practice') usePractice();

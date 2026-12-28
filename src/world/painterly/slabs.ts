@@ -8,7 +8,7 @@ import { bridgeRunsNorth, fallsAt, findFalls, type Fall } from '../tileLook';
 import { groundCut, PASS, variation } from './pack';
 import { ledgeMark, MARK } from './ledges';
 import { cornersAt } from './soil';
-import { cellAt, groundId, layersAt, lipCell, stairsCell, tileset, wallCell } from './tilesets';
+import { groundId, layersAt, lipAt, stairsAt, tileset, wallAt } from './tilesets';
 import { waterAt, waterWay } from './river';
 
 export type LandSheet = 'terrain-0' | 'terrain-1' | 'twilight-pass' | 'water';
@@ -37,8 +37,10 @@ export interface Slab {
   bend?: Corners;
   /** Only this much of the picture shows, as rows of it at the same corners: a cliff beside a slope. */
   cut?: Corners;
+  /** Ground out of a tileset: the corners of the tile it lies on (tilesets.ts). Its picture is no diamond, so the slab is one. */
+  mask?: number;
   steps?: number; // it moves: so many pictures, side by side in the sheet
-  phase?: number; // of ground out of a tileset it is 1: puddles lie there as on all ground
+  phase?: number;
   depth: number; // sortKey, or FLAT
   tile: number; // which tile it belongs to; a cracked wall or a false cliff on it has that number plus the tiles of the grid
 }
@@ -101,17 +103,17 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
           if (a <= c && b <= d) continue;
           if (a < 1 || b < 1 || c > 0 || d > 0) { const l = east ? S / 2 : S / 4, r = east ? S / 4 : S / 2; cut = [l + STEP * (1 - a) - 0.7, r + STEP * (1 - b) - 0.7, l + STEP * (1 - c) + 0.7, r + STEP * (1 - d) + 0.7]; }
         }
-        const high = on === tile ? most : up, c = wall && cellAt(wallCell(wall, east ? -y : x, high - 1 - k, k - Math.min(k, n?.h ?? 0)));
+        const high = on === tile ? most : up, c = wall && wallAt(wall, east ? -y : x, high - 1 - k, k - Math.min(k, n?.h ?? 0));
         pass(PASS.face, to, { ...side, sx: (c ? c.sx : PASS.face * S) + (east ? S / 2 : 0), ...(c ? { sy: c.sy } : {}), ...(cut ? { cut } : {}) });
         const hangs = !slope && k === high - 1 && g.soil ? lip((y + 1) * (g.w + 1) + x + (east ? 1 : 0), (east ? y : y + 1) * (g.w + 1) + x + 1) : undefined;
-        if (hangs) { const c = cellAt(lipCell(hangs, east ? -y : x)); pass(PASS.face, to, { ...side, sx: c.sx + (east ? S / 2 : 0), sy: c.sy, ...(cut ? { cut } : {}) }); }
+        if (hangs) { const c = lipAt(hangs, east ? -y : x); pass(PASS.face, to, { ...side, sx: c.sx + (east ? S / 2 : 0), sy: c.sy, ...(cut ? { cut } : {}) }); }
       }
     };
     /** The ground of the tile: a finished picture for the first grounds, and over it what tilesets lay there. */
     const lay = (rest: Omit<Slab, 'sheet' | 'sx' | 'sy' | 'w' | 'h' | 'x'>) => {
       const { base, over } = layersAt(cornersAt(g, x, y), x, y), c = groundCut(base[0], base[1], base[2], base[3], variation(x, y));
       out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, ...rest });
-      for (const o of over) out.push({ sheet: 'twilight-pass', ...o, w: S, h: S / 2, x: p.x - TILE, ...rest, phase: 1 });
+      for (const o of over) out.push({ sheet: 'twilight-pass', ...o, w: S, h: S / 2, x: p.x - TILE, ...rest });
     };
     for (let k = 0; k < t.h - (t.ramp ? 0 : 1); k++) faces(k);
     if (slope) {
@@ -124,7 +126,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     if (t.ramp) {
       const set = t.steps === undefined ? undefined : tileset(t.steps, 'stairs');
       const north = t.ramp === 'N';
-      pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { ...(set ? cellAt(stairsCell(set, variation(x, y))) : {}), flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
+      pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { ...(set ? stairsAt(set, variation(x, y)) : {}), flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
       continue;
     }
     const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h) };

@@ -6,7 +6,7 @@ import { tileAt, type IsoGrid } from '../world/iso';
 import { materialOf } from '../world/painterly/soil';
 import type { Sfx } from './sound';
 
-/** By the digit in the level file (painterly/materials.ts). */
+/** For each of the first six grounds, which every other one is like. By the digit in the level file (painterly/materials.ts). */
 const SOIL: Sfx[] = ['step-grass', 'step-leaves', 'step-earth', 'step-earth', 'step-stone', 'step-wet'];
 const GROUND: Record<string, Sfx> = { bridge: 'step-wood', floor: 'step-wood', stairs: 'step-stone', rock: 'step-stone', path: 'step-earth', sand: 'step-earth' };
 

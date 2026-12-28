@@ -119,6 +119,12 @@ export function climbed(t: IsoTile, fx: number, fy: number): number {
   return t.slope === 'low' ? up / 2 : t.slope === 'high' ? (1 + up) / 2 : up;
 }
 
+/** Whether stairs or a slope end at land that is as high as they are there, or at more of the same. `way`: 1 at the top, -1 at the foot. */
+export function leads(g: IsoGrid, x: number, y: number, way: 1 | -1): boolean {
+  const t = tileAt(g, x, y)!, side = way > 0 ? t.ramp! : OPPOSITE[t.ramp!], n = tileAt(g, x + SIDES[side].x, y + SIDES[side].y), h = n && edgeHeight(n.gate ? { ...n, gate: false } : n, OPPOSITE[side]);
+  return h !== undefined && h === edgeHeight(t, side);
+}
+
 /** Can a character walk from one tile straight into the next one? Only where the shared edge is at the same height: stairs side by side are one wide flight. */
 export function passable(g: IsoGrid, ax: number, ay: number, bx: number, by: number): boolean {
   const a = tileAt(g, ax, ay), b = tileAt(g, bx, by);

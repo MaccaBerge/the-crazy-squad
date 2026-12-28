@@ -26,7 +26,7 @@ const ALL = ['brush', 'box', 'shape', 'fill'] as const, AREA = ['brush', 'box', 
 export function brushOf(o: Options, l: Pick<Level, 'room' | 'look'>): { brush: Brush; ways: readonly How[] } | undefined {
   switch (o.mode) {
     case 'ground': case 'snow': return { brush: o.brush, ways: l.room ? AREA : ALL };
-    case 'height': return { brush: o.brush, ways: o.pull ? ONLY : AREA };
+    case 'height': return { brush: o.brush, ways: o.pull === true ? ONLY : o.pull ? ALL : AREA };
     case 'trail': return { brush: o.trail.brush, ways: ONLY };
     case 'plants': return l.look === 'painterly' ? { brush: o.nature.brush, ways: ALL } : o.plants.show === 'plant' ? { brush: o.plants.brush, ways: ALL } : undefined;
     case 'random': return o.land.where === 'area' && o.land.chosen === undefined ? { brush: o.land.brush, ways: AREA } : undefined;

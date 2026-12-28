@@ -1,7 +1,7 @@
 // What the tools do to a level. Pure functions on the data, so every rule is tested without a screen (edit.test.ts).
 
 import { limitedTiles } from '../world/limits';
-import { HOLE, isHole, tileAt, type IsoGrid, type IsoTile } from '../world/iso';
+import { edgeHeight, HOLE, isHole, leads, opposite, sideOf, tileAt, type IsoGrid, type IsoTile } from '../world/iso';
 import { CABIN, footprint, isPlant, isWide, MAX_HEIGHT, makeTile, type Level, type Thing, type ThingKind } from '../world/levelFile';
 import { writePlant } from '../world/plants';
 import { isTree } from '../world/valleyNature';
@@ -11,9 +11,10 @@ import { TILE } from '../world/constants';
 import { footOf, solidOn } from '../world/way';
 import { isSound } from '../world/levelSound';
 import { isAir } from '../world/painterly/air';
-import { flora, floats, isDetail, isFlora, isMaterial, type FloraId, type Material } from '../world/painterly/pack';
+import { flora, floats, isDetail, isFlora, type FloraId, type Material } from '../world/painterly/pack';
 import { placed } from '../world/painterly/place';
 import { layAt } from '../world/painterly/soil';
+import { isGround } from '../world/painterly/tilesets';
 import { FLOOR, furnitureBack, hangs, hasFloor, isSolid, layerOf, NOTHING, tidyRoom, turned } from '../world/rooms';
 import { disguise, isBlock, type Disguise } from '../world/secrets';
 import { dress, twin } from '../world/story';
@@ -22,12 +23,12 @@ import { isFloor, layFloor, type Floor } from '../world/twilight';
 import { pieceNow, tileTop, type Piece } from '../world/tileLook';
 
 export type Cell = { x: number; y: number };
-export type Ground = 'grass' | 'path' | 'water' | 'tall' | Floor | Material;
+export type Ground = 'grass' | 'path' | 'water' | 'tall' | Floor | Material | (string & {}); // or a ground out of a tileset, by its name
 /** Painted on tile corners when edges are automatic, so it runs on across tile edges. */
-export const onCorners = (g: Ground) => g === 'path' || isFloor(g) || isMaterial(g);
+export const onCorners = (g: Ground) => g === 'path' || isFloor(g) || isGround(g);
 /** Automatic edges, or the piece to put down by hand (0–15, see `handPiece`). */
 export type Edges = 'auto' | number;
-export type Placeable = ThingKind | 'stairs' | 'bridge';
+export type Placeable = ThingKind | Climb | 'bridge';
 
 const AROUND = [-1, 0, 1].flatMap((y) => [-1, 0, 1].map((x) => [x, y]));
 const wet = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y); return !t || !!t.water || t.ground === 'bridge'; };
@@ -85,18 +86,19 @@ export function handPiece(ground: Ground, pick: number): Piece {
 }
 
 /** What stays on a tile when the terrain under it changes: dirt on its corner, and snow. */
-const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}) });
+const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}), ...(t.wall ? { wall: t.wall } : {}) });
 
-/** Stairs that no longer lead up one step turn back into the ground they stood on. `cells`: where something changed, or everywhere. */
+const plainGround = (t: IsoTile) => ({ ...makeTile(t.h, '.')!, ...lying(t) });
+/** Stairs and slopes that no longer lead up turn back into the ground they stood on, and so do those that led to them. `cells`: where something changed, or everywhere. */
 export function tidyStairs(g: IsoGrid, cells?: Iterable<Cell>) {
   const look = (x: number, y: number) => {
-    const i = y * g.w + x, t = tileAt(g, x, y);
-    if (!t?.ramp) return;
-    const up = t.ramp === 'N' ? tileAt(g, x, y - 1) : tileAt(g, x - 1, y);
-    if (!up || up.h !== t.h + 1 || up.water || up.ramp) g.tiles[i] = { ...makeTile(t.h, '.')!, ...lying(t) };
+    const t = tileAt(g, x, y);
+    if (!t?.ramp || (leads(g, x, y, 1) && (t.slope !== 'high' || leads(g, x, y, -1)))) return;
+    g.tiles[y * g.w + x] = plainGround(t);
+    round(x, y);
   };
-  // Stairs climb towards the tile above or to the left of them, so only those just below or to the right go by a change.
-  if (cells) for (const { x, y } of cells) look(x, y), look(x + 1, y), look(x, y + 1);
+  const round = (x: number, y: number) => { for (const [dx, dy] of BESIDE) look(x + dx, y + dy); };
+  if (cells) for (const { x, y } of cells) look(x, y), round(x, y);
   else for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w; x++) look(x, y);
 }
 
@@ -148,7 +150,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges, bes
     const on = near.at(x, y).filter((o) => !isAir(o.kind) && !isSound(o.kind) && (o.kind === 'crossing' || floats(o.kind)) !== (ground === 'water') && footprint(o).some(([a, b]) => a === x && b === y));
     if (on.some((o) => o.kind === 'start' || o.kind === 'cabin')) continue;
     if (on.length) on.forEach((o) => { gone.add(o), near.delete(o); });
-    g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow && ground !== 'water' ? { snow: t.snow } : {}) };
+    g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow && ground !== 'water' ? { snow: t.snow } : {}), ...(t.wall ? { wall: t.wall } : {}) };
     if (byHand) g.tiles[i].piece = handPiece(ground, edges);
     else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path, delete n.floor; } // what lies on all its corners
   }
@@ -157,12 +159,16 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges, bes
 }
 
 /** Lays a material of the Painterly Twilight on tile corners. `dry`: tiles that turn from water into land. */
-export function paintSoil(l: Level, corners: Cell[], m: Material, dry: Cell[] = [], beside?: readonly Thing[]) {
+export function paintSoil(l: Level, corners: Cell[], m: string, dry: Cell[] = [], beside?: readonly Thing[]) {
   for (const c of corners) layAt(l.grid, c.x, c.y, m);
   const wetTiles = dry.filter((c) => tileAt(l.grid, c.x, c.y)?.water);
   if (!wetTiles.length) return;
   paint(l, wetTiles, 'grass', 'auto', beside);
   for (const { x, y } of wetTiles) for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) layAt(l.grid, x + dx, y + dy, m);
+}
+/** Gives the sides of the land here another cliff out of a tileset, or the first one again. */
+export function paintWall(g: IsoGrid, cells: readonly Cell[], wall: string | undefined) {
+  for (const c of cells) { const t = tileAt(g, c.x, c.y)!; if (isHole(t)) continue; if (wall) t.wall = wall; else delete t.wall; }
 }
 /** Lays water. `banks`: the ground beside it gets wet. */
 export function paintRiver(l: Level, cells: Cell[], banks: boolean, beside?: readonly Thing[]) {
@@ -180,14 +186,31 @@ export function setHeights(l: Level, cells: Cell[], height: (i: number) => numbe
   tidyStairs(l.grid, cells);
 }
 
-/** Which way stairs on this tile would climb: towards a neighbour exactly one step higher. */
-export function stairsAt(g: IsoGrid, x: number, y: number): 'N' | 'W' | undefined {
-  const t = tileAt(g, x, y);
-  if (!t || isHole(t) || wet(g, x, y)) return;
-  const next = (dx: number, dy: number, h: number) => { const n = tileAt(g, x + dx, y + dy); return !!n && n.h === h && !n.ramp && !n.water && !isHole(n); };
-  const north = next(0, -1, t.h + 1), west = next(-1, 0, t.h + 1);
-  if (north && (next(0, 1, t.h) || !west)) return 'N';
-  return west ? 'W' : undefined;
+/** What leads from one height to another. */
+export type Climb = 'stairs' | 'slope' | 'gentle';
+/** What a tile that leads up is. */
+export const climbOf = (t: IsoTile): Climb => (!t.slope ? 'stairs' : t.slope === 'steep' ? 'slope' : 'gentle');
+export const CLIMBS = ['stairs', 'slope', 'gentle'] as const;
+export const isClimb = (k: string): k is Climb => k === 'stairs' || k === 'slope' || k === 'gentle';
+/**
+ * What stairs or a slope would be here, at the foot of a cliff: every tile of them, from the top. They come down to where this tile
+ * is, however high the cliff, so the land is built up under them. `other`: the next way they can go here.
+ */
+export function climbAt(g: IsoGrid, kind: Climb, x: number, y: number, other = false): { x: number; y: number; tile: IsoTile }[] | undefined {
+  const t = tileAt(g, x, y), free = (n: IsoTile | undefined) => !!n && n.h === t!.h && !n.ramp && !n.water && n.ground !== 'bridge' && !isHole(n);
+  if (!t || !free(t)) return;
+  const all = (kind === 'gentle' ? (['N', 'W', 'S', 'E'] as const) : (['N', 'W'] as const)).flatMap((ramp) => {
+    const d = sideOf(ramp), head = tileAt(g, x + d.x, y + d.y), top = head && edgeHeight(head, opposite(ramp)), rise = (top ?? 0) - t.h;
+    if (rise < 1 || rise % 1) return [];
+    const tiles = Array.from({ length: kind === 'gentle' ? 2 * rise : rise }, (_, i) => {
+      const at = { x: x - d.x * i, y: y - d.y * i }, was = tileAt(g, at.x, at.y), h = top! - 1 - (kind === 'gentle' ? i >> 1 : i);
+      return free(was) ? [{ ...at, tile: { ...(kind === 'stairs' ? makeTile(h, ramp)! : { h, ground: 'grass', ramp, slope: kind === 'slope' ? 'steep' : i % 2 ? 'low' : 'high' } as IsoTile), ...lying(was!) } }] : [];
+    }).flat();
+    if (tiles.length < rise * (kind === 'gentle' ? 2 : 1)) return [];
+    const end = tileAt(g, x - d.x * tiles.length, y - d.y * tiles.length);
+    return [{ tiles, on: !!end && edgeHeight(end, ramp) === t.h }];
+  }).sort((a, b) => +b.on - +a.on); // one with land at its foot before one without
+  return all[other && all.length > 1 ? 1 : 0]?.tiles;
 }
 
 /** Lays floor inside a building, or takes it up with what stands on it. The doormat keeps its tile. */
@@ -211,7 +234,7 @@ function blockedInside(l: Level, thing: Thing, moving?: Thing): string | undefin
   if (l.things.some((o) => clash(o) && footprint(o).some(([a, b]) => cells.some(([x, y]) => a === x && b === y)))) return 'Something is already here';
 }
 /** What has two sides to choose between, by Flip or Turn. */
-export const canFlip = (k: string) => isPlant(k) || k === 'gate' || furnitureBack(k) || (isFlora(k) && flora(k).card?.mirror !== false);
+export const canFlip = (k: string) => isClimb(k) || isPlant(k) || k === 'gate' || furnitureBack(k) || (isFlora(k) && flora(k).card?.mirror !== false);
 /**
  * Which way a thing faces here: furniture turns its back to the wall beside it. In a corner or out on the floor it stays as it was.
  * `flipped`: the builder wants the other way, which furniture only gets where it fits.
@@ -256,10 +279,14 @@ export function blocked(l: Level, kind: Placeable, x: number, y: number, moving?
   const g = l.grid, t = tileAt(g, x, y);
   if (!t) return 'Outside the level';
   const flip = facing(l, kind, x, y, moving?.flip, flipped);
-  if (l.room) return kind === 'stairs' || kind === 'bridge' ? 'Not inside a building' : blockedInside(l, { kind, x, y, flip }, moving);
+  if (l.room) return isClimb(kind) || kind === 'bridge' ? 'Not inside a building' : blockedInside(l, { kind, x, y, flip }, moving);
   const near = about(l.things, x, y), taken = () => near.some((o) => !isThin(o.kind) && !isDetail(o.kind) && footprint(o).some(([a, b]) => a === x && b === y)) ? 'Something is already here' : undefined;
   if (kind === 'bridge') return t.water ? taken() : 'Bridges go on water';
-  if (kind === 'stairs') return stairsAt(g, x, y) && !t.ramp && !taken() ? undefined : 'Stairs go at the foot of a one-step cliff';
+  if (isClimb(kind)) {
+    const all = climbAt(g, kind, x, y, flipped);
+    if (!all) return `${kind === 'stairs' ? 'Stairs go' : 'A slope goes'} at the foot of a cliff${kind === 'gentle' ? ', with two tiles for each step' : ''}`;
+    return all.some((c) => about(l.things, c.x, c.y).some((o) => !isThin(o.kind) && !isDetail(o.kind) && footprint(o).some(([a, b]) => a === c.x && b === c.y))) ? 'Something is already here' : undefined;
+  }
   const thing: Thing = { kind, x, y, ...(flip ? { flip } : {}) }, afloat = floats(kind);
   stand(thing, off);
   if (kind === 'crossing' && !t.water) return 'Ice paths go on water';
@@ -296,12 +323,15 @@ function makeRoom(l: Level, t: Thing) {
   if (gone.size) l.things = without(l.things, gone);
 }
 
-/** Puts something in the level, `off` the middle of its tile if it can be. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */
-export function place(l: Level, kind: Placeable, x: number, y: number, off = { x: 0, y: 0 }, flipped = false): Thing | true | undefined {
+/** Puts something in the level, `off` the middle of its tile if it can be. `steps`: the tileset of the stairs. Returns the thing, true for terrain (stairs, a bridge), or undefined if it can't go there. */
+export function place(l: Level, kind: Placeable, x: number, y: number, off = { x: 0, y: 0 }, flipped = false, steps?: string): Thing | true | undefined {
   const old = ONLY_ONE.includes(kind) ? l.things.find((t) => t.kind === kind) : undefined;
   if (blocked(l, kind, x, y, old, off, flipped)) return;
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
-  if (kind === 'stairs') return (l.grid.tiles[i] = { ...makeTile(t.h, stairsAt(l.grid, x, y)!)!, ...lying(t) }), true;
+  if (isClimb(kind)) {
+    for (const c of climbAt(l.grid, kind, x, y, flipped)!) l.grid.tiles[c.y * l.grid.w + c.x] = { ...c.tile, ...(steps && kind === 'stairs' ? { steps } : {}) };
+    return true;
+  }
   if (kind === 'bridge') return (l.grid.tiles[i] = makeTile(t.h, '=')!), true;
   if (old) l.things.splice(l.things.indexOf(old), 1);
   const thing = dress(l.things, { kind, x, y, ...(facing(l, kind, x, y, old?.flip, flipped) ? { flip: true } : {}) });
@@ -352,7 +382,8 @@ export function remove(l: Level, thing: Thing) {
 export function clearBuilt(l: Level, x: number, y: number): boolean {
   const i = y * l.grid.w + x, t = l.grid.tiles[i];
   if (!t?.ramp && t?.ground !== 'bridge') return false;
-  l.grid.tiles[i] = t.ramp ? { ...makeTile(t.h, '.')!, ...lying(t) } : { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}) };
+  l.grid.tiles[i] = t.ramp ? plainGround(t) : { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}) };
+  tidyStairs(l.grid, [{ x, y }]);
   return true;
 }
 

@@ -49,6 +49,7 @@ import { layerAt, layOut, leanOf, loopStep, paintPoses, poseCut, POSE_PAD, POSE_
 import { GUST, gustLines } from './painterly/gusts';
 import { airAt } from './painterly/sky';
 import { FLAT } from './painterly/slabs';
+import { withTilesets } from './painterly/tilesetArt';
 import { Stage, type Moment, type PoolOfLight, type Quad, type View } from './painterly/stage';
 
 const FADED = 0.4; // what hides the active character goes this see-through
@@ -216,7 +217,7 @@ export class PainterlyView {
     const canvas = (w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), paint(c.getContext('2d')!); return c; };
     const art = (id: FloraId) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; };
     this.outside(() => {
-      this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': picture('twilight-pass'), water: picture('water') });
+      this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': withTilesets(picture('twilight-pass'), (s) => (this.scene.textures.exists('painterly:set:' + s.id) ? picture('set:' + s.id) : undefined)), water: picture('water') });
       const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, art));
       this.poses = this.stage.texture(poses);
       if (!this.spots.size) for (const a of this.inUse) if (shedOf(a)) this.spots.set(a.id, spotsOn(a, poses));

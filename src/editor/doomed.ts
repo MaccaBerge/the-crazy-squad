@@ -8,6 +8,7 @@ import { tilesIn, type Rect } from '../world/near';
 import { drawArea } from './areaLine';
 import { isGoing, type Marked } from './areas';
 import type { Cell } from './edit';
+import { takesBuilt } from './eraser';
 import { builtOn, isThere, wants, type Eraser } from './eraser';
 import { mix, sideAt, type Corner, type Overlay } from './kept';
 import { drawItems, type Item } from './picture';
@@ -30,7 +31,7 @@ export class Doomed implements Overlay {
   }
 
   private cells(part: Rect): Cell[] {
-    const { l, e, marked, safe } = this, { grid: g } = l, out: Cell[] = [], built = wants(e, 'stairs') || wants(e, 'bridge');
+    const { l, e, marked, safe } = this, { grid: g } = l, out: Cell[] = [], built = takesBuilt(e);
     if (e.ground || built) tilesIn(g, part, (x, y) => {
       const k = y * g.w + x;
       if (!marked.tile(k) || (e.ground ? safe.has(k) || !isThere(l, { x, y }) : !(builtOn(l, x, y) && wants(e, builtOn(l, x, y)!)))) return;

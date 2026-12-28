@@ -5,6 +5,7 @@
 import { finish } from '../slices';
 import { packPlants, packRows, unpackPlants, unpackRows, type PlantRows } from './compact';
 import type { IsoGrid } from './iso';
+import { soilFrom, soilMark } from './painterly/tilesets';
 import type { Thing, ThingFile } from './levelFile';
 
 export interface TrailLook {
@@ -29,7 +30,7 @@ export interface Trail {
 /** All in one box, from x, y: a row of the way (# trail, o hidden, @ both), of the land and of the ground. A dot is nothing. */
 export interface TrailFile extends TrailLook { id: number; x: number; y: number; way: string[]; tiles?: string[]; soil?: string[]; gone?: PlantRows; rest?: ThingFile[] }
 
-export function writeTrails(all: readonly Trail[] | undefined, { w }: IsoGrid, write: (t: Thing) => ThingFile): TrailFile[] | undefined {
+export function writeTrails(all: readonly Trail[] | undefined, { w }: IsoGrid, write: (t: Thing) => ThingFile, names: string[]): TrailFile[] | undefined {
   if (!all?.length) return;
   return all.map(({ id, look, line, gaps, tiles, soil, gone }) => {
     const at = (k: number, row = w) => [k % row, Math.floor(k / row)], spots = [...[...line, ...gaps, ...tiles.map(([k]) => k)].map((k) => at(k)), ...soil.map(([k]) => at(k, w + 1)), ...gone.map((t) => [t.x, t.y])];
@@ -39,13 +40,13 @@ export function writeTrails(all: readonly Trail[] | undefined, { w }: IsoGrid, w
     const on = new Set(line), hidden = gaps.map((k) => [k, on.has(k) ? '@' : 'o'] as const), { plants, rest } = finish(packPlants(gone.map((t) => ({ ...t, x: t.x - x0, y: t.y - y0 })), y1 - y0 + 1));
     return {
       id, ...look, x: x0, y: y0, way: rows([...line.map((k) => [k, '#'] as const), ...hidden]),
-      ...(tiles.length ? { tiles: rows(tiles.map(([k, c]) => [k, c === '.' ? ',' : c] as const)) } : {}), ...(soil.length ? { soil: rows(soil, w + 1) } : {}),
+      ...(tiles.length ? { tiles: rows(tiles.map(([k, c]) => [k, c === '.' ? ',' : c] as const)) } : {}), ...(soil.length ? { soil: rows(soil.map(([k, n]) => [k, soilMark(n, names)] as const), w + 1) } : {}),
       ...(plants.sets.length ? { gone: plants } : {}), ...(rest.length ? { rest: rest.map((t) => write({ ...t, x: t.x + x0, y: t.y + y0 })) } : {}),
     };
   });
 }
 /** One that can't be read is left out: the level is all there without it. */
-export function readTrails(all: unknown, { w, h }: IsoGrid, read: (t: ThingFile) => Thing): Trail[] | undefined {
+export function readTrails(all: unknown, { w, h }: IsoGrid, read: (t: ThingFile) => Thing, names: readonly string[]): Trail[] | undefined {
   if (!Array.isArray(all)) return;
   const out = (all as TrailFile[]).flatMap((f): Trail[] => {
     try {
@@ -56,7 +57,7 @@ export function readTrails(all: unknown, { w, h }: IsoGrid, read: (t: ThingFile)
       const each = (rows: string[] | undefined, row: number, visit: (k: number, c: string) => void) => rows?.forEach((r, j) => { for (let i = 0; i < Math.min(r.length, wide); i++) if (r[i] !== '.' && f.x + i < row && j < way.length) visit((f.y + j) * row + f.x + i, r[i]); });
       each(way, w, (k, c) => { if (k >= w * h) return; if (c !== 'o') line.push(k); if (c !== '#') gaps.push(k); });
       each(unpackRows(f.tiles), w, (k, c) => { if (k < w * h && /[0-7a-h~,]/.test(c)) tiles.push([k, c === ',' ? '.' : c]); });
-      each(unpackRows(f.soil), w + 1, (k, c) => { if (/[0-5]/.test(c)) soil.push([k, +c]); });
+      each(unpackRows(f.soil), w + 1, (k, c) => { const n = soilFrom(c, names); if (n !== undefined) soil.push([k, n]); });
       const gone = [...unpackPlants(f.gone, wide, way.length).map((t) => ({ ...t, x: t.x + f.x, y: t.y + f.y })), ...(Array.isArray(f.rest) ? f.rest.map(read) : [])].filter((t) => whole(t.x, 0, w - 1) && whole(t.y, 0, h - 1));
       return line.length + gaps.length ? [{ id: f.id, look, line, gaps, tiles, soil, gone }] : [];
     } catch { return []; }

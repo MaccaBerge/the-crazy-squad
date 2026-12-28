@@ -2,7 +2,7 @@
 // gigantic level costs a frame no more than a small one. stage.ts draws them. No Phaser.
 
 import { TILE } from '../constants';
-import { isHole, shapeOf, STEP, type IsoGrid } from '../iso';
+import { isHole, shapeOf, STEP, type IsoGrid, type IsoTile } from '../iso';
 import { bridgeRunsNorth, findFalls } from '../tileLook';
 import { basinsOf, inPuddle, type Basins } from './puddles';
 import { landHigh, slopeHigh } from './ledges';
@@ -77,6 +77,11 @@ export class Land {
   }
 }
 
+/** What a tile is drawn from, in one number, but for which way a bridge runs. */
+export const tileNumber = (t: IsoTile) => t.h + (t.water ? 16 : 0) + (isHole(t) ? 32 : t.ground === 'bridge' ? 64 : 0) + 128 * shapeOf(t) + (t.wall || t.steps ? 4096 * (setNumber(t.wall) + 97 * setNumber(t.steps)) : 0);
+/** The same for the ground on its corners. `c`: the first of them, `row`: corners in a row. */
+export const soilNumber = (s: readonly number[], c: number, row: number) => s[c] + 97 * (s[c + 1] + 97 * (s[c + row] + 97 * s[c + row + 1]));
+
 /** A tile's picture goes by the tiles round it too: how far a river runs, and the shade of a ledge (river.ts, ledges.ts). */
 const BLOCK = 8, RING = 2; // tiles along a side of what gets a number, and how many of those round a square count: 16 tiles, and none needs more than 10
 /** The land of a level that is being changed: which squares are other than before shows in the level itself. */
@@ -111,8 +116,8 @@ export class LiveLand extends Land {
     for (let y = by * BLOCK; y < Math.min(g.h, (by + 1) * BLOCK); y++) for (let x = bx * BLOCK; x < Math.min(g.w, (bx + 1) * BLOCK); x++) {
       const t = g.tiles[y * g.w + x], c = y * (g.w + 1) + x;
       if (t.ground === 'bridge') this.bridges.add(k);
-      n = Math.imul(n ^ (t.h + (t.water ? 8 : 0) + (t.ground === 'bridge' ? (bridgeRunsNorth(g, x, y) ? 16 : 32) : isHole(t) ? 48 : 0) + 64 * shapeOf(t) + 2048 * (setNumber(t.wall) + 37 * setNumber(t.steps))), 16777619);
-      if (s) n = Math.imul(n ^ (s[c] + 97 * (s[c + 1] + 97 * (s[c + g.w + 1] + 97 * s[c + g.w + 2]))), 16777619);
+      n = Math.imul(n ^ (tileNumber(t) + (t.ground === 'bridge' && bridgeRunsNorth(g, x, y) ? 32 : 0)), 16777619);
+      if (s) n = Math.imul(n ^ soilNumber(s, c, g.w + 1), 16777619);
       n ^= n >>> 15;
     }
     return (own[k] = n || 1);

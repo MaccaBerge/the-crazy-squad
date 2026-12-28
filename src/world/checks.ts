@@ -4,7 +4,7 @@
 import { IsoNavigation } from '../ai/isoNavigation';
 import type { Vec } from '../movement';
 import { TILE } from './constants';
-import { isHole, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
+import { isHole, leads, surfaceZ, tileAt, type IsoGrid, type Trunk } from './iso';
 import { isDog, walls, type Level, type Thing } from './levelFile';
 import { isLight, lampNumbers } from './lighting';
 import { isAir } from './painterly/air';
@@ -38,9 +38,8 @@ export function brokenBridges(g: IsoGrid): Spot[] {
 export function brokenStairs(g: IsoGrid): Spot[] {
   return g.tiles.flatMap((t, i) => {
     if (!t.ramp) return [];
-    const x = i % g.w, y = Math.floor(i / g.w), [dx, dy] = t.ramp === 'N' ? [0, -1] : [-1, 0], up = tileAt(g, x + dx, y + dy), down = tileAt(g, x - dx, y - dy);
-    const head = up && !up.water && !isHole(up) && (up.ramp ? up.ramp === t.ramp && up.h === t.h + 1 : up.h === t.h + 1), foot = down && !down.water && !isHole(down) && (down.ramp ? down.ramp === t.ramp && down.h === t.h - 1 : down.h === t.h);
-    return head && foot ? [] : [{ x, y }];
+    const x = i % g.w, y = Math.floor(i / g.w);
+    return leads(g, x, y, 1) && leads(g, x, y, -1) ? [] : [{ x, y }];
   });
 }
 /** Everything solid that stands in a level, as the game knows it. */

@@ -47,7 +47,7 @@ export function mirrored(s: Stamp): Stamp {
   const { w, h, tiles } = s.grid, swap = (c: Cell) => ({ x: c.y, y: c.x });
   const grid: IsoGrid = { w: h, h: w, tiles: Array.from({ length: w * h }, (_, i) => {
     const t = { ...tiles[(i % h) * w + Math.floor(i / h)] };
-    if (t.ramp) t.ramp = t.ramp === 'N' ? 'W' : 'N';
+    if (t.ramp) t.ramp = ({ N: 'W', W: 'N', S: 'E', E: 'S' } as const)[t.ramp];
     if (t.piece) t.piece = mirroredPiece(t.piece);
     return t;
   }) };

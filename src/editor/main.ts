@@ -24,7 +24,7 @@ import { Overview } from './overview';
 import { drawSigns, nameOver, namesOf, readShown, signAt, signOver, SORTS, specialPanel, specials, writeShown, type Sort, type Special } from './special';
 import { joined, LevelDoc, landAt, type Part } from './document';
 import { aboutAll } from './nearby';
-import { blendIn, blocked, brush, canErase, canFlip, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, canFlip, climbAt, climbOf, copyNear, facing, fillHoles, gridSpot, isClimb, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, paintWall, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { newBrush, placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText, type Brush } from './brushSize';
 import { builtOn, choose, chooseAll as tickAll, edgeOf, grouped, kindOf, reachOf, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
 import { recount, unfold } from './eraserPanel';
@@ -44,12 +44,12 @@ import type { Trail } from '../world/trails';
 import { trailSteps } from './trail';
 import { drawn as trailDrawn, letTrailGo, startTrail, strokeBack, trailAct, trailDab, trailHint, trailOn, trailPress } from './trailTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
-import { flora, headOf, isFlora, isMaterial, isSolidFlora, looksOf, type Material } from '../world/painterly/pack';
+import { flora, headOf, isFlora, isSolidFlora, looksOf } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
 import { painterlyCopy } from '../world/painterly/convert';
 import { sameSoil, soilAt } from '../world/painterly/soil';
-import { MATERIALS } from '../world/painterly/pack';
+import { groundId, isGround } from '../world/painterly/tilesets';
 import { clockText } from '../world/lighting';
 import { drawLight } from './lightPreview';
 import { moodLight, moodSky, readyMood } from '../world/lighting';
@@ -150,7 +150,7 @@ function run(art: Art) {
     const { look } = doc.whole, dusk = look === 'painterly';
     if (look === looked) return;
     looked = look;
-    if (dusk !== isMaterial(o.ground) && o.ground !== 'water') o.ground = dusk ? 'trail' : 'path';
+    if (dusk !== isGround(o.ground) && o.ground !== 'water') o.ground = dusk ? 'trail' : 'path';
     if (o.ground === 'tall' && dusk) o.ground = 'trail';
     if (!offered(o.thing, indoors(), look)) (o.thing = dusk ? 'twilight-spruce' : 'spruce'), (o.armed = false);
     letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), (o.watching = false);
@@ -734,7 +734,7 @@ function run(art: Art) {
     if (screen) screen.canvas.hidden = !behind;
     if (behind) ctx.clearRect(0, 0, view.width, view.height);
     else (ctx.fillStyle = '#191a1b'), ctx.fillRect(0, 0, view.width, view.height);
-    const shadow = placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off, flipped) ? { ...hover, kind: o.thing } : undefined; // where the thing in the hand would stand
+    const shadow = placing() && hover && !onOwn() && !isClimb(o.thing) && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off, flipped) ? { ...hover, kind: o.thing as Thing['kind'] } : undefined; // where the thing in the hand would stand
     // Between two steps of the clock the level behind the tools is the same picture, and a view that moves only moves it. At each
     // step it is painted, moving or not, so leaves and water never stop. `LIVE` keeps that small enough for one frame.
     const wide = isFar ? part : round(part, cam.scale);
@@ -886,6 +886,7 @@ function run(art: Art) {
     else if (placing()) {
       // What stands free of the grid shows itself where it will stand, so no tile lights up. Only where it can't go one does.
       if (whyNot()) outline(origin, hover, '#ff8d78', '#d2452f66');
+      else if (isClimb(o.thing)) for (const c of climbAt(doc.level.grid, o.thing, hover.x, hover.y, flipped) ?? []) outline(origin, c, '#fff', '#ffffff2e');
       else if (!isLoose(o.thing) || lined()) outline(origin, hover, '#fff', '#ffffff2e');
       else { const next: Thing = { kind: o.thing, x: hover.x, y: hover.y, flip: flipped && canFlip(o.thing) }; stand(next, hover.off), rings(origin, next); }
     }
@@ -1202,7 +1203,7 @@ function run(art: Art) {
   const reach = (h: Hover, corners = cornered()): Cell[] => { const { size, round } = hand()!.brush; return brush(doc.level.grid, h, size, corners, round); };
   /** What Fill takes here. It is asked for in every picture, so it is only looked for again once the pointer has left it. `on`: as numbers. */
   function flooded(h: Hover) {
-    const { grid: g } = doc.level, soil = painterly() && (nature() || (o.mode === 'ground' && isMaterial(o.ground))), at = soil && !nature() ? h.corner : h, w = soil ? g.w + 1 : g.w, key = `${nameNow()}.${o.mode}.${soil}`;
+    const { grid: g } = doc.level, soil = painterly() && (nature() || (o.mode === 'ground' && isGround(o.ground))), at = soil && !nature() ? h.corner : h, w = soil ? g.w + 1 : g.w, key = `${nameNow()}.${o.mode}.${soil}`;
     if (flood?.key === key && flood.seen.has(at.y * w + at.x)) return flood;
     let cells = soil ? sameSoil(g, at.x, at.y) : sameGround(g, h, o.mode !== 'plants');
     const seen = new Set(cells.map((c) => c.y * w + c.x));
@@ -1361,7 +1362,7 @@ function run(art: Art) {
 
   // ---------- the tools at work ----------
   function put(h: Hover) {
-    const made = place(doc.level, o.thing, h.x, h.y, h.off, flipped);
+    const made = place(doc.level, o.thing, h.x, h.y, h.off, flipped, o.stairs);
     if (made) doc.touch();
     if (made && isFlora(o.thing)) { const all = looksOf(o.thing); o.thing = all[Math.floor(Math.random() * all.length)]; } // the next one may look different
     if (made) keepLately((o.lately = used(o.lately, isFlora(o.thing) ? headOf(o.thing) : o.thing)));
@@ -1484,7 +1485,7 @@ function run(art: Art) {
     if (trailing()) trailDab(o.trail, l, cells);
     else if (random()) for (const { x, y } of cells) { const k = y * g.w + x; if (o.land.less) o.land.cells.delete(k); else o.land.cells.add(k); }
     else if (nature()) areaDab(cells);
-    else if (o.mode === 'height') setHeights(l, cells, () => flat, edges(), among(cells));
+    else if (o.mode === 'height') { if (o.pull === 'wall') paintWall(g, cells, o.cliff); else setHeights(l, cells, () => flat, edges(), among(cells)); }
     else if (o.mode === 'plants') { if (o.plants.clear) clearPlants(l, cells); else planting!.add(cells, o.plants.growth); }
     else if (o.mode === 'snow') paintSnow(g, cells, o.snow);
     else if (indoors()) paintFloor(l, cells, o.floor);
@@ -1492,7 +1493,7 @@ function run(art: Art) {
       const holes = tiles.filter((c) => isHole(tileAt(g, c.x, c.y)));
       fillHoles(l, holes);
       if (!painterly()) paint(l, cells, o.ground, edges());
-      else if (isMaterial(o.ground)) { const dry = dries ? tiles : []; paintSoil(l, cells, o.ground, dry, among(dry)); }
+      else if (isGround(o.ground)) { const dry = dries ? tiles : []; paintSoil(l, cells, o.ground, dry, among(dry)); }
       else paintRiver(l, cells, o.soak, among(cells));
       return joined(landAt(cells), landAt(dries && painterly() ? tiles : holes));
     }
@@ -1587,7 +1588,7 @@ function run(art: Art) {
     if (o.mode === 'plants' && !planter() && !nature()) return void (drag = { kind: 'pan', last: at });
     if (picked) (picked = undefined), refresh();
     const b = hand();
-    if (b && o.mode === 'height' && o.pull) return takeHold(h, e.clientY);
+    if (b && o.mode === 'height' && o.pull === true) return takeHold(h, e.clientY);
     if (b) {
       if (trailing()) { const t = trailDrawn(o.trail) ? trailOn(doc.level, reach(h)) : undefined; if (t && t.id !== o.trail.open?.id) finishWork(); } // on to another trail
       starts(h);
@@ -1647,7 +1648,7 @@ function run(art: Art) {
     }
   }
   function release() {
-    if (drag?.kind === 'size' && !drag.moved && o.mode === 'height' && o.pull && hover) takeHold(hover, 0, true); // Shift and a click lowers it
+    if (drag?.kind === 'size' && !drag.moved && o.mode === 'height' && o.pull === true && hover) takeHold(hover, 0, true); // Shift and a click lowers it
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
     const placed = drag?.kind === 'turn' || (drag?.kind === 'move' && !!drag.grab); // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
@@ -1676,10 +1677,11 @@ function run(art: Art) {
     if (o.mode === 'snow') return (o.snow = tile.snow ?? 0), refresh();
     const tool = setter(t);
     if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setMode(tool);
-    if (t || tile.ramp || tile.ground === 'bridge') return inHand(t?.kind ?? (tile.ramp ? 'stairs' : 'bridge'));
+    if (t || tile.ramp || tile.ground === 'bridge') return inHand(t?.kind ?? (tile.ramp ? ((o.stairs = tile.steps), climbOf(tile)) : 'bridge'));
+    if (o.mode === 'height' && o.pull === 'wall') return (o.cliff = tile.wall), refresh();
     if (indoors()) return (o.floor = hasFloor(doc.level.grid, h.x, h.y)), setMode('ground');
     const corner = tileAt(doc.level.grid, h.corner.x, h.corner.y);
-    if (painterly()) return (o.ground = tile.water ? 'water' : MATERIALS[soilAt(doc.level.grid, h.corner.x, h.corner.y)]), setMode('ground');
+    if (painterly()) return (o.ground = tile.water ? 'water' : groundId(soilAt(doc.level.grid, h.corner.x, h.corner.y)) as Options['ground']), setMode('ground');
     o.ground = tile.water ? 'water' : corner?.floor && doc.level.look === 'twilight' ? corner.floor : corner?.path ? 'path' : tile.tall ? 'tall' : 'grass';
     setMode('ground');
   }
@@ -1880,7 +1882,9 @@ function run(art: Art) {
     if (what === 'ground') (o.ground = v as Options['ground']), (o.piece = v === 'path' ? 15 : 0);
     if (what === 'piece') o.piece = +v;
     if (what === 'auto') o.auto = !o.auto;
-    if (what === 'pull') o.pull = v === 'true';
+    if (what === 'pull') (o.pull = v === 'wall' ? v : v === 'true');
+    if (what === 'cliff') o.cliff = v || undefined;
+    if (what === 'stairs') o.stairs = v || undefined;
     if (what === 'thing') { if (carried) return; const again = o.armed && o.thing === v; (o.thing = v as Options['thing']), (picked = undefined), takeUp(!again); }
     if (what === 'chip') (o.chip = v as Chip), (o.query = ''), ($('side').scrollTop = 0);
     if (what === 'floor') o.floor = v === 'true';

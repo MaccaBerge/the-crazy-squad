@@ -103,15 +103,15 @@ vec3 atLedge(vec3 lit, vec2 at, float z, float drop) {
     for (int i = 1; i <= 36; i++) {
       float far = float(i) * ${LOOK}.0 + 1.5 * fray;
       if (far > most) break;
-      float past = far - (highAt(w + far) - z); // what the ledge hides ends where this is 0
-      if (past >= far) continue;
+      float up = highAt(w + far) - z, past = far - up; // what the ledge hides ends where this is 0
+      if (up < 0.5 || mod(up + 0.25, 16.0) > 0.75) continue; // a slope hides nothing
       if (past < ${SHADE.near}.0 + 7.0 * fray) { shade = 0.62; break; }
       if (past < ${SHADE.far}.0 + 6.0 * fray) shade = 0.34;
     }
     lit *= vec3(1.0 - shade, 1.0 - shade, 1.0 - 0.72 * shade);
   }
   float wide = 1.8 + 2.4 * noise(at * vec2(0.23, 0.4)), a = highAt(w - vec2(wide, 0.0)), b = highAt(w - vec2(0.0, wide));
-  if ((a >= 0.0 && a < z) || (b >= 0.0 && b < z)) lit = lit * 1.34 + vec3(8.0, 22.0, 25.0);
+  if ((a >= 0.0 && a < z - 1.5) || (b >= 0.0 && b < z - 1.5)) lit = lit * 1.34 + vec3(8.0, 22.0, 25.0);
   return lit;
 }
 vec4 sheet() {
@@ -293,7 +293,20 @@ void main() {
   float kind = vIs.y;
   bool cascade = kind > 2.5 && kind < 3.5 && uWaves.x > 1.5; // pure water that falls
   if (cascade ? vHigh.x < vHigh.y - 1.3 || vHigh.x >= vHigh.z : c.a < 0.004) discard;
-  bool river = false;
+  bool river = false, bank = false, laid = vIs.x > 1.5 && vIs.x < 2.5 && kind > 0.5 && kind < 2.5 && vPx.x > 0.5; // laid: ground out of a tileset, on the corners that its phase tells
+  if (laid) {
+    vec2 at = floor(vAt) + 0.5;
+    float z = clamp(vHigh.x, vHigh.y, vHigh.z), mask = floor(vPx.x + 0.5) - 1.0;
+    if (kind > 1.5) { // beside our own water
+      if (deepAt(at, z) > 0.0) discard;
+      kind -= 1.0, bank = true;
+    }
+    if (mask < 14.5) {
+      vec2 f = fract(vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5) / 16.0);
+      vec4 on = mod(floor(mask / vec4(1.0, 2.0, 4.0, 8.0)), 2.0);
+      if (mix(mix(on.x, on.y, f.x), mix(on.w, on.z, f.x), f.y) + 0.42 * (soft(at * vec2(0.25, 0.5)) - 0.5) + 0.2 * (soft(at + 0.5) - 0.5) <= 0.5) discard;
+    }
+  }
   bool lake = kind > 1.5 && kind < 2.5 && vIs.x < 1.5; // our own water: this is its bed, or its bank
   if (lake) kind -= 1.0;
   if (kind > 1.5 && kind < 2.5) { // its alpha says what a px is: art/packWater.mjs
@@ -333,7 +346,8 @@ void main() {
       if (clear) {
         if (depth > 0.0) slope = slopeAt(vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5), depth, !pure), tilt = clamp(vec2(slope.x - slope.y, slope.x + slope.y) * vec2(16.0, 12.0), -9.0, 9.0);
       } else if (depth > 0.0) swell = noise(at * vec2(0.045, 0.17) + vec2(uTime * 0.11, uTime * 0.2)) + 0.6 * noise(at * vec2(0.09, 0.31) - vec2(uTime * 0.16, uTime * 0.13)); // 0 to 1.6, slow
-    } else if (level && vIs.x < 1.5 && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
+    } else if (bank) under = deepAt(at, z) * 0.02;
+    else if (level && (vIs.x < 1.5 || laid) && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
     vec2 rain = vec2(0.0);
     if (uRain.x > 0.0 && (level || river)) rain = landing(at, under > 0.0 || kind > 1.5, clear && depth > 0.0 ? 1.0 : 2.0);
     if (under > 0.0) {
@@ -411,7 +425,7 @@ void main() {
     vec3 lit = opened(o) * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
     float ledge = floor(fract(kind) / ${MARK.toFixed(2)} + 0.5);
-    if (ledge > 0.5 && vHigh.y == vHigh.z) lit = atLedge(lit, at, z, ledge - 1.0);
+    if (ledge > 0.5) lit = vHigh.y == vHigh.z ? atLedge(lit, at, z, ledge - 1.0) : lit * (ledge < 1.5 ? 1.12 : ledge < 2.5 ? 0.88 : ledge < 3.5 ? 0.74 : 0.66); // a slope is as bright as it is turned to the sky on the left: SLOPING in slabs.ts
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     vec2 lamps = lampsBy(vec2(at.x, at.y + z));
     for (int i = 0; i < ${CELLS.most}; i++) {
@@ -425,7 +439,7 @@ void main() {
         glint += a.w * vec4(b.rgb, 1.0) * exp(-d.x * d.x / 16.0 - d.y * d.y / 500.0);
       }
     }
-    if ((lake || uRain.z > 0.0) && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
+    if ((lake || bank || uRain.z > 0.0) && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
     vec3 day = vec3(1.0), foam = vec3(0.0);
     if (cascade || (pure && depth > 0.0)) {
       day = (opened(vec3(110.0)) * gain + uLift) / 110.0;

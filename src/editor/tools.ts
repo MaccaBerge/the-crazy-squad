@@ -3,10 +3,10 @@
 import { AIR, AIR_KINDS, isAir, type AirKind } from '../world/painterly/air';
 import { isLib, type LibId } from '../library/card';
 import { flora, headOf, FLORA, FLORA_IDS, isFlora, isUnknown, type FloraId } from '../world/painterly/pack';
-import { isIndoors, isPlant, type Look } from '../world/levelFile';
+import { isIndoors, isPlant, type Look, type Thing } from '../world/levelFile';
 import { isTwilightOnly } from '../world/valleyNature';
 import { FURNITURE_KINDS } from '../world/rooms';
-import type { Placeable } from './edit';
+import { isClimb, type Placeable } from './edit';
 
 export type ToolId = 'select' | 'land' | 'nature' | 'build' | 'enemies' | 'goals' | 'story' | 'effects' | 'erase';
 /** What a tool is doing. Land and Nature do several things, one behind each tab. */
@@ -104,6 +104,8 @@ const OWN: Record<OwnKind, { name: string; category: Category }> = {
   'mad-bomber': { name: 'Mad bomber', category: 'Enemies' },
   group: { name: 'Group', category: 'Enemies' },
   stairs: { name: 'Stairs', category: 'Build' },
+  slope: { name: 'Slope', category: 'Build' },
+  gentle: { name: 'Gentle slope', category: 'Build' },
   bridge: { name: 'Bridge', category: 'Build' },
   cabin: { name: 'Cabin', category: 'Build' },
   lantern: { name: 'Lantern', category: 'Build' },
@@ -159,7 +161,7 @@ export const homeOf = (k: Placeable): Mode => HOME[CATALOGUE[k].category];
 /** What Phase 5I has no picture for, or does in another way. */
 const NOT_PAINTERLY: readonly string[] = ['cabin', 'sunbeam', 'door'];
 /** What there is to place: out in the level, or inside a building. */
-export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley'): boolean => (isLib(k) ? !indoors && look === 'painterly' && !isUnknown(k) && !flora(k).card!.retired && !flora(headOf(k)).card?.retired : !indoors && (look === 'painterly' ? isPlant(k) || NOT_PAINTERLY.includes(k) : isFlora(k) || isAir(k)) ? false : look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? k !== 'stairs' && k !== 'bridge' && k !== 'start' && isIndoors(k) : !(FURNITURE_KINDS as string[]).includes(k));
+export const offered = (k: Placeable, indoors: boolean, look: Look = 'valley'): boolean => (isLib(k) ? !indoors && look === 'painterly' && !isUnknown(k) && !flora(k).card!.retired && !flora(headOf(k)).card?.retired : !indoors && (look === 'painterly' ? isPlant(k) || NOT_PAINTERLY.includes(k) : isFlora(k) || isAir(k) || k === 'slope' || k === 'gentle') ? false : look !== 'twilight' && isTwilightOnly(k) ? false : indoors ? !isClimb(k) && k !== 'bridge' && k !== 'start' && isIndoors(k as Thing['kind']) : !(FURNITURE_KINDS as string[]).includes(k));
 
 export const inCategory = (category: Category, indoors = false, look: Look = 'valley') => placeables().filter((k) => CATALOGUE[k].category === category && offered(k, indoors, look));
 export const nameFor = (k: Placeable, look: Look) => (look === 'twilight' && k === 'heather' ? 'Berry bush' : CATALOGUE[k].name);

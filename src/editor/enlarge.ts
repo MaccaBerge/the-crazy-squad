@@ -1,7 +1,7 @@
 // Making a level bigger or smaller, on one side or more. New land: nothing in the level is lost, and what runs off the edge runs
 // on. Cutting land away takes what stands on it, and never the squad's start. No screen, so every rule has a test (enlarge.test.ts).
 
-import { tileAt, type IsoTile } from '../world/iso';
+import { edgeHeight, tileAt, type IsoTile } from '../world/iso';
 import { footprint, MIN_SIZE, mostFor, type Level, type Thing } from '../world/levelFile';
 import { movedLimits } from '../world/limits';
 import { movedTrails } from '../world/trails';
@@ -49,7 +49,7 @@ export function enlarge(l: Level, side: Side, rows: number, room = roomFor(l, si
     const t = at(i);
     if (river[i] && !leaves(i)) return { h: t.h, ground: 'water', water: true };
     const path = !!t.path && way[i];
-    return { h: t.h + (t.ramp === side ? 1 : 0), ground: 'grass', ...(path ? { path } : {}), ...(t.floor && (path || t.floor !== 'earth') ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}) };
+    return { h: Math.round(edgeHeight(t, side) ?? t.h), ground: 'grass', ...(t.wall ? { wall: t.wall } : {}), ...(path ? { path } : {}), ...(t.floor && (path || t.floor !== 'earth') ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}) };
   });
   const tiles = Array.from({ length: w * h }, (_, k): IsoTile => {
     const x = k % w - dx, y = Math.floor(k / w) - dy;

@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { tileAt } from '../world/iso';
 import { newLevel, type Level } from '../world/levelFile';
 import { pieceNow, tileTop } from '../world/tileLook';
-import { blocked, brush, canErase, canFlip, clearBuilt, copyNear, handPiece, nearestStand, paint, place, remove, sameGround, setHeights, stairsAt, thingAt } from './edit';
+import { blocked, brush, canErase, canFlip, clearBuilt, copyNear, handPiece, nearestStand, paint, place, remove, sameGround, setHeights, climbAt, thingAt } from './edit';
 
 let l: Level; // 16 × 16 grass, the squad starts at 8,8
 beforeEach(() => { l = newLevel('x', 16); });
@@ -75,11 +75,11 @@ test('heights stay between 0 and 7, and the ground under the cabin stays level',
   expect([at(2, 2).h, at(6, 6).h, at(7, 7).h]).toEqual([0, 7, 0]);
 });
 
-test('stairs go at the foot of a one-step cliff, and vanish with it', () => {
+test('stairs go at the foot of a cliff, and vanish with it', () => {
   setHeights(l, brush(l.grid, { x: 4, y: 4 }, 3), () => 1, 'auto');
-  expect(stairsAt(l.grid, 4, 6)).toBe('N');
-  expect(stairsAt(l.grid, 6, 4)).toBe('W');
-  expect(blocked(l, 'stairs', 10, 10)).toContain('one-step cliff');
+  expect(climbAt(l.grid, 'stairs', 4, 6)?.[0].tile.ramp).toBe('N');
+  expect(climbAt(l.grid, 'stairs', 6, 4)?.[0].tile.ramp).toBe('W');
+  expect(blocked(l, 'stairs', 10, 10)).toContain('foot of a cliff');
   expect(place(l, 'stairs', 4, 6)).toBe(true);
   expect(at(4, 6).ramp).toBe('N');
   setHeights(l, [{ x: 4, y: 5 }], () => 3, 'auto');
@@ -160,5 +160,5 @@ test('a sound can be placed over water and stays when the ground under it is rep
 test('what is flipped in the hand goes down the other way round, if it has two sides', () => {
   const put = (kind: Parameters<typeof place>[1], x: number, flipped: boolean) => (place(l, kind, x, 2, undefined, flipped) as { flip?: boolean }).flip;
   expect([put('twilight-spruce', 2, true), put('twilight-spruce', 4, false), put('gate', 6, true), put('treat', 10, true)]).toEqual([true, undefined, true, undefined]);
-  expect((['spruce', 'twilight-fallen-log', 'treat', 'stairs', 'lantern'] as const).map(canFlip)).toEqual([true, true, false, false, false]);
+  expect((['spruce', 'twilight-fallen-log', 'treat', 'stairs', 'lantern'] as const).map(canFlip)).toEqual([true, true, false, true, false]);
 });

@@ -2,7 +2,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { STEP, tileAt, unproject, type IsoGrid } from '../world/iso';
+import { climbed, slopes, STEP, tileAt, unproject, type IsoGrid } from '../world/iso';
 import { MAX_HEIGHT } from '../world/levelFile';
 import type { Cell } from './edit';
 import type { By } from './enlarge';
@@ -65,7 +65,7 @@ export class Camera {
     const p = this.toLevel(at);
     for (let z = (MAX_HEIGHT + 1) * STEP; z >= 0; z--) {
       const w = unproject(p.x, p.y, z), x = Math.floor(w.x / TILE), y = Math.floor(w.y / TILE), t = tileAt(g, x, y);
-      if (t && (t.h + (t.ramp ? 0.5 : 0)) * STEP >= z) {
+      if (t && (slopes(t) ? t.h + climbed(t, w.x / TILE - x, w.y / TILE - y) : t.h + (t.ramp ? 0.5 : 0)) * STEP >= z) {
         const near = (n: number, max: number) => Math.min(max - 1, Math.round(n / TILE));
         return { x, y, off: { x: w.x - (x + 0.5) * TILE, y: w.y - (y + 0.5) * TILE }, corner: { x: near(w.x, g.w + (g.soil ? 1 : 0)), y: near(w.y, g.h + (g.soil ? 1 : 0)) } }; // materials lie on the last corners too
       }

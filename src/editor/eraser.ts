@@ -12,7 +12,7 @@ import { headOf, isFlora } from '../world/painterly/pack';
 import { hasFloor } from '../world/rooms';
 import { isTree } from '../world/valleyNature';
 import type { Brush } from './brushSize';
-import { canErase, clearBuilt, clearGround, paintFloor, type Cell, type Placeable } from './edit';
+import { canErase, clearBuilt, clearGround, climbOf, CLIMBS, paintFloor, type Cell, type Climb, type Placeable } from './edit';
 import { without } from './nearby';
 import { CATALOGUE, type Category } from './tools';
 
@@ -50,10 +50,12 @@ export function diceOf(t: Pick<Thing, 'kind' | 'x' | 'y' | 'dx' | 'dy'>) {
 /** Whether this one goes when the eraser is on it, or the ground under it when that goes. */
 export const takes = (e: Eraser, t: Thing) => { if (!canErase(t)) return false; const k = kindOf(t); return e.ground && rides(k) ? true : wants(e, k) && (e.part >= 100 || GOALS.has(k) || diceOf(t) < e.part); };
 /** Stairs or a bridge on a tile. */
-export function builtOn(l: Level, x: number, y: number): 'stairs' | 'bridge' | undefined {
+export function builtOn(l: Level, x: number, y: number): Climb | 'bridge' | undefined {
   const t = tileAt(l.grid, x, y);
-  return t?.ramp ? 'stairs' : t?.ground === 'bridge' ? 'bridge' : undefined;
+  return t?.ramp ? climbOf(t) : t?.ground === 'bridge' ? 'bridge' : undefined;
 }
+
+export const takesBuilt = (e: Eraser) => [...CLIMBS, 'bridge' as const].some((k) => wants(e, k));
 
 /** A brush at a spot, in world px: how far it reaches each way, and what is in it. A square covers whole tiles, as many as its size says. */
 export function reachOf(e: Pick<Eraser, 'size' | 'round'>, s: Vec) {
@@ -76,7 +78,7 @@ export function takenBy(l: Level, e: Eraser, spots: readonly Vec[], among: reado
   const { grid: g } = l, reaches = spots.map((s) => reachOf(e, s)), out: Taken = { things: [], built: [], ground: [] };
   const near = (p: Vec) => reaches.some((r) => r.has(p));
   const cells = new Map<number, Cell>();
-  if (e.ground || wants(e, 'stairs') || wants(e, 'bridge')) for (const [i, s] of spots.entries()) {
+  if (e.ground || takesBuilt(e)) for (const [i, s] of spots.entries()) {
     const r = reaches[i];
     const add = (x: number, y: number) => { if (tileAt(g, x, y)) cells.set(y * g.w + x, { x, y }); };
     if (e.round) add(Math.floor(s.x / TILE), Math.floor(s.y / TILE)); // the tile under the pointer, however small the brush is

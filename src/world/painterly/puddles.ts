@@ -5,6 +5,7 @@ import type { Vec } from '../../movement';
 import { TILE } from '../constants';
 import { isHole, tileAt, type IsoGrid } from '../iso';
 import { soilAt } from './soil';
+import { likeOf } from './tilesets';
 
 /** World px between two numbers. The shader smooths between them. */
 export const GAP = 4;
@@ -39,7 +40,7 @@ export function basinsOf(g: IsoGrid, blocks: ReadonlyMap<number, number> = new M
   for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
     const own = high(tx, ty);
     if (own < 0) continue;
-    const [a, b, c, d] = [soilAt(g, tx, ty), soilAt(g, tx + 1, ty), soilAt(g, tx, ty + 1), soilAt(g, tx + 1, ty + 1)].map((m) => HOLDS[m]);
+    const [a, b, c, d] = [soilAt(g, tx, ty), soilAt(g, tx + 1, ty), soilAt(g, tx, ty + 1), soilAt(g, tx + 1, ty + 1)].map((m) => HOLDS[likeOf(m)]);
     const off: Vec[] = [];
     for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if ((i || j) && high(tx + i, ty + j) !== own) off.push({ x: i, y: j });
     for (let j = 0; j < PER_TILE; j++) for (let i = 0; i < PER_TILE; i++) {
