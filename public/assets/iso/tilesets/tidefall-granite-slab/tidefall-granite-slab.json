@@ -1,0 +1,13 @@
+{
+  "id": "tidefall-granite-slab",
+  "name": "Tidefall granite slab",
+  "kind": "wall",
+  "size": [
+    128,
+    80
+  ],
+  "top": 1,
+  "middle": 2,
+  "foot": 1,
+  "single": true
+}

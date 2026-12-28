@@ -32,6 +32,8 @@ Other sizes work too, within the limits in `readTileset`. These are the ones ask
 { "id": "mossy-rock", "name": "Mossy rock", "kind": "wall", "size": [128, 80], "top": 1, "middle": 2, "foot": 1, "single": true }
 ```
 
+In the game since 28 December 2026, all drawn by ChatGPT: the walls `mossy-rock`, `tidefall-granite`, `tidefall-granite-block`, `tidefall-granite-column` and `tidefall-granite-slab`, the grounds `moss`, `tidefall-meadow` and `tidefall-sand`, and the stairs `old-stone-steps`. A level that uses one needs it, so don't take one out.
+
 ## Cliffs with a broken edge
 
 From ChatGPT's concept C (28 December 2026). A piece takes the place of the whole side of a cliff, so its rim is not straight. The land under it is the same as ever: where one can walk, sight and shadows know nothing of it.

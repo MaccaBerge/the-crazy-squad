@@ -1,0 +1,11 @@
+{
+  "id": "moss",
+  "name": "Moss",
+  "kind": "ground",
+  "size": [
+    128,
+    72
+  ],
+  "like": "forest-grass",
+  "lip": 8
+}
