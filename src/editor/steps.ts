@@ -140,7 +140,11 @@ export class Memory {
       if (c.groves.now.length) l.groves = c.groves.now.map((g) => ({ ...g })); else delete l.groves;
       this.groves = c.groves.now;
     }
-    if (c.rest) Object.assign(l, JSON.parse(c.rest.now)), (this.rest = c.rest.now);
+    if (c.rest) {
+      const now = JSON.parse(c.rest.now) as Partial<Level>;
+      for (const k of Object.keys(JSON.parse(c.rest.was)) as (keyof Level)[]) if (!(k in now)) delete l[k];
+      Object.assign(l, now), (this.rest = c.rest.now);
+    }
   }
 }
 

@@ -43,7 +43,7 @@ export function storyPalette(l: Level, armed?: string): string {
   const { things } = l;
   const made = things.filter((t) => t.scene || isPuzzle(t.kind));
   const cards = (title: string, kinds: readonly StoryKind[]) => `<section><h3>${title}</h3><div class="grid">${kinds.filter((k) => !l.room || k !== 'crossing').map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div></section>`;
-  return `<h2>Story</h2>${cards('Tell something', ['scene'])}${cards('Puzzles', ['hack', 'repair', 'freeze'])}${cards('What they open', ['gate', 'crossing'])}
+  return `${cards('Tell something', ['scene'])}${cards('Puzzles', ['hack', 'repair', 'freeze'])}${cards('What they open', ['gate', 'crossing'])}
       <p>${armed ? ABOUT[armed] : 'Pick one, then click the level to put it down.'}</p>`
     + (made.length ? `<section><h3>${l.room ? 'In this room' : 'In this level'}</h3>${made.map((t) => button('goto', t.id ?? 0, `${esc(nameOf(things, t))}${unfinished(things, t, seek(l)) ? ' <i>not finished</i>' : ''}`, ' style="text-align:left"')).join('')}</section>` : '');
 }

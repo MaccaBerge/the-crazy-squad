@@ -15,10 +15,11 @@ import { givesWay } from './painterly/actions';
 import { cabinRing, doorTile } from './cabin';
 import { cornerOf, spotOf } from './offGrid';
 import { isTree } from './valleyNature';
+import { limitedTiles } from './limits';
 import { finish, type Slices } from '../slices';
 
 /** What can be in the way. */
-export type Why = 'water' | 'hole' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door' | 'bridge' | 'stuck' | 'cut' | 'plant' | 'crowd' | 'art'; // the last six: checks.ts
+export type Why = 'water' | 'hole' | 'ice' | 'cliff' | 'stairs' | 'gate' | 'tree' | 'lamp' | 'chest' | 'cabin' | 'furniture' | 'floor' | 'door' | 'limit' | 'bridge' | 'stuck' | 'cut' | 'plant' | 'crowd' | 'art'; // the last six: checks.ts
 /** A tile of the level, or of the inside of this building. */
 export interface Spot { x: number; y: number; home?: Thing }
 /** Tiles next to each other that stop the squad for the same reason. */
@@ -126,9 +127,18 @@ function pastShapes(near: readonly { t: Thing; p: Body }[], from: Vec, dx: numbe
 }
 const STEPS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 
-const whyOf = (t: Thing): Why => (isLight(t.kind) ? 'lamp' : t.kind === 'chest' ? 'chest' : t.kind === 'cabin' ? 'cabin' : 'tree');
+/** Stands on every tile of a no-go area. */
+const LIMIT = {} as Thing;
+function closeOff(s: Solid, l: Level, w: number, start: Thing) {
+  if (l.limits) for (const n of limitedTiles(l.limits, l.grid.w, l.grid.h, start)) {
+    const x = n % l.grid.w, y = Math.floor(n / l.grid.w), k = y * w + x;
+    if (!s.on.has(k)) s.on.set(k, LIMIT);
+    for (const [dx, dy] of AROUND) if (x + dx >= 0 && x + dx < w && s.near[k + dy * w + dx] === 0) s.near[k + dy * w + dx] = 1;
+  }
+}
+const whyOf = (t: Thing): Why => (t === LIMIT ? 'limit' : isLight(t.kind) ? 'lamp' : t.kind === 'chest' ? 'chest' : t.kind === 'cabin' ? 'cabin' : 'tree');
 /** How hard it would be for the builder to clear. The way goes where the least is wrong, and is as short as it can be after that. */
-const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, furniture: 8, stairs: 9, floor: 10, water: 10, hole: 10, cliff: 10, cabin: 40, bridge: 0, stuck: 0, cut: 0, plant: 0, crowd: 0, art: 0 };
+const EFFORT: Record<Why, number> = { gate: 6, door: 6, ice: 7, tree: 7, lamp: 7, chest: 7, limit: 7, furniture: 8, stairs: 9, floor: 10, water: 10, hole: 10, cliff: 10, cabin: 40, bridge: 0, stuck: 0, cut: 0, plant: 0, crowd: 0, art: 0 };
 const FAR = 100_000; // longer than any way there is
 
 /** Tiles, by their number. */
@@ -200,6 +210,7 @@ export function* surveySteps(from: Level): Slices<Way> {
   const start = l.things.find((t) => t.kind === 'start'), exits = l.things.filter((t) => t.kind === 'exit');
   const key = (t: { x: number; y: number }) => t.y * w + t.x;
   const solid = solidTiles(l.things.filter((t) => standsInTheWay(t) && !(isFlora(t.kind) && givesWay(t.kind))), w, l.grid.h); // what the squad can break or push is no wall
+  if (start) closeOff(solid, from, w, start);
   const shut = () => { const grid = walls(l); startStory(storyRun(l.things, placeId).story, grid); return grid; }; // gates shut
 
   // Where a room's tiles are in the builder's own level.
@@ -311,7 +322,7 @@ export function* surveySteps(from: Level): Slices<Way> {
   }
   const got = (t: Thing) => seen.has(key(t)), could = (t: Thing) => open.has(key(t));
   /** Trees in the way are told apart from land in the way: they are the easier mistake to miss, and to put right. */
-  const whose = (stops: Stop[]) => (stops.every((s) => s.why === 'tree') ? 'Trees block' : 'Something blocks');
+  const whose = (stops: Stop[]) => (stops.every((s) => s.why === 'tree') ? 'Trees block' : stops.every((s) => s.why === 'limit') ? 'A no-go area blocks' : 'Something blocks');
   if (!exits.length) findings.push({ text: 'There is no exit yet.', stops: [] });
   else {
     way.route = wayTo(exits).flatMap(({ k }) => spot(k) ?? []);

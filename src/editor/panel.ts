@@ -23,6 +23,7 @@ import { furnitureBack, isFurniture } from '../world/rooms';
 import { asLevel, type Stamp } from './area';
 import { areaPanel, savedAreas, type Copying } from './areaPanel';
 import { miniature } from './miniature';
+import { limitPalette, limitThing, type LimitsShown } from './limitPanel';
 import { storyPalette, storyThing, type Aim } from './storyPanel';
 import { headCount, isEnemy } from '../world/enemies';
 import { enemyPalette, enemyThing } from './enemyPanel';
@@ -56,6 +57,7 @@ export interface Options {
   size: number;
   eraser: Eraser; // how wide the eraser is, and what it takes
   rubbed?: () => What; // what there is for it to take
+  limits?: () => LimitsShown; // the no-go areas
   fill: boolean;
   pull: boolean; // Land: pull heights, or level them out
   thing: Placeable;
@@ -134,11 +136,14 @@ export class Panel {
       case 'build': return this.build(o, l);
       case 'enemies': return enemyPalette(l, o.armed ? o.thing : undefined);
       case 'goals': return goalPalette(l, o.armed ? o.thing : undefined);
-      case 'story': return storyPalette(l, o.armed ? o.thing : undefined);
+      case 'story': return `<h2>Story</h2>${l.room ? '' : this.stories(o)}${storyPalette(l, o.armed ? o.thing : undefined)}`;
+      case 'limits': { const now = o.limits!(); return now.on >= 0 ? limitThing(now) : `<h2>Story</h2>${this.stories(o)}${limitPalette(now)}`; }
       case 'effects': return this.effects(o, l);
       case 'erase': return eraserPanel(o.eraser, l, o.rubbed!());
     }
   }
+
+  private stories = (o: Options) => tabs('tab', o.mode, [['story', 'Pieces'], ['limits', 'No-go areas']]);
 
   private edges(o: Options) {
     const about = o.auto ? 'Shores and path edges finish themselves.' : o.mode === 'ground' ? 'You choose the exact piece. Nothing around it changes.' : 'Shores and paths keep the look they have now.';

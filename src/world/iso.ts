@@ -4,6 +4,7 @@
 import type { Vec } from '../movement';
 import { eachTile, feetGap, type Body } from './blocks';
 import { TILE } from './constants';
+import type { Limits } from './limits';
 import type { SnowDepth } from './snow';
 import type { Piece } from './tileLook';
 import type { Floor } from './twilight';
@@ -170,7 +171,7 @@ export function trunksNear(trunks: readonly Trunk[], p: Vec): readonly Trunk[] {
 
 /** Arcade positions the foot rectangle above the bottom-centre anchor. Keep the anchor
  * itself on the same surface, even when the sole is exactly on a southern cliff edge. */
-export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[] = [], from = p): boolean {
+export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[] = [], from = p, limits?: Limits): boolean {
   const cx = Math.floor(from.x / TILE), cy = Math.floor(from.y / TILE);
   const tile = tileAt(g, cx, cy);
   if (!tile || tile.water || tile.gate || isHole(tile)) return false;
@@ -178,6 +179,7 @@ export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[
   for (let y = Math.floor(top / TILE); y <= Math.floor(p.y / TILE); y++)
     for (let x = Math.floor(left / TILE); x <= Math.floor((right - 0.001) / TILE); x++)
       if (!reachable(g, cx, cy, x, y)) return false;
+  if (limits?.into(from, p)) return false;
   const z = surfaceZ(g, p.x, p.y);
   return !trunksNear(trunks, p).some(t => Math.abs(t.z - z) <= 1 && (t.shape ? feetGap(t, p, body.w, 0) < 0 :
     Math.hypot(Math.max(left - t.x, 0, t.x - right), Math.max(top - t.y, 0, t.y - p.y)) < 5));
@@ -185,13 +187,13 @@ export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[
 
 /** Resolve the displacement Arcade already integrated. Short steps keep dashes and
  * knockback from jumping over a trunk or cutting across an impassable corner. */
-export function moveFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Feet, trunks: readonly Trunk[] = []): Vec {
+export function moveFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Feet, trunks: readonly Trunk[] = [], limits?: Limits): Vec {
   const count = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
   const p = { ...from };
   for (let i = 0; i < count; i++) {
     const x = p.x + dx / count, y = p.y + dy / count;
-    if (dx && fitsFeet(g, { x, y: p.y }, body, trunks, p)) p.x = x;
-    if (dy && fitsFeet(g, { x: p.x, y }, body, trunks, p)) p.y = y;
+    if (dx && fitsFeet(g, { x, y: p.y }, body, trunks, p, limits)) p.x = x;
+    if (dy && fitsFeet(g, { x: p.x, y }, body, trunks, p, limits)) p.y = y;
   }
   return p;
 }
@@ -220,11 +222,11 @@ function sidestep(u: Vec, len: number, fits: (d: Vec) => boolean): Vec | undefin
 }
 /** Walking, for the squad: like `moveFeet`, but whoever walks into something at an angle glides along it, whatever its
  * shape, and slower the more they push into it. Straight into it they stand still. */
-export function glideFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Feet, trunks: readonly Trunk[] = []): Vec {
+export function glideFeet(g: IsoGrid, from: Vec, dx: number, dy: number, body: Feet, trunks: readonly Trunk[] = [], limits?: Limits): Vec {
   const count = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))), len = Math.hypot(dx, dy) / count, p = { ...from };
   if (!count) return p;
   const u = { x: dx / count / len, y: dy / count / len };
-  const fits = (d: Vec) => fitsFeet(g, { x: p.x + d.x, y: p.y + d.y }, body, trunks, p);
+  const fits = (d: Vec) => fitsFeet(g, { x: p.x + d.x, y: p.y + d.y }, body, trunks, p, limits);
   for (let i = 0; i < count; i++) {
     let go: Vec | undefined = u, most = 0;
     if (!fits({ x: u.x * len, y: u.y * len })) {

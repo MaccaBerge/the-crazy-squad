@@ -10,7 +10,7 @@ import type { Placeable } from './edit';
 
 export type ToolId = 'select' | 'land' | 'nature' | 'build' | 'enemies' | 'goals' | 'story' | 'effects' | 'erase';
 /** What a tool is doing. Land and Nature do several things, one behind each tab. */
-export type Mode = Exclude<ToolId, 'land' | 'nature'> | 'ground' | 'height' | 'trail' | 'random' | 'snow' | 'plants' | 'single';
+export type Mode = Exclude<ToolId, 'land' | 'nature'> | 'ground' | 'height' | 'trail' | 'random' | 'snow' | 'plants' | 'single' | 'limits';
 
 /** In the order a level is built. A line in the row stands before each `group`. The number keys follow this order. */
 export const TOOLS: { id: ToolId; name: string; icon: string; group?: true }[] = [
@@ -25,7 +25,7 @@ export const TOOLS: { id: ToolId; name: string; icon: string; group?: true }[] =
   { id: 'erase', name: 'Erase', icon: '<path d="m9 19-5-5L14 4l6 6-9 9zM8.5 9.5l6 6M9 19h11"/>', group: true },
 ];
 
-const TOOL_OF: Partial<Record<Mode, ToolId>> = { ground: 'land', height: 'land', trail: 'land', random: 'land', snow: 'land', plants: 'nature', single: 'nature' };
+const TOOL_OF: Partial<Record<Mode, ToolId>> = { ground: 'land', height: 'land', trail: 'land', random: 'land', snow: 'land', plants: 'nature', single: 'nature', limits: 'story' };
 export const toolOf = (m: Mode): ToolId => TOOL_OF[m] ?? (m as ToolId);
 
 /** Inside a building Land lays the floor, and nothing grows. */
@@ -45,11 +45,14 @@ const HINTS: Record<Mode, string> = {
   enemies: 'Pick one on the right, or click one that is there',
   goals: 'Pick one on the right, or click one that is there',
   story: 'Pick one on the right, or click one that is there',
+  limits: 'Draw round where the squad can\'t go, or click one that is there',
   effects: 'Pick light, air or sound on the right, or click one that is there',
   erase: 'Click or drag over what should go|⌥ click takes only that kind|⇧ drag up or down changes the size',
 };
 /** The eraser, while it marks what goes. */
 export const markHint = (how: 'brush' | 'box' | 'shape' | 'patch', drawing: boolean) => (drawing ? 'Come near the yellow start to close it|⌫: last corner|Esc lets it go' : how === 'patch' ? 'Click a tree, a bush or a rock to mark all of them that stand close|Drag moves the view' : how === 'box' ? 'Drag a box over what should go|⌥ drag keeps a part' : 'Draw round what should go, or click corner by corner|⌥ drag keeps a part');
+/** The same for no-go areas. */
+export const limitHint = (drawing: boolean, picked: boolean, key?: string) => (drawing ? markHint('shape', true) : picked ? `Drag it to move it, or pull its corners|${key ? `${key}: removes it|` : ''}Esc lets go` : HINTS.limits);
 const INSIDE: Partial<Record<Mode, string>> = { select: 'Click something to change it, or drag it', ground: 'Drag to lay floor. The walls follow by themselves' };
 /** A name in the middle of a sentence. */
 export const lower = (name: string) => (/^[A-Z][a-z]/.test(name) ? name[0].toLowerCase() + name.slice(1) : name);

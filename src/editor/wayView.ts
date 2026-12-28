@@ -26,6 +26,7 @@ const WORDS: Record<Why, [string, string]> = {
   furniture: ['Furniture', 'Furniture stands in the way.'],
   floor: ['No floor', 'There is no floor here.'],
   door: ['Door', "The squad has to be able to stand here, level with the cabin's floor."],
+  limit: ['No-go area', 'The squad is kept out here. Change the area under Story.'],
   bridge: ['Loose bridge', 'A bridge needs land at both ends, as high as the bridge.'],
   stuck: ['Shut in', "This dog can't run to the squad. Clear a way, or use it as a guard that stays."],
   cut: ['Cut off', "The squad never gets here. Fine for scenery; stairs or a bridge open it up."],

@@ -3,30 +3,25 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { project, surfaceZ, unproject } from '../world/iso';
 import { type Level, type Thing } from '../world/levelFile';
 import { spotOf } from '../world/offGrid';
-import { boxOf, boxPulled, Census, centreOf, fewer, Marked, middlesOf, safeTiles, sidesOf, sizeOf, sweep, tally, type Area, type Sums } from './areas';
-import type { Camera } from './camera';
-import type { LevelDoc } from './document';
+import { Census, Marked, safeTiles, sweep, tally, type Area, type Sums } from './areas';
 import { Doomed } from './doomed';
 import { canErase } from './edit';
 import { groupOf, kindOf, takeOut, wants, type Eraser, type Taken } from './eraser';
 import type { What } from './eraserPanel';
 import { planRound, type Plan } from './sizePlan';
 import { Kept } from './kept';
-import { crossOver, dotAt, lineOver } from './lines';
+import { lineOver } from './lines';
+import { OutlineTool, type OutlineHost, type Press } from './outlineTool';
 import { Patches } from './patches';
 import type { Item } from './picture';
 import type { Rect } from '../world/near';
 import { nameFor } from './tools';
 import { meant } from './under';
 
-export interface Host {
+export interface Host extends OutlineHost {
   readonly view: HTMLCanvasElement;
-  readonly ctx: CanvasRenderingContext2D;
-  readonly cam: Camera;
-  readonly doc: LevelDoc;
   readonly e: Eraser;
   readonly bar: HTMLElement;
   /** All that is drawn for the things in this part of the level, in order. */
@@ -39,41 +34,26 @@ export interface Host {
   moving(): boolean;
   /** Px of the window that the panels cover on each side. */
   clear(): { l: number; r: number; t: number; b: number };
-  redraw(): void;
-  refresh(): void;
   /** The numbers in the panel are others. */
   counted(): void;
   take(v: Taken): void;
   /** Opens the level's size with this frame. */
   crop(by: Plan): void;
 }
-type Held =
-  | { kind: 'draw'; from: Vec; had: number; free: boolean } // `had`: how many corners there were
-  | { kind: 'box'; n: number; a: Vec; moved: boolean }
-  | { kind: 'corner'; n: number; at: number; moved: boolean }
-  | { kind: 'shift'; n: number; last: Vec; moved: boolean }
-  | { kind: 'patch'; from: Vec; last: Vec; far: boolean };
 interface Now { key: string; marked: Marked; red: Doomed; safe: ReadonlySet<number> }
 
 const svg = (d: string) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const EYE = '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>', CROSS = '<path d="m6 6 12 12M18 6 6 18"/>';
-const PULL = 26, HOLD = 34; // px on the screen: how near its start a line jumps to it, and how far it has to go to come loose again
 const ONE: Record<string, string> = { Trees: 'tree', Bushes: 'bush', 'Rocks and wood': 'rock or log', 'Small plants': 'small plant' };
 
-export class EraseTool {
+export class EraseTool extends OutlineTool<Host> {
   peeking = false;
-  private areas: readonly Area[] = [];
-  private on = 0; // the area that was made or held last
+  protected areas: readonly Area[] = [];
   private keep = false; // the next one is a part to keep
-  private draft?: { at: Vec[]; keep: boolean };
   /** What was marked before each step. What is erased starts over. */
   private past: (readonly Area[])[] = [];
   private next: (readonly Area[])[] = [];
-  private held?: Held;
-  private mouse?: Vec;
-  private spot?: Vec; // on the land under the pointer, in world px. Also a little outside the level
-  private home = false; // the pointer is so near the start of the shape that the line jumps to it
-  private touching = false;
+  private grab?: { from: Vec; last: Vec; far: boolean }; // pressed while patches are pointed at: a click, or the view is moved
   private version = 0;
   private level?: Level;
   private size = 0; // of that level, as one number
@@ -91,7 +71,8 @@ export class EraseTool {
   private lookedAt = '';
   private waits?: { set?: ReadonlySet<Thing>; since: number };
 
-  constructor(private readonly h: Host) {
+  constructor(h: Host) {
+    super(h);
     const { bar } = h;
     bar.addEventListener('click', (ev) => {
       const what = (ev.target as Element).closest<HTMLElement>('[data-do]')?.dataset.do;
@@ -110,18 +91,18 @@ export class EraseTool {
   // ---------- what is marked ----------
   /** Something is marked, or being drawn. */
   get any() { return this.areas.length > 0 || !!this.draft; }
-  get drawing() { return !!this.draft; }
-  get busy() { return !!this.held && this.held.kind !== 'patch'; }
-  private changed() { this.version++, this.h.redraw(); }
-  private remember() { this.past.push(this.areas), (this.next = []); }
-  private put(n: number, a: Area) { (this.areas = this.areas.map((o, i) => (i === n ? a : o))), this.changed(); }
+  protected get how() { const { how } = this.h.e; return how === 'brush' ? 'box' : how; }
+  protected changed() { this.version++, super.changed(); }
+  protected keeps(ev: Press) { return ev.altKey || (this.keep && !ev.shiftKey); }
+  protected undone() { (this.areas = this.past.pop() ?? []), (this.on = this.areas.length - 1); }
+  protected remember() { this.past.push(this.areas), (this.next = []); }
   /** Lets go of all that is marked. */
   drop() {
-    (this.areas = []), (this.past = []), (this.next = []), (this.draft = this.held = this.pointed = undefined), (this.keep = this.home = this.peeking = false), (this.on = 0), (this.h.e.outside = false);
+    (this.areas = []), (this.past = []), (this.next = []), (this.draft = this.held = this.grab = this.pointed = undefined), (this.keep = this.home = this.peeking = false), (this.on = 0), (this.h.e.outside = false);
     this.changed();
   }
   /** The level may be another one, or not what it was when things were marked. */
-  private fresh() {
+  protected fresh() {
     const { doc } = this.h, { level, version } = doc;
     if (level === this.level && version === this.known) return;
     if (this.any && (level !== this.level || this.size !== level.grid.w * 1000 + level.grid.h)) this.drop();
@@ -184,20 +165,12 @@ export class EraseTool {
   enter() { return this.draft ? this.close() : this.erase(); }
   /** Escape. False when there is nothing to let go of. `begun`: only what is being drawn. */
   escape(begun = false) {
-    if (this.held) this.cancel();
+    if (this.held || this.grab) this.cancel();
     else if (this.draft) (this.draft = undefined), (this.home = false), this.changed();
     else if (this.areas.length && !begun) this.drop();
     else return false;
     if (!begun) this.h.refresh();
     return true;
-  }
-  /** Lets go of the corner that was set last. */
-  less() {
-    if (!this.draft || this.held) return false;
-    this.draft.at.pop();
-    if (!this.draft.at.length) this.draft = undefined;
-    if (this.mouse) this.track(this.mouse);
-    return this.changed(), this.h.refresh(), true;
   }
   /** Undo and redo go through what is marked first. False: there is nothing of that. */
   step(way: 'undo' | 'redo') {
@@ -218,124 +191,26 @@ export class EraseTool {
   }
 
   // ---------- the pointer ----------
-  private px() { const { cam } = this.h; return cam.dpr / cam.scale; }
-  private onLand(p: Vec) { const { grid: g } = this.h.doc.level; return project(p.x, p.y, surfaceZ(g, p.x, p.y)); }
-  /** Where a place in the level is in the window. */
-  private inWindow(p: Vec): Vec { const { cam } = this.h, o = cam.origin, q = this.onLand(p); return { x: (o.x + q.x * cam.scale) / cam.dpr, y: (o.y + q.y * cam.scale) / cam.dpr }; }
-  private near(p: Vec, at: Vec, px: number) { const q = this.inWindow(p); return Math.hypot(q.x - at.x, q.y - at.y) <= (this.touching ? 1.8 * px : px); }
-  private placeAt(at: Vec): Vec {
-    const { cam, doc } = this.h, hit = cam.pick(doc.level.grid, at);
-    if (hit) return { x: (hit.x + 0.5) * TILE + hit.off.x, y: (hit.y + 0.5) * TILE + hit.off.y };
-    const q = cam.toLevel(at);
-    return unproject(q.x, q.y);
-  }
-  /** It pulls from 26 px and holds a little longer, so it doesn't flicker. A small shape pulls less, so there is room for its corners. */
-  private nearHome(at: Vec) {
-    const all = this.draft?.at;
-    if (!all || all.length < 3) return false;
-    const a = this.inWindow(all[0]), far = Math.max(...all.map((q) => { const b = this.inWindow(q); return Math.hypot(b.x - a.x, b.y - a.y); }));
-    return Math.hypot(at.x - a.x, at.y - a.y) <= Math.min(this.home ? HOLD : PULL, far * 0.4);
-  }
-  private track(at: Vec) { (this.mouse = at), (this.home = this.nearHome(at)), (this.spot = this.home ? this.draft!.at[0] : this.placeAt(at)); }
-  leave() { (this.mouse = this.spot = undefined), (this.home = false); }
-  /** Where an area is held to move it, when it is big enough to have room for that. */
-  private holdOf(a: Area): Vec | undefined {
-    if (a.things || this.h.e.how === 'patch') return;
-    const q = a.at.map((p) => this.inWindow(p)), xs = q.map((p) => p.x), ys = q.map((p) => p.y);
-    return Math.max(...xs) - Math.min(...xs) < 90 || Math.max(...ys) - Math.min(...ys) < 50 ? undefined : centreOf(a.at);
-  }
-  /** What can be held at a point: a corner, the dot between two of them, or the middle. The area that was held last comes first. */
-  private gripAt(at: Vec): { n: number; corner?: number; between?: number } | undefined {
-    if (this.draft || this.h.e.how === 'patch') return;
-    const order = this.areas.map((_, n) => n).sort((a, b) => +(b === this.on) - +(a === this.on));
-    for (const n of order) {
-      const a = this.areas[n];
-      if (a.things) continue;
-      const corner = a.at.findIndex((q) => this.near(q, at, 11));
-      if (corner >= 0) return { n, corner };
-      const between = a.how === 'shape' ? middlesOf(a.at).findIndex((q) => this.near(q, at, 9)) : -1;
-      if (between >= 0) return { n, between };
-      const hold = this.holdOf(a);
-      if (hold && this.near(hold, at, 15)) return { n };
-    }
-  }
-
-  press(at: Vec, ev: { altKey: boolean; shiftKey: boolean; pointerType: string }) {
-    this.fresh(), (this.touching = ev.pointerType === 'touch'), this.track(at);
-    const { e } = this.h, p = this.spot!;
-    if (e.how === 'patch') return this.patch(true), void (this.held = { kind: 'patch', from: at, last: at, far: false });
-    const g = this.gripAt(at);
-    if (g) {
-      this.remember(), (this.on = g.n);
-      const a = this.areas[g.n];
-      if (g.between !== undefined) this.put(g.n, { ...a, at: a.at.toSpliced(g.between + 1, 0, p) }), (this.held = { kind: 'corner', n: g.n, at: g.between + 1, moved: false });
-      else this.held = g.corner !== undefined ? { kind: 'corner', n: g.n, at: g.corner, moved: false } : { kind: 'shift', n: g.n, last: p, moved: false };
-      return;
-    }
-    const keep = ev.altKey || (this.keep && !ev.shiftKey);
-    if (e.how === 'box') { this.remember(), (this.areas = [...this.areas, { how: 'box', keep, at: boxOf(p, p) }]), (this.on = this.areas.length - 1), (this.held = { kind: 'box', n: this.on, a: p, moved: false }); return this.changed(); }
-    const d = this.draft;
-    if (d && d.at.length > 2 && (this.home || this.near(d.at.at(-1)!, at, 5))) return void this.close(); // the first corner closes it, and so does a double click
-    if (!d) this.draft = { at: [p], keep }; else d.at.push(p);
-    (this.held = { kind: 'draw', from: at, had: this.draft!.at.length - 1, free: false }), this.changed();
+  press(at: Vec, ev: Press) {
+    if (this.how !== 'patch') return super.press(at, ev);
+    this.fresh(), (this.touching = ev.pointerType === 'touch'), this.track(at), this.patch(true), (this.grab = { from: at, last: at, far: false });
   }
   move(at: Vec, ev: { pointerType: string }) {
-    const was = this.held;
-    this.fresh(), (this.touching = ev.pointerType === 'touch'), this.track(at), this.h.redraw();
-    const { held: d, h: { cam, doc } } = this, p = this.spot!;
-    if (!d || d !== was) return;
-    if (d.kind === 'patch') {
-      if (Math.hypot(at.x - d.from.x, at.y - d.from.y) > 6) d.far = true;
-      if (d.far) cam.pan(at.x - d.last.x, at.y - d.last.y), cam.keepIn(doc.level.grid);
-      return void (d.last = at);
-    }
-    if (d.kind === 'draw') {
-      const all = this.draft!.at, last = all.at(-1)!;
-      if (Math.hypot(at.x - d.from.x, at.y - d.from.y) > 10) d.free = true;
-      if (d.free && !this.home && Math.hypot(p.x - last.x, p.y - last.y) > 3) all.push(p);
-      return this.changed();
-    }
-    const a = this.areas[d.n];
-    if (d.kind === 'box') d.moved = true, this.put(d.n, { ...a, at: boxOf(d.a, p) });
-    if (d.kind === 'corner') d.moved = true, this.put(d.n, { ...a, at: a.how === 'box' ? boxPulled(a.at, d.at, p) : a.at.with(d.at, p) });
-    if (d.kind === 'shift') {
-      const f = (n: number) => (a.how === 'box' ? Math.round(n / TILE) * TILE : n), x = f(p.x - d.last.x), y = f(p.y - d.last.y);
-      if (x || y) (d.moved = true), (d.last = { x: d.last.x + x, y: d.last.y + y }), this.put(d.n, { ...a, at: a.at.map((q) => ({ x: q.x + x, y: q.y + y })) });
-    }
+    super.move(at, ev);
+    const { grab: d, h: { cam, doc } } = this;
+    if (!d) return;
+    if (Math.hypot(at.x - d.from.x, at.y - d.from.y) > 6) d.far = true;
+    if (d.far) cam.pan(at.x - d.last.x, at.y - d.last.y), cam.keepIn(doc.level.grid);
+    d.last = at;
   }
   release() {
-    const d = this.held;
-    this.held = undefined;
-    if (!d) return;
-    if (d.kind === 'patch') { if (!d.far) this.mark(); }
-    else if (d.kind === 'draw') {
-      const all = this.draft?.at;
-      if (all && d.free) {
-        all.push(...fewer(all.splice(d.had), 6 * this.px()));
-        // What was drawn inside the pull of the start would leave a little hook there.
-        while (all.length > Math.max(3, d.had) && this.near(all.at(-1)!, this.inWindow(all[0]), PULL)) all.pop();
-        if (all.length > 2 && (!d.had || this.home)) return void this.close();
-      }
-    } else if (!d.moved || !sizeOf(this.areas[d.n].at)) this.undone(); // one that moved nothing, or has nothing in it, is as if it never was
+    const d = this.grab;
+    if (!d) return super.release();
+    this.grab = undefined;
+    if (!d.far) this.mark();
     this.changed(), this.h.refresh();
   }
-  private undone() { (this.areas = this.past.pop() ?? []), (this.on = this.areas.length - 1); }
-  /** Two fingers on the level, or Escape: what was begun is let go of. */
-  cancel() {
-    const d = this.held;
-    this.held = undefined;
-    if (d?.kind === 'draw' && this.draft) { this.draft.at.length = d.had; if (!d.had) this.draft = undefined; }
-    if (d && d.kind !== 'draw' && d.kind !== 'patch') this.undone();
-    if (d) this.changed();
-  }
-  /** Closes the shape that is being drawn. */
-  close(): boolean {
-    const d = this.draft;
-    if (!d || d.at.length < 3) return false;
-    (this.draft = this.held = undefined), (this.home = false);
-    if (sizeOf(d.at) >= (TILE * TILE) / 2) this.remember(), (this.areas = [...this.areas, { how: 'shape', keep: d.keep, at: d.at }]), (this.on = this.areas.length - 1);
-    return this.changed(), this.h.refresh(), true;
-  }
+  cancel() { if (this.grab) (this.grab = undefined), this.changed(); super.cancel(); }
 
   // ---------- patches ----------
   private patchesNow() {
@@ -357,7 +232,7 @@ export class EraseTool {
   private patch(at = false) {
     const { h, mouse } = this;
     if (h.e.how !== 'patch' || !mouse || h.moving()) return void (this.pointed = undefined);
-    if (this.held) return this.pointed;
+    if (this.grab) return this.pointed;
     const all = this.patchesNow(), { cam } = h, look = [this.patches!.key, this.setting(), mouse.x, mouse.y, cam.x, cam.y, cam.scale].join();
     if (look === this.lookedAt) return this.pointed;
     const t = this.under(mouse), set = t && all.of(t, at ? 1e4 : 6);
@@ -389,12 +264,12 @@ export class EraseTool {
   chip(): string {
     if (this.home) return this.held ? 'Let go to close' : 'Click to close';
     const { pointed, h: { e, doc } } = this;
-    if (e.how !== 'patch' || !pointed || this.held || !this.mouse) return '';
+    if (e.how !== 'patch' || !pointed || this.grab || !this.mouse) return '';
     const k = kindOf(pointed.t), group = groupOf(k), all = (e.alike ? group : nameFor(k, doc.whole.look)).toLowerCase();
     return `${pointed.n.toLocaleString('en')} ${pointed.n === 1 && e.alike ? ONE[group] ?? all : all}${this.markedAt(pointed.set) >= 0 ? ' marked. Click to let go' : ''}`;
   }
   cursor(): string {
-    if (this.h.e.how === 'patch') return this.held?.kind === 'patch' && this.held.far ? 'grabbing' : 'pointer';
+    if (this.h.e.how === 'patch') return this.grab?.far ? 'grabbing' : 'pointer';
     if (this.home) return 'pointer';
     const g = this.mouse && !this.held ? this.gripAt(this.mouse) : undefined;
     return this.held?.kind === 'shift' || (g && g.corner === undefined && g.between === undefined) ? 'move' : g ? 'pointer' : 'crosshair';
@@ -423,7 +298,7 @@ export class EraseTool {
   draw(origin: Vec) {
     this.fresh();
     if (this.peeking) return;
-    const { h } = this, { ctx, cam, doc, e } = h, { grid: g } = doc.level, still = !h.moving(), pointed = this.patch();
+    const { h } = this, { ctx, cam, doc } = h, { grid: g } = doc.level, still = !h.moving(), pointed = this.patch();
     if (this.any) {
       const now = this.now();
       if (this.red.draw(ctx, now.red, [now.red], g, origin, cam, !still)) h.redraw();
@@ -431,24 +306,6 @@ export class EraseTool {
       if (this.sums?.key !== now.key) { if (performance.now() - this.took.at > 4 * this.took.ms) this.summed(), h.counted(), this.shown(true); else h.redraw(); }
     } else this.red.forget();
     if (pointed && this.markedAt(pointed.set) < 0) { ctx.globalAlpha = 0.65; if (this.pale.draw(ctx, pointed.red, [pointed.red], g, origin, cam, !still)) h.redraw(); ctx.globalAlpha = 1; }
-    const s = cam.scale, on = (p: Vec) => { const q = this.onLand(p); return { x: origin.x + q.x * s, y: origin.y + q.y * s }; };
-    const trace = (at: readonly Vec[], shut: boolean) => { const p = new Path2D(); for (const q of sidesOf(at, shut)) { const c = on(q); p.lineTo(c.x, c.y); } if (shut) p.closePath(); return p; };
-    const { mouse, held, draft } = this, grip = mouse && !held ? this.gripAt(mouse) : undefined, grips = e.how !== 'patch';
-    for (const [n, a] of this.areas.entries()) {
-      if (a.things) continue;
-      lineOver(ctx, trace(a.at, true), '#fff', n === this.on ? 2 : 1.5, cam.dpr, a.keep ? [6, 6] : []);
-      if (!grips) continue;
-      const hold = held ? undefined : this.holdOf(a);
-      if (hold) crossOver(ctx, on(hold), 14, !!grip && grip.n === n && grip.corner === undefined && grip.between === undefined, cam.dpr);
-      if (a.how === 'shape' && this.holdOf(a)) for (const [i, q] of middlesOf(a.at).entries()) { const hot = grip?.n === n && grip.between === i; dotAt(ctx, on(q), hot ? 5 : 3, hot ? '#ffd75e' : '#b9b7c4', cam.dpr); }
-      a.at.forEach((q, i) => { const hot = (grip?.n === n && grip.corner === i) || (held?.kind === 'corner' && held.n === n && held.at === i); dotAt(ctx, on(q), hot ? 7 : 5, hot ? '#ffd75e' : '#fff', cam.dpr); });
-    }
-    if (!draft) return;
-    const { at } = draft, free = held?.kind === 'draw' && held.free, ends = this.spot && mouse && (!free || this.home) ? [...at, this.spot] : at;
-    lineOver(ctx, trace(ends, false), '#fff', 2, cam.dpr, draft.keep ? [6, 6] : []);
-    if (ends.length > 2 && !this.home) (ctx.globalAlpha = 0.5), lineOver(ctx, trace([ends.at(-1)!, at[0]], false), '#fff', 1, cam.dpr, [3, 6]), (ctx.globalAlpha = 1);
-    if (!free) at.forEach((q, i) => i && dotAt(ctx, on(q), 4, '#fff', cam.dpr));
-    if (this.home) dotAt(ctx, on(at[0]), 14, '#ffd75e66', cam.dpr);
-    dotAt(ctx, on(at[0]), this.home ? 9 : at.length > 2 ? 7 : 5, '#ffd75e', cam.dpr);
+    super.draw(origin);
   }
 }

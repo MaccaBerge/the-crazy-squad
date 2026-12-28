@@ -4,6 +4,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
+import { within } from '../world/limits';
 import { footprint, isWide, type Level, type Thing } from '../world/levelFile';
 import { spotOf } from '../world/offGrid';
 import { canErase, type Placeable } from './edit';
@@ -18,16 +19,6 @@ export interface Area {
 }
 
 // ---------- shapes ----------
-/** What is inside these corners. Where the line crosses itself, what it goes round twice is outside. */
-export function within(at: readonly Vec[]): (p: Vec) => boolean {
-  // By rows of a tile, so a spot is only held against the few sides that pass there, however many there are.
-  const rows = new Map<number, [Vec, Vec][]>();
-  if (at.length > 2) at.forEach((a, i) => {
-    const b = at[(i + 1) % at.length];
-    for (let r = Math.floor(Math.min(a.y, b.y) / TILE); r <= Math.floor(Math.max(a.y, b.y) / TILE); r++) { const row = rows.get(r); if (row) row.push([a, b]); else rows.set(r, [[a, b]]); }
-  });
-  return (p) => { let on = false; for (const [a, b] of rows.get(Math.floor(p.y / TILE)) ?? []) if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) / (b.y - a.y)) * (b.x - a.x)) on = !on; return on; };
-}
 /** A line drawn by hand with only the corners it needs to stay within `by` px of where it was. */
 export function fewer(at: readonly Vec[], by: number): Vec[] {
   const [a, b] = [at[0], at[at.length - 1]], long = Math.hypot(b?.x - a?.x, b?.y - a?.y);

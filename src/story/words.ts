@@ -34,7 +34,8 @@ export class SpeechBox {
   private shown = 0;
   private t = 0;
 
-  constructor(hud: Phaser.Scene, who: string, line: string) {
+  /** `aside`: said while the game goes on. It waits for nobody, and leaves the squad's portraits in view. */
+  constructor(hud: Phaser.Scene, who: string, line: string, private readonly aside = false) {
     const k = uiScale(), { width, height } = hud.scale, w = Math.min(BOX.w, Math.floor(width / k) - 12);
     const def = SQUAD.find((c) => c.id === who), name = speakerName(who), left = name ? BOX.pad + FRAME + 6 : BOX.pad;
     this.lines = wrap(plain(line), Math.floor((w - left - BOX.pad) / CHAR));
@@ -43,7 +44,7 @@ export class SpeechBox {
     const back = hud.add.graphics().fillStyle(0x1d1a24, 0.94).fillRect(0, 0, w, h).lineStyle(1, 0x8a7f8f).strokeRect(0.5, 0.5, w - 1, h - 1);
     this.rows = this.lines.map((_, i) => put(left, top + i * LINE, ''));
     this.more = put(w - 20, h - 9, '', 0xf0bc66);
-    this.root = hud.add.container(Math.round((width - w * k) / 2), height - 16 - (h + 4) * k, [back, ...this.rows, this.more]).setScale(k);
+    this.root = hud.add.container(Math.round((width - w * k) / 2), height - 16 - (h + 4 + (aside ? FRAME + 13 : 0)) * k, [back, ...this.rows, this.more]).setScale(k);
     if (!name) return;
     this.root.add(put(left, BOX.pad, name, 0xf0bc66));
     this.root.add(def ? hud.add.image(BOX.pad, Math.floor((h - FRAME) / 2), characterTexture(def)).setOrigin(0) : hud.add.image(BOX.pad, Math.floor((h - FRAME) / 2), `dog-${who}`, 2).setOrigin(0));
@@ -56,7 +57,7 @@ export class SpeechBox {
   tick(ms: number) {
     this.t += ms;
     this.show(Math.max(this.shown, Math.floor(this.t / 1000 * TYPING)));
-    this.more.setText(this.full && Math.floor(this.t / 400) % 2 ? (lastDevice.pad ? 'B >' : 'F >') : '');
+    this.more.setText(!this.aside && this.full && Math.floor(this.t / 400) % 2 ? (lastDevice.pad ? 'B >' : 'F >') : '');
   }
 
   finish() { this.show(this.length); }

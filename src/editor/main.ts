@@ -38,6 +38,7 @@ import { framed, readTurn, turned } from '../world/painterly/turn';
 import { TURNING } from './shapeTool';
 import { drawIdea } from './landPanel';
 import { bareSteps, enough, IDEAS, ideaSteps, landAct, landCells, landFor, landHint, letLandGo, startLand, wishes } from './landTool';
+import { LimitTool } from './limitTool';
 import { trailSteps } from './trail';
 import { drawn as trailDrawn, letTrailGo, startStroke, startTrail, strokeBack, trailAct, trailDab, trailHint } from './trailTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
@@ -85,7 +86,7 @@ import { check, checkPanel, checkSteps, drawCheck, VIEWS, viewSwitches, type Che
 import { DesktopStore } from './desktop';
 import { News, offerUpdate, type AppNow } from './news';
 import { BrowserStore, GAME_LEVELS, gameLevel, SAVE_FILE, sampleLevel, saveFile, saveLost, slug, type LevelStore } from './store';
-import { CATALOGUE, hintOf, markHint, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
+import { CATALOGUE, hintOf, limitHint, markHint, homeOf, inCategory, nameIn, nameFor, offered, placeables, TOOLS, toolOf, toolsFor, type Category, type Mode, type ToolId } from './tools';
 import { fileFor, reached, stageOf, waiting, wordFor, type Step } from './review';
 import { fitBars, keepFitting, leftOut, MoreMenu, startTips, withKey, type Row } from './chrome';
 import { clicked, type Choice, type Held } from './listChoice';
@@ -414,6 +415,7 @@ function run(art: Art) {
   const apart = (a: Thing, b: Thing) => { const p = spotOf(a), q = spotOf(b); return Math.hypot(p.x - q.x, p.y - q.y); };
   function travel(step: 'undo' | 'redo') {
     if (marking() && areas.step(step)) return;
+    if (limiting() && step === 'undo' && limits.less()) return;
     if (sizer.any) return sizer.clear(), refresh(); // first what is only planned
     if (random() && step === 'undo' && (o.land.chosen !== undefined || o.land.cells.size)) {
       const { land } = o;
@@ -796,7 +798,7 @@ function run(art: Art) {
       if (a || !hover) return;
     }
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
-    if (marking()) return areas.draw(origin);
+    if (outlining()) return outlining()!.draw(origin);
     if (!hover || on || gripped(mouse) || drag?.kind === 'move' || drag?.kind === 'turn' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (o.mode === 'ground' || o.mode === 'height' || o.mode === 'snow') for (const c of drag?.kind === 'pull' ? drag.cells : reach(hover)) outline(origin, c, '#fff', '#ffffff2e', 1.5, cornered());
@@ -823,7 +825,7 @@ function run(art: Art) {
     seen: (level, key) => ghostly(key, level),
     label: (t, text) => label(cam.origin, t, text),
     slide: (by) => slideView(by),
-    before: () => { letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), delete o.copying.area, areas.drop(), (picked = undefined), (o.group = new Set()), (hover = undefined); }, // they know places by number
+    before: () => { letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), delete o.copying.area, areas.drop(), limits.drop(), (picked = undefined), (o.group = new Set()), (hover = undefined); }, // they know places by number
     close: () => openSide(),
   });
   o.sized = () => sizer.now();
@@ -1013,7 +1015,7 @@ function run(art: Art) {
     | { kind: 'turn'; thing: Thing; way: Side; from: number; was: number }
     | { kind: 'size'; y: number; from: number } // the eraser gets bigger or smaller
     | { kind: 'edges' } // the frame of the level does (sizeTool.ts)
-    | { kind: 'mark' } // an area for the eraser: eraseTool.ts knows
+    | { kind: 'mark' } // an area for the eraser, or a no-go area: outlineTool.ts knows
     | { kind: 'done' };
   /** The tile a thing stands on, when only its picture reaches past the edge of the level. */
   const foot = (at: Vec): Hover | undefined => { const t = o.mode === 'select' ? under(at) : undefined; return t && { x: t.x, y: t.y, corner: { x: t.x, y: t.y }, off: { x: 0, y: 0 } }; };
@@ -1090,6 +1092,25 @@ function run(art: Art) {
     crop: (by) => { (o.settings = 'size'), openSide('level'), sizer.open(by); },
   });
   o.rubbed = () => areas.what();
+
+  // ---------- no-go areas ----------
+  const limiting = () => o.mode === 'limits' && !o.side && !indoors();
+  const limits = new LimitTool({ ctx, cam, doc, redraw, refresh });
+  o.limits = () => limits.shown();
+  /** What is being drawn round: something to erase, or somewhere the squad can't go. */
+  const outlining = () => (marking() ? areas : limiting() ? limits : undefined);
+  /** True when that was all there was to do. */
+  function limitAct(what: string, v: string): boolean {
+    if (what === 'limit-says') return limits.tell({ says: v }), clearTimeout(typing), (typing = setTimeout(typed, 700)), true;
+    typed();
+    if (what === 'limit-who') limits.tell({ who: v === '*' ? undefined : v }), doc.commit();
+    else if (what === 'limit-how') limits.drop(), (limits.how = v as LimitTool['how']);
+    else if (what === 'limit-goto') { const at = limits.pick(+v); if (at) lookTo(at); }
+    else if (what === 'remove') return limits.remove(), true;
+    else if (what === 'done') limits.drop();
+    else return false;
+    return refresh(), true;
+  }
   let sampling = false; // the pointer asks what is there, whatever the eraser is set to
   const spotAt = (h: Hover): Vec => ({ x: (h.x + 0.5) * TILE + h.off.x, y: (h.y + 0.5) * TILE + h.off.y });
   /** What goes at these spots, or undefined when that is nothing. */
@@ -1314,7 +1335,7 @@ function run(art: Art) {
     if (space) return;
     const edge = sizer.isOpen && (!drag || drag.kind === 'edges') && sizer.cursor(mouse);
     if (edge) return void (view.style.cursor = edge);
-    if (marking() && drag?.kind !== 'pan') return void (view.style.cursor = areas.cursor());
+    if (outlining() && drag?.kind !== 'pan') return void (view.style.cursor = outlining()!.cursor());
     const t = !drag && o.mode === 'select' && !choosing && centred && mouse ? target() : undefined;
     if (drag?.kind === 'turn' || gripped(mouse)) return void (view.style.cursor = TURNING);
     view.style.cursor = drag ? (drag.kind === 'group' && drag.copy ? 'copy' : '') : o.mode === 'select' && choosing ? 'crosshair' : t && canCopy(t) ? 'copy' : '';
@@ -1438,13 +1459,13 @@ function run(art: Art) {
     // A click without a drag lets the area go.
     if (drag?.kind === 'area') { const { area: a } = o.copying; if (a && a.w * a.h === 1) delete o.copying.area; }
     if (drag?.kind === 'edges') return (drag = undefined), sizer.release();
-    if (drag?.kind === 'mark') return (drag = undefined), areas.release();
+    if (drag?.kind === 'mark') return (drag = undefined), outlining()?.release();
     drag = undefined;
     doc.commit();
     if (o.mode === 'ground' || o.mode === 'snow' || o.mode === 'select' || o.mode === 'plants' || o.mode === 'random' || o.mode === 'trail' || o.mode === 'erase' || placed) refresh();
     redraw();
   }
-  function cancel() { areas.cancel(), sizer.let(), typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
+  function cancel() { areas.cancel(), limits.cancel(), sizer.let(), typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
     if (o.mode === 'snow') return (o.snow = tile.snow ?? 0), refresh();
@@ -1481,7 +1502,7 @@ function run(art: Art) {
     const grip = !e.button && !(e.metaKey || e.ctrlKey) ? gripped(at) : undefined;
     if (grip && picked) typed(), (drag = { kind: 'turn', thing: picked, way: grip.side, from: wayTo(at, grip.at), was: readTurn(picked.turn) }), doc.begin();
     else if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
-    else if (marking() && !e.button && !space) (drag = { kind: 'mark' }), (picked = undefined), areas.press(at, e), refresh();
+    else if (outlining() && !e.button && !space) typed(), (drag = { kind: 'mark' }), (picked = undefined), outlining()!.press(at, e), refresh();
     else if (e.button || space || !hover) drag = { kind: 'pan', last: at, ...(e.button || space || o.side ? {} : { from: at }) };
     else if (e.altKey && o.mode === 'erase' && !o.side) onlyThis(at, hover), (drag = { kind: 'done' });
     else if (e.altKey && (o.mode === 'ground' || o.mode === 'snow' || arms(o.mode))) eyedrop(at, hover);
@@ -1506,7 +1527,7 @@ function run(art: Art) {
     const before = mouse ?? at;
     (mouse = at), (touching = e.pointerType === 'touch');
     if (drag?.kind === 'edges') return sizer.pull(at, e), chip();
-    if (marking() && drag?.kind !== 'pan') return (hover = pick(at)), areas.move(at, e), chip(), sayPointer();
+    if (outlining() && drag?.kind !== 'pan') return (hover = pick(at)), outlining()!.move(at, e), chip(), sayPointer();
     if (drag?.kind === 'pan') return cam.pan(at.x - drag.last.x, at.y - drag.last.y), cam.keepIn(doc.level.grid), void (drag.last = at);
     if (drag?.kind === 'band') {
       drag.far ||= Math.hypot(at.x - drag.at.x, at.y - drag.at.y) > 5;
@@ -1537,13 +1558,13 @@ function run(art: Art) {
     if (pinch) { if (!fingers.size) pinch = undefined; return; }
     if (e.type === 'pointercancel') cancel();
     else if (drag) release();
-    if (e.pointerType === 'touch') (hover = mouse = undefined), areas.leave();
+    if (e.pointerType === 'touch') (hover = mouse = undefined), areas.leave(), limits.leave();
     chip(), sayPointer();
   };
   view.addEventListener('pointerup', lift);
   view.addEventListener('pointercancel', lift);
-  view.addEventListener('dblclick', (e) => { if (marking()) return void areas.close(); const t = o.mode === 'select' ? under({ x: e.clientX, y: e.clientY }) : undefined; if (t?.kind === 'cabin') return goIn(t); const its = picked; if (its?.turn && gripped({ x: e.clientX, y: e.clientY })) doc.edit(() => turnThing(its, 0)), refresh(); });
-  view.addEventListener('pointerleave', () => { if (!drag) (hover = mouse = undefined), areas.leave(), chip(), redraw(); });
+  view.addEventListener('dblclick', (e) => { if (outlining()) return void outlining()!.close(); const t = o.mode === 'select' ? under({ x: e.clientX, y: e.clientY }) : undefined; if (t?.kind === 'cabin') return goIn(t); const its = picked; if (its?.turn && gripped({ x: e.clientX, y: e.clientY })) doc.edit(() => turnThing(its, 0)), refresh(); });
+  view.addEventListener('pointerleave', () => { if (!drag) (hover = mouse = undefined), areas.leave(), limits.leave(), chip(), redraw(); });
   view.addEventListener('contextmenu', (e) => e.preventDefault());
   let wheel = 0;
   const swipes = new SizeSwipe();
@@ -1559,7 +1580,7 @@ function run(art: Art) {
     const by = swipe(cam.scale / cam.dpr);
     cam.pan(-e.deltaX * by, -e.deltaY * by);
     cam.keepIn(doc.level.grid);
-    if (mouse && !drag) (hover = pick(mouse) ?? foot(mouse)), marking() && areas.move(mouse, { pointerType: '' });
+    if (mouse && !drag) (hover = pick(mouse) ?? foot(mouse)), outlining()?.move(mouse, { pointerType: '' });
     redraw();
   }, { passive: false });
 
@@ -1572,7 +1593,7 @@ function run(art: Art) {
     const stop = over && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
     const size = mouse && resizing() && (drag ? drag.kind === 'size' : centred) ? sizeText(placeOf(o.eraser.size)) : '';
     const jam = drag?.kind === 'group' ? drag.why : undefined, sizes = sizer.chip();
-    const text = sizes ? sizes.text : marking() ? areas.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
+    const text = sizes ? sizes.text : outlining() ? outlining()!.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
     c.hidden = !text;
     c.className = no || jam || stuck || sizes?.no ? 'no' : '';
     c.textContent = text || '';
@@ -1614,6 +1635,7 @@ function run(art: Art) {
     if (o.side === 'checks') return what === 'done' ? showWay(false) : what === 'show-on' ? pop('views', 'viewbtn', true) : undefined;
     if (what === 'tab') return setTab(v);
     if (what.startsWith('eraser-')) return eraserAct(what, v, held);
+    if (limiting() && limitAct(what, v)) return;
     if (what === 'mini') return (o.mini = o.mini ? undefined : 'by hand'), refresh();
     const lamp = picked && isPlaced(picked.kind) ? picked : undefined, voice = picked && isSound(picked.kind) ? picked : undefined;
     if (picked && isPlant(picked.kind)) lookAct(doc, picked, what, v);
@@ -1718,7 +1740,7 @@ function run(art: Art) {
     sayHint(), refresh(), chip();
   }
   function setTab(v: string) {
-    if (v === 'single' || v === 'ground' || v === 'height' || v === 'random' || v === 'trail' || v === 'snow') return setMode(v);
+    if (v === 'single' || v === 'ground' || v === 'height' || v === 'random' || v === 'trail' || v === 'snow' || v === 'story' || v === 'limits') return typed(), setMode(v);
     (o.plants.show = v === 'wild' ? 'wild' : 'plant'), (planting = undefined);
     natureAct(doc, o.nature, 'nat-show', v === 'keep' ? 'keep' : 'plant');
     setMode('plants');
@@ -1767,13 +1789,14 @@ function run(art: Art) {
   /** `again`: also when it says the same, over a message that is shown there. */
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
-    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
+    const inside = indoors(), plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : limiting() ? limitHint(limits.drawing, limits.picked, keys.first('remove')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : edging() ? 'Pull an edge or a corner. The middle slides the frame|⌥ both sides|⇧ same both ways|Esc cancels' : 'This is for the whole level. Drag to look around') : plain;
     if (again || text !== hinted) ($('hint').innerHTML = hintHtml((hinted = text))), fitBars();
   }
   /** Brings a thing into view. */
-  function look(t: Cell | Thing) {
-    const f = middle(t), p = project(f.x, f.y, (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP);
+  function look(t: Cell | Thing) { lookTo(middle(t), (tileAt(doc.level.grid, t.x, t.y)?.h ?? 0) * STEP); }
+  function lookTo(f: Vec, z = surfaceZ(doc.level.grid, f.x, f.y)) {
+    const p = project(f.x, f.y, z);
     (cam.x = p.x + (small() ? 0 : 60 * cam.dpr / cam.scale)), (cam.y = p.y);
     cam.keepIn(doc.level.grid);
   }
@@ -1813,7 +1836,7 @@ function run(art: Art) {
   let tucked = false; // Select's panel was folded away, and stays that way
   function setMode(mode: Mode, keepsCopy = false) {
     if (o.mode === 'select') tucked = o.mini === 'by hand';
-    if (mode !== o.mode) (planting = undefined), areas.drop(), letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
+    if (mode !== o.mode) (planting = undefined), areas.drop(), limits.drop(), letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), mode === 'random' && landFor(o.land, doc.level), (o.armed = false), (o.aim = undefined), (o.query = ''), (o.chip = 'All'), (o.mini = mode === 'select' && tucked ? 'by hand' : undefined);
     quiet(), (o.watching = false), (o.side = undefined);
     if (!keepsCopy) o.copying = { ground: o.copying.ground };
     o.mode = mode;
@@ -2410,8 +2433,8 @@ function run(art: Art) {
     'tool-goals': tool('goals'), 'tool-story': tool('story'), 'tool-effects': tool('effects'), 'tool-erase': tool('erase'),
     ground: () => { typed(), (picked = undefined), setMode('ground'); }, height: () => { if (!indoors()) typed(), (picked = undefined), setMode('height'); },
     smaller: () => resizeBrush(-1), bigger: () => resizeBrush(1), fill: fillOrNot, auto: () => act('auto', ''),
-    plant: () => (trailing() && trailDrawn(o.trail) && !drag ? act('trail-use', '') : random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : marking() && !drag ? areas.enter() : sizer.isOpen && !drag ? sizer.make() : false),
-    duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: flipNow, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else if (marking()) areas.less(); else removePicked(); },
+    plant: () => (trailing() && trailDrawn(o.trail) && !drag ? act('trail-use', '') : random() && o.land.chosen !== undefined ? act('land-use', '') : nature() && o.nature.cells.size ? act('nat-plant', '') : marking() && !drag ? areas.enter() : limiting() && !drag ? limits.close() : sizer.isOpen && !drag ? sizer.make() : false),
+    duplicate: () => { if (picks) { const all = pickedLevels(); if (all.length) void copyAll(all); } else if (stepsOn()) stepsAct('twice'); else if (o.group.size) groupAct('group-copy'); else if (picked) tap('[data-act=copy]'); }, turn: flipNow, remove: () => { if (picks) $('menu').querySelector<HTMLElement>('[data-m=morepicks]')!.click(); else if (stepsOn()) stepsAct('drop'); else if (o.group.size) groupAct('group-less'); else if (marking()) areas.less(); else if (limiting()) limits.less() || limits.remove(); else removePicked(); },
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
@@ -2450,7 +2473,7 @@ function run(art: Art) {
     else if (random() && !drag && o.land.chosen !== undefined) (o.land.chosen = undefined), refresh();
     else if (random() && !drag && o.land.cells.size) letLandGo(o.land), refresh();
     else if (nature() && o.nature.cells.size && !drag) letGo(o.nature), refresh();
-    else if (marking() && areas.escape()) drag = undefined;
+    else if ((marking() && areas.escape()) || (limiting() && limits.escape())) drag = undefined;
     else closePops(), o.aim ? endAim() : (drag && cancel(), (picked = undefined), (planting = undefined), takeUp(false)), refresh();
   });
   // ---------- the menus of the Mac app ----------
