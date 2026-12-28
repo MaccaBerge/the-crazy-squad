@@ -19,7 +19,7 @@ import type { IsoLevel } from './isoTestLevel';
 import { addLight } from './lamps';
 import { FLAMES } from './lightArt';
 import { DEFAULT_LIGHT, lampNumbers, moodSky, multiply, phaseAt, type Lamp, type LevelLight } from './lighting';
-import { DEFAULT_SKY, leavesIn, puddlesIn, steadyCloud, type LevelWeather } from './levelWeather';
+import { DEFAULT_SKY, leavesIn, puddlesIn, steadyCloud, swollen, type LevelWeather } from './levelWeather';
 import { fillPuddles, fullPuddles, rainfall, wetGround } from './rain';
 import { RUSH, toward } from './turning';
 import { CHEST, CRACKS, paintChest, paintCracks, paintRubble } from './secretArt';
@@ -552,7 +552,7 @@ export class PainterlyView {
       this.act(dt);
       this.above = [...above.map((o) => this.stage.above(o)), ...this.fish.over(view).map((q) => ({ ...q, tex: this.fishTex }))];
       this.flying = [...this.pieces.map((o) => o.q), ...dots.map((d) => this.stage.dot(d))];
-      this.moment = { time: elapsed, air, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, blow, zones: enabled ? this.zones : [], lamps, glow: enabled ? glowPower(light, clock.phase) : 0, rings: this.drops.ripples(), hits: this.drops.water.take(), lean: Math.cos((ofWind(wind, (w) => w.windDir) * Math.PI) / 180) };
+      this.moment = { time: elapsed, air, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, swell: enabled ? swollen(left) : 0, blow, zones: enabled ? this.zones : [], lamps, glow: enabled ? glowPower(light, clock.phase) : 0, rings: this.drops.ripples(), hits: this.drops.water.take(), lean: Math.cos((ofWind(wind, (w) => w.windDir) * Math.PI) / 180) };
       if (probe.enabled) probe.weather = performance.now() - start;
     };
     return Object.assign(step, {
@@ -565,7 +565,7 @@ export class PainterlyView {
       },
       indoors(_on: boolean) {},
       light: light as Readonly<LevelLight>,
-      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain, gust: blow, birds: birds.singing }),
+      air: () => ({ night: enabled ? moodSky(light, clock.phase).night : 0, rain, swell: swollen(left), gust: blow, birds: birds.singing }),
       clock,
     });
   }
