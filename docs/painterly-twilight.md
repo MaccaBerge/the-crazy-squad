@@ -4,7 +4,7 @@ The one living document for this work. It holds the rules, what is done, what is
 
 ## The rules
 
-- **Only Phase 5I art, Codex's water of 2026-12-25 ([below](#water)), and what is approved into the [art library](art-library.md),** in a Painterly Twilight level, in the **Squad 64** palette. **Phase 5J** is the picture to match.
+- **Only Phase 5I art, Codex's water of 2026-12-25 ([below](#water)), and what is approved into the [art library](art-library.md),** in a Painterly Twilight level, in the **Squad 64** palette. People and dogs are drawn in **Squad 96**: the same 64 and 32 more (Marcus, 2026-12-28). **Phase 5J** is the picture to match.
 - Ground is 32 × 16 px diamonds, characters and dogs keep their 32 × 32 px sprites, one art pixel is one world pixel, never smoothed.
 - Valley, Summer and the first Twilight look stay as they are, for the levels built with them. Nothing of theirs is drawn in a Painterly level.
 - Missing art is flagged, in the editor and in the list below. It is never replaced by older art, and no new art is made without Marcus' word.
@@ -46,7 +46,7 @@ Everything below was checked in the real editor and the real game in a headless 
 
 - `src/world/painterly/pack.ts` is the only list of the art. Editor and game both read it.
 - `src/world/painterly/stage.ts` draws land, water, plants, light and air with WebGL. The editor gives it a canvas of its own (`painterlyPicture.ts`), the game lets it draw between Phaser's sprites (`painterlyView.ts`), so the two can't drift apart.
-- The Squad 64 colours are laid over the finished picture, characters included (`src/fx/squad64.ts`), before the menus and signs. There is no dither: its mesh came and went over the ground whenever the light or the weather changed. The ground changes colour in broad patches instead.
+- The Squad 64 colours are laid over the finished picture (`src/fx/squad64.ts`), before the menus and signs. **People and dogs are left out of it** and keep the colours they are drawn in: the 64 have no olive and few browns, so uniforms turned purple and fur pink. Whoever is drawn makes the picture a touch see-through there (`ALIVE` in `glsl.ts`), which is how the last step knows them. The light on them is one tint for the whole figure, so they stay flat and crisp. Taking the nearest of the 96 was tried too, and made faces green at night. There is no dither: its mesh came and went over the ground whenever the light or the weather changed. The ground changes colour in broad patches instead.
 - The level file has format 12: `look: "painterly"`, `soil` (a digit per tile corner), `groves` (planted areas), and `keep` (protected ground). Older levels keep their format.
 - The clock, weather and wind are the game's own (`valleyClock.ts`, `levelWeather.ts`, `wind.ts`). Nothing runs twice: a Painterly level never starts the older looks' light and shadows.
 

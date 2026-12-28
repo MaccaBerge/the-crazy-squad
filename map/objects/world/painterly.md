@@ -45,7 +45,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants
 - `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`. It decides what goes see-through: by `box` for most, by what is really hidden (`hides`) for masked ones and those with a floor
 - `src/editor/painterlyPicture.ts`: the look in the editor, on a canvas behind the tools
-- `src/fx/squad64.ts`: the 64 colours, over the game's picture
+- `src/fx/squad64.ts`: the 64 colours, over the game's picture. People and dogs keep their own (`ALIVE`)
 - `convert.ts`: a Painterly copy of an older level
 
 ## Connected to
@@ -63,6 +63,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** the game's colours, if `setLand` in `stage.ts` touches WebGL: the game calls it where WebGL is still Phaser's. `look` does the uploading.
 - **Hits:** every `kind` test in `glsl.ts`, if a kind gets another fraction: near a hidden edge `kind` carries one (`MARK` in `ledges.ts`).
 - **Hits:** the birds, if the art library's `bird-` assets get another number or order of poses, or are taken out.
+- **Hits:** the colours of people and dogs, if their blend mode changes (`aliveMode`), or if one is drawn without being in `casters`.
 - **Does not hit:** Valley, Summer and the first Twilight look.
 - **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
 - **Hits:** the squad and dogs in only one of editor and game, if `standing` in `glsl.ts` changes without `tintOn` in `moment.ts`.

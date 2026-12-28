@@ -4,7 +4,7 @@
 
 import { turned } from './turn';
 import { AIR, type AirSpot } from './air';
-import { CAST_VERT, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
+import { ALIVE, CAST_VERT, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
 import { PASS, SHEETS, SQUAD_64 } from './pack';
 import { GAP, PER_TILE, waterLine } from './puddles';
 import { CELLS, LampMap } from './lampMap';
@@ -503,9 +503,9 @@ export class Stage {
     this.ready();
     this.quads(SPRITES);
     for (let i = from; i < to;) {
-      const { tex } = list[i];
+      const { tex } = list[i], alive = list[i].takes === 'lives';
       let n = 0;
-      for (; i < to && list[i].tex === tex; i++) {
+      for (; i < to && list[i].tex === tex && (list[i].takes === 'lives') === alive; i++) {
         const q = list[i], pieces = piecesOf(q), k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1, wide = ((q.u1 - q.u0) / (q.w * k)) * (q.flip ? -1 : 1), tall = (q.v1 - q.v0) / (q.h * high); // one px to the right and down, in its texture
         if (n + pieces > SPRITES) break;
         const across = (q.turn ? q.h : 0) * high + q.w * k, near = q.takes && this.burning.any(q.x - across, q.x + across, q.y + q.z) ? -1 : 0;
@@ -526,7 +526,9 @@ export class Stage {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.looseAlpha), gl.bufferData(gl.ARRAY_BUFFER, fades.subarray(0, n * 4), gl.DYNAMIC_DRAW);
       this.points(this.loose, this.looseAlpha, 0);
       gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (alive) gl.blendColor(0, 0, 0, ALIVE), gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, 0);
+      if (alive) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
     this.release(this.scene);
   }

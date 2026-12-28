@@ -530,7 +530,12 @@ void main() {
 }`;
 
 /**
- * vec3 squad64(vec3 colour, vec2 at): the nearest Squad 64 colour. `at`: whole level px. Never a dither: as the light moves,
+ * How opaque the finished picture is where someone shows, so that the last step leaves people and dogs the colours they are drawn in.
+ * What is drawn over them makes it opaque again as far as it covers them: mist changes nothing, and a tree in front of them is scenery.
+ */
+export const ALIVE = 0.94;
+/**
+ * vec3 squad64(vec3 colour, float alpha, vec2 at): the nearest Squad 64 colour. `at`: whole level px. Never a dither: as the light moves,
  * its mesh comes and goes all over the ground. Broad, ragged patches that lie still in the level lean a little to the light or
  * the dark side instead, so a ground of one colour changes patch by patch and not all at once.
  */
@@ -545,11 +550,12 @@ vec3 squadNear(vec3 c) {
   vec3 bin = clamp(floor(c * 255.0 / 8.0), 0.0, 31.0);
   return texture2D(uSquad, vec2((bin.b * 32.0 + bin.r + 0.5) / 1024.0, (bin.g + 0.5) / 32.0)).rgb;
 }
-vec3 squad64(vec3 c, vec2 at) {
+vec3 squad64(vec3 c, float a, vec2 at) {
+  if (a < 0.99) return c; // someone: they have colours the 64 lack, and the nearest of those would turn olive purple
   vec3 n = floor(c * 63.75 + 0.125), mark = abs(floor(c * 255.0 + 0.5) - n * 4.0 - ${LEFT});
   if (mark.r + mark.g + mark.b + mod(n.r + n.g + n.b, 2.0) < 0.5) return c; // pure water, which goes evenly from one colour to the next
   vec3 own = squadNear(c), off = abs(own - c);
-  if (max(off.r, max(off.g, off.b)) < 0.006) return own; // already one of the 64: plants and people the light leaves alone
+  if (max(off.r, max(off.g, off.b)) < 0.006) return own; // already one of the 64: plants the light leaves alone
   float lean = 0.8 * squadNoise(at / vec2(52.0, 26.0)) + 0.2 * squadNoise(at / vec2(7.0, 4.0));
   return squadNear(c + (lean - 0.5) * 11.0 / 255.0);
 }`;
@@ -567,5 +573,5 @@ ${SQUAD64}
 void main() {
   vec4 c = texture2D(uLoose, vUv * uPart.xy + uPart.zw);
   vec2 at = floor(vec2(vUv.x, 1.0 - vUv.y) * uView.zw) + floor(uView.xy + 0.5);
-  gl_FragColor = vec4(uPlain > 0.5 ? c.rgb : squad64(c.rgb, at), 1.0);
+  gl_FragColor = vec4(uPlain > 0.5 ? c.rgb : squad64(c.rgb, c.a, at), 1.0);
 }`;

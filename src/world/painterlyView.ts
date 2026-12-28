@@ -10,7 +10,7 @@ import { AURA, springStep } from '../nature/grass';
 import type { WindParams } from '../nature/weather';
 import { ofWind, windFrame } from '../nature/wind';
 import { sfx } from '../audio/sound';
-import { Squad64 } from '../fx/squad64';
+import { aliveMode, readyAlive, Squad64 } from '../fx/squad64';
 import { probe } from '../valleyPerf';
 import { TILE } from './constants';
 import { isHole, moveTrunks, project, sortKey, STEP, surfaceZ, tileAt, unproject, type IsoGrid, type Trunk } from './iso';
@@ -135,6 +135,7 @@ export class PainterlyView {
   private view: View = { x: 0, y: 0, w: 1, h: 1 };
   private pos: Vec = { x: 0, y: 0 };
   private squad?: Squad64;
+  private alive = 0; // how people are blended in
   private time = 0;
   private nextSway = 0;
 
@@ -605,6 +606,7 @@ export class PainterlyView {
       if (!this.ready) this.stage.begin(this.view, this.moment), (this.ready = true);
       if (this.squad) (this.squad.at.x = Math.round(this.view.x)), (this.squad.at.y = Math.round(this.view.y)); // this frame's camera: the patches stay on the ground as it moves
       draw(this.view);
+      readyAlive(renderer);
     };
     return e;
   }
@@ -634,6 +636,7 @@ export class PainterlyView {
     for (const [body, z] of this.casters) {
       if (body.x - origin.x < v.x - 100 || body.x - origin.x > v.x + v.w + 100 || body.y - origin.y < v.y - 100 || body.y - origin.y > v.y + v.h + 100) continue; // a level can have hundreds of lamps
       this.shed(body, z, lamps);
+      if (body.type === 'Sprite' && body.blendMode !== this.alive) body.setBlendMode(this.alive);
       if (!body.visible || !body.alpha || !body.active) continue;
       const f = body.frame, tex = f.source.glTexture?.webGLTexture, x = Math.round(body.x - origin.x), y = Math.round(body.y - origin.y);
       if (!tex || x < v.x || x > v.x + v.w || y < v.y || y > v.y + v.h) continue;
@@ -684,5 +687,5 @@ export class PainterlyView {
   }
 
   /** The step to the Squad 64 palette, before the camera's other filters. */
-  finish(cam: Phaser.Cameras.Scene2D.Camera) { this.squad = cam.filters.external.add(new Squad64(cam)) as Squad64; }
+  finish(cam: Phaser.Cameras.Scene2D.Camera) { (this.squad = cam.filters.external.add(new Squad64(cam)) as Squad64), (this.alive = aliveMode(this.renderer)); }
 }
