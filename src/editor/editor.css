@@ -175,7 +175,7 @@ select{height:40px;padding:0 32px 0 12px;text-overflow:ellipsis;appearance:none;
 .wide i{font-style:normal;font-weight:400;color:#ffe2ad;font-size:13px}
 .grid .wide{padding:0 4px;font-size:14px}
 
-.slide.named{display:grid;grid-template-columns:80px 1fr 44px}.slide.named span{font-size:14px}
+.slide.named{display:grid;grid-template-columns:80px 1fr 50px}.slide.named output{width:auto}.slide.named span{font-size:14px}
 .seg.wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 .dots{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
 .dots button{height:32px;display:grid;place-items:center}
