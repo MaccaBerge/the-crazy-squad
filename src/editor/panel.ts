@@ -51,7 +51,7 @@ import type { Choice } from './listChoice';
 
 export interface Options {
   mode: Mode;
-  side?: 'level' | 'checks'; // the panel shows this in place of the tool's options
+  side?: 'level' | 'checks' | 'special'; // the panel shows this in place of the tool's options
   settings: SettingsTab;
   fresh?: { of: Level; ids: ReadonlySet<FreshId>; song?: Listening; day?: boolean }; // while "Bring it up to date" is open: what the level didn't have then, and what plays so it can be tried
   offers?: () => number; // how many new things the level hasn't been offered
@@ -112,11 +112,11 @@ export class Panel {
     root.addEventListener('pointerup', (e) => { if ((e.target as HTMLInputElement).type === 'range') (e.target as HTMLElement).blur(); }); // the shortcuts work again
   }
 
-  /** `checks`: what is wrong with the level, when that is asked for. */
-  show(o: Options, l: Level, picked?: Thing, checks = '') {
+  /** `list`: what is wrong with the level, or what is special in it, when that is asked for. */
+  show(o: Options, l: Level, picked?: Thing, list = '') {
     if ((this.late = this.sliding)) return;
     const on = document.activeElement as HTMLElement | null, { act, v } = on?.dataset ?? {}, focused = !on || !this.root.contains(on) ? '' : on.id ? `#${on.id}` : act ? `[data-act="${act}"]${v ? `[data-v="${CSS.escape(v)}"]` : ''}` : ''; // what has the keyboard keeps it
-    this.root.innerHTML = o.live || o.side === 'level' ? settingsPanel(o, l) : o.side === 'checks' ? checks : picked ? this.picked(o, l, picked) : this.tool(o, l);
+    this.root.innerHTML = o.live || o.side === 'level' ? settingsPanel(o, l) : o.side ? list : picked ? this.picked(o, l, picked) : this.tool(o, l);
     this.titled(o, l, picked);
     this.paint(this.root, o, l.look);
     if (focused) this.root.querySelector<HTMLElement>(focused)?.focus({ preventScroll: true });
@@ -216,7 +216,7 @@ export class Panel {
     if (o.group.size) return `<section>${heading(`${o.group.size} things chosen`).replace('data-act="done"', 'data-act="group-none"')}${acts('copy', 'remove').replace('data-act="copy"', 'data-act="group-copy"').replace('data-act="remove"', 'data-act="group-less"')}<p>Drag one of them, or use the arrow keys, to move them all. Shift and drag makes copies.</p></section>`;
     if (!l.room && (o.copying.stamp || o.copying.area)) return areaPanel(o.copying, l, o.stamps);
     const count = (c: Category) => l.things.filter((t) => CATALOGUE[t.kind].category === c).reduce((n, t) => n + (t.group ? headCount(t.group) : 1), 0);
-    return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>${l.look === 'painterly' ? 'plants and props' : 'plants'}</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>${savedAreas(o.stamps)}`}`;
+    return `<section><h2>Nothing picked</h2><p>Click something in the ${l.room ? 'room' : 'level'} to change it, or drag it to move it.${l.room ? '' : ' Drag over the ground to pick an area you can copy.'}</p></section>${l.room ? '' : `<section><h3>In this level</h3><dl><dt>${count('Enemies')}</dt><dd>enemies</dd><dt>${count('Plants') + l.things.filter((t) => isFlora(t.kind)).length}</dt><dd>${l.look === 'painterly' ? 'plants and props' : 'plants'}</dd><dt>${l.grid.w} × ${l.grid.h}</dt><dd>tiles</dd></dl></section>`}<button class="wide" data-act="special">Special things: where they are</button>${l.room ? '' : savedAreas(o.stamps)}`;
   }
 
   /** The settings of the thing that is picked, whichever tool picked it. */

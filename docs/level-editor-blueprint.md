@@ -20,7 +20,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
-| Bottom right | Flip (while placing), Snap to grid, zoom, Fit, and View (the level map, the grid, the light, [performance numbers](#performance-numbers), and what to draw over the level) |
+| Bottom right | Flip (while placing), Snap to grid, zoom, Fit, and View (the level map, [special things](#special-things), the grid, the light, [performance numbers](#performance-numbers), and what to draw over the level) |
 
 | Tool | Holds |
 |---|---|
@@ -447,6 +447,20 @@ Checks also finds bridges and stairs that lead nowhere, dogs that can't get out 
 ## The level map
 
 The whole level in the bottom left corner, with the start, the exit and the enemies, and a frame round what is on screen. When a low window has no room for it under the tools, it moves beside them. Click or drag on it to go there. M, or Level map under View, turns it off, and it stays the way it was left. Phones don't have room for it.
+
+## Special things
+
+Marcus asked on 28 December for a clear way to see where enemies, effects, story pieces and the like stand. Until then each tool showed only its own. `special.ts` has the rules, the signs and the list.
+
+- **One view, in every tool.** T, Special things under View, or the button in Select puts a sign over each of them, above the trees. A click on a sign picks what it belongs to, also when that is behind something. View is yellow while they show, and each computer remembers the choice.
+- **The kinds** are enemies, the way through (start, checkpoints, exit), treats and secrets, story, no-go areas, light and air, sounds, and lamps. Each has a colour and an icon. No-go areas are drawn as the areas they are.
+- **The list has them all by name.** A click goes there and picks it, a second click opens its settings. The eye beside a kind takes its signs away.
+- **The level map gets dots in the same colours.** The start, the exit and the enemies are always on it. The colours are explained by the list and the signs, so the map stays small enough for its corner.
+- **What is one thing has one sign:** a wide gate, or a hidden path of many tiles.
+- **Signs keep their size when the view zooms.** From far away they are small squares.
+- **What is special is found once for each version of the level,** from what `places.ts` already keeps apart from the plants. A frame only lays down what is in view.
+
+Things inside a building show when you are in it, not from outside.
 
 ## Performance numbers
 

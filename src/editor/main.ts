@@ -21,6 +21,7 @@ import { asMoved, canCopy, caughtIn, copiesOf, copyBeside, moveGroup, stampOf, t
 import { between, cantStamp, landing as landsOn, mirrored, preview, stamp, take, type Area, type Stamp } from './area';
 import { NAME } from './areaPanel';
 import { Overview } from './overview';
+import { drawSigns, nameOver, namesOf, readShown, signAt, signOver, SORTS, specialPanel, specials, writeShown, type Sort, type Special } from './special';
 import { joined, LevelDoc, landAt, type Part } from './document';
 import { aboutAll } from './nearby';
 import { blendIn, blocked, brush, canErase, canFlip, copyNear, facing, fillHoles, gridSpot, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
@@ -208,7 +209,7 @@ function run(art: Art) {
     const { things } = doc.level;
     o.group = new Set(things.length === was.length && on.every((i) => i >= 0 && things[i].kind === was[i].kind) ? on.map((i) => things[i]) : []);
   }
-  const showPanel = () => { panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : ''), showPlanned(); if (random()) hangIdeas(); };
+  const showPanel = () => { panel.show(o, doc.level, picked, o.side === 'checks' ? checksPanel() : o.side === 'special' ? specialPanel(specialNow(), specialNames(), indoors() ? [] : doc.whole.limits ?? [], special, picked) : ''), showPlanned(); if (random()) hangIdeas(); };
   /** Undo, or opening another level, puts another level under the plants: those are let go. */
   const follows = () => { if (planting?.level !== doc.level) planting = undefined; return (o.plants.last = !!planting && !drag); };
 
@@ -760,7 +761,7 @@ function run(art: Art) {
     if (painterly()) { /* its light is in the picture */ } else if (lit()) l.room ? drawRoomLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000) : drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000, sky.now.cloud);
     drawnNow.clear(), overlay(base, next?.at ? doc.level : l);
     for (const id of regions.keys()) if (!drawnNow.has(id)) regions.delete(id);
-    if (mapped && !l.room && map.show(doc.level, doc.version, list, () => (colours ??= coloursOf(art)), now)) redraw();
+    if (mapped && !l.room && map.show(doc.level, doc.version, list, () => (colours ??= coloursOf(art)), mapDots, now)) redraw();
   }
 
   /** The line round an area, on the height of each tile, and a light over it. */
@@ -816,8 +817,8 @@ function run(art: Art) {
   }
   const trailCells = new WeakMap<Trail, { listed: Set<number>; cells: Cell[] }>();
 
-  function label(origin: Vec, t: Thing, text: string) {
-    const f = spotOf(t), p = project(f.x, f.y, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), up = t.kind === 'hidden' || t.kind === 'wall' ? (disguise(t) === 'spruce' || disguise(t) === 'birch' ? 44 : riseOf(doc.level.grid, doc.level.things, t) * STEP + 4) : t.kind === 'start' || t.kind === 'scene' || t.kind === 'gate' || t.kind === 'group' ? 26 : isStory(t.kind) && t.kind !== 'crossing' ? 19 : 11;
+  function label(origin: Vec, t: Thing, text: string, up = nameOver(doc.level, t)) {
+    const f = spotOf(t), p = project(f.x, f.y, tileAt(doc.level.grid, t.x, t.y)!.h * STEP);
     ctx.font = `600 ${13 * cam.dpr}px 'Figtree Variable', system-ui`;
     ctx.textAlign = 'center';
     (ctx.lineWidth = 3 * cam.dpr), (ctx.strokeStyle = '#241520'), (ctx.fillStyle = '#ffd75e');
@@ -855,6 +856,11 @@ function run(art: Art) {
     if (o.group.size) ring(origin, round);
     if (drag?.kind === 'band' && drag.far) square(origin, drag.from, drag.to);
     if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
+    if (special.on && shown === doc.level) {
+      if (!special.off.has('limits') && !indoors() && !limiting() && !tried('edge')) limits.draw(origin);
+      drawSigns(ctx, specialNow(), signShows, origin, cam);
+      if (!drag) signNames(origin, [picked, on]);
+    }
     // The two that matter most stay findable, also behind a tree.
     for (const t of painterly() ? ((random() || trailing()) && ghost?.scene ? ghost.scene : scene()).places.signs : things) if (t.kind === 'exit' || t.kind === 'start' || t.kind === 'mat') label(origin, t, { exit: 'Exit', start: 'Start', mat: 'Way out' }[t.kind]);
     if (o.mode === 'story' || setter(picked) === 'story') story(origin);
@@ -1021,6 +1027,50 @@ function run(art: Art) {
   }
   /** What is in the level but the plants, of which a big level has very many. */
   const others = () => (painterly() ? scene().places.others : doc.level.things);
+
+  // ---------- special things ----------
+  const special = readShown(localStorage);
+  let specialOf: { name: string; level: Level; all: Special[]; names?: string[] } | undefined;
+  /** Every enemy, goal, story piece, effect and the like, looked for once in each version of the level. */
+  function specialNow() {
+    if (specialOf?.name !== nameNow() || specialOf.level !== doc.level) specialOf = { name: nameNow(), level: doc.level, all: specials(doc.level, others(), painterly() ? scene().places.lamps : doc.level.things.filter((t) => isLight(t.kind))) };
+    return specialOf.all;
+  }
+  const specialNames = () => { const all = specialNow(); return (specialOf!.names ??= namesOf(all, others(), doc.whole.look)); };
+  /** Light and air have signs of their own while they are worked on. */
+  const signShows = (s: Special) => !special.off.has(s.sort) && !(s.sort === 'air' && painterly() && signs());
+  function signNames(origin: Vec, on: (Thing | undefined)[]) {
+    for (const t of new Set(on)) { const i = t && t.kind !== 'start' && t.kind !== 'exit' ? specialNow().findIndex((s) => s.t === t) : -1; if (i >= 0) label(origin, t!, specialNames()[i], signOver(doc.level, t!)); }
+  }
+  /** The map always has the start, the exit and the enemies, and the rest while their signs show. */
+  const mapSorts = () => (Object.keys(SORTS) as Sort[]).filter((s) => s !== 'limits' && (special.on ? !special.off.has(s) : s === 'enemies'));
+  function mapDots() {
+    const on = new Set(mapSorts());
+    return specialNow().flatMap(({ t, sort }) => {
+      const rank = t.kind === 'start' ? 3 : t.kind === 'exit' ? 2 : sort === 'enemies' ? 1 : 0;
+      if (rank < 2 && !on.has(sort)) return [];
+      const f = spotOf(t);
+      return [{ at: project(f.x, f.y, tileAt(doc.level.grid, t.x, t.y)!.h * STEP), colour: t.kind === 'start' ? '#fff' : SORTS[sort].colour, rank }];
+    });
+  }
+  /** Signs on or off, and which. `list`: opens the list too, or closes it. */
+  function showSpecial(on: boolean, list?: boolean) {
+    (special.on = on), writeShown(localStorage, special), shows('specialbtn', on), map.redot(), menusSoon();
+    if (list !== undefined && list !== (o.side === 'special')) openSide(list ? 'special' : undefined); else refresh();
+  }
+  function specialAct(what: string, v: string) {
+    if (what === 'done') return openSide();
+    if (what === 'special-show') return showSpecial(!special.on);
+    if (what === 'special-sort') { const s = v as Sort; if (!special.off.delete(s)) special.off.add(s); return showSpecial(special.on); }
+    // Going to one is done in Select, so it can be moved and changed at once.
+    const at = what === 'special-go' ? specialNow()[+v]?.t : undefined, limit = what === 'special-limit' ? doc.whole.limits?.[+v] : undefined;
+    if (limit) { setMode('limits'), act('limit-goto', v); return; }
+    if (!at) return;
+    if (picked === at) return openSide();
+    if (o.mode !== 'select') setMode('select');
+    if (cam.scale < cam.dpr) (cam.scale = Math.max(1, Math.round(cam.dpr))), showZoom();
+    (o.side = 'special'), (o.group = new Set()), (picked = at), look(at), sayHint(), refresh();
+  }
   /** How far placed sounds are heard. The picked one last, so nothing lies over it. */
   function sounds(origin: Vec) {
     const { spot } = marks(origin);
@@ -1165,7 +1215,9 @@ function run(art: Art) {
   const whyNot = () => hover && blocked(doc.level, o.thing, hover.x, hover.y, only(doc.level), hover.off, flipped);
   /** The thing whose picture is at this point. Where the ground shows it is the ground, so there is nothing, except where that would only be hard to hit. */
   const under = (at: Vec): Thing | undefined => {
-    const erasing = o.mode === 'erase' && !sampling, seen = (i: Item) => !erasing || !i.thing || wants(o.eraser, kindOf(i.thing)); // the eraser looks past what it leaves alone
+    const erasing = o.mode === 'erase' && !sampling, sign = special.on ? signAt(at, specialNow(), signShows, cam.origin, cam, touching ? 8 : 0) : undefined;
+    if (sign && (!erasing || wants(o.eraser, kindOf(sign)))) return sign;
+    const seen = (i: Item) => !erasing || !i.thing || wants(o.eraser, kindOf(i.thing)); // the eraser looks past what it leaves alone
     const drawn = thingUnder(!painterly() ? list().filter(seen) : scene().at(cam.toLevel(at)).filter((i) => (signs() || !i.mark) && seen(i)), cam.toLevel(at), !!o.aim || !(o.mode === 'select' || o.mode === 'erase'));
     if (drawn) return drawn;
     const h = cam.pick(doc.level.grid, at), there = h && thingAt(painterly() ? { things: scene().places.near(groundOf(h)) } : doc.level, h.x, h.y), wide = touching || o.mode === 'erase' || (o.aim && o.aim.what !== 'look');
@@ -1785,6 +1837,8 @@ function run(art: Art) {
     if (what === 'steps') return stepsAct(v);
     if (what === 'seek') return (o.query = v), panel.found(o, doc.level);
     if (what === 'goto') return typed(), goTo(+v);
+    if (what === 'special') return showSpecial(true, true);
+    if (o.side === 'special') return specialAct(what, v);
     if (o.side === 'checks') return what === 'done' ? showWay(false) : what === 'show-on' ? pop('views', 'viewbtn', true) : undefined;
     if (what === 'tab') return setTab(v);
     if (what.startsWith('brush-')) return brushAct(what, v, held);
@@ -2062,7 +2116,7 @@ function run(art: Art) {
   $('out').onclick = () => zoom(-1);
   $('fit').onclick = fit;
   const shows = (id: string, on: boolean) => $(id).setAttribute('aria-checked', String(on));
-  const lightShown = () => { shows('dusk', painterly() ? !plain : dusk); $('settings').setAttribute('aria-pressed', String(o.side === 'level')); $('checks').setAttribute('aria-pressed', String(o.side === 'checks')), $('viewbtn').classList.toggle('on', !!over); };
+  const lightShown = () => { shows('dusk', painterly() ? !plain : dusk); $('settings').setAttribute('aria-pressed', String(o.side === 'level')); $('checks').setAttribute('aria-pressed', String(o.side === 'checks')), $('viewbtn').classList.toggle('on', !!over || special.on); };
   $('dusk').onclick = () => { if (painterly()) plain = !plain; else dusk = !dusk; lightShown(), redraw(); };
   const showSnap = () => $('snap').setAttribute('aria-pressed', String(snaps));
   function snapTo(on: boolean) {
@@ -2157,6 +2211,7 @@ function run(art: Art) {
     shows('mapbtn', mapped);
     redraw();
   }
+  $('specialbtn').onclick = () => { if (!special.on) closePops(); showSpecial(!special.on, !special.on); };
   $('mapbtn').onclick = () => { showMap(!mapped); localStorage.setItem(MAP_KEY, mapped ? 'on' : 'off'); };
 
   /** One choice for the editor and the game, which shows its own. */
@@ -2527,6 +2582,7 @@ function run(art: Art) {
     if (to.hear) return void (hearing || $('hear').click());
     if (to.checks) return showWay(true);
     if (to.numbers) return void (numbersOn() || $('fps').click());
+    if (to.special) return showSpecial(true, true);
     if (to.over) return drawOver(to.over);
     if (to.settings) return (o.settings = to.settings), openSide('level');
     if (to.thing) return inHand(to.thing);
@@ -2633,7 +2689,7 @@ function run(art: Art) {
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
-    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), hear: () => $('hear').click(), numbers: () => $('fps').click(), settings: () => openPrefs(),
+    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), special: () => $('specialbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), hear: () => $('hear').click(), numbers: () => $('fps').click(), settings: () => openPrefs(),
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
@@ -2681,7 +2737,7 @@ function run(art: Art) {
     const list = appMenu({
       changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
       levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, shared: shared.signedIn && !!tags[open],
-      map: mapped, grid, light: painterly() ? !plain : dusk, hear: hearing, numbers: numbersOn(), snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
+      map: mapped, special: special.on, grid, light: painterly() ? !plain : dusk, hear: hearing, numbers: numbersOn(), snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
     }), text = JSON.stringify(list);
     if (text !== menusWere) (menusWere = text), bar!.show(list).catch((e: Error) => console.error('The menus could not be shown:', e));
   }
@@ -2755,6 +2811,7 @@ function run(art: Art) {
   setMode('select');
   lookOver();
   showMap(localStorage.getItem(MAP_KEY) !== 'off');
+  shows('specialbtn', special.on);
   startNumbers(numbersShown), numbersShown();
   $('loading').remove();
   requestAnimationFrame(frame);

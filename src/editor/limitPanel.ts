@@ -10,7 +10,7 @@ import { acts, heading, seg } from './widgets';
 /** `stay`: the next one is to stay inside. `on`: the one that is picked, or -1. `start`: the squad begins in it. */
 export interface LimitsShown { how: 'box' | 'shape'; stay: boolean; all: readonly Limit[]; on: number; start: boolean }
 
-const nameOf = (l: Limit, n: number) => `${l.stay ? 'Stay-inside' : 'No-go'} area ${n + 1}`;
+export const nameOf = (l: Limit, n: number) => `${l.stay ? 'Stay-inside' : 'No-go'} area ${n + 1}`;
 const kinds = (stay = false) => seg('limit-stay', stay, [[false, 'Keep out'], [true, 'Stay inside']], 'What it does');
 export function limitThing({ all, on, start }: LimitsShown): string {
   const { who, says, stay } = all[on];

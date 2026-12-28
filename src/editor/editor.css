@@ -286,3 +286,5 @@ kbd{font:600 13px/20px 'Figtree Variable',system-ui,sans-serif;background:var(--
 @media(max-width:720px){#kept{top:64px;bottom:auto;max-width:calc(100% - 16px)}}
 /* The performance numbers (src/numbers.ts). They lie over everything, so over the game they make way for its own. */
 body.playing #numbers{display:none}.slim #numbers{top:132px!important}
+/* Special things: their list. */
+.special summary span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dot);margin-right:8px}.special .tiny{flex:none}.special .tiny[aria-pressed=false]{color:var(--soft)}.special [data-act=special-go][aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--gold)}
