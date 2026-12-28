@@ -14,5 +14,9 @@ test('all the music and nature sounds a level can have are there', () => {
 });
 
 test('every layer belongs to a piece, for a mood there is', () => {
-  for (const name of Object.keys(LAYER_FILES)) expect(TRACKS.flatMap((t) => [`${t}-tense`, `${t}-fight`])).toContain(name);
+  for (const name of Object.keys(LAYER_FILES)) expect(['theme', ...TRACKS.flatMap((t) => [`${t}-tense`, `${t}-fight`])]).toContain(name);
+});
+
+test('every effect has a sound', () => {
+  expect(Object.keys(SFX).filter((k) => !TAKES.has(k as keyof typeof SFX))).toEqual([]);
 });

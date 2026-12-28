@@ -69,8 +69,9 @@ import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../worl
 import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
 import { Ambience } from '../audio/ambience';
 import { Mood } from '../audio/mood';
-import { musicMood, playMusic, sfx, type Sfx } from '../audio/sound';
+import { mixSound, playMusic, restSound, sfx, type Sfx, whisper } from '../audio/sound';
 import { footDown, stepOn } from '../audio/steps';
+import { Whisper } from '../audio/theme';
 import { DEFAULT_SOUND, readSound, type LevelSound } from '../world/levelSound';
 import { note, text } from '../ui/font';
 import { lastDevice } from '../input/gamepad';
@@ -166,6 +167,8 @@ export class LevelScene extends Phaser.Scene {
   private iso?: IsoView | PainterlyView;
   private ambience?: Ambience;
   private mood = new Mood();
+  private theme = new Whisper();
+  private spent = false; // out of breath, and heard so
   private foot = { key: '', at: 0 }; // the walk or run that plays, and its last frame
   private music?: LevelSound['music']; // what the level's file asks for
   private sky: LevelWeather = DEFAULT_SKY;
@@ -552,6 +555,9 @@ export class LevelScene extends Phaser.Scene {
     this.iso = isPainterly() ? new PainterlyView(this, level) : new IsoView(this, level);
     this.ambience = new Ambience(this, level);
     this.mood = new Mood();
+    this.theme = new Whisper();
+    const rest = () => restSound(this);
+    this.events.on(Phaser.Scenes.Events.PAUSE, rest).once(Phaser.Scenes.Events.SHUTDOWN, () => (this.events.off(Phaser.Scenes.Events.PAUSE, rest), rest()));
     this.music = (level.sound ?? DEFAULT_SOUND).music;
     if (chosen) this.listenToEditor();
     if (import.meta.env.DEV) this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
@@ -822,6 +828,7 @@ export class LevelScene extends Phaser.Scene {
     this.controller.consume('ability2');
     const guard = intent.guard && !!this.party.active.block && !this.swing && !this.party.stamina[this.party.activeIndex].winded;
     this.guard.tick(dt, guard);
+    if (guard && this.guardT === undefined) sfx(this, 'guard');
     this.guardT = this.guard.up;
     this.spinCd.tick(dt), this.dashCd.tick(dt);
     this.deflectT = Math.max(0, this.deflectT - dt);
@@ -830,7 +837,7 @@ export class LevelScene extends Phaser.Scene {
     const spin = this.party.active.spin, ready = this.charge >= BLADE.spinHold;
     this.charge = spin && intent.attackHeld && this.spinCd.ready ? this.charge + dt : 0;
     if (spin && ready && !intent.attackHeld && !this.swing && this.guardT === undefined)
-      (this.swing = { def: spin, step: -1, t: 0, hit: new Set(), pull: 0, pulled: 0 }), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing');
+      (this.swing = { def: spin, step: -1, t: 0, hit: new Set(), pull: 0, pulled: 0 }), (this.combo = { step: -1, since: 0 }), sfx(this, this.party.active.block ? 'blade' : 'swing');
     // Jonas keeps firing while the button is held, not only on key repeat.
     const autoFire = intent.attackHeld && !!this.party.active.attack?.[0]?.ball;
     if (this.going) return void this.active.body.setVelocity(0, 0);
@@ -1005,8 +1012,8 @@ export class LevelScene extends Phaser.Scene {
       this.controller.consume('attack'); // while swinging the press stays buffered, so mashing chains swings
       const dash = this.sprinting && this.dashCd.ready && this.party.active.dash; // sprinting into a press: the dash thrust instead of the combo
       const step = steps && comboStep(steps.length, this.combo.step, this.combo.since);
-      if (dash) (this.swing = this.aim(dash, -1)), (this.combo = { step: -1, since: 0 }), sfx(this, 'swing'), this.party.stamina[this.party.activeIndex].spend(dash.stamina ?? 0);
-      else if (steps && step !== undefined) (this.swing = this.aim(steps[step], step)), sfx(this, 'swing');
+      if (dash) (this.swing = this.aim(dash, -1)), (this.combo = { step: -1, since: 0 }), sfx(this, this.party.active.block ? 'blade' : 'swing'), this.party.stamina[this.party.activeIndex].spend(dash.stamina ?? 0);
+      else if (steps && step !== undefined) (this.swing = this.aim(steps[step], step)), sfx(this, this.party.active.block ? 'blade' : 'swing');
     }
     const sw = this.swing;
     if (!sw) return;
@@ -1151,6 +1158,7 @@ export class LevelScene extends Phaser.Scene {
 
   /** Time snaps back (ran out, or swapped out): the camera snaps out with a shake. */
   private endSlowmo() {
+    sfx(this, 'slowmo-end');
     this.slowmo = false;
     this.slowLook.endedAt = this.time.now;
     this.slow = 1;
@@ -2227,7 +2235,9 @@ export class LevelScene extends Phaser.Scene {
     }
     if (this.runner) d.prowling = d.waiting = Infinity; // a cutscene sets its own mood
     this.mood.step(dt, d);
-    musicMood(this.mood.tense, this.mood.fight);
+    const { tense, fight, hush } = this.mood, talk = !!this.speech || !!this.warned, hall = this.iso!.hall(s);
+    mixSound(this, dt, { tense, fight, talk, slow: tuning.slowmo < 1 ? Math.max(0, (1 - this.slow) / (1 - tuning.slowmo)) : 0, echo: hall && Math.min(0.5, 0.1 + hall / 40) });
+    if (this.theme.step(dt, !talk && !this.runner && tense < 0.05 && hush < 0.5)) whisper(this);
   }
 
   /** A step is heard on the frame where the foot comes down. `key`: the walk or run that shows, if any. */
@@ -2402,6 +2412,8 @@ export class LevelScene extends Phaser.Scene {
     const st = this.party.stamina[this.party.activeIndex];
     const g = this.staminaBar.clear();
     this.drawSweat(g, s, st.exhausted, dt);
+    if (st.exhausted && !this.spent) sfx(this, 'breath');
+    this.spent = st.exhausted;
     if (st.value >= 1 || this.slowmo) return; // slow-mo sprints for free: no bar
     const w = 14, x = Math.round(s.x - w / 2), y = Math.round(s.y + 2);
     const flashOff = st.exhausted && Math.floor(this.time.now / 150) % 2 === 1;

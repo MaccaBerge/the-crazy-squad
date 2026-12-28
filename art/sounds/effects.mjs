@@ -2,7 +2,7 @@
 // Each comes in several takes, so the game never plays the same one twice in a row.
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { add, bell, drum, filter, random, RATE, ring, tick } from './dsp.mjs';
+import { add, bell, drum, filter, hz, random, RATE, ring, tick } from './dsp.mjs';
 
 const recording = (name) => {
   const pcm = execFileSync('ffmpeg', ['-v', 'error', '-i', fileURLToPath(new URL(`recordings/${name}.mp3`, import.meta.url)), '-f', 'f32le', '-ac', '1', '-ar', RATE, '-']);
@@ -42,6 +42,21 @@ function whoosh(rnd, i) {
   return out;
 }
 
+/** A few bells one after another: [note, seconds in]. */
+const chime = (seconds, notes, shine = 0.3) => mix(seconds, ...notes.map(([n, at]) => [bell(hz(n), Math.min(1.6, seconds - at), shine), 0.6, at]));
+/** Air that sweeps from one pitch to another. */
+function sweep(rnd, seconds, from, to) {
+  const f = filter('band', 2.2), out = ring(seconds);
+  for (let k = 0; k < out.length; k++) { const p = k / out.length; out[k] = f(rnd() * 2 - 1, from * (to / from) ** p) * Math.sin(Math.PI * p ** 0.6) ** 1.5; }
+  return out;
+}
+/** Out of breath: out, in, out. */
+function breath(rnd) {
+  const out = ring(1.15);
+  for (const [at, d, pitch, loud] of [[0, 0.32, 900, 1], [0.42, 0.24, 1700, 0.5], [0.72, 0.4, 800, 0.8]]) { const a = filter('band', 1.6); add(out, ring(d).map((_, k) => a(rnd() * 2 - 1, pitch) * Math.sin((Math.PI * k) / (d * RATE)) ** 1.3), at, loud); }
+  return out;
+}
+
 export const EFFECTS = {
   'step-grass': () => takes(5, (i) => finish(step('grass', i), 0.34)),
   'step-leaves': () => takes(5, (i, rnd) => finish(mix(0.4, [step('grass', i), 0.6], [step('carpet', i), 0.5], [rustle(rnd), 0.55, 0.015]), 0.36)),
@@ -60,4 +75,26 @@ export const EFFECTS = {
   block: () => takes(3, (i) => finish(recording(`impactMetal_light_00${i}`), 0.35)),
   deflect: () => takes(2, (i) => finish(mix(0.7, [recording(`impactMetal_light_00${i}`), 0.7], [bell(1760 + i * 220, 0.7, 0.5), 0.6]), 0.7)),
   shot: () => takes(2, (i, rnd) => finish(mix(0.3, [drum(95 + i * 12, 0.28, rnd, 1.2), 1], [tick(2200, 0.05, rnd), 0.5]), 0.26)),
+  blade: () => takes(3, (i, rnd) => finish(mix(0.4, [whoosh(rnd, i), 0.8], [recording(i % 2 ? 'knifeSlice2' : 'knifeSlice'), 0.35]), 0.32)),
+  guard: () => takes(1, () => finish(recording('drawKnife1'), 0.35)),
+  breath: () => takes(2, (_, rnd) => finish(breath(rnd), 1.15)),
+  paws: () => takes(4, (i) => finish(pass('high', 700, step('carpet', i)), 0.09)),
+  poof: () => takes(2, (i, rnd) => finish(mix(0.4, [sweep(rnd, 0.35, 900 + i * 200, 250), 1], [pass('low', 500, recording(`impactSoft_heavy_00${i}`)), 0.4]), 0.36)),
+  slowmo: () => takes(1, (_, rnd) => finish(mix(1.1, [sweep(rnd, 0.9, 3200, 130), 1], [drum(44, 1, rnd, 0.05), 0.5, 0.05]), 1.1)),
+  'slowmo-end': () => takes(1, (_, rnd) => finish(sweep(rnd, 0.4, 200, 3000), 0.4)),
+  drone: () => takes(1, () => finish(recording('spaceEngineSmall_000'), 0.9)),
+  zap: () => takes(3, (i) => finish(recording(`laserSmall_00${i}`), 0.25)),
+  minigun: () => takes(4, (i, rnd) => finish(mix(0.2, ...[0, 0.05, 0.1].flatMap((at) => [[drum(120 + i * 6, 0.07, rnd, 1.6), 1, at], [tick(3000, 0.02, rnd), 0.6, at]])), 0.17)),
+  work: () => takes(2, (i) => finish(recording(i ? 'metalLatch' : 'metalClick'), 0.4)),
+  crack: () => takes(3, (i) => finish(recording(`impactMining_00${i}`), 0.4)),
+  crumble: () => takes(2, (i) => finish(pass('low', 2400, recording(`explosionCrunch_00${i}`)), 0.9)),
+  pickup: () => takes(2, (i) => finish(recording(`pluck_00${i + 1}`), 0.3)),
+  ready: () => takes(1, () => finish(chime(0.6, [['B5', 0], ['E6', 0.07]], 0.15), 0.6)),
+  checkpoint: () => takes(1, () => finish(mix(1.2, [recording('confirmation_002'), 0.4], [chime(1.2, [['E5', 0], ['B5', 0.12]]), 0.7]), 1.2)),
+  solved: () => takes(1, () => finish(mix(1.4, [recording('confirmation_003'), 0.4], [chime(1.4, [['G5', 0], ['B5', 0.1], ['E6', 0.2]]), 0.7]), 1.4)),
+  secret: () => takes(1, () => finish(chime(1.8, [['E5', 0], ['F#5', 0.11], ['B5', 0.22], ['D6', 0.33], ['F#6', 0.44]]), 1.8)),
+  chest: () => takes(1, () => finish(mix(1.6, [recording('doorOpen_1'), 0.6], [recording('handleCoins'), 0.6, 0.3], [chime(1.2, [['D6', 0], ['A6', 0.1]]), 0.35, 0.4]), 1.6)),
+  complete: () => takes(1, () => finish(chime(2.6, [['D5', 0], ['F#5', 0.16], ['A5', 0.32], ['D6', 0.5], ['A5', 0.5], ['F#6', 0.74]]), 2.6)),
+  'ui-move': () => takes(1, () => finish(recording('tick_001'), 0.08)),
+  'ui-pick': () => takes(1, () => finish(recording('select_001'), 0.15)),
 };

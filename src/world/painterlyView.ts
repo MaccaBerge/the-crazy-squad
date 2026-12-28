@@ -37,7 +37,7 @@ import { andLater, flora, FLORA_IDS, INK, type Flora, type FloraId } from './pai
 import type { Layer } from '../library/mask';
 import { casts, put, SMALL } from './painterly/parts';
 import { trunksOf, type Planted } from './painterly/place';
-import { between, whereIs, type Room } from './painterly/within';
+import { between, sizeOf, whereIs, type Room } from './painterly/within';
 import { Land } from './painterly/land';
 import { Near, rectAt, type Rect } from './near';
 import { boxOf, framed, turned } from './painterly/turn';
@@ -363,6 +363,13 @@ export class PainterlyView {
   setCharacter(key: string) {
     const feet = (this.scene.cache.json.get(`${key}-anims`) as AnimsFile | undefined)?.feet ?? 0;
     this.sprite.stop().setTexture(key).setOrigin(0.5, 1 - feet / this.sprite.height);
+  }
+  /** How big the hall is that these feet are in (a cave, a hut), in tiles of floor; 0 in the open. */
+  hall(p: Vec) {
+    if (!this.inns.size) return 0;
+    const { x, y } = this.projectFeet(p), u = x - this.origin.x, v = y - this.origin.y;
+    for (const { room } of this.inns.in({ left: u - 1, right: u + 1, top: v - 1, bottom: v + 1 })) if (whereIs(room, p) === 'inside') return sizeOf(room);
+    return 0;
   }
   /** Levels in this look have no rooms yet. */
   placeOf(_p: Vec) { return -1; }

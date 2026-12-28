@@ -11,7 +11,7 @@ import { trunksOf } from './place';
 import { onGround } from './turn';
 import { floraItems, inOrder } from '../../editor/painterlyPicture';
 import type { Item } from '../../editor/picture';
-import { between, whereIs, type Leaf } from './within';
+import { between, sizeOf, whereIs, type Leaf } from './within';
 
 // A cave of four by three tiles with its mouth in the side towards the lower left.
 const cave = { format: 1, id: 'test-cave', name: 'Cave', group: 'building', frame: [160, 140], foot: [80, 100], solid: [[-2, -1.5, 2, -1.1], [-2, -1.1, -1.6, 1.5], [1.6, -1.1, 2, 1.5], [-1.6, 1.1, -0.6, 1.5], [0.6, 1.1, 1.6, 1.5]], floor: [[-2, -1.5, 2, 1.5]], mask: [{ as: 'under', shape: [50, 70, 90, 110] }] };
@@ -25,6 +25,10 @@ function seen(t: { flip?: boolean; turn?: number }, x: number, y: number, c = ca
   const all = (layer: string) => { const its = touched.filter((l) => (l.layer ?? 'over') === layer).map((l) => key > l.key); expect(new Set(its).size).toBeLessThan(2); return its[0]; };
   return [whereIs(p.room!, at), all('under'), all('over')];
 }
+
+test('how much floor it has, for how much it echoes', () => {
+  expect(sizeOf(put(grid, toFlora(card()), { x: AT, y: AT }).room!)).toBeCloseTo(12);
+});
 
 test('in it, one is before its inside and behind its front, everywhere on its floor', () => {
   for (let x = -1.9; x < 2; x += 0.3) for (let y = -1.4; y < 1.5; y += 0.3) expect(seen({}, x, y)).toEqual(['inside', true, false]);
