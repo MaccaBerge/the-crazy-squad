@@ -29,7 +29,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Build | stairs, bridges, cabins, lamps, and the props and buildings of the art library. Inside a building: furniture |
 | Enemies | dogs and groups |
 | Goals | the start, checkpoints, the exit, treats and secrets |
-| Story | scenes, puzzles, gates |
+| Story | Pieces: scenes, puzzles, gates. No-go areas: where the squad can't go, and what is said there |
 | Effects | light and air at one spot, and sounds at one spot |
 | Erase | how wide it is, and what goes: all things, only some kinds, or the ground |
 
@@ -126,6 +126,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/trail.ts`, `trailTool.ts` | a trail with forest too thick to get through on both sides, and the Trail tab |
 | `src/editor/landTool.ts`, `landPanel.ts` | the Random tab: its state, its options and the pictures of the ideas |
 | `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |
+| `src/editor/outlineTool.ts` | drawing a box or a shape and pulling its corners: what the eraser and no-go areas share |
+| `src/editor/limitTool.ts`, `limitPanel.ts` | no-go areas on the level, and their tab under Story. The rules are in `src/world/limits.ts` |
 | `src/editor/eraseTool.ts` | marking what goes with a box, a shape or a patch: the pointer, the lines and the bar under the level |
 | `src/editor/areas.ts` | the marked areas: which tiles they are on, and what is in them, counted |
 | `src/editor/patches.ts` | all of one sort that stand close to each other |
@@ -216,7 +218,7 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed. `21` brought ground that was taken away. `22` brought no-go areas |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -229,6 +231,7 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `tall` | `^` where tall grass grows. Left out when there is none |
 | `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
+| `limits` | no-go areas: `at` (its corners, `[x, y]` in world px), `says` (up to 140 letters, may be empty) and `who` (as in a scene's speech; left out: whoever is played). Left out when there are none |
 | `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, group, hidden path (`hidden`), cracked wall (`wall`), treat chest (`chest`), and the story pieces below |
 | `kind` | `lib:<id>` as a `kind` is a thing from the [art library](art-library.md). One that is missing stays in the file |
 | `says` | what is written on a thing from the art library that can be read, when it is not what all of them say. A new line is a new page |
@@ -430,6 +433,18 @@ Land has a Trail tab in the Twilight look. It keeps the squad on a trail without
 - **It is ordinary land afterwards**, as with Random. The solid sides don't belong to a planted area, so growing the forest again in Nature never opens them.
 - **Why it is closed:** every tile that can be stepped on from open ground, corners too, gets something solid in its middle. Such tiles always hang together side by side, and two trunks side by side leave no room. `trail.test.ts` walks it with the rules of Checks.
 - **Nothing waits for it.** Only the land round the trail is looked at, a little in every frame, after the hand lets go.
+
+## No-go areas
+
+Story has a No-go areas tab. The builder draws round a place, and the squad can't walk in. When someone tries, they stop at the edge and a line says why, so it is the squad that decides and not an invisible wall. A trail's forest does the same with nature alone; this is for where that doesn't fit.
+
+- **Drawn like the eraser's areas** (`outlineTool.ts`): Box or Shape, corners to pull, the same snap to the start. It is in the level at once, as one step of undo. Click one to pick it, drag it to move it.
+- **Exactly as drawn.** The game holds the middle of the feet against the shape itself, not against tiles, and the squad glides along a slanted edge as along any wall.
+- **Only the squad is stopped,** also when it is thrown or dashes. Dogs, shots and drones pass.
+- **Nobody gets stuck.** Only a step into an area is stopped. Whoever is in one already walks on in it and out. The panel says so when the squad starts in one, and Play from where the view is starts beside one, not in it.
+- **The line doesn't stop the game.** It stands above the portraits while someone walks into the edge and long enough to be read after. A cutscene takes it away.
+- **Checks** says when one closes the way to the exit, a checkpoint or a treat. Land behind one is not a problem: it was meant to be closed.
+- **They move with the land** when a level grows or is cut. Copying an area of the level doesn't bring them, and there are none inside buildings.
 
 ## Random landscapes
 

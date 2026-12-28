@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { newPainterly, type Level, type Thing } from '../world/levelFile';
-import { boxOf, boxPulled, Census, fewer, isGoing, Marked, safeTiles, sweep, within, type Area } from './areas';
+import { boxOf, boxPulled, Census, fewer, isGoing, Marked, safeTiles, sweep, type Area } from './areas';
+import { within } from '../world/limits';
 import { place } from './edit';
 import { startEraser, type Eraser, type Taken } from './eraser';
 import { Patches } from './patches';

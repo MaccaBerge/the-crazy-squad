@@ -7,6 +7,7 @@ import type { DogPlan, GroupRun } from './enemies';
 import type { IsoGrid, IsoTile } from './iso';
 import { TILE } from './constants';
 import type { TreeName } from '../nature/treeTypes';
+import type { Limit } from './limits';
 import type { LevelSound, Source } from './levelSound';
 import type { LevelWeather } from './levelWeather';
 import type { LampLook, LevelLight, LightKind } from './lighting';
@@ -45,6 +46,7 @@ export interface IsoLevel {
   air?: { kind: AirKind; tx: number; ty: number; dx: number; dy: number; look: AirLook }[]; // and light and air in one place
   scatter: boolean; // wild plants grow along banks, paths and cliffs on their own
   wild?: Wild; // how much of that, and of the tufts in the grass; unset: plants.ts's DEFAULT_WILD
+  limits?: Limit[]; // no-go areas
   falls: Fall[]; // cliff faces that carry a waterfall
   run?: { zones: Zone[]; pickups: { id: number; kind: PickupKind; x: number; y: number }[]; story?: StoryRun; groups?: GroupRun[] }; // unset: isoRun.ts
 }

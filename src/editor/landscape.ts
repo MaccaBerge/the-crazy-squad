@@ -208,4 +208,4 @@ export function* landscapeSteps(l: Level, look: LandLook, cells?: ReadonlySet<nu
   return level;
 }
 /** Puts it in the level. */
-export function settleIn(l: Level, made: Level) { (l.grid = made.grid), (l.things = made.things), (l.groves = made.groves); }
+export function settleIn(l: Level, made: Level) { (l.grid = made.grid), (l.things = made.things), (l.groves = made.groves); if (made.limits) l.limits = made.limits; else delete l.limits; }

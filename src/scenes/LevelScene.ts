@@ -14,6 +14,7 @@ import { chosenLevel } from '../world/chosenLevel';
 import { isPainterly, useLook } from '../world/look';
 import { denseView } from '../view';
 import { isoTestLevel, type IsoLevel } from '../world/isoTestLevel';
+import { Limits, type Limit } from '../world/limits';
 import { alignCrossing, fitsFeet, glideFeet, moveFeet, screenToWorldDir, stairPace, surfaceZ, worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
@@ -267,6 +268,8 @@ export class LevelScene extends Phaser.Scene {
   private nextGleam = 0; // when the golden power sheds its next spark
   private queue: number[] = []; // scenes about to play, by id
   private speech?: SpeechBox;
+  private limits?: Limits; // no-go areas
+  private warned?: { by: Limit; box: SpeechBox; left: number }; // what is said at the edge of one, and for how many ms more
   private title?: () => void; // takes the cutscene title off the screen
   private runner?: Runner; // the cutscene playing, if any (cutscene blueprint §3)
   private endCutscene?: () => void;
@@ -362,7 +365,7 @@ export class LevelScene extends Phaser.Scene {
     this.nextGleam = 0;
     this.queue = [];
     this.going = undefined;
-    this.speech = this.title = undefined; // they went with the HUD
+    this.speech = this.title = this.warned = undefined; // they went with the HUD
     this.deflectT = 0;
     this.charge = 0;
     this.frozenUntil = 0;
@@ -545,6 +548,7 @@ export class LevelScene extends Phaser.Scene {
     this.music = (level.sound ?? DEFAULT_SOUND).music;
     if (chosen) this.listenToEditor();
     if (import.meta.env.DEV) this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
+    this.limits = level.limits && new Limits(level.limits, (level.yard ?? level.grid).w, (level.yard ?? level.grid).h);
     this.physics.world.setBounds(0, 0, level.grid.w * TILE, level.grid.h * TILE);
     const cp = this.checkpoint, spawn = cp ?? level.spawn;
     const story = level.run?.story, run = level.run ? { ...level.run, puzzles: story?.puzzles ?? [], doors: story?.doors ?? [] } : isoRun(level.grid, cp?.solved);
@@ -746,11 +750,13 @@ export class LevelScene extends Phaser.Scene {
     const from = { x: b.prev.x + b.halfWidth, y: b.prev.y + b.height };
     const dx = b.x - b.prev.x, dy = b.y - b.prev.y;
     const delta = dog || this.swing || this.hurt ? { x: dx, y: dy } : alignCrossing(view.grid, from, dx, dy, body);
-    const walks = !dog && !this.swing && !this.hurt, move = walks ? glideFeet : moveFeet;
-    let p = move(view.grid, from, delta.x, delta.y, body, view.trunks), pace = 1;
+    const walks = !dog && !this.swing && !this.hurt, move = walks ? glideFeet : moveFeet, limits = dog ? undefined : this.limits;
+    let p = move(view.grid, from, delta.x, delta.y, body, view.trunks, limits), pace = 1;
     // Walking only: a lunge, a dash or a knockback keeps its reach in the world.
     if (dog ? dog.walking : walks) pace = stairPace(view.grid, from, delta, { x: p.x - from.x, y: p.y - from.y });
-    if (pace < 1) p = move(view.grid, from, delta.x * pace, delta.y * pace, body, view.trunks);
+    if (pace < 1) p = move(view.grid, from, delta.x * pace, delta.y * pace, body, view.trunks, limits);
+    const no = walks && !this.runner && limits?.into(from, { x: from.x + delta.x, y: from.y + delta.y });
+    if (no) this.warn(no);
     // The next input step can push into a wall again. Animate only the distance
     // actually covered, including sliding along the wall or into a stair lane.
     // On stairs it counts as on the ground, so the legs and the camera don't slow down.
@@ -761,6 +767,20 @@ export class LevelScene extends Phaser.Scene {
     if (!glides && Math.abs(p.y - from.y) < 1e-6) b.velocity.y = 0;
     b.position.set(p.x - b.halfWidth, p.y - b.height);
     b.updateCenter();
+  }
+
+  /** Someone walks into the edge of a no-go area. What is said there stays while they do, and long enough to be read after. */
+  private warn(by: Limit) {
+    if (!by.says.trim()) return;
+    if (this.warned?.by !== by) this.warned?.box.destroy(), (this.warned = { by, box: new SpeechBox(this.scene.get('hud'), by.who ?? this.party.active.id, by.says, true), left: 0 });
+    this.warned.left = Math.max(1200, by.says.length * 35);
+  }
+  private tickWarned(ms: number) {
+    const w = this.warned;
+    if (!w) return;
+    w.box.tick(ms);
+    if (w.box.full) w.left -= ms;
+    if (w.left <= 0 || this.runner) this.warned = w.box.destroy() as undefined;
   }
 
   private step(dt: number) {
@@ -2062,6 +2082,7 @@ export class LevelScene extends Phaser.Scene {
       const id = this.queue.shift(), next = this.scenes.find((c) => c.id === id);
       if (next) this.playSteps(next.id, next.steps);
     }
+    this.tickWarned(delta);
     if (this.runner) this.tickCutscene(this.runner, delta);
     else if (this.controller.getIntent(performance.now()).pressed.has('pause')) {
       this.controller.consume('pause');
