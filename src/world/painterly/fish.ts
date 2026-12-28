@@ -5,11 +5,11 @@
 
 import type { Vec } from '../../movement';
 import { TILE } from '../constants';
-import { project, sortKey, STEP, tileAt, type IsoGrid } from '../iso';
+import { project, sortKey, STEP, tileAt, type IsoGrid, type IsoTile } from '../iso';
 import { rectAt, tilesIn } from '../near';
 import type { LibId } from '../../library/card';
 import { flora } from './pack';
-import { LYING } from './parts';
+import { LYING, SMALL } from './parts';
 import type { Quad, View } from './stage';
 import { turned } from './turn';
 
@@ -58,9 +58,12 @@ const LEAP = { s: 0.8, far: 26, high: 17 }, LEAPS = [18, 45] as const, RISES = [
 const SUNK = 0.86; // how much of it the water lets through
 const HUNTS = 45, MEAL = [12, 30] as const; // px: how near a minnow has to be for a pike, and s between two hunts
 
-/** Whether there is water of that height, `r` px every way. */
+/** Water that has frozen over (syncGate): the squad walks on it, and the fish swim under it. */
+const iced = (t?: IsoTile) => !!t && !t.water && t.ground === 'water';
+const openAt = (g: IsoGrid, x: number, y: number) => !!tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE))?.water;
+/** Whether there is water of that height, under ice or not, `r` px every way. */
 export function roomy(g: IsoGrid, x: number, y: number, z: number, r: number): boolean {
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = tileAt(g, Math.floor((x + i * r) / TILE), Math.floor((y + j * r) / TILE)); if (!t?.water || t.h * STEP !== z) return false; }
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = tileAt(g, Math.floor((x + i * r) / TILE), Math.floor((y + j * r) / TILE)); if (!t || !(t.water || iced(t)) || t.h * STEP !== z) return false; }
   return true;
 }
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -97,9 +100,9 @@ export class Fish {
     else if (live.length < most && (this.more -= dt) < 0) (this.more = (live.length * 2 < most ? 0.2 : 0.8) + 0.5 * this.random()), this.come(a, most);
     for (let i = live.length - 1; i >= 0; i--) if (!this.swim(live[i], dt, a)) live.splice(i, 1);
     const calm = live.filter((f) => f.show === 1 && !f.gone && f.fear <= 0 && f.air < 0 && this.seen(f, a.view, 0));
-    if ((this.rise -= dt) < 0 && calm.length) { const f = calm[Math.floor(this.random() * calm.length)]; (this.rise = this.between(RISES)), this.rises.push({ x: f.x + (Math.cos(f.dir) * f.long) / 2, y: f.y + (Math.sin(f.dir) * f.long) / 2, z: f.z, big: false }); } // at its mouth
+    if ((this.rise -= dt) < 0 && calm.length) { const f = calm[Math.floor(this.random() * calm.length)], x = f.x + (Math.cos(f.dir) * f.long) / 2, y = f.y + (Math.sin(f.dir) * f.long) / 2; if (openAt(grid, x, y)) (this.rise = this.between(RISES)), this.rises.push({ x, y, z: f.z, big: false }); } // at its mouth
     if ((this.leap -= dt) < 0) {
-      const f = calm.find((o) => (FISH[o.kind] as Way).leaps && [0.5, 1].every((k) => roomy(grid, o.x + Math.cos(o.dir) * LEAP.far * k, o.y + Math.sin(o.dir) * LEAP.far * k, o.z, FISH[o.kind].room)));
+      const f = calm.find((o) => (FISH[o.kind] as Way).leaps && [0, 0.5, 1].every((k) => openAt(grid, o.x + Math.cos(o.dir) * LEAP.far * k, o.y + Math.sin(o.dir) * LEAP.far * k)) && [0.5, 1].every((k) => roomy(grid, o.x + Math.cos(o.dir) * LEAP.far * k, o.y + Math.sin(o.dir) * LEAP.far * k, o.z, FISH[o.kind].room)));
       if (f) (this.leap = this.between(LEAPS)), (f.air = 0), this.rises.push({ x: f.x, y: f.y, z: f.z, big: true });
     }
     return this.rises;
@@ -193,8 +196,8 @@ export class Fish {
     for (const f of this.live) {
       if (!this.seen(f, view, 40) || !f.show) continue;
       if (f.air >= 0) { out.push({ quad: leaping(f), key: sortKey(f.x, f.y, f.z + 0.6) }); continue; }
-      const key = keyAt(this.grid, f);
-      for (const quad of swimming(f)) out.push({ quad, key });
+      const key = keyAt(this.grid, f), strips = swimming(f);
+      strips.forEach((quad, i) => { const on = (0.5 - (i + 0.5) / strips.length) * f.long; out.push({ quad, key: Math.min(key, underIce(this.grid, f.x + Math.cos(f.dir) * on, f.y + Math.sin(f.dir) * on, f.z)) }); });
     }
     return out;
   }
@@ -224,10 +227,16 @@ function leaping({ x, y, z, dir, kind, air }: One): FishQuad {
   return { ...cut(kind, FISH_CELL.w, FISH_CELL.w), ox: FISH_CELL.foot[0] - a, oy: FISH_CELL.foot[1] - b, x: Math.round(p.x), y: Math.round(p.y), z, flip, turn: turn || 0.01, takes: 'stands' };
 }
 
+/** A part of a fish at or beside ice: over the water there, under the ice (`floorDepth` in painterlyView.ts). Infinity where there is none. */
+function underIce(g: IsoGrid, x: number, y: number, z: number): number {
+  let key = Infinity;
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const tx = Math.floor((x + i * 5) / TILE), ty = Math.floor((y + j * 5) / TILE); if (iced(tileAt(g, tx, ty))) key = Math.min(key, z ? sortKey((tx + 0.5) * TILE, (ty + 0.5) * TILE, z - STEP) + 0.01 : 2 * SMALL - 1); }
+  return key;
+}
 /** On the water, under all that floats there. A long one lies over two tiles. */
 function keyAt(g: IsoGrid, { x, y, z, dir, long }: One): number {
   if (!z) return LYING - 1;
   let key = -Infinity;
-  for (const s of [long / 2, -long / 2]) { const tx = Math.floor((x + Math.cos(dir) * s) / TILE), ty = Math.floor((y + Math.sin(dir) * s) / TILE), t = tileAt(g, tx, ty); if (t?.water && t.h * STEP === z) key = Math.max(key, sortKey((tx + 0.5) * TILE, (ty + 0.5) * TILE, z - STEP) + 0.4); }
+  for (const s of [long / 2, -long / 2]) { const tx = Math.floor((x + Math.cos(dir) * s) / TILE), ty = Math.floor((y + Math.sin(dir) * s) / TILE), t = tileAt(g, tx, ty); if ((t?.water || iced(t)) && t!.h * STEP === z) key = Math.max(key, sortKey((tx + 0.5) * TILE, (ty + 0.5) * TILE, z - STEP) + 0.4); }
   return key;
 }
