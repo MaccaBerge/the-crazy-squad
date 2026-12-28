@@ -3,7 +3,7 @@ import { appMenu, menuKeys, type MenuItem, type MenuState } from './appMenu';
 import { COMMANDS, usual } from './shortcuts';
 import { TOOLS } from './tools';
 
-const level: MenuState = { changes: {}, front: 'level', levels: ['One', 'Two'], open: 1, tool: 'land', tools: TOOLS, indoors: false, frozen: false, shared: false, map: true, grid: false, light: false, hear: false, numbers: false, snap: false, views: [['way', 'Where the squad can walk'], ['height', 'Heights']] };
+const level: MenuState = { changes: {}, front: 'level', levels: ['One', 'Two'], open: 1, tool: 'land', tools: TOOLS, indoors: false, frozen: false, shared: false, map: true, special: false, grid: false, light: false, hear: false, numbers: false, snap: false, views: [['way', 'Where the squad can walk'], ['height', 'Heights']] };
 type Row = Extract<MenuItem, { id: unknown }>;
 const rows = (s: MenuState) => { const all = (list: MenuItem[]): Row[] => list.flatMap((i) => (i === '-' ? [] : 'items' in i ? all(i.items) : 'id' in i ? [i] : [])); return appMenu(s).flatMap((m) => all(m.items)); };
 const row = (id: string, s = level) => rows(s).find((r) => r.id === id)!;

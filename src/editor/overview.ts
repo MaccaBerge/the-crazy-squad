@@ -2,10 +2,8 @@
 // to go there.
 
 import type { Vec } from '../movement';
-import { isEnemy } from '../world/enemies';
 import { TILE } from '../world/constants';
-import { project, STEP, tileAt } from '../world/iso';
-import type { Level, Thing } from '../world/levelFile';
+import type { Level } from '../world/levelFile';
 import type { Art } from './art';
 import type { Camera } from './camera';
 import { frameOf, miniature, type Frame } from './miniature';
@@ -15,14 +13,15 @@ import { smallOf, type Colours } from './small';
 const WIDTH = 208, HEIGHT = 122; // CSS px
 const BIG = 64 * 64; // tiles
 const REST = 150, CALM = 1200; // ms without a change before the map is drawn again, and that of a gigantic level
-export const MARKS = { start: '#ffffff', exit: '#ffd75e', enemy: '#ff6a55' } as const;
-const markOf = (t: Thing) => (t.kind === 'start' ? MARKS.start : t.kind === 'exit' ? MARKS.exit : isEnemy(t.kind) ? MARKS.enemy : undefined);
+/** A dot on it: a spot in px of the level. The higher its rank, the bigger, and the later it is drawn. */
+export interface Dot { at: Vec; colour: string; rank: number }
 
 export class Overview {
   private readonly land = document.createElement('canvas');
   private frame?: Frame;
   private drawn = -1; // the version of the level that is on it
-  private marked: { at: Vec; colour: string; rank: number }[] = []; // its dots. Places, not things: until it is drawn again the level may be another one
+  private marked: Dot[] = []; // its dots. Places, not things: until it is drawn again the level may be another one
+  private undotted = true;
   private waits = -1;
   private since = 0;
   private seen = '';
@@ -46,19 +45,21 @@ export class Overview {
     return f;
   }
 
+  /** Its dots are others than before, though the level is the same. */
+  redot() { this.undotted = true; }
+
   /** Brings the map up to date. True while a change still waits to be drawn, so the caller comes back. */
-  show(l: Level, version: number, items: () => Item[], colours: () => Colours, now: number): boolean {
+  show(l: Level, version: number, items: () => Item[], colours: () => Colours, dots: () => Dot[], now: number): boolean {
     const { cam, view } = this, dpr = cam.dpr, w = Math.round(WIDTH * dpr), h = Math.round(HEIGHT * dpr);
     let stale = version !== this.drawn || view.width !== w;
     if (version !== this.waits) (this.waits = version), (this.since = now);
     if (stale && (!this.frame || view.width !== w || now - this.since >= (l.grid.w * l.grid.h > 4 * BIG ? CALM : REST))) {
       this.frame = l.look === 'painterly' && l.grid.w * l.grid.h > BIG ? this.plain(l, colours(), w, h) : miniature(this.land, l, this.art, w, h, items());
       this.drawn = version;
-      // The squad's start and the exit last, so nothing lies over them.
-      const rank = (t: Thing) => (t.kind === 'start' ? 2 : t.kind === 'exit' ? 1 : 0);
-      this.marked = l.things.flatMap((t) => { const colour = markOf(t); return colour ? [{ at: project((t.x + 0.5) * TILE, (t.y + 0.5) * TILE, tileAt(l.grid, t.x, t.y)!.h * STEP), colour, rank: rank(t) }] : []; }).sort((a, b) => a.rank - b.rank);
-      (stale = false), (this.seen = '');
+      (stale = false), (this.undotted = true);
     }
+    // The squad's start and the exit last, so nothing lies over them.
+    if (this.undotted && !stale) (this.undotted = false), (this.marked = dots().sort((a, b) => a.rank - b.rank)), (this.seen = '');
     const f = this.frame!, key = [cam.x, cam.y, cam.scale, cam.w, cam.h, version].join();
     if (key === this.seen) return stale;
     this.seen = key;
@@ -68,7 +69,7 @@ export class Overview {
     ctx.drawImage(this.land, 0, 0);
     for (const { at: spot, colour, rank } of this.marked) {
       const p = at(spot);
-      ctx.beginPath(), ctx.arc(p.x, p.y, (rank ? 3.5 : 2.5) * dpr, 0, 7);
+      ctx.beginPath(), ctx.arc(p.x, p.y, (rank > 1 ? 3.5 : 2.5) * dpr, 0, 7);
       (ctx.fillStyle = colour), (ctx.strokeStyle = '#241520'), (ctx.lineWidth = 2 * dpr);
       ctx.stroke(), ctx.fill();
     }
