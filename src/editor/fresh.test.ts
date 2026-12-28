@@ -1,0 +1,41 @@
+import { expect, test } from 'vitest';
+import { newLevel, newPainterly, readLevel, writeLevel, type Level } from '../world/levelFile';
+import { LevelDoc } from './document';
+import { FRESH, freshAct, missing, songFor } from './fresh';
+
+const text = (l: Level) => JSON.stringify(writeLevel(l)), ids = (l: Level) => missing(l).map((f) => f.id);
+
+test('everything new can be switched on, is saved, and leaves nothing behind when it is switched off', () => {
+  for (const make of [() => newPainterly('old', 16), () => newLevel('older', 16)]) for (const f of missing(make())) {
+    const l = make(), was = text(l);
+    freshAct(l, f.id);
+    expect(ids(l), f.id).not.toContain(f.id);
+    expect(ids(readLevel(JSON.parse(text(l)))), f.id).not.toContain(f.id);
+    freshAct(l, f.id);
+    expect(text(l), f.id).toBe(was);
+  }
+});
+
+test('all at once is one step to undo', () => {
+  const doc = new LevelDoc(newPainterly('old', 16)), was = text(doc.whole);
+  expect(ids(doc.whole)).toEqual(FRESH.map((f) => f.id));
+  doc.edit((_, l) => freshAct(l, 'all'));
+  expect(ids(doc.whole)).toEqual([]);
+  doc.undo();
+  expect(text(doc.whole)).toBe(was);
+});
+
+test('what somebody chose is left alone', () => {
+  const l = newPainterly('mine', 16), area = { at: [{ x: 0, y: 0 }, { x: 32, y: 0 }, { x: 32, y: 32 }], says: 'No.' };
+  (l.sound.music = 'hunt'), (l.weather.rain = 'heavy'), (l.limits = [area]);
+  freshAct(l, 'all');
+  expect([l.sound.music, l.weather.rain, l.limits![0], l.limits!.length]).toEqual(['hunt', 'heavy', area, 2]);
+  freshAct(l, 'edge');
+  expect(l.limits).toEqual([area]);
+});
+
+test('an older look is only offered what it can show, and the music follows the hour', () => {
+  expect(ids(newLevel('older', 16))).toEqual(['edge', 'music']);
+  const l = newPainterly('hour', 16), at = (time: number) => songFor({ ...l, light: { ...l.light, time } });
+  expect([at(12), at(20.5), at(23), at(2)]).toEqual(['valley', 'woods', 'night', 'night']);
+});

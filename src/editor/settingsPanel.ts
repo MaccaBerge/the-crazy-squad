@@ -2,6 +2,7 @@
 
 import { LOOKS, type Level, type Look } from '../world/levelFile';
 import type { SettingsTab } from './find';
+import { freshDoor, freshPanel } from './fresh';
 import { brightness, skyPanel } from './lightPanel';
 import type { Options } from './panel';
 import { sizePanel } from './sizePanel';
@@ -17,8 +18,9 @@ export const settingsTabs = (look: Look): [SettingsTab, string][] => [['sky', 'S
 export function settingsPanel(o: Options, l: Level): string {
   if (l.room) return `${heading('Room settings')}<section><h3>Made of</h3><div class="grid two">${card('look', 'wood', 'Wood', l.room.look === 'wood')}${card('look', 'stone', 'Stone', l.room.look === 'stone')}</div></section>
     <section><h3>Light</h3>${brightness(l.room)}<p>Lamps and fireplaces show best when it is dim or dark. The hour and the weather outside don't reach in here.</p></section>`;
-  const list = settingsTabs(l.look).filter(([k]) => !o.live || !['look', 'size', 'plan'].includes(k)), now = list.some(([k]) => k === o.settings) ? o.settings : 'sky';
-  return heading('Level settings') + tabs('settings', now, list) + { sky: () => skyPanel(o, l), weather: () => weatherPanel(l), sound: () => musicPanel(o, l), size: () => sizePanel(l, o.sized!()), look: () => lookPanel(l), plan: () => '<div id="planned"></div>' /* main.ts puts the plan in it */ }[now]();
+  if (o.settings === 'fresh' && !o.live) return freshPanel(o, l);
+  const list = settingsTabs(l.look).filter(([k]) => !o.live || !['look', 'size', 'plan'].includes(k)), now = list.some(([k]) => k === o.settings) ? o.settings as Exclude<SettingsTab, 'fresh'> : 'sky';
+  return heading('Level settings') + (o.live ? '' : freshDoor(l)) + tabs('settings', now, list) + { sky: () => skyPanel(o, l), weather: () => weatherPanel(l), sound: () => musicPanel(o, l), size: () => sizePanel(l, o.sized!()), look: () => lookPanel(l), plan: () => '<div id="planned"></div>' /* main.ts puts the plan in it */ }[now]();
 }
 
 const lookPanel = (l: Level) => `<section>${seg('level-look', l.look, LOOKS.filter((k) => k !== 'painterly').map((k) => [k, LOOK_NAMES[k]]), 'Look')}</section>

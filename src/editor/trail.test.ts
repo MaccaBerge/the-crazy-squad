@@ -128,8 +128,8 @@ describe('trails that were made before', () => {
       expect(strays(l, all)).toBeLessThanOrEqual(look.room + Math.max(5, look.soft + 3));
     }
   });
-  it('stay open and shut when one is made close by', () => {
-    for (let seed = 1; seed < 8; seed++) for (const apart of [3, 7, 11, 15, 20, 26]) {
+  it.each([3, 7, 11, 15, 20, 26])('stay open and shut when one is made %i tiles from it', (apart) => { // each by itself: together they take GitHub longer than a test may
+    for (let seed = 1; seed < 8; seed++) {
       const l = newPainterly('A', 56), one = new Set(from(l, [4, 12], [51, 14])), two = new Set(from(l, [4, 12 + apart], [51, 14 + apart]));
       l.things = [{ kind: 'start', x: 4, y: 12 }];
       const look = { ...DEFAULT_TRAIL, land: seed % 2 ? 50 : 100, seed }, m = withTrail(withTrail(l, look, one), { ...look, seed: seed + 50 }, two), way = surveyWay(m), joined = m.trails!.length === 1;
