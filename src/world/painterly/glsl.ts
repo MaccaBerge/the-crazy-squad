@@ -266,10 +266,31 @@ vec2 runs(vec2 at, vec2 w, float way, float bend) {
   float line = h < 0.3 ? step(f, size) * f / size : h > 0.86 ? step(abs(f - 0.5), 0.035) : 0.0;
   return vec2(line * step(abs(floor(mod(across, 3.0)) - floor(own * 7.0 - 3.0 * floor(own * 7.0 / 3.0))), 0.5), soft(vec2((along - uTime * 13.0) * 0.03, across * 0.14)));
 }
+/** Water that falls, drop px below the edge it went over. x: how white, y: how much light the folds of it catch. Whatever is on it grows longer as it gathers speed. */
+vec2 falling(float along, float drop, float side) {
+  float when = 11.0 * uTime - 1.7 * sqrt(drop + 2.0), thread = soft(vec2(along * 0.85, 40.0 + side + when * 0.32)), bead = soft(vec2(along * 0.6, 80.0 + side + when * 0.8));
+  float right = soft(vec2((along + 2.0) * 0.21, 3.0 + side + uTime * 0.25)), left = soft(vec2((along - 2.0) * 0.21, 3.0 + side + uTime * 0.25)), fold = 0.5 * (left + right);
+  return vec2(0.42 * fold + 0.42 * thread + 0.3 * bead, 0.55 + 0.6 * fold + 1.1 * (right - left));
+}
+/** Foam on the water where a fall lands, at a spot of the world: most at its foot, then it breaks up as the current takes it. */
+float foamAt(vec2 w) {
+  w += 5.0 * soft(w.yx * 0.17); // always away from the cliff
+  vec2 tile = floor(w / 16.0), far = w - tile * 16.0, own = floor(texture2D(uFlow, (tile + 0.5) / uGrid).a * 255.0 + 0.5) * vec2(1.0, 0.0625);
+  own = vec2(mod(own.x, 16.0), floor(own.y));
+  if (own.x < 0.5) own.x = mod(floor(texture2D(uFlow, (tile + vec2(0.5, -0.5)) / uGrid).a * 255.0 + 0.5), 16.0), far.y += 16.0;
+  if (own.y < 0.5) own.y = floor(floor(texture2D(uFlow, (tile + vec2(-0.5, 0.5)) / uGrid).a * 255.0 + 0.5) / 16.0), far.x += 16.0;
+  vec2 near = max(vec2(0.0), 1.0 - far.yx / min(vec2(24.0), 9.0 + 6.0 * own)) * step(0.5, own);
+  float most = max(near.x, near.y);
+  if (most <= 0.0) return 0.0;
+  vec2 q = near.x > near.y ? vec2(w.x, far.y) : vec2(w.y, far.x);
+  float curl = 0.6 * soft(vec2(q.x * 0.19, q.y * 0.24 - uTime * 2.0)) + 0.4 * soft(vec2(q.x * 0.47 + 50.0, q.y * 0.5 - uTime * 3.6));
+  return 0.55 * smoothstep(0.78, 0.92, curl + most * 0.8) + 0.45 * smoothstep(1.0, 1.2, curl + most * 0.8);
+}
 void main() {
   vec4 c = sheet();
-  if (c.a < 0.004) discard;
   float kind = vIs.y;
+  bool cascade = kind > 2.5 && kind < 3.5 && uWaves.x > 1.5; // pure water that falls
+  if (cascade ? vHigh.x < vHigh.y - 1.3 || vHigh.x >= vHigh.z : c.a < 0.004) discard;
   bool river = false;
   bool lake = kind > 1.5 && kind < 2.5 && vIs.x < 1.5; // our own water: this is its bed, or its bank
   if (lake) kind -= 1.0;
@@ -283,7 +304,21 @@ void main() {
   if (kind > 4.5) c.rgb = clamp(standing(c.rgb * 255.0, kind) / 255.0, 0.0, 1.0);
   else if (kind > 0.5) {
     vec2 at = floor(vAt) + 0.5;
-    float z = clamp(vHigh.x, vHigh.y, vHigh.z);
+    float z = cascade ? vHigh.x : clamp(vHigh.x, vHigh.y, vHigh.z);
+    float white = 0.0, fold = 1.0;
+    if (cascade) {
+      float is = mod(vPx.x, 16.0), east = mod(is, 2.0), along = east > 0.5 ? at.y + z - at.x * 0.5 + 0.5 : at.y + z + at.x * 0.5, drop = floor(vPx.x / 16.0) * 16.0 + vHigh.z - z, up = z - vHigh.y, in16 = mod(along, 16.0);
+      // Ragged sides, where the cliff shows.
+      float side = min(mod(floor(is / 2.0), 2.0) > 0.5 ? in16 : 16.0, mod(floor(is / 4.0), 2.0) > 0.5 ? 16.0 - in16 : 16.0), fray = 0.6 + 3.6 * soft(vec2(z * 0.3, along > 0.0 ? floor(along / 16.0 + 0.5) * 7.0 : 0.0)) + 1.2 * soft(vec2(drop * 0.3 - uTime * 9.0, 5.0));
+      if (side < fray) discard;
+      vec2 now = falling(along, drop, east * 30.0);
+      white = smoothstep(0.52, 0.86, now.x + min(0.05, drop * 0.002)), fold = now.y;
+      if (side < fray + 1.2) white = max(white, 0.45);
+      // It rolls over the edge like glass, and breaks up in foam at its foot.
+      if (drop < 4.0) white = mix(drop < 1.5 ? 0.62 : 0.12, white, smoothstep(1.0, 4.0, drop));
+      if (is > 7.5) white = max(white, smoothstep(0.0, 0.35, 0.35 + 5.0 * soft(vec2(along * 0.33, uTime * 3.1 + east * 9.0)) / 8.0 + 0.45 * soft(vec2(along * 0.8, uTime * 5.0)) - up / 6.0));
+      c = vec4(vec3(60.0, 150.0, 180.0) / 255.0, 1.0);
+    }
     vec3 o = c.rgb * 255.0;
     // Puddles lie on level ground only: never on a cliff, stairs or a bridge.
     bool level = kind < 1.5 && vHigh.y == vHigh.z, clear = lake && uWaves.x > 0.5, pure = lake && uWaves.x > 1.5;
@@ -389,10 +424,20 @@ void main() {
       }
     }
     if ((lake || uRain.z > 0.0) && under > -0.09 && under <= 0.0) lit *= 1.0 - 0.24 * step(-0.045, under) - 0.12; // the damp rim, in two steps
-    if (pure && depth > 0.0) {
-      // Pure water: a deep, clean blue that lightens to the shore, long soft reflections, a pale sheen of sky and a few thin lines of light.
-      vec3 day = (opened(vec3(110.0)) * gain + uLift) / 110.0;
+    vec3 day = vec3(1.0), foam = vec3(0.0);
+    if (cascade || (pure && depth > 0.0)) {
+      day = (opened(vec3(110.0)) * gain + uLift) / 110.0;
       day = mix(day, vec3(dot(day, vec3(0.25, 0.4, 0.35))), 0.7) * mix(1.0, dim, 0.25) + 0.1 * uDark; // the light of the hour, but hardly its tint: that would muddy the blue
+      foam = uSkyPale * 0.6 + day * vec3(84.0, 100.0, 104.0);
+      foam = mix(foam, vec3(0.94, 1.02, 1.08) * dot(foam, vec3(0.3, 0.5, 0.2)), 0.45); // a low sun would make cream of it
+    }
+    if (cascade) {
+      vec3 shone = 1.0 + max(vec3(0.0), lit - (opened(o) * gain + uLift)) / 170.0;
+      vec3 pool = mix(vec3(14.0, 66.0, 108.0), vec3(48.0, 142.0, 176.0), clamp(fold - 0.35, 0.0, 1.0)) * day;
+      pool = mix(pool, uSkyDeep, 0.22);
+      lit = mix(pool, foam, 0.92 * white) * shone;
+    } else if (pure && depth > 0.0) {
+      // Pure water: a deep, clean blue that lightens to the shore, long soft reflections, a pale sheen of sky and a few thin lines of light.
       vec3 pool = mix(vec3(50.0, 132.0, 160.0), vec3(15.0, 68.0, 120.0), pow(smoothstep(0.0, 42.0, depth), 0.7)) * day;
       // The bed below it: round stones, lit by the sun that the surface gathers. The water swallows red first and blue last.
       vec2 world = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
@@ -434,7 +479,7 @@ void main() {
         if (to < 1.0) now += runs(at, world, mod(way, 16.0), bend) * (1.0 - to);
         if (to > 0.0) now += runs(at, world, mod(way + 1.0, 16.0), bend) * to;
         pool *= 1.0 + 0.7 * (now.y - 0.5) * run;
-        pool = mix(pool, uSkyPale * 0.6 + day * vec3(84.0, 100.0, 104.0), run * min(0.75, 0.26 * smoothstep(10.0, 1.0, depth) + 0.8 * now.x * smoothstep(0.5, 4.0, depth)));
+        pool = mix(pool, foam, run * min(0.75, 0.26 * smoothstep(10.0, 1.0, depth) + 0.8 * now.x * smoothstep(0.5, 4.0, depth)));
       }
       // Long, thin lines of light, one in some of the rows. They bend a little, drift slowly, and come and go.
       float bent = at.y + 4.0 * soft(vec2(at.x * 0.04, floor(at.y / 40.0))), row = floor(bent / 13.0), own = hash(vec2(row, 47.0));
@@ -442,6 +487,7 @@ void main() {
       pool += (vec3(20.0, 150.0, 150.0) * uDark * 0.12 + uSkyPale * 0.13) * smoothstep(0.04, 0.13, slope.z) + lightsAt(at - tilt * 0.3, depth, 0.14);
       if (depth < 3.0 && deepAt(at - vec2(0.0, 1.0), z) < 0.0) pool = lit * 0.45; // the far bank throws a line of shade
       else if (depth < 1.0) pool = mix(pool, uSkyPale, 0.42);
+      if (flow.a > 0.0) pool = mix(pool, foam, 0.9 * foamAt(world));
       if (rain.x > 0.0) pool = mix(pool, uSkyPale * 0.5 + vec3(60.0, 110.0, 125.0), rain.x * 0.35);
       lit = pool;
     } else if (clear && depth > 0.0) {
@@ -524,7 +570,7 @@ void main() {
     lit += mist * uAir.z * vec3(41.0, 48.0, 58.0);
     lit = mix(lit, uLift * 2.0 + uTint * 0.42 + vec3(20.0, 26.0, 44.0), min(0.7, deep * 0.6 * uAir.z));
     c.rgb = clamp(lit / 255.0, 0.0, 1.0);
-    if (pure && depth > 0.0) { vec3 n = min(floor(c.rgb * 63.75), 62.0); n.b += mod(n.r + n.g + n.b, 2.0); c.rgb = (n * 4.0 + ${LEFT}) / 255.0; }
+    if (cascade || (pure && depth > 0.0)) { vec3 n = min(floor(c.rgb * 63.75), 62.0); n.b += mod(n.r + n.g + n.b, 2.0); c.rgb = (n * 4.0 + ${LEFT}) / 255.0; }
   }
   float a = c.a * vIs.z;
   gl_FragColor = vec4(c.rgb * a, a);
