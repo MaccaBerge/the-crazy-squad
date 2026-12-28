@@ -29,7 +29,7 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 - how much it echoes: `hall`, the floor of what the squad stands in: `src/world/painterlyView.ts#hall`, `src/world/isoView.ts#hall`
 - `Whisper` and `FITS`, when the hidden theme comes and on which bars it fits, without Phaser: `src/audio/theme.ts`
 - `stepOn`, `footDown`, the sound of a step and when: `src/audio/steps.ts`, used in `src/scenes/LevelScene.ts#tread`
-- `Soundscape`: what is heard where, without Phaser: `src/world/levelSound.ts`
+- `Soundscape`: what is heard where, without Phaser, and `MIX`, how loud each loop is: `src/world/levelSound.ts`. The game plays it in `ambience.ts`, the level editor in `src/editor/ears.ts`; a test holds the two to the same
 - the title plays silence, a level plays its `music`: `src/scenes/TitleScene.ts#create`, `src/scenes/LevelScene.ts#create`
 - a level's own `sound` (isometric levels) is used unless its entry in `LEVELS` names a `music`
 - tests: `src/world/levelSound.test.ts`, `src/audio/sound.test.ts` (every file is a known effect or a level's track)

@@ -4,6 +4,11 @@
 import { LOOP_FILES, MUSIC_FILES } from '../audio/sound';
 import type { Listening } from './soundPanel';
 
+export async function fetched(audio: AudioContext, url?: string): Promise<AudioBuffer> {
+  const r = await fetch(url!);
+  if (!r.ok) throw new Error(`No sound at ${url}`);
+  return audio.decodeAudioData(await r.arrayBuffer());
+}
 let ctx: AudioContext | undefined, playing: AudioBufferSourceNode | undefined, turn = 0;
 
 export function hush() {
@@ -17,7 +22,7 @@ export async function listen(what: Listening) {
   hush();
   const mine = turn, [kind, name] = what.split(':'), url = (kind === 'music' ? MUSIC_FILES : LOOP_FILES)[name], audio = (ctx ??= new AudioContext());
   void audio.resume();
-  const data = await fetch(url!).then((r) => { if (!r.ok) throw new Error(`No sound at ${url}`); return r.arrayBuffer(); }).then((b) => audio.decodeAudioData(b));
+  const data = await fetched(audio, url);
   if (mine !== turn) return;
   playing = new AudioBufferSourceNode(audio, { buffer: data, loop: true });
   playing.connect(new GainNode(audio, { gain: 0.5 })).connect(audio.destination);

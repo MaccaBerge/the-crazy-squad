@@ -51,7 +51,7 @@ import { sameSoil, soilAt } from '../world/painterly/soil';
 import { MATERIALS } from '../world/painterly/pack';
 import { clockText } from '../world/lighting';
 import { drawLight } from './lightPreview';
-import { moodLight, readyMood } from '../world/lighting';
+import { moodLight, moodSky, readyMood } from '../world/lighting';
 import { hasSnow, paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, type Item } from './picture';
@@ -71,6 +71,7 @@ import { disguise, isSecret, riseOf, sameSecret } from '../world/secrets';
 import { secretAct } from './secretPanel';
 import { isSound, readVoice } from '../world/levelSound';
 import { hush, listen } from './listen';
+import { Ears } from './ears';
 import { isListening, soundAct, voiceAct } from './soundPanel';
 import { clearPlants, Planting } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
@@ -2054,6 +2055,22 @@ function run(art: Art) {
   }
   $('snap').onclick = () => snapTo(!snaps);
   $('fliphand').onclick = flipNow;
+  // The sound of the level, from the middle of the view. Nothing of it runs until it is switched on.
+  const HEAR_KEY = 'crazy-squad/editor-hear';
+  let hearing = localStorage.getItem(HEAR_KEY) === 'on', heardAt = 0, ear: Vec | undefined, snowy = false, snowyOf = -1;
+  const ears = new Ears(), showHear = () => $('hear').setAttribute('aria-pressed', String(hearing));
+  $('hear').onclick = () => { localStorage.setItem(HEAR_KEY, (hearing = !hearing) ? 'on' : 'off'), showHear(); if (hearing) quiet(), refresh(); };
+  addEventListener('visibilitychange', () => { if (document.hidden) ears.rest(); });
+  showHear();
+  function hearLevel(now: number, covered: boolean) {
+    if (!hearing || covered || o.hears) return ears.rest();
+    if (now - heardAt < 100) return;
+    const { whole, level, version, busy } = doc, spot = cam.pick(level.grid, { x: innerWidth / 2, y: innerHeight / 2 }), time = hourNow(now) ?? whole.light.time;
+    heardAt = now;
+    if (spot) ear = { x: spot.x + 0.5 + spot.off.x / TILE, y: spot.y + 0.5 + spot.off.y / TILE }; // beside the land the last place is still heard
+    if (!busy && version !== snowyOf) (snowy = !painterly() && hasSnow(whole.grid)), (snowyOf = version);
+    ears.hear(level, busy ? undefined : version, ear ?? { x: level.grid.w / 2, y: level.grid.h / 2 }, { night: moodSky({ ...whole.light, time }, phaseOf(time)).night, rain: steadyRain(whole.weather.rain) ?? 0, wind: whole.weather.wind, snowy, indoors: indoors() }, whole.sound);
+  }
   showSnap();
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
 
@@ -2485,6 +2502,7 @@ function run(art: Art) {
     if (to.art) return openArt();
     if (to.plan) return openPlan();
     if (to.snap) return snapTo(true);
+    if (to.hear) return void (hearing || $('hear').click());
     if (to.checks) return showWay(true);
     if (to.over) return drawOver(to.over);
     if (to.settings) return (o.settings = to.settings), openSide('level');
@@ -2592,7 +2610,7 @@ function run(art: Art) {
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
-    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), settings: () => openPrefs(),
+    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), hear: () => $('hear').click(), settings: () => openPrefs(),
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
@@ -2640,7 +2658,7 @@ function run(art: Art) {
     const list = appMenu({
       changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
       levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, shared: shared.signedIn && !!tags[open],
-      map: mapped, grid, light: painterly() ? !plain : dusk, snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
+      map: mapped, grid, light: painterly() ? !plain : dusk, hear: hearing, snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
     }), text = JSON.stringify(list);
     if (text !== menusWere) (menusWere = text), bar!.show(list).catch((e: Error) => console.error('The menus could not be shown:', e));
   }
@@ -2699,6 +2717,7 @@ function run(art: Art) {
     onward(now);
     if (drag?.kind === 'edges' && sizer.push(now, mouse)) chip();
     const covered = playing || artBox.open || plan.isOpen;
+    hearLevel(now, !!covered);
     if (!covered) turnWeather(now);
     if (!covered && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
