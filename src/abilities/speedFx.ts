@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { glowMode } from '../fx/squad64';
 import type { Vec } from '../movement';
 import { DEPTH } from '../world/constants';
 import { drawLightning, type Lightning, lightning, SLOWMO } from './slowmo';
@@ -23,7 +24,7 @@ export class SpeedFx {
   private lastGhost: Vec = { x: 0, y: 0 };
 
   constructor(private scene: Phaser.Scene) {
-    this.glow = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.effects + 1);
+    this.glow = scene.add.graphics().setBlendMode(glowMode(scene.game)).setDepth(DEPTH.effects + 1);
     this.core = scene.add.graphics().setDepth(DEPTH.effects + 2);
   }
 
@@ -78,7 +79,7 @@ export class SpeedFx {
       this.nextGhost = now + 45;
       this.lastGhost = { x: s.x, y: s.y };
       const ghost = this.scene.add.image(s.x, s.y, s.texture.key, s.frame.name).setOrigin(s.originX, s.originY).setFlipX(s.flipX).setDepth(s.depth - 1e-7)
-        .setTint(bolts ? SLOWMO.orange : SLOWMO.gold).setTintMode(Phaser.TintModes.FILL).setBlendMode(Phaser.BlendModes.ADD).setAlpha((bolts ? 0.2 : alpha * Math.min(1, gap / 5)) * k * s.alpha); // closer copies overlap more, so each is fainter; they fade with his i-frame flicker too, or they pile into a white blob
+        .setTint(bolts ? SLOWMO.orange : SLOWMO.gold).setTintMode(Phaser.TintModes.FILL).setBlendMode(glowMode(this.scene.game)).setAlpha((bolts ? 0.2 : alpha * Math.min(1, gap / 5)) * k * s.alpha); // closer copies overlap more, so each is fainter; they fade with his i-frame flicker too, or they pile into a white blob
       const ramp = [SLOWMO.gold, SLOWMO.orange, SLOWMO.red];
       this.scene.tweens.add({
         targets: ghost, alpha: 0, duration: bolts ? 200 : 380,

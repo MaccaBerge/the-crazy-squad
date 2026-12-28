@@ -66,7 +66,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** every `kind` test in `glsl.ts`, if a kind gets another fraction: near a hidden edge `kind` carries one (`MARK` in `ledges.ts`).
 - **Hits:** the birds, if the art library's `bird-` assets get another number or order of poses, or are taken out.
 - **Hits:** the fish, if the four numbers of a tile in `flow.ts` change: they swim against that current.
-- **Hits:** the colours of people and dogs, if their blend mode changes (`aliveMode`), or if one is drawn without being in `casters`.
+- **Hits:** the colours of people and dogs, if their blend mode changes (`aliveMode`), or if one is drawn without being in `casters`. Light laid over them needs `glowMode`, not Phaser's ADD, which would darken them.
 - **Does not hit:** Valley, Summer and the first Twilight look.
 - **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
 - **Hits:** the squad and dogs in only one of editor and game, if `standing` in `glsl.ts` changes without `tintOn` in `moment.ts`.
