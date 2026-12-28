@@ -378,12 +378,23 @@ export function remove(l: Level, thing: Thing) {
   if (canErase(thing)) l.things.splice(l.things.indexOf(thing), 1);
 }
 
-/** Takes stairs or a bridge off a tile. False if there are none. */
+/** All of the stairs or the slope that a tile is a part of. A bridge is only its own tile. */
+export function flightOf(g: IsoGrid, x: number, y: number): Cell[] {
+  const t = tileAt(g, x, y)!, all = [{ x, y }];
+  if (t.ramp) for (const way of [1, -1] as const) for (let c = { x, y }; leads(g, c.x, c.y, way); all.push(c)) {
+    const d = sideOf(t.ramp), n = tileAt(g, (c = { x: c.x + way * d.x, y: c.y + way * d.y }).x, c.y);
+    if (n?.ramp !== t.ramp || !n.slope !== !t.slope) break;
+  }
+  return all;
+}
+/** Takes stairs, a slope or a bridge off a tile. A long climb goes as one, and the land under it is as low as its foot again. False if there are none. */
 export function clearBuilt(l: Level, x: number, y: number): boolean {
-  const i = y * l.grid.w + x, t = l.grid.tiles[i];
+  const { grid: g } = l, i = y * g.w + x, t = g.tiles[i];
   if (!t?.ramp && t?.ground !== 'bridge') return false;
-  l.grid.tiles[i] = t.ramp ? plainGround(t) : { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}) };
-  tidyStairs(l.grid, [{ x, y }]);
+  const all = flightOf(g, x, y), h = Math.min(...all.map((c) => tileAt(g, c.x, c.y)!.h));
+  if (t.ramp) for (const c of all) { const k = c.y * g.w + c.x; g.tiles[k] = { ...plainGround(g.tiles[k]), h }; }
+  else g.tiles[i] = { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}) };
+  tidyStairs(g, all);
   return true;
 }
 

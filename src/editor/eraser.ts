@@ -12,7 +12,7 @@ import { headOf, isFlora } from '../world/painterly/pack';
 import { hasFloor } from '../world/rooms';
 import { isTree } from '../world/valleyNature';
 import type { Brush } from './brushSize';
-import { canErase, clearBuilt, clearGround, climbOf, CLIMBS, paintFloor, type Cell, type Climb, type Placeable } from './edit';
+import { canErase, clearBuilt, clearGround, climbOf, CLIMBS, flightOf, paintFloor, type Cell, type Climb, type Placeable } from './edit';
 import { without } from './nearby';
 import { CATALOGUE, type Category } from './tools';
 
@@ -95,14 +95,19 @@ export function takenBy(l: Level, e: Eraser, spots: readonly Vec[], among: reado
   }
   if (e.ground) out.ground = [...cells.values()].filter((c) => isThere(l, c));
   else for (const c of cells.values()) { const b = builtOn(l, c.x, c.y); if (b && wants(e, b)) out.built.push(c); }
+  out.built = whole(l, out.built);
   return out;
 }
+/** Every tile of the stairs and slopes that these are parts of. */
+export const whole = ({ grid: g }: Level, built: readonly Cell[]): Cell[] => { const all = new Map(built.map((c) => [c.y * g.w + c.x, c])); for (const c of built) if (tileAt(g, c.x, c.y)?.ramp) for (const f of flightOf(g, c.x, c.y)) all.set(f.y * g.w + f.x, f); return [...all.values()]; };
 /** There is ground here that can be taken away. */
 export const isThere = (l: Level, c: Cell) => (l.room ? hasFloor(l.grid, c.x, c.y) : !isHole(tileAt(l.grid, c.x, c.y)));
 /** Takes it out of the level. False when there was nothing. */
-export function takeOut(l: Level, { things, built, ground }: Taken): boolean {
+export function takeOut(l: Level, taken: Taken): boolean {
+  const { things, built, ground } = taken;
   if (things.length) l.things = without(l.things, new Set(things));
-  for (const c of built) clearBuilt(l, c.x, c.y);
+  if (built.length) taken.built = whole(l, built);
+  for (const c of taken.built) clearBuilt(l, c.x, c.y);
   if (ground.length) { if (l.room) paintFloor(l, ground, false); else clearGround(l, ground); }
   return things.length + built.length + ground.length > 0;
 }

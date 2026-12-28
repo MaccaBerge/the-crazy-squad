@@ -24,7 +24,7 @@ import { Overview } from './overview';
 import { drawSigns, nameOver, namesOf, readShown, signAt, signOver, SORTS, specialPanel, specials, writeShown, type Sort, type Special } from './special';
 import { joined, LevelDoc, landAt, type Part } from './document';
 import { aboutAll } from './nearby';
-import { blendIn, blocked, brush, canErase, canFlip, climbAt, climbOf, copyNear, facing, fillHoles, gridSpot, isClimb, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, paintWall, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, canFlip, climbAt, climbOf, copyNear, facing, fillHoles, flightOf, gridSpot, isClimb, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, paintWall, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { newBrush, placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText, type Brush } from './brushSize';
 import { builtOn, choose, chooseAll as tickAll, edgeOf, grouped, kindOf, reachOf, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
 import { recount, unfold } from './eraserPanel';
@@ -1287,7 +1287,7 @@ function run(art: Art) {
     if (!brushing()) {
       const t = mouse && under(mouse), built = hover && builtOn(doc.level, hover.x, hover.y);
       v = { things: t && canErase(t) && wants(e, kindOf(t)) ? [t] : [], built: [], ground: [] };
-      if (!v.things.length && hover && built && wants(e, built)) v.built.push({ x: hover.x, y: hover.y });
+      if (!v.things.length && hover && built && wants(e, built)) v.built.push(...flightOf(doc.level.grid, hover.x, hover.y));
     } else {
       // Only what is near is looked at, so a stroke in a gigantic level costs no more than in a small one.
       const r = 2 * TILE, around = spots.flatMap((s) => { const { left, top, right, bottom } = reachOf(e, s); return [left - r, right + r].flatMap((x) => [top - r, bottom + r].map((y) => project(x, y))); }), xs = around.map((p) => p.x), ys = around.map((p) => p.y);

@@ -112,7 +112,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     /** The ground of the tile: a finished picture for the first grounds, and over it what tilesets lay there. */
     const lay = (rest: Omit<Slab, 'sheet' | 'sx' | 'sy' | 'w' | 'h' | 'x'>) => {
       const { base, over } = layersAt(cornersAt(g, x, y), x, y), c = groundCut(base[0], base[1], base[2], base[3], variation(x, y));
-      out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, ...rest });
+      if (over[0]?.mask !== 15 || rest.kind === 2) out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, ...rest });
       for (const o of over) out.push({ sheet: 'twilight-pass', ...o, w: S, h: S / 2, x: p.x - TILE, ...rest });
     };
     for (let k = 0; k < t.h - (t.ramp ? 0 : 1); k++) faces(k);

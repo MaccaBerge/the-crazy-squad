@@ -135,7 +135,8 @@ export class Stage {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.exact = 'RGBA32F' in gl ? gl.RGBA32F : gl.getExtension('OES_texture_float') ? gl.RGBA : undefined;
     this.waves = new Waves(this);
-    this.rough = this.texture(stones(Uint8Array.from({ length: 256 * 256 * 4 }, () => Math.random() * 256)), 256, 256);
+    let n = 1; // the same every time, so the edge of a ground is where whoever built the level saw it
+    this.rough = this.texture(stones(Uint8Array.from({ length: 256 * 256 * 4 }, () => (n = Math.imul(n, 1664525) + 1013904223) >>> 24)), 256, 256);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     this.max = 'MAX' in gl ? gl.MAX : gl.getExtension('EXT_blend_minmax')?.MAX_EXT;
   }

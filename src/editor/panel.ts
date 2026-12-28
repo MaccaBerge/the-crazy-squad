@@ -207,7 +207,7 @@ export class Panel {
 
   private build(o: Options, l: Level) {
     const { look } = l, lamps = l.room ? inCategory('Build', true, look) : [];
-    return l.room ? `<h2>Build</h2><section><h3>Furniture</h3>${this.cards(o, l, inCategory('Furniture', true))}</section><section><h3>Lamps</h3>${this.cards(o, l, lamps)}</section>` : `<h2>Build</h2>${o.armed && o.thing === 'stairs' && look === 'painterly' && tilesets('stairs').length ? `<section><h3>Stairs</h3>${this.styles('stairs', 'stairs', 'Stone', o.stairs)}</section>` : ''}${this.palette(o, l)}${look === 'painterly' ? `<p>${MISSING.cabin}</p>` : ''}`;
+    return l.room ? `<h2>Build</h2><section><h3>Furniture</h3>${this.cards(o, l, inCategory('Furniture', true))}</section><section><h3>Lamps</h3>${this.cards(o, l, lamps)}</section>` : `<h2>Build</h2>${o.armed && o.thing === 'stairs' && look === 'painterly' && tilesets('stairs').length ? `<section><h3>Kind of stairs</h3>${this.styles('stairs', 'stairs', 'Stone', o.stairs)}</section>` : ''}${this.palette(o, l)}${look === 'painterly' ? `<p>${MISSING.cabin}</p>` : ''}`;
   }
 
   private effects(o: Options, l: Level) {
@@ -299,7 +299,7 @@ function sampleOf(kind: Climb | 'wall', set?: string): Level {
     if (kind === 'wall' || !y || y > deep) return { h: up, ground: 'grass', ...(set ? { wall: set } : {}) };
     return { h: 0, ground: kind === 'stairs' ? 'stairs' : 'grass', ramp: 'N', ...(kind === 'stairs' ? (set ? { steps: set } : {}) : { slope: kind === 'slope' ? 'steep' : y === 1 ? 'high' : 'low' }) };
   });
-  return { name: '', look: 'painterly', grid: { w: 2, h: 2 + deep, tiles, soil: new Uint8Array(3 * (3 + deep)) }, things: [] } as unknown as Level;
+  return { name: '', look: 'painterly', grid: { w: 2, h: 2 + deep, tiles, soil: new Uint8Array(3 * (3 + deep)).fill(2) }, things: [] } as unknown as Level;
 }
 /** Small art is shown bigger, by a whole number. */
 const shownHeight = (cut: Cut, furniture = false) => (furniture ? Math.min(64, cut.h) : cut.h <= 14 ? cut.h * 3 : cut.h <= 32 ? cut.h * 2 : Math.min(60, cut.h));
