@@ -8,8 +8,8 @@ import { bridgeRunsNorth, fallsAt, findFalls, type Fall } from '../tileLook';
 import { groundCut, PASS, variation } from './pack';
 import { ledgeMark, MARK, topNear } from './ledges';
 import { cornersAt } from './soil';
-import { cliffOf, stripAt } from './cliffs';
-import { groundId, layersAt, lipAt, stairsAt, tileset, wallAt } from './tilesets';
+import { bendAt, stripAt } from './cliffs';
+import { cliffOf, groundId, layersAt, lipAt, stairsAt, tileset, wallAt } from './tilesets';
 import { waterAt, waterWay } from './river';
 
 export type LandSheet = 'terrain-0' | 'terrain-1' | 'twilight-pass' | 'water';
@@ -67,7 +67,6 @@ function rowsBack(g: IsoGrid, x: number, y: number): number {
   return high(x - 2, y) && high(x, y - 2) && high(x - 2, y - 1) && high(x - 1, y - 2) && high(x - 2, y - 2) ? 2 : 1;
 }
 
-const NO_CLIFF: ReturnType<typeof cliffOf> = {};
 const NO_BLOCKS: ReadonlyMap<number, number> = new Map();
 const mid = (n: number) => (n + 0.5) * TILE;
 const S = PASS.size;
@@ -86,7 +85,7 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     if (isHole(tileAt(g, x, y))) continue;
     const t = tileAt(g, x, y)!, tile = y * g.w + x, high = t.h * STEP, cx = mid(x), cy = mid(y), p = project(x * TILE, y * TILE, high);
     const level = (z: number) => ({ z, zx: 0, zy: 0, lo: z, hi: z });
-    const slope = slopes(t), { wall, pieces } = t.wall === undefined ? NO_CLIFF : cliffOf(t.wall), most = t.h + (slope ? 1 : 0);
+    const slope = slopes(t), { wall, pieces, bent } = cliffOf(t.wall), most = t.h + (slope ? 1 : 0);
     const pass = (frame: number, at: { x: number; y: number }, rest: Pick<Slab, 'z' | 'zx' | 'zy' | 'lo' | 'hi' | 'depth'> & Partial<Slab>) =>
       out.push({ sheet: 'twilight-pass', sx: frame * S, sy: 0, w: S, h: S, x: at.x - TILE, y: at.y, kind: 1, tile, ...rest });
     // One piece of a cliff can stand for a whole side of the tile.
@@ -146,8 +145,28 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
     } else ground();
     if (t.h) faces(t.h - 1);
     for (const s of [left, right]) if (s) {
-      const east = s === right, at = project((x + +east) * TILE, (y + 1) * TILE, high);
-      out.push({ sheet: 'twilight-pass', sx: s.sx, sy: s.sy, w: S / 2, h: s.high, x: at.x, y: at.y - s.rim, kind: 1, tile, z: high + s.rim - (east ? 0.75 : 0.25), zx: east ? -0.5 : 0.5, zy: -1, lo: high - (s.high - 2 * STEP), hi: high, depth: raised(t.h - 1) });
+      const east = s === right, at = project((x + +east) * TILE, (y + 1) * TILE, high), depth = raised(t.h - 1), foot = high - (s.high - 2 * STEP), zx = east ? -0.5 : 0.5;
+      const rock: Slab = { sheet: 'twilight-pass', sx: s.sx, sy: s.sy, w: S / 2, h: s.high, x: at.x, y: at.y - s.rim, kind: 1, tile, z: high + s.rim - (east ? 0.75 : 0.25), zx, zy: -1, lo: foot, hi: high, depth };
+      const bend = bent ? bendAt(g, pieces!, x, y, east) : undefined;
+      if (!bend) { out.push(rock); continue; }
+      // A cliff that bends, in parts that each go straight. First the land that comes into view behind it: more of the land above
+      // where the rim goes down, and more of the land below where the foot goes up. The rock covers the rest of those tiles.
+      const parts: [number, number, number, number][] = [];
+      for (const [from, a, b] of [[0, bend[0], bend[1]], [S / 4, bend[1], bend[2]]]) {
+        const turn = a * b < 0 ? Math.min(7, Math.max(1, Math.round((S / 4) * (a / (a - b))))) : 0;
+        if (turn) parts.push([from, from + turn, a, 0], [from + turn, from + S / 4, 0, b]); else parts.push([from, from + S / 4, a, b]);
+      }
+      for (const [from, to, a, b] of parts) if (a || b) {
+        const down = a + b > 0, soil = g.soil![(y + 1 - (east && from >= S / 4 ? 1 : 0)) * (g.w + 1) + x + (east || from >= S / 4 ? 1 : 0)];
+        const near = down ? (east ? [x + 1, y] : [x, y + 1]) : [x, y], more = down ? [x + 1, y + 1] : east ? [x, y - 1] : [x - 1, y];
+        for (const [i, j] of [near, more]) {
+          const p = project(i * TILE, j * TILE, down ? high : foot), px = at.x + from - (p.x - TILE), { base, over } = layersAt([soil, soil, soil, soil], i, j), c = over[0] ? undefined : groundCut(base[0], base[1], base[2], base[3], variation(i, j));
+          const half = (n: number) => Math.min(n, S - n) / 2; // from the middle of the diamond to its edge
+          const cut: Corners = [S / 4 - half(px), S / 4 - half(px + to - from), S / 4 + half(px), S / 4 + half(px + to - from)];
+          out.push({ sheet: c ? c.sheet : 'twilight-pass', sx: (c ? c.x : over[0].sx) + px, sy: c ? c.y : over[0].sy, w: to - from, h: S / 2, x: at.x + from, y: p.y, kind: 1, tile, ...level(down ? high : foot), cut, depth });
+        }
+      }
+      for (const [from, to, a, b] of parts) out.push({ ...rock, sx: rock.sx + from, w: to - from, x: rock.x + from, z: rock.z + zx * from, ...(a || b ? { bend: [a, b, a, b] as Corners } : {}) });
     }
     const up = blocks.get(tile) ?? 0;
     if (up > t.h) {

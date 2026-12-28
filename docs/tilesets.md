@@ -32,7 +32,7 @@ Other sizes work too, within the limits in `readTileset`. These are the ones ask
 { "id": "mossy-rock", "name": "Mossy rock", "kind": "wall", "size": [128, 80], "top": 1, "middle": 2, "foot": 1, "single": true }
 ```
 
-In the game since 28 December 2026, all drawn by ChatGPT: the walls `mossy-rock`, `tidefall-granite`, `tidefall-granite-block`, `tidefall-granite-column` and `tidefall-granite-slab`, the grounds `moss`, `tidefall-meadow` and `tidefall-sand`, and the stairs `old-stone-steps`. A level that uses one needs it, so don't take one out.
+In the game since 28 December 2026, all drawn by ChatGPT: the walls `mossy-rock`, `tidefall-granite`, `tidefall-granite-block`, `tidefall-granite-column` and `tidefall-granite-slab`, the grounds `moss`, `tidefall-meadow` and `tidefall-sand`, the stairs `old-stone-steps` and, from 29 December, the broken cliff `granite-cliff` for one to four steps. A level that uses one needs it, so don't take one out.
 
 ## Cliffs with a broken edge
 
@@ -49,12 +49,22 @@ From ChatGPT's concept C (28 December 2026). A piece takes the place of the whol
 - **The outline** is in `art/painterlyTilesets.test.mjs`: all of the side filled, at most 3 px above the rim and 7 below the foot, and nothing sticking out in the 2 px at each end.
 - **It is a choice of its own** beside the plain walls, so a level that is there already never changes.
 
+### How it bends
+
+Three shapes, from ChatGPT's second handoff (29 December 2026). All use the same drawings. `structured` follows the tiles, `natural` smooths the corners and wanders a little, `wild` does so about twice as much. The handoff says Marcus chose natural, so that is what is painted unless another is chosen.
+
+- **Kept in the name of the rock:** a tile has `granite-cliff--natural`. So copy, undo, resize and the level file know it with no code of their own, and one level can mix all three. No ending, or one that is not known, is structured. A tileset can't have `--` in its id.
+- **What bends** (`bendAt` in `cliffs.ts`): the rim and the foot of a side move up or down together on the screen, at its left end, middle and right end. It goes by at most four sides each way and by the place in the level, so a change further away moves nothing.
+- **At most 7 px up and 13 px down.** `slabs.ts` draws the strips of land that then come into view. Only the picture bends: walking, sight, heights and clicks go by the tiles.
+- **Straight again, softly,** by water, stairs, slopes, structured cliffs, where the height or the rock changes, and where there are not two level tiles in front and one behind. Cliffs with no drawing of their height, so over four steps, are plain wall.
+- **Chosen for speed** over new pictures for each bend or a warp in the shader: sides are 8 px parts moved with `bend`, the same corners as slopes, worked out once for a part of the level when it changes.
+
 ## In the editor
 
 | What | Where |
 |---|---|
 | Ground | Land, Ground, after the first ones |
-| Cliffs | Land, Height, Cliffs: painted onto the land. They show where it is higher than what is in front. Only there when there is a wall to choose |
+| Cliffs | Land, Height, Cliffs: painted onto the land. They show where it is higher than what is in front. Only there when there is a wall to choose. A broken cliff also has How it bends |
 | Stairs | Build, Stairs, Kind of stairs. Only there when there is more than one |
 | Slope, Gentle slope | Build. Click at the foot of a cliff. Flip while holding it to climb the other way |
 

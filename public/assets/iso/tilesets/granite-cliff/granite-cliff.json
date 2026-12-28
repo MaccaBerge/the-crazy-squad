@@ -1,0 +1,56 @@
+{
+  "id": "granite-cliff",
+  "name": "Granite cliff",
+  "kind": "cliff",
+  "wall": "tidefall-granite",
+  "size": [
+    288,
+    288
+  ],
+  "rows": [
+    {
+      "steps": 4,
+      "pieces": [
+        "wide",
+        "outside",
+        "wide",
+        "wide",
+        "narrow",
+        "inside"
+      ]
+    },
+    {
+      "steps": 1,
+      "pieces": [
+        "wide",
+        "outside",
+        "wide",
+        "wide",
+        "narrow",
+        "inside"
+      ]
+    },
+    {
+      "steps": 2,
+      "pieces": [
+        "wide",
+        "outside",
+        "wide",
+        "wide",
+        "narrow",
+        "inside"
+      ]
+    },
+    {
+      "steps": 3,
+      "pieces": [
+        "wide",
+        "outside",
+        "wide",
+        "wide",
+        "narrow",
+        "inside"
+      ]
+    }
+  ]
+}
