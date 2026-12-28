@@ -28,6 +28,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `poses.ts`: one sheet with every plant and the library's pictures, and how far wind and feet bend each (`leanOf`). `stage.ts` does the bending
 - `gusts.ts`: the lines of wind in a storm
 - `soil.ts`, `slabs.ts`: the ground on tile corners, and the land as pictures in order
+- `tilesets.ts`, `tilesetArt.ts`: cliff walls, grounds and stairs that are added as pictures, in one sheet below `twilight-pass` ([tilesets](../../../docs/tilesets.md))
 - `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as pure water (`pure`), clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
 - `flow.ts`: which way each tile of river runs, and the stones of its bed. `stage.ts` asks again when a brush changes water
@@ -58,6 +59,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 - **Hits:** both the editor and the game. Look at the same level in each.
 - **Hits:** saved levels, if the order of `MATERIALS` or a plant's id changes.
+- **Hits:** every cliff and slope, if the `phase`, `bend`, `cut` or `mask` of a slab changes: `stage.ts` and `shapedBy` in `src/editor/painterlyPicture.ts` both read them.
 - **Hits:** planted areas that grow again, if `scatter` changes. What already stands stays.
 - **Hits:** `LevelScene`, if `PainterlyView` loses something `IsoView` has.
 - **Hits:** the leaves of the first, top-down levels too, if `src/nature/leafFall.ts` changes.
@@ -73,5 +75,5 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/birds.test.ts`, `src/world/painterly/fish.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/birds.test.ts`, `src/world/painterly/fish.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/world/painterly/tilesets.test.ts`, `src/world/slopes.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`

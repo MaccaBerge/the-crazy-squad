@@ -148,7 +148,7 @@ export function madeDo(g: IsoGrid): { banks: number; falls: number; bridges: num
     const x = i % g.w, y = Math.floor(i / g.w);
     if (t.water && waterAt(g, x, y).joined) banks++;
     if (t.ground === 'bridge' && bridgeRunsNorth(g, x, y)) bridges++;
-    if (t.ramp === 'N') stairs++;
+    if (t.ramp === 'N' && !t.slope && !t.steps) stairs++;
   });
   return { banks, falls: findFalls(g).filter((f) => f.east).length, bridges, stairs };
 }

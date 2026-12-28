@@ -43,7 +43,7 @@ export function guardsOf(l: Level, box?: Box): Set<number> {
   tilesOf(l, box, (t, i, x, y) => {
     const add = (dx: number, dy: number) => { if (tileAt(g, x + dx, y + dy)) out.add((y + dy) * g.w + x + dx); };
     if (t.keep) out.add(i);
-    if (t.ramp) for (const [dx, dy] of t.ramp === 'N' ? [[0, 0], [0, -1], [0, 1]] : [[0, 0], [-1, 0], [1, 0]]) add(dx, dy);
+    if (t.ramp) for (const [dx, dy] of t.ramp === 'N' || t.ramp === 'S' ? [[0, 0], [0, -1], [0, 1]] : [[0, 0], [-1, 0], [1, 0]]) add(dx, dy);
     if (t.ground === 'bridge') for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) add(dx, dy);
   });
   for (const t of l.things) {
