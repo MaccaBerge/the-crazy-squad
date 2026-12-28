@@ -29,7 +29,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `gusts.ts`: the lines of wind in a storm
 - `soil.ts`, `slabs.ts`: the ground on tile corners, and the land as pictures in order
 - `tilesets.ts`, `tilesetArt.ts`: cliff walls, grounds and stairs that are added as pictures, in one sheet below `twilight-pass` ([tilesets](../../../docs/tilesets.md))
-- `cliffs.ts`: which piece of a cliff with a broken edge stands where. `slabs.ts` asks it before it lays the plain wall
+- `cliffs.ts`: which piece of a cliff with a broken edge stands where. and how far its rim bends. `slabs.ts` asks it before it lays the plain wall
 - `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as pure water (`pure`), clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
 - `flow.ts`: which way each tile of river runs, and the stones of its bed. `stage.ts` asks again when a brush changes water

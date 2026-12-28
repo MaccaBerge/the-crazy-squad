@@ -42,7 +42,7 @@ export interface Tileset {
 export function readTileset(d: unknown, file: string): { set?: Tileset; faults: string[] } {
   const c = (d && typeof d === 'object' ? d : {}) as Record<string, unknown>, faults: string[] = [], no = (why: string) => void faults.push(why);
   const whole = (k: string, least: number, most: number, usual: number) => { const v = c[k] ?? usual; if (Number.isInteger(v) && (v as number) >= least && (v as number) <= most) return v as number; no(`"${k}" must be a whole number from ${least} to ${most}.`); return usual; };
-  if (typeof c.id !== 'string' || !/^[a-z][a-z0-9-]{1,39}$/.test(c.id)) no('"id" must be small letters, numbers and dashes, such as "grey-rock".');
+  if (typeof c.id !== 'string' || !/^[a-z][a-z0-9-]{1,39}$/.test(c.id) || c.id.includes('--') || (c.kind === 'cliff' && c.id.length > 28)) no('"id" must be small letters, numbers and single dashes, such as "grey-rock", and at most 28 letters for a cliff.');
   else if ((MATERIALS as readonly string[]).includes(c.id)) no(`"${c.id}" is the name of a ground that is in the game already.`);
   if (typeof c.name !== 'string' || !c.name.trim() || c.name.length > 40) no('"name" must be 1 to 40 letters.');
   if (c.kind !== 'wall' && c.kind !== 'cliff' && c.kind !== 'ground' && c.kind !== 'stairs') return no('"kind" must be "wall", "cliff", "ground" or "stairs".'), { faults };
@@ -97,12 +97,34 @@ export function addTileset(set: Tileset) {
     if (left + w > WIDE) (left = 0), (top = under);
     (set.x = left), (set.y = top), (left += w), (under = Math.max(under, top + h));
   }
-  SETS.set(set.id, set);
+  SETS.set(set.id, set), CLIFFS.clear();
   if (set.kind === 'ground') alike[groundNumber(set.id)] = set.like;
   return set;
 }
 export const tilesets = (kind: SetKind): Tileset[] => [...SETS.values()].filter((s) => s.kind === kind);
 export const tileset = (id: string | undefined, kind: SetKind): Tileset | undefined => { const s = id === undefined ? undefined : SETS.get(id); return s?.kind === kind ? s : undefined; };
+/**
+ * How much a cliff with a broken edge bends. The name of a tile's wall ends with it, as in `granite-cliff--wild`, so whatever keeps,
+ * copies or erases a wall does the same with its shape. Without one it is structured, and lies straight along the tiles.
+ */
+export type Shape = 'structured' | 'natural' | 'wild';
+export const SHAPES: Record<Shape, number> = { structured: 0, natural: 0.52, wild: 1 };
+export const shaped = (id: string, shape: Shape) => `${id}--${shape}`;
+/** The tileset in the name of a wall, and its shape if it has one. */
+export function unshaped(wall: string): { id: string; shape?: Shape } { const [id, shape] = wall.split('--'); return { id, ...(Object.hasOwn(SHAPES, shape ?? '') ? { shape: shape as Shape } : {}) }; }
+
+/** What the name of a wall stands for: the pieces, how much they bend, and the wall that stands where no piece fits. */
+export interface Cliff { wall?: Tileset; pieces?: Tileset; bent: number }
+const NO_CLIFF: Cliff = { bent: 0 }, CLIFFS = new Map<string, Cliff>();
+export function cliffOf(name: string | undefined): Cliff {
+  if (name === undefined) return NO_CLIFF;
+  let c = CLIFFS.get(name);
+  if (!c) {
+    const { id, shape } = unshaped(name), pieces = tileset(id, 'cliff');
+    CLIFFS.set(name, (c = pieces ? { pieces, wall: tileset(pieces.wall, 'wall'), bent: SHAPES[shape ?? 'structured'] } : { wall: tileset(id, 'wall'), bent: 0 }));
+  }
+  return c;
+}
 /** How high the sheet is with all of them in it. */
 export const sheetHigh = () => under;
 

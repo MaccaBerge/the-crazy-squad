@@ -6,7 +6,7 @@ import type { IsoTile } from '../world/iso';
 import { isAir } from '../world/painterly/air';
 import { isLib } from '../library/card';
 import { headOf, isFlora, MATERIALS, MISSING } from '../world/painterly/pack';
-import { isGround, tileset, tilesets, type Tileset } from '../world/painterly/tilesets';
+import { isGround, tileset, tilesets, type Shape, type Tileset } from '../world/painterly/tilesets';
 import { airPanel } from './airPanel';
 import type { LandOptions } from './landTool';
 import { landPanel } from './landPanel';
@@ -69,6 +69,7 @@ export interface Options {
   pull: boolean | 'wall' | 'climb'; // Land: pull heights, level them out, choose what the cliffs look like, or draw a path that climbs
   climb: ClimbLook; // what that one is like
   cliff?: string; // which tileset that is. Unset: the first cliff there was
+  shape: Shape; // how much it bends, for a cliff with a broken edge
   stairs?: string; // and which one stairs are built with
   thing: Placeable;
   chip: Chip; // which kind of thing Build and Nature show
@@ -185,7 +186,7 @@ export class Panel {
   }
 
   private height(o: Options, l: Level) {
-    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out'], ...((l.look === 'painterly' ? [['climb', 'Climb'], ...(cliffs().length ? [['wall', 'Cliffs']] : [])] : []) as [unknown, string][])])}${o.pull === 'wall' ? this.styles('cliff', cliffs(), 'Rock', o.cliff) : ''}<p>${o.pull === 'wall' ? 'Paint the land that is to have these cliffs. They show where it is higher than what is in front of it.' : o.pull === 'climb' ? 'Drag from low land to high land, with bends if you like. The land rises along the way, so the squad can walk up without stairs.' : o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${o.pull === 'climb' ? climbPanel(o.climb) : this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
+    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out'], ...((l.look === 'painterly' ? [['climb', 'Climb'], ...(cliffs().length ? [['wall', 'Cliffs']] : [])] : []) as [unknown, string][])])}${o.pull === 'wall' ? this.styles('cliff', cliffs(), 'Rock', o.cliff) + (tileset(o.cliff, 'cliff') ? `<h3>How it bends</h3>${seg('shape', o.shape, [['structured', 'Structured'], ['natural', 'Natural'], ['wild', 'Wild']])}` : '') : ''}<p>${o.pull === 'wall' ? `Paint the land that is to have these cliffs. They show where it is higher than what is in front of it.${tileset(o.cliff, 'cliff') ? ' Bends are only in the picture: the squad walks where it did.' : ''}` : o.pull === 'climb' ? 'Drag from low land to high land, with bends if you like. The land rises along the way, so the squad can walk up without stairs.' : o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${o.pull === 'climb' ? climbPanel(o.climb) : this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
   }
 
   private nature(o: Options, l: Level) {

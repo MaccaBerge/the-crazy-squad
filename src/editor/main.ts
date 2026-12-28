@@ -50,7 +50,7 @@ import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
 import { painterlyCopy } from '../world/painterly/convert';
 import { sameSoil, soilAt } from '../world/painterly/soil';
-import { groundId, isGround } from '../world/painterly/tilesets';
+import { groundId, isGround, shaped, tileset, unshaped, type Shape } from '../world/painterly/tilesets';
 import { clockText } from '../world/lighting';
 import { drawLight } from './lightPreview';
 import { moodLight, moodSky, readyMood } from '../world/lighting';
@@ -141,7 +141,7 @@ function run(art: Art) {
   const { ids } = saved.tidy, folders = new FolderShelf(saved.tidy.folders), idOf = (i: number) => tags[i]?.id ?? ids[i], tidy = () => ({ ids: levels.map((_, i) => idOf(i)), folders: folders.kept });
   let open = saved.open, skipped = store.skipped.length ? `${store.skipped.map((n) => `“${n}”`).join(', ')} could not be opened. Nothing is lost: a backup is in the level menu, under “Could not be opened”.` : ''; // until it is read
   const doc = new LevelDoc(levels[open], edited, refused);
-  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, brush: newBrush(1), eraser: startEraser(), pull: true, climb: { ...DEFAULT_CLIMB }, thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), trail: startTrail(), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, brush: newBrush(1), eraser: startEraser(), pull: true, climb: { ...DEFAULT_CLIMB }, shape: 'natural', thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), trail: startTrail(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -1488,7 +1488,7 @@ function run(art: Art) {
     if (trailing()) trailDab(o.trail, l, cells);
     else if (random()) for (const { x, y } of cells) { const k = y * g.w + x; if (o.land.less) o.land.cells.delete(k); else o.land.cells.add(k); }
     else if (nature()) areaDab(cells);
-    else if (o.mode === 'height') { if (o.pull === 'wall') paintWall(g, cells, o.cliff); else setHeights(l, cells, () => flat, edges(), among(cells)); }
+    else if (o.mode === 'height') { if (o.pull === 'wall') paintWall(g, cells, o.cliff && tileset(o.cliff, 'cliff') ? shaped(o.cliff, o.shape) : o.cliff); else setHeights(l, cells, () => flat, edges(), among(cells)); }
     else if (o.mode === 'plants') { if (o.plants.clear) clearPlants(l, cells); else planting!.add(cells, o.plants.growth); }
     else if (o.mode === 'snow') paintSnow(g, cells, o.snow);
     else if (indoors()) paintFloor(l, cells, o.floor);
@@ -1693,7 +1693,7 @@ function run(art: Art) {
     const tool = setter(t);
     if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setMode(tool);
     if (t || tile.ramp || tile.ground === 'bridge') return inHand(t?.kind ?? (tile.ramp ? ((o.stairs = tile.steps), climbOf(tile)) : 'bridge'));
-    if (o.mode === 'height' && o.pull === 'wall') return (o.cliff = tile.wall), refresh();
+    if (o.mode === 'height' && o.pull === 'wall') { const { id, shape } = tile.wall ? unshaped(tile.wall) : { id: undefined, shape: undefined }; if (tileset(id, 'cliff')) o.shape = shape ?? 'structured'; return (o.cliff = id), refresh(); }
     if (indoors()) return (o.floor = hasFloor(doc.level.grid, h.x, h.y)), setMode('ground');
     const corner = tileAt(doc.level.grid, h.corner.x, h.corner.y);
     if (painterly()) return (o.ground = tile.water ? 'water' : groundId(soilAt(doc.level.grid, h.corner.x, h.corner.y)) as Options['ground']), setMode('ground');
@@ -1900,6 +1900,7 @@ function run(art: Art) {
     if (what === 'pull') (o.pull = v === 'wall' || v === 'climb' ? v : v === 'true');
     climbAct(o.climb, what, v);
     if (what === 'cliff') o.cliff = v || undefined;
+    if (what === 'shape') o.shape = v as Shape;
     if (what === 'stairs') o.stairs = v || undefined;
     if (what === 'thing') { if (carried) return; const again = o.armed && o.thing === v; (o.thing = v as Options['thing']), (picked = undefined), takeUp(!again); }
     if (what === 'chip') (o.chip = v as Chip), (o.query = ''), ($('side').scrollTop = 0);
