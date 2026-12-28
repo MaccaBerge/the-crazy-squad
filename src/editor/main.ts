@@ -77,6 +77,7 @@ import { clearPlants, Planting } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
+import { FRESH, freshAct, missing, type FreshId } from './fresh';
 import { WeatherScreen } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
 import { heading, moved as slid } from './widgets';
@@ -196,7 +197,7 @@ function run(art: Art) {
   addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
   addEventListener('drop', (e) => { const files = [...(e.dataTransfer?.files ?? [])]; if (!files.length) return; e.preventDefault(); if (!playing && !plan.isOpen) typed(), closePops(), void artBox.bring(files); });
 
-  const refresh = () => (fitLook(), arrive(), follows(), lightShown(), keepGroup(), freshIdeas(), freshTrail(), showPanel(), areas.shown(marking()), sizer.shown(edging()), sayMeasure(), history(), showFlip(), sayHint(false), redraw());
+  const refresh = () => (fitLook(), arrive(), tryOut(), follows(), lightShown(), keepGroup(), freshIdeas(), freshTrail(), showPanel(), areas.shown(marking()), sizer.shown(edging()), sayMeasure(), history(), showFlip(), sayHint(false), redraw());
   /** Several things are only chosen in Select, and while they are there. */
   function keepGroup() { if (!o.group.size) return; const all = new Set(doc.level.things); if (picked || o.mode !== 'select' || o.copying.stamp || o.copying.area || [...o.group].some((t) => !all.has(t))) o.group = new Set(); }
   /** Undo makes every thing anew. Those that were chosen stay it, as long as nothing came or went. */
@@ -686,7 +687,7 @@ function run(art: Art) {
   let skyOver: Level | undefined, seenAt = 0, falls = 0;
   function turnWeather(now: number) {
     const { level, whole } = doc, other = level !== skyOver, dt = other || calm.matches || now - seenAt > 1000 ? Infinity : (now - seenAt) / 1000;
-    const rains = o.side === 'level' && o.settings === 'weather' && !level.room ? steadyRain(whole.weather.rain) ?? 0 : 0, was = falls;
+    const rains = o.side === 'level' && o.settings === 'weather' && !level.room ? steadyRain(whole.weather.rain) ?? 0 : tried('showers') ? 0.5 : 0, was = falls;
     sky.step(whole.weather, dt), (falls = falling(rains, dt));
     if (dt === Infinity && (other || falls !== was)) weather.fresh();
     if (other) screen?.fresh();
@@ -863,6 +864,7 @@ function run(art: Art) {
     if (random() && o.land.cells.size && shown === doc.level) region(origin, 'land', o.land.cells, '#ffffffd0', '#ffffff14', 1.5);
     if (trailing() && doc.level.trails) { const at = hover && !drag && !trailDrawn(o.trail) ? trailOn(doc.level, reach(hover)) : undefined; for (const t of doc.level.trails) if (t.id !== o.trail.open?.id) madeTrail(origin, t, t === at); }
     if (trailing()) for (const [on, colour, fill] of [[o.trail.line, '#ffffffd0', '#ffffff14'], [o.trail.gaps, '#ffd75e', '#ffd75e24']] as const) if (on.size) region(origin, `trail ${colour}`, on, colour, fill, 1.5);
+    if (tried('edge')) limits.draw(origin);
     if (sizer.isOpen) sizer.draw(origin, touching ? undefined : mouse);
     if (copying()) {
       const a = o.copying.stamp ? !drag && spot() : o.copying.area, no = o.copying.stamp && shown === doc.level;
@@ -1872,6 +1874,7 @@ function run(art: Art) {
       add(level);
       return void ($('hint').textContent = left.length ? `Left out, because there is no art for it yet: ${left.join(', ')}.` : 'This is the copy. The other level is still in the menu.');
     }
+    if (what.startsWith('fresh-')) doc.edit((_, l) => freshAct(l, what.slice(6)));
     soundAct(doc, what, v), lightAct(doc, what, v), weatherAct(doc, what, v);
     if (o.live) tellGame();
     if (held) return redraw();
@@ -1897,6 +1900,16 @@ function run(art: Art) {
     finishWork();
     natureAct(doc, o.nature, 'nat-show', v === 'keep' ? 'keep' : 'plant');
     setMode('plants');
+  }
+  /** Switched on in "Bring it up to date" since that was opened, so the level shows it. */
+  const tried = (id: FreshId) => !!o.fresh?.ids.has(id) && FRESH.find((f) => f.id === id)!.has(doc.whole);
+  /** The page goes by the level, also after Undo: the day passes and the music plays while they are switched on. */
+  function tryOut() {
+    if (o.side !== 'level' || o.settings !== 'fresh' || o.live || indoors()) { if (o.fresh) (o.fresh = undefined), quiet(), (o.watching = false); return; }
+    if (o.fresh?.of !== doc.whole) quiet(), (o.watching = false), (o.fresh = { of: doc.whole, ids: new Set(missing(doc.whole).map((f) => f.id)) });
+    const { fresh } = o, { music } = doc.whole.sound, song = tried('music') && music !== 'none' ? `music:${music}` as const : undefined, day = tried('day');
+    if (day !== !!fresh.day) (fresh.day = o.watching = day), (watched = performance.now()), day || sayHint();
+    if (song !== fresh.song) (fresh.song = song), song ? hear(song) : quiet();
   }
   /** Starts or stops what the Sound tool lets you listen to. */
   function hear(v: string) {

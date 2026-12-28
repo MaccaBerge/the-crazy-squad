@@ -11,7 +11,7 @@ import type { LimitsShown } from './limitPanel';
 import { OutlineTool, type OutlineHost, type Press } from './outlineTool';
 
 /** What a new one says until something else is written. */
-const USUAL = "We shouldn't go this way.";
+export const USUAL = "We shouldn't go this way.";
 /** Its corners lie as a box's do: then it stays one when a corner is pulled. */
 const isBox = (at: readonly Vec[]) => at.length === 4 && at.every((p, i) => { const q = at[(i + 1) % 4]; return p.x % TILE === 0 && p.y % TILE === 0 && (i % 2 ? p.x === q.x : p.y === q.y); });
 

@@ -58,6 +58,10 @@ Marcus' rule, from the ponytail way of working. It covers every change, in the g
 
 Speed wins when the two rules disagree: take the faster way even if it is more code. Never save code on checks of what comes in, on access, or on keeping people's levels safe.
 
+## Older levels get what is new
+
+A new feature works in every level by itself. If that would change what somebody built, it joins the list in `src/editor/fresh.ts`, which "Bring this level up to date" in Level settings shows. Never change a level without its builder choosing it.
+
 ## Every change people notice has a release note
 
 Add one file in `notes/` in the same pull request, in plain words for Christian, who is not technical: [notes/AGENTS.md](notes/AGENTS.md). GitHub checks for it. If nobody will notice the change, write `No release note: <why>` on a line of its own in the pull request.
