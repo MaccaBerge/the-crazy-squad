@@ -29,7 +29,7 @@ describe('a trail through the forest', () => {
   it('lets nobody out, and through to the end', () => {
     for (const seed of [1, 2, 3, 4, 5, 6]) for (const room of [0, 2, 5]) {
       const { l, line } = across(44, seed), was = plain(l), m = withTrail(l, { ...DEFAULT_TRAIL, room, seed }, line);
-      expect(strays(m, line)).toBeLessThanOrEqual(room + 3);
+      expect(strays(m, line)).toBeLessThanOrEqual(room + 3 + DEFAULT_TRAIL.soft);
       expect(surveyWay(m).findings).toEqual([]);
       expect(plain(l)).toBe(was); // the level itself is left alone
       expect(plain(readLevel(JSON.parse(plain(m))))).toBe(plain(m));
@@ -40,6 +40,18 @@ describe('a trail through the forest', () => {
       const { l, line } = across(48, seed, landscape(newPainterly('A', 48), lookFor(seed % 2 ? 'River valley' : 'Highlands', seed, false)));
       expect(strays(withTrail(l, { ...DEFAULT_TRAIL, seed }, line), line)).toBeLessThanOrEqual(DEFAULT_TRAIL.depth + 2);
     }
+  });
+  it('closes with any mix of forest, banks and water', () => {
+    let banks = 0, water = 0;
+    for (let seed = 1; seed < 40; seed++) {
+      const { l, line } = across(48, seed), look = { room: seed % 6, soft: (seed >> 1) % 7, land: [0, 50, 100][seed % 3], depth: 5 + (seed % 16), seed }, m = withTrail(l, look, line), way = surveyWay(m);
+      expect(strays(m, line)).toBeLessThanOrEqual(look.room + Math.max(5, look.soft + 3));
+      expect(way.findings).toEqual([]);
+      for (const k of line) expect(way.reach(k % 48, Math.floor(k / 48))).toBe('here');
+      for (const t of m.grid.tiles) (banks += t.h), (water += t.water ? 1 : 0);
+      if (!look.land) expect(m.grid.tiles).toEqual(l.grid.tiles);
+    }
+    expect(banks).toBeGreaterThan(200), expect(water).toBeGreaterThan(200);
   });
   it('looks grown: bushes at its feet, and never a row of logs or stumps', () => {
     for (const seed of [1, 2, 3, 4]) {
@@ -57,7 +69,7 @@ describe('a trail through the forest', () => {
     expect(surveyWay(shut).reach(28, 12)).not.toBe('here');
     for (let seed = 1; seed < 25; seed++) for (const m of [withTrail(l, { ...DEFAULT_TRAIL, seed }, line, gap), withTrail(shut, { ...DEFAULT_TRAIL, seed }, new Set(), gap)]) {
       expect(surveyWay(m).reach(28, 12)).toBe('here');
-      expect(strays(m, new Set([...line, ...gap]))).toBeLessThanOrEqual(5);
+      expect(strays(m, new Set([...line, ...gap]))).toBeLessThanOrEqual(5 + DEFAULT_TRAIL.soft);
       expect(m.things.filter((t) => gap.has(at(m, t.x, t.y)) && isSolidFlora(t.kind))).toEqual([]);
     }
   });
@@ -77,7 +89,7 @@ describe('a trail through the forest', () => {
     l.things = [{ kind: 'start', x: 5, y: 28 }, { kind: 'exit', x: 28, y: 50 }, { kind: 'checkpoint', x: 50, y: 28 }];
     const m = withTrail(withTrail(l, DEFAULT_TRAIL, one), { ...DEFAULT_TRAIL, seed: 9 }, two);
     expect(surveyWay(m).findings).toEqual([]);
-    expect(strays(m, new Set([...one, ...two]))).toBeLessThanOrEqual(6);
+    expect(strays(m, new Set([...one, ...two]))).toBeLessThanOrEqual(6 + DEFAULT_TRAIL.soft);
   });
   it('keeps what was placed, with a way to it, and protected ground as it was', () => {
     const { l, line } = across(44, 3), k = [...line][18], x = k % 44, y = Math.floor(k / 44);

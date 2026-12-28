@@ -340,6 +340,8 @@ Pulling the level's size is 60 at 64, 256 and 480 (125,782 things). At 480 the l
 
 Painting ground costs the same 15 ms a frame at 128 and 2x. A trail across all of 512 x 512, corner to corner, takes about 0.35 s to work out. Not measured on a Mac.
 
+With banks, water and softer edges (2026-12-28, measured the same way): the forest shows after 90 to 183 ms, "Make the trail" stops for at most 46, 27 and 90 ms, undo for 50, 43 and 56. At 512 the first picture of a trail that changes the land stopped once for 136 ms.
+
 **Many lamps at night, on a Mac** (2026-12-24, the same MacBook, `npm run speed -- --lamps=60,240,480`, one run). "Lamps" is how many there are to 650 × 450 px, as Checks counts. The game's window showed 480 × 279 px, so a little less than half as many. Milliseconds while the squad walks, in a level without plants or dogs, median and slowest 5 in 100.
 
 | Lamps | Frames a second | Processor | Graphics card |

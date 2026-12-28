@@ -107,15 +107,15 @@ export function* closerSteps(l: Level, way: Way, routes: DogRoute[]): Slices<Fin
   tell(many(stairs.length, 'Stairs lead nowhere.', '# stairs lead nowhere.'), 'stairs', stairs);
   tell(many(stuck.length, "A dog can't get to the squad's start.", "# dogs can't get to the squad's start."), 'stuck', stuck.map(spot));
   // Land the squad could walk on, but never reaches: each place once. Behind trees it is forest that was meant to be thick, as
-  // beside a trail. What the squad should get to in there is asked for by itself: treats, checkpoints, the exit and dogs.
-  const seen = new Set<number>(), cut: Spot[] = [];
+  // beside a trail, and so is land with trunks all over it, on a bank or past a stream. What the squad should get to in there is asked for by itself: treats, checkpoints, the exit and dogs.
+  const seen = new Set<number>(), cut: Spot[] = [], trunks = new Set(things.filter((t) => isSolidFlora(t.kind)).map((t) => t.y * g.w + t.x));
   g.tiles.forEach((_, i) => {
     if (seen.has(i) || way.reach(i % g.w, Math.floor(i / g.w)) !== 'ends') return;
     const place = [i];
     seen.add(i);
     for (const k of place) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = k % g.w + dx, y = Math.floor(k / g.w) + dy, n = y * g.w + x; if (tileAt(g, x, y) && !seen.has(n) && way.reach(x, y) === 'ends') seen.add(n), place.push(n); }
     const k = place[place.length >> 1];
-    if (place.length >= 12 && !way.behindTrees(k % g.w, Math.floor(k / g.w))) cut.push({ x: k % g.w, y: Math.floor(k / g.w) });
+    if (place.length >= 12 && !way.behindTrees(k % g.w, Math.floor(k / g.w)) && new Set(place.flatMap((n) => [n - 1, n + 1, n - g.w, n + g.w].filter((to) => trunks.has(to)))).size * 7 < place.length) cut.push({ x: k % g.w, y: Math.floor(k / g.w) });
   });
   tell(many(cut.length, "There is a place the squad can't reach.", "There are # places the squad can't reach."), 'cut', cut);
   yield;

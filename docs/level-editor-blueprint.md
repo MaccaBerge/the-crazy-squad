@@ -416,14 +416,16 @@ The whole level in the bottom left corner, with the start, the exit and the enem
 
 ## Trails
 
-Land has a Trail tab in the Twilight look. It keeps the squad on a trail without an invisible wall: the builder draws where they walk, and the forest on both sides is too thick to get through.
+Land has a Trail tab in the Twilight look. It keeps the squad on a trail without an invisible wall: the builder draws where they walk, and the sides close by themselves.
 
+- **The edge changes along the way** (Marcus, 28 December: a wall of trees alone looks planted). Here the ground rises, there water runs beside the trail, and between them is forest. "Banks and water" sets how much; 0 is all forest. Both get narrower to their ends, inside the forest. Only level, empty ground changes, and land never rises where it would hide the trail.
+- **The squad can wander in.** The first trees stand apart, with ferns and dark ground between them. They get closer until there is no way on. "Wander in" sets how far.
 - **The player sees why before they try.** Trees, rocks and dead wood stand side by side along the open ground, and the forest gets dark behind them within a few steps. Where water or a cliff stops the squad already, nothing is added.
 - **What blocks is what blocks everywhere.** Only things that are solid in the rest of the game stand in the way, so a bush never stops anyone.
 - **It looks grown, not placed.** Marcus' first verdict was that a developer had put a lot of trees there: rows of stumps, logs and boulders gave it away. So trunks come first, one sort for a stretch and then another. Rocks lie together in a few places, a log or stump always stands alone (`trail.test.ts`), and ferns and bushes grow in patches at their feet, on both sides, so no line shows where the forest begins. The squad walks through those as everywhere.
 - **It is no corridor.** The open sides are wider here and narrower there, with a small clearing now and then. "Open sides" and "Forest" set how much of each.
 - **The trail stays in sight.** On the far side trunks may stand right behind it. On the near side only low things stand close, and a crown may hang over no more than the near rim of a trail at least two tiles wide.
-- **Hidden gap** draws a way into the forest with nothing but bushes in it, now or in a forest that was made before. A wide brush makes a clearing. Where it leaves the trail nothing tall covers it, so there is something to notice.
+- **Hidden gap** draws a way into the forest with nothing but bushes in it, now or in a forest that was made before. A wide brush makes a clearing. It cuts through a bank one step high and makes a ford in a stream. Where it leaves the trail nothing tall covers it, so there is something to notice.
 - **What was placed stays**, with room round it and a narrow way in. Protected ground doesn't change. Paths that were there stay open where they meet the trail.
 - **It is ordinary land afterwards**, as with Random. The solid sides don't belong to a planted area, so growing the forest again in Nature never opens them.
 - **Why it is closed:** every tile that can be stepped on from open ground, corners too, gets something solid in its middle. Such tiles always hang together side by side, and two trunks side by side leave no room. `trail.test.ts` walks it with the rules of Checks.
