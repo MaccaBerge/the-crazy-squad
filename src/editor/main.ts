@@ -124,6 +124,7 @@ import { appMenu } from './appMenu';
 import { SizeTool } from './sizeTool';
 import { entries, find, SUGGESTED, type Entry, type SettingsTab } from './find';
 import { esc } from './html';
+import { numbersOn, setNumbers, startNumbers } from '../numbers';
 import { PlanDoor } from '../plan/door';
 import * as ask from '../plan/ask';
 
@@ -2158,6 +2159,10 @@ function run(art: Art) {
   }
   $('mapbtn').onclick = () => { showMap(!mapped); localStorage.setItem(MAP_KEY, mapped ? 'on' : 'off'); };
 
+  /** One choice for the editor and the game, which shows its own. */
+  const numbersShown = () => { shows('fps', numbersOn()), $('playfps').setAttribute('aria-pressed', String(numbersOn())); };
+  $('fps').onclick = $('playfps').onclick = () => { setNumbers(!numbersOn()), numbersShown(), playing?.contentWindow?.focus(); };
+
   // ---------- levels ----------
   const title = () => { $('lvlname').textContent = doc.whole.name; document.title = `${doc.whole.name} · Crazy Squad level editor`; };
   /** `naming`: the level or folder that gets a name. `sizing`: the folder a new level is for. `undoing`: takes back what was just tidied. */
@@ -2521,6 +2526,7 @@ function run(art: Art) {
     if (to.snap) return snapTo(true);
     if (to.hear) return void (hearing || $('hear').click());
     if (to.checks) return showWay(true);
+    if (to.numbers) return void (numbersOn() || $('fps').click());
     if (to.over) return drawOver(to.over);
     if (to.settings) return (o.settings = to.settings), openSide('level');
     if (to.thing) return inHand(to.thing);
@@ -2627,7 +2633,7 @@ function run(art: Art) {
     copy: () => (copying() && o.copying.area ? copyAct('take', '') : keepCopy(false)), cut: () => keepCopy(true), paste: () => (clip ? hold(clip) : false),
     undo: () => travel('undo'), redo: () => travel('redo'), save: saveAsked, find: seekOut,
     level: () => $('settings').click(), checks: () => $('checks').click(), play: () => play(true), start: () => play(false),
-    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), hear: () => $('hear').click(), settings: () => openPrefs(),
+    'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), hear: () => $('hear').click(), numbers: () => $('fps').click(), settings: () => openPrefs(),
   };
   addEventListener('keydown', (e) => {
     if (playing) return void (e.key === 'Escape' && stop());
@@ -2675,7 +2681,7 @@ function run(art: Art) {
     const list = appMenu({
       changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
       levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, shared: shared.signedIn && !!tags[open],
-      map: mapped, grid, light: painterly() ? !plain : dusk, hear: hearing, snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
+      map: mapped, grid, light: painterly() ? !plain : dusk, hear: hearing, numbers: numbersOn(), snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
     }), text = JSON.stringify(list);
     if (text !== menusWere) (menusWere = text), bar!.show(list).catch((e: Error) => console.error('The menus could not be shown:', e));
   }
@@ -2749,6 +2755,7 @@ function run(art: Art) {
   setMode('select');
   lookOver();
   showMap(localStorage.getItem(MAP_KEY) !== 'off');
+  startNumbers(numbersShown), numbersShown();
   $('loading').remove();
   requestAnimationFrame(frame);
   menusSoon();

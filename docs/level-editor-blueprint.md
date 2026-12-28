@@ -20,7 +20,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
-| Bottom right | Flip (while placing), Snap to grid, zoom, Fit, and View (the level map, the grid, the light, and what to draw over the level) |
+| Bottom right | Flip (while placing), Snap to grid, zoom, Fit, and View (the level map, the grid, the light, [performance numbers](#performance-numbers), and what to draw over the level) |
 
 | Tool | Holds |
 |---|---|
@@ -447,6 +447,17 @@ Checks also finds bridges and stairs that lead nowhere, dogs that can't get out 
 ## The level map
 
 The whole level in the bottom left corner, with the start, the exit and the enemies, and a frame round what is on screen. When a low window has no room for it under the tools, it moves beside them. Click or drag on it to go there. M, or Level map under View, turns it off, and it stays the way it was left. Phones don't have room for it.
+
+## Performance numbers
+
+Marcus asked on 28 December for numbers he can switch on, to see for himself what runs smoothly. They are under View (I), as Numbers at the top while playing, and in the game's Settings. One choice for all three, kept on this computer (`src/numbers.ts`).
+
+- **Frames a second** goes by the last second. The rest goes by the last five, so a stutter can still be read after it happened.
+- **Smooth** means no frame took longer than 25 ms. "Small stutters" is up to 1 in 20 of them, "Not smooth" is more.
+- **Longest frame** is the worst stop. The graph has a bar for each frame, the newest to the right.
+- **Our code** is what our own work takes in a usual frame, brush strokes included. A screen with 60 frames a second leaves 16.7 ms.
+- **Waits for** says what the late frames waited for: our code, if it took over half their time, or else the graphics card or the rest of the computer. The browser doesn't tell those two apart, and work done outside frames and strokes (loading, saving) counts as the second.
+- **They cost next to nothing.** They ask for no frames of their own, are written four times a second, and measure nothing while they are off.
 
 ## Trails
 

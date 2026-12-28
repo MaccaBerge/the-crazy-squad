@@ -1,5 +1,6 @@
 import * as Phaser from 'phaser';
 import { sfx, updateMusicVolume } from '../audio/sound';
+import { numbersOn, setNumbers } from '../numbers';
 import { settings, SHAKES, writeSettings } from '../save/storage';
 import { text } from '../ui/font';
 import { menu } from '../ui/menu';
@@ -30,11 +31,13 @@ export class SettingsScene extends Phaser.Scene {
       else sfx(this, 'ui-pick'); // a sample at the new level
       m.redraw();
     };
+    const numbers = () => (setNumbers(!numbersOn()), m.redraw());
     const back = () => (this.scene.stop(), this.scene.resume(data.from));
     const m = menu(this, w / 2, h * 0.45, [
       { label: () => `Music: ${settings.music}`, pick: () => volume('music', true)(1), change: volume('music') },
       { label: () => `Effects: ${settings.sfx}`, pick: () => volume('sfx', true)(1), change: volume('sfx') },
       { label: () => `Screen shake: ${settings.shake}`, pick: () => shake(1), change: shake },
+      { label: () => `Performance numbers: ${numbersOn() ? 'on' : 'off'}`, pick: numbers, change: numbers },
       { label: 'Back', pick: back },
     ], back, data.at ?? 0);
     // Laid out for one screen size: a new one lays it out again, the cursor where it was.

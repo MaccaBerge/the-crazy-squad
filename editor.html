@@ -52,7 +52,7 @@
 <div id="plays" class="box pop" hidden><button id="here" class="wide lv">Play from here<i data-shows="play"></i></button><button id="from" class="wide lv">Play from the start<i data-shows="start"></i></button></div>
 <div id="views" class="box pop" hidden>
   <h3>Show while building</h3>
-  <button id="mapbtn" class="switch" role="switch" aria-checked="false"><span>Level map<i data-shows="map"></i></span><b></b></button><button id="grid" class="switch" role="switch" aria-checked="false"><span>Tile grid<i data-shows="grid"></i></span><b></b></button><button id="dusk" class="switch" role="switch" aria-checked="false"><span>The level's light<i data-shows="light"></i></span><b></b></button><div id="waterway"><h3>Water</h3><div class="seg" role="group" aria-label="Water"><button data-water="pure">Pure</button><button data-water="clear">Clear</button><button data-water="puddle">Puddle</button><button data-water="codex">Codex</button></div></div>
+  <button id="mapbtn" class="switch" role="switch" aria-checked="false"><span>Level map<i data-shows="map"></i></span><b></b></button><button id="grid" class="switch" role="switch" aria-checked="false"><span>Tile grid<i data-shows="grid"></i></span><b></b></button><button id="dusk" class="switch" role="switch" aria-checked="false"><span>The level's light<i data-shows="light"></i></span><b></b></button><button id="fps" class="switch" role="switch" aria-checked="false"><span>Performance numbers<i data-shows="numbers"></i></span><b></b></button><div id="waterway"><h3>Water</h3><div class="seg" role="group" aria-label="Water"><button data-water="pure">Pure</button><button data-water="clear">Clear</button><button data-water="puddle">Puddle</button><button data-water="codex">Codex</button></div></div>
   <h3>Draw over the level</h3><div id="overs"></div>
 </div>
 <div id="find" class="box pop" hidden><input id="query" type="search" placeholder="Try tree, water or light" aria-label="Find anything" autocomplete="off" spellcheck="false"><div id="hits"></div></div>
@@ -65,7 +65,7 @@
 <dialog id="prefs" class="box" aria-labelledby="prefstitle"></dialog>
 <dialog id="press" class="box" aria-labelledby="pressname"></dialog>
 <div id="chip" hidden></div>
-<div id="playbar" class="box" hidden><span id="playtip"></span><button id="tune" aria-pressed="false">Level settings</button><button id="stop">Back to building</button></div>
+<div id="playbar" class="box" hidden><span id="playtip"></span><button id="tune" aria-pressed="false">Level settings</button><button id="playfps" aria-pressed="false" title="How smooth the game runs">Numbers</button><button id="stop">Back to building</button></div>
 <script type="module" src="/src/editor/main.ts"></script>
   </body>
 </html>

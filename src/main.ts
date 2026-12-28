@@ -19,6 +19,7 @@ import { BLADE } from './combat/blade';
 import { MINIGUN } from './abilities/minigun';
 import { DRONE } from './abilities/drone';
 import { wholeTextures } from './fx/wholeTextures';
+import { startNumbers } from './numbers';
 import { fitView, viewSize } from './view';
 import { useMine, useTrial } from './library/mine';
 
@@ -44,6 +45,7 @@ const perf = new URLSearchParams(location.search).get('perf');
 if (perf && new URLSearchParams(location.search).get('map') === 'iso') {
   profileValley(game,perf);
 }
+startNumbers();
 if (!density) addEventListener('resize', () => fitView(game));
 
 const { panel, sync } = tuningPanel(tuning, {
