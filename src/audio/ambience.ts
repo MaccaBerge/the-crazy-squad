@@ -24,6 +24,8 @@ export class Ambience {
     scene.events.once(SHUTDOWN, () => { scene.events.off(PAUSE, duck); for (const p of this.playing.values()) p.sound?.destroy(); this.playing.clear(); });
   }
 
+  /** Whether the level lets nature be heard. */
+  get nature() { return this.sound.nature; }
   /** The level editor can change this while the level runs. */
   tune(sound: LevelSound) { Object.assign(this.sound, sound); }
 

@@ -40,6 +40,12 @@ export const SFX = {
   crumble: 'a cracked wall falls',
   secret: 'a secret is found',
   chest: 'a treat chest opens',
+  'bird-robin': 'a robin in the level sings',
+  'bird-blackbird': 'a blackbird sings',
+  'bird-crow': 'a crow calls, or warns',
+  'bird-owl': 'an owl hoots',
+  'bird-alarm': 'a small bird has seen a dog',
+  wings: 'a bird takes off',
   solved: 'a puzzle is solved and its door opens',
   'step-grass': 'a foot comes down, on grass',
   'step-leaves': 'on the floor of the forest',
@@ -82,7 +88,7 @@ for (const file of Object.keys(FILES)) TAKES.set(effectOf(file), [...(TAKES.get(
 const last = new Map<Sfx, { take: string; at: number }>();
 const APART = 35; // ms: a pack that barks at one moment is one bark after another, not one that is four times as loud
 /** How loud each is beside the others; 1 if it isn't here. Steps are many, so they are soft. */
-const LOUD: Partial<Record<Sfx, number>> = { 'step-grass': 0.2, 'step-leaves': 0.22, 'step-earth': 0.26, 'step-stone': 0.2, 'step-wood': 0.3, 'step-wet': 0.26, 'step-snow': 0.24, swing: 0.3, hit: 0.7, hurt: 0.8, bark: 0.65, swap: 0.4, ice: 0.4, freeze: 0.6, block: 0.5, deflect: 0.6, shot: 0.55, blade: 0.35, guard: 0.25, breath: 0.3, paws: 0.14, poof: 0.4, slowmo: 0.6, 'slowmo-end': 0.35, ready: 0.18, drone: 0.35, zap: 0.35, minigun: 0.35, work: 0.45, crack: 0.5, crumble: 0.7, pickup: 0.45, checkpoint: 0.45, solved: 0.5, secret: 0.5, chest: 0.6, complete: 0.6, 'ui-move': 0.3, 'ui-pick': 0.4 };
+const LOUD: Partial<Record<Sfx, number>> = { 'step-grass': 0.2, 'step-leaves': 0.22, 'step-earth': 0.26, 'step-stone': 0.2, 'step-wood': 0.3, 'step-wet': 0.26, 'step-snow': 0.24, swing: 0.3, hit: 0.7, hurt: 0.8, bark: 0.65, swap: 0.4, ice: 0.4, freeze: 0.6, block: 0.5, deflect: 0.6, shot: 0.55, blade: 0.35, guard: 0.25, breath: 0.3, paws: 0.14, poof: 0.4, slowmo: 0.6, 'slowmo-end': 0.35, ready: 0.18, drone: 0.35, zap: 0.35, minigun: 0.35, work: 0.45, crack: 0.5, crumble: 0.7, pickup: 0.45, checkpoint: 0.45, solved: 0.5, secret: 0.5, chest: 0.6, complete: 0.6, 'bird-robin': 0.28, 'bird-blackbird': 0.32, 'bird-crow': 0.3, 'bird-owl': 0.35, 'bird-alarm': 0.4, wings: 0.3, 'ui-move': 0.3, 'ui-pick': 0.4 };
 /** What must be heard: for so many seconds the music and nature make room. */
 const FIRST: Partial<Record<Sfx, number>> = { hurt: 0.35, bark: 0.45, deflect: 0.4, freeze: 0.6, crumble: 0.6, slowmo: 0.8, checkpoint: 0.9, solved: 1, chest: 1.2, secret: 1.5, complete: 2.5 };
 

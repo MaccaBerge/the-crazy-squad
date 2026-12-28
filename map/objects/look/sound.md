@@ -27,6 +27,7 @@ A file named after an effect in `src/audio/sounds/` (e.g. `hit.wav`) plays; a mi
 - `mixSound`, once a frame from `feel`: the layers `<piece>-tense` and `<piece>-fight`, the room made for what matters (`FIRST`), the duller music in slow-mo and the echo. `restSound` lets it all go when the level pauses or ends: `src/audio/sound.ts`. Music uses Web Audio directly, to keep the layers in time
 - `limit`, the last thing before the speakers, holds back the peaks: `src/audio/sound.ts`
 - `roomLeft`, how loud nature may be beside something important: `src/audio/sound.ts`, used in `src/audio/ambience.ts`
+- birds near the view sing through `sfx`, from where they sit (`src/world/painterly/birds.ts`), and `birds` in `Air` turns the far-off birdsong down for them: `src/world/levelSound.ts`
 - how much it echoes: `hall`, the floor of what the squad stands in: `src/world/painterlyView.ts#hall`, `src/world/isoView.ts#hall`
 - `Whisper` and `FITS`, when the hidden theme comes and on which bars it fits, without Phaser: `src/audio/theme.ts`
 - `stepOn`, `footDown`, the sound of a step and when: `src/audio/steps.ts`, used in `src/scenes/LevelScene.ts#tread`

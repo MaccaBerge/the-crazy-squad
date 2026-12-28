@@ -70,7 +70,7 @@ export const clearTo = (clear: number) => DULL * (18000 / DULL) ** clear;
 export interface Source extends Vec, Voice { loop: Loop; of?: number }
 /** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. `clear`: 0 far off or behind a wall, 1 close by. */
 export type Heard = Record<Loop, { loud: number; pan: number; clear: number }>;
-export interface Air { night: number; rain: number; wind: Wind; /** How hard it blows at this moment, 0 to 1, where that is known: gusts are heard. */ gust?: number; snowy: boolean; indoors?: boolean }
+export interface Air { night: number; rain: number; wind: Wind; /** How hard it blows at this moment, 0 to 1, where that is known: gusts are heard. */ gust?: number; /** How much of the birdsong comes from birds that are really there, 0 to 1. */ birds?: number; snowy: boolean; indoors?: boolean }
 
 /** How much of the weather and the animals outside is heard inside a building. */
 const THROUGH_WALLS = 0.3;
@@ -112,7 +112,7 @@ export class Soundscape {
       const dry = 1 - Math.min(1, air.rain * 1.5), alive = air.snowy ? 0 : dry;
       out.wind.loud = BREATH[air.wind] * (air.gust === undefined ? 1 : 0.6 + 0.6 * air.gust);
       out.rain.loud = air.snowy ? 0 : air.rain ** 0.6; // snow falls without a sound
-      out.birds.loud = alive * Math.max(0, 1 - air.night * 1.6);
+      out.birds.loud = alive * Math.max(0, 1 - air.night * 1.6) * (1 - 0.65 * (air.birds ?? 0));
       out.crickets.loud = alive * Math.max(0, air.night * 1.6 - 0.6);
       if (air.indoors) for (const l of ['wind', 'rain', 'birds', 'crickets'] as const) (out[l].loud *= THROUGH_WALLS), (out[l].clear = 0);
     }

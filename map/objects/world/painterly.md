@@ -41,6 +41,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `air.ts`, `drops.ts`: beams, mist and fireflies that are placed; rain and spray
 - `puddles.ts`: where rain gathers. The shader shows it, and `drops.ts` asks it where feet splash
 - `leaves.ts`: leaves that come off the trees and blow away, in the editor and the game. How one falls is in `src/nature/leafFall.ts`
+- `birds.ts`: where birds sit, when they sing and what makes them fly off. The game asks it once a frame (`wildlife` in `src/world/painterlyView.ts`). `birdSheet.ts`: their pictures
 - `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants
 - `src/world/painterlyView.ts`: the look in `LevelScene`, with the same public face as `IsoView`. It decides what goes see-through: by `box` for most, by what is really hidden (`hides`) for masked ones and those with a floor
 - `src/editor/painterlyPicture.ts`: the look in the editor, on a canvas behind the tools
@@ -61,11 +62,12 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - **Hits:** the lamps, if the shader looks at ground further from a spot than its own cell: `lampMap.ts` must then put the lamps in those cells too, as it does for the smear on water (`SMEAR`).
 - **Hits:** the game's colours, if `setLand` in `stage.ts` touches WebGL: the game calls it where WebGL is still Phaser's. `look` does the uploading.
 - **Hits:** every `kind` test in `glsl.ts`, if a kind gets another fraction: near a hidden edge `kind` carries one (`MARK` in `ledges.ts`).
+- **Hits:** the birds, if the art library's `bird-` assets get another number or order of poses: with any other number than eight the stand-in shapes come back.
 - **Does not hit:** Valley, Summer and the first Twilight look.
 - **Hits:** the older looks, if `streaks` in `src/world/rain.ts` changes: all looks share the falling rain. Puddles are only here.
 - **Hits:** the squad and dogs in only one of editor and game, if `standing` in `glsl.ts` changes without `tintOn` in `moment.ts`.
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/birds.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`
