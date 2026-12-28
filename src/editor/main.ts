@@ -731,11 +731,11 @@ function run(art: Art) {
     if (behind) ctx.clearRect(0, 0, view.width, view.height);
     else (ctx.fillStyle = '#191a1b'), ctx.fillRect(0, 0, view.width, view.height);
     const shadow = placing() && hover && !onOwn() && o.thing !== 'stairs' && o.thing !== 'bridge' && !blocked(l, o.thing, hover.x, hover.y, only(l), hover.off, flipped) ? { ...hover, kind: o.thing } : undefined; // where the thing in the hand would stand
-    // Between two steps of the clock the level behind the tools is the same picture, and a view that moves only moves it. While a large
-    // one moves, its leaves and water wait: painting it would hold up the movement.
-    const wide = isFar ? part : round(part, cam.scale), rest = moving() && wide.w * wide.h > 3e5;
-    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, dim(), signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y, flipped].join(), calm.matches && on, rest || last];
-    const still = behind && !isFar && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i] || (i === same.length - 1 && rest)) && screen!.holds(part);
+    // Between two steps of the clock the level behind the tools is the same picture, and a view that moves only moves it. At each
+    // step it is painted, moving or not, so leaves and water never stop. `LIVE` keeps that small enough for one frame.
+    const wide = isFar ? part : round(part, cam.scale);
+    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, dim(), signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y, flipped].join(), calm.matches && on, last];
+    const still = behind && !isFar && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i]) && screen!.holds(part);
     if (!still) behindNow = behind && !isFar ? same : [];
     let shown = still ? [] : !sc ? next?.items() ?? list() : isFar ? (signs() ? sc.signs(rectAt(part)) : []) : sc.items(wide);
     aloft = undefined;
