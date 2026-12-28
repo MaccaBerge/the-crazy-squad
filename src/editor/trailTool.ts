@@ -36,7 +36,7 @@ export function trailAct(doc: LevelDoc, o: TrailOptions, what: string, v: string
   const key = what.slice(6);
   if (key === 'how') o.how = v as TrailOptions['how'];
   if (key === 'wide') o.wide = +v;
-  if (key === 'room' || key === 'depth') (o.look = { ...o.look, [key]: +v }), o.turn++;
+  if (key === 'room' || key === 'soft' || key === 'land' || key === 'depth') (o.look = { ...o.look, [key]: +v }), o.turn++;
   if (key === 'other') (o.look = { ...o.look, seed: (o.look.seed * 7 + 13) % 10000 }), o.turn++;
   if (key === 'cancel') letTrailGo(o);
   if (key === 'use' && made) doc.edit((l) => settleIn(l, made)), letTrailGo(o), (o.look = { ...o.look, seed: (o.look.seed + 1) % 10000 });
@@ -45,15 +45,15 @@ export function trailAct(doc: LevelDoc, o: TrailOptions, what: string, v: string
 export const trailHint = (o: TrailOptions, key = 'Return') => `${o.how === 'gap' ? 'Drag into the forest to leave a hidden way' : o.how === 'less' ? 'Drag over what you drew to take it away' : 'Drag to draw where the squad should walk'}${drawn(o) ? `${key ? `|${key}: makes it` : ''}|Esc lets it go` : ''}`;
 
 const SAYS = {
-  trail: 'Drag where the squad should walk. Both sides fill with forest too thick to get through.',
-  gap: 'Drag from the trail into the forest. Only bushes grow there, so the squad can slip through. A wide brush makes a clearing.',
+  trail: 'Drag where the squad should walk. The sides close by themselves, with thick forest, banks and water.',
+  gap: 'Drag from the trail into the forest. Only bushes grow there, so the squad can slip through, also through a bank or a stream. A wide brush makes a clearing.',
   less: 'Drag over what you drew to take it away.',
 };
 export function trailPanel(o: TrailOptions): string {
   const { look } = o;
   return `<section>${seg('trail-how', o.how, [['trail', 'Trail'], ['gap', 'Hidden gap'], ['less', 'Take away']], 'What the brush draws')}<p>${SAYS[o.how]}</p></section>
     <section><h3>Brush</h3>${seg('trail-wide', o.wide, [[1, 'Small'], [3, 'Medium'], [5, 'Large']], 'Brush')}</section>
-    <section>${slider('trail-room', 'Open sides', look.room, TRAIL_RANGES.room, 'tiles', 1)}${slider('trail-depth', 'Forest', look.depth, TRAIL_RANGES.depth, 'tiles', 1)}</section>
+    <section>${slider('trail-room', 'Open sides', look.room, TRAIL_RANGES.room, 'tiles', 1)}${slider('trail-soft', 'Wander in', look.soft, TRAIL_RANGES.soft, 'tiles', 1)}${slider('trail-land', 'Banks and water', look.land, TRAIL_RANGES.land, 'share', 5)}${slider('trail-depth', 'Forest', look.depth, TRAIL_RANGES.depth, 'tiles', 1)}</section>
     ${drawn(o) ? `<section class="last"><p>This is how it would look. Nothing has changed yet.</p><div class="row"><button class="wide go" data-act="trail-use"${o.ready ? '' : ' disabled'}>Make the trail</button><button class="wide" data-act="trail-cancel">Cancel</button></div><button class="wide" data-act="trail-other">Another arrangement</button></section>` : ''}
     <div class="folds">${fold('trail-stays', 'What stays', '<p>Everything you placed stays, with room round it and a narrow way in. So does protected ground, in Nature.</p><p>Trails that were there stay open where they meet this one. Water and cliffs stop the squad by themselves.</p>')}</div>`;
 }
