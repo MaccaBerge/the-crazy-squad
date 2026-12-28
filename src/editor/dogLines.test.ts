@@ -1,6 +1,8 @@
 import { expect, test } from 'vitest';
-import { newPainterly, type Level } from '../world/levelFile';
+import { newPainterly, type Level, type Thing } from '../world/levelFile';
 import { closerLook, dogRoutes } from '../world/checks';
+import { dress } from '../world/story';
+import { check } from './checkView';
 import { surveyWay } from '../world/way';
 import { ownParts } from './dogLines';
 import { paint } from './edit';
@@ -26,6 +28,18 @@ test('without the bridge none has a way', () => {
   const l = river(false);
   expect(dogRoutes(l).every((r) => !r.path.length)).toBe(true);
   expect(stuck(l)).toHaveLength(1);
+});
+
+test('dogs across a river have a way once the squad can freeze it, and only then', () => {
+  const l = river(false), add = (t: Thing) => { l.things.push(dress(l.things, t)); return t; }, told = () => check(l).way.findings.filter((f) => f.stops.some((s) => s.why === 'stuck')).length;
+  const ice = add({ kind: 'crossing', x: 40, y: 6 }), scene = add({ kind: 'scene', x: 60, y: 60, scene: { start: 'walk', size: 3, steps: [{ do: 'open', gate: ice.id }] } });
+  expect(told()).toBe(1); // the scene is on the far side, so it never plays
+  scene.x = 20;
+  expect(told()).toBe(0);
+  expect(check(l).routes.every((r) => r.path.length > 0)).toBe(true);
+  scene.scene!.steps = [];
+  expect(told()).toBe(1);
+  expect(l.grid.tiles[6 * 128 + 40].water).toBe(true); // looking changes nothing
 });
 
 test('where ways meet, one line is drawn', () => {

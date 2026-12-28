@@ -627,7 +627,7 @@ function run(art: Art) {
     if (!checked || (wayOf !== doc.version && !(drag && wayTook > 12))) { const began = performance.now(); noteDown(check(doc.whole), performance.now() - began); }
     return checked!.way;
   }
-  const AT_ONCE = 100 * 100, NO_WAY: Way = { findings: [], route: [], stops: [], reach: () => 'closed', behindTrees: () => false, solid: [] }; // tiles
+  const AT_ONCE = 100 * 100, NO_WAY: Way = { findings: [], route: [], stops: [], reach: () => 'closed', behindTrees: () => false, solid: [], frozen: [] }; // tiles
   /** A gigantic level is looked over a little in every frame, so nothing stops meanwhile. A change starts it over. */
   function lookSlowly() {
     if (looking?.version === doc.version) return;

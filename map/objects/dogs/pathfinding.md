@@ -36,7 +36,7 @@ A* is enough for a few dogs, and paths are smoothed so dogs don't zigzag cell by
 ## If you change this
 
 - **Hits:** every fighting dog's movement and sight.
-- **Hits:** the editor's "How the dogs run" and the check for dogs that can't get out (`dogRouteSteps` in `src/world/checks.ts`), which use the same search.
+- **Hits:** the editor's "How the dogs run" and the check for dogs that can't get out (`dogRouteSteps` in `src/world/checks.ts`), which use the same search. Both count the ice paths the squad can freeze (`frozen` in `src/world/way.ts`) as frozen.
 - **Watch out:** a shared search is used for a second or more after the land changed, longer if it is big.
 - **Does not hit:** the squad's collision, which is Arcade physics.
 

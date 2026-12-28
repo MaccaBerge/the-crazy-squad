@@ -49,13 +49,16 @@ export const trunksIn = (l: Level): Trunk[] => l.things.filter(standsInTheWay).f
 /** `path` is empty when there is no way to the squad. `far`: it stands still until the squad comes nearer. */
 export interface DogRoute { dog: Thing; path: Vec[]; far?: boolean }
 const ASLEEP = 60; // tiles
-/** The way each dog would run to the squad's start, by the game's own path finding: one search from the start finds them all. */
-export const dogRoutes = (l: Level): DogRoute[] => finish(dogRouteSteps(l));
-export function* dogRouteSteps(l: Level): Slices<DogRoute[]> {
+/** The way each dog would run to the squad's start, by the game's own path finding: one search from the start finds them all.
+ * `frozen`: ice paths the squad can freeze (Way), which a dog runs over once they have. */
+export const dogRoutes = (l: Level, frozen: readonly Thing[] = []): DogRoute[] => finish(dogRouteSteps(l, frozen));
+export function* dogRouteSteps(l: Level, frozen: readonly Thing[]): Slices<DogRoute[]> {
   const start = l.things.find((t) => t.kind === 'start'), dogs = l.things.filter((t) => isDog(t.kind)), mid = (t: Thing) => ({ x: (t.x + 0.5) * TILE, y: (t.y + 0.5) * TILE });
   const out: DogRoute[] = [];
   if (!start || !dogs.length) return out;
-  const nav = new IsoNavigation(walls(l), trunksIn(l)), b = mid(start), flood = nav.flood(b);
+  const grid = walls(l);
+  for (const t of frozen) tileAt(grid, t.x, t.y)!.water = false;
+  const nav = new IsoNavigation(grid, trunksIn(l)), b = mid(start), flood = nav.flood(b);
   for (const dog of dogs) {
     yield;
     const a = mid(dog), far = Math.hypot(dog.x - start.x, dog.y - start.y) > ASLEEP;
