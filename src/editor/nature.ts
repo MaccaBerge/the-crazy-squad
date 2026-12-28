@@ -123,7 +123,7 @@ export function* naturedSteps(l: Level, n: NatureOptions, key?: string): Slices<
 /** Plants an area, or grows one again. Returns its number. */
 export const plantGrove = (l: Level, look: GroveLook, cells: Iterable<number>, was?: number): number => finish(plantSteps(l, look, cells, was));
 export function* plantSteps(l: Level, look: GroveLook, cells: Iterable<number>, was?: number, clear?: ReadonlySet<number>): Slices<number> {
-  const id = was ?? l.things.reduce((n, t) => Math.max(n, t.made ?? 0), (l.groves ?? []).reduce((n, g) => Math.max(n, g.id), 0)) + 1, on = [...cells].sort((a, b) => a - b), sprouts = yield* growthSteps(l, look, on, was, undefined, clear);
+  const id = was ?? l.things.reduce((n, t) => Math.max(n, t.made ?? 0), [...(l.groves ?? []), ...(l.trails ?? [])].reduce((n, g) => Math.max(n, g.id), 0)) + 1, on = [...cells].sort((a, b) => a - b), sprouts = yield* growthSteps(l, look, on, was, undefined, clear);
   l.things = [...l.things.filter((t) => !isGrown(t, was)), ...sprouts.map((s) => thingOf(s, id))];
   const grove: Grove = { ...look, id, version: 1, cells: on }, all = l.groves ?? [];
   l.groves = all.some((g) => g.id === id) ? all.map((g) => (g.id === id ? grove : g)) : [...all, grove];

@@ -62,6 +62,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ['Protect ground', 'nature keep clear plants', { mode: 'plants', tab: 'keep' }, 'painterly'],
   ['Wild plants', 'nature grow scatter ferns tufts daisies', { mode: 'plants', tab: 'wild' }, 'old'],
   ['Erase', 'delete remove rubber eraser clear many brush size shape round square', { mode: 'erase' }],
+  ['Brush size', 'bigger smaller wide large round square box shape fill paint slider', { mode: 'ground' }],
   ['Erase inside a shape', 'draw polygon lasso area corners freehand delete remove', { mode: 'erase' }],
   ['Erase a patch', 'group cluster same kind near together thin out delete remove', { mode: 'erase' }],
   ['Take away ground', 'erase delete remove tiles hole gap void land floor', { mode: 'erase' }],

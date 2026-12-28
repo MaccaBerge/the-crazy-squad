@@ -19,12 +19,13 @@ export function layAt(g: IsoGrid, x: number, y: number, m: Material) {
 
 /** Every corner joined to this one with the same material. It stops at a change of height, so a hill keeps its own ground. */
 export function sameSoil(g: IsoGrid, x: number, y: number): { x: number; y: number }[] {
-  const want = soilAt(g, x, y), w = g.w + 1, seen = new Set([y * w + x]), out = [{ x, y }];
+  const want = soilAt(g, x, y), w = g.w + 1, seen = new Uint8Array(w * (g.h + 1)), out = [{ x, y }];
+  seen[y * w + x] = 1;
   const level = (i: number, j: number) => tileAt(g, Math.min(i, g.w - 1), Math.min(j, g.h - 1))!.h, high = level(x, y);
   for (const c of out) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
     const i = c.x + dx, j = c.y + dy, k = j * w + i;
-    if (i < 0 || j < 0 || i > g.w || j > g.h || seen.has(k) || soilAt(g, i, j) !== want || level(i, j) !== high) continue;
-    seen.add(k), out.push({ x: i, y: j });
+    if (i < 0 || j < 0 || i > g.w || j > g.h || seen[k] || soilAt(g, i, j) !== want || level(i, j) !== high) continue;
+    (seen[k] = 1), out.push({ x: i, y: j });
   }
   return out;
 }

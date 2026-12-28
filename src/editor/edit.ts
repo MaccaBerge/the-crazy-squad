@@ -50,14 +50,16 @@ export function brush(g: Pick<IsoGrid, 'w' | 'h'>, at: Cell & { off?: Cell }, si
 
 /** Everything joined to a cell that has the same ground, path and height. `tall`: tall grass is a ground of its own. */
 export function sameGround(g: IsoGrid, at: Cell, tall = true): Cell[] {
-  const like = (c: Cell) => { const t = tileAt(g, c.x, c.y); return t && `${t.h}${t.ground}${!!t.path}${t.floor ?? ''}${tall && !!t.tall}`; };
-  const want = like(at), seen = new Set([at.y * g.w + at.x]), out = [at];
-  for (const c of out) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    const n = { x: c.x + dx, y: c.y + dy }, k = n.y * g.w + n.x;
-    if (!seen.has(k) && like(n) === want) (seen.add(k), out.push(n));
+  const a = tileAt(g, at.x, at.y)!, like = (t: IsoTile | undefined) => !!t && t.h === a.h && t.ground === a.ground && !t.path === !a.path && t.floor === a.floor && (!tall || !t.tall === !a.tall);
+  const seen = new Uint8Array(g.w * g.h), out: Cell[] = [{ x: at.x, y: at.y }];
+  seen[at.y * g.w + at.x] = 1;
+  for (const c of out) for (const [dx, dy] of BESIDE) {
+    const x = c.x + dx, y = c.y + dy, k = y * g.w + x;
+    if (!seen[k] && like(tileAt(g, x, y))) (seen[k] = 1), out.push({ x, y });
   }
   return out;
 }
+const BESIDE = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 
 /** With automatic edges off, everything round a change keeps the look it has. */
 function keepLooks(g: IsoGrid, cells: Cell[]) {

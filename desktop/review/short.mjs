@@ -30,8 +30,8 @@ export default async ({ go, level, ev, log, args }) => {
     for (const z of [0.5, 2]) {
       await ev((z) => (review.zoomTo(z)), z);
       await one(`hover in Select, ${z}×`, () => (review.tool('select'), review.hover(900)));
-      for (const g of ['trail', 'water']) { await ev((g) => (review.tool('land'), review.act('ground', g), review.act('size', '5')), g); await one(`paint ${g}, 5 wide, ${z}×`, () => review.stroke(1200)); }
-      await ev(() => (review.act('tab', 'height'), review.act('size', '5')));
+      for (const g of ['trail', 'water']) { await ev((g) => (review.tool('land'), review.act('ground', g), review.act('brush-size', '5')), g); await one(`paint ${g}, 5 wide, ${z}×`, () => review.stroke(1200)); }
+      await ev(() => (review.act('tab', 'height'), review.act('brush-size', '5')));
       await one(`pull land up, 5 wide, ${z}×`, async () => { const v = review, p = v.spot(0); v.ev('pointermove', p.x, p.y); v.ev('pointerdown', p.x, p.y); const r = await v.run(1200, (n) => v.ev('pointermove', p.x, p.y - 40 * Math.sin(n / 8), { buttons: 1 })); return { ...r, end: await v.settle(() => v.ev('pointerup', p.x, p.y - 20)) }; });
       await ev(() => review.act('tab', 'ground'));
       await ev(() => { review.tool('build'); document.querySelector('#side [data-act=thing]').click(); }); await one(`a thing in the hand, ${z}×`, () => review.hover(900));
