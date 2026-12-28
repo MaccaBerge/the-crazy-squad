@@ -13,8 +13,8 @@ test('all the music and nature sounds a level can have are there', () => {
   expect(Object.keys(LOOP_FILES).sort()).toEqual([...LOOPS].sort());
 });
 
-test('every layer belongs to a piece, for a mood there is', () => {
-  for (const name of Object.keys(LAYER_FILES)) expect(['theme', ...TRACKS.flatMap((t) => [`${t}-tense`, `${t}-fight`])]).toContain(name);
+test('every piece has its layers for danger and for a fight', () => {
+  expect(Object.keys(LAYER_FILES).sort()).toEqual(['theme', ...TRACKS.flatMap((t) => [`${t}-tense`, `${t}-fight`])].sort());
 });
 
 test('every effect has a sound', () => {

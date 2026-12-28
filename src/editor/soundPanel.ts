@@ -9,11 +9,11 @@ import { acts, heading, slider, toggle } from './widgets';
 
 export const MUSIC: Record<Track, [name: string, about: string]> = {
   valley: ['Quiet valley', 'Guitar and flute, for a calm day.'],
-  woods: ['Deep woods', 'Slow and a little strange. Drums and strings come in when dogs are near.'],
+  woods: ['Deep woods', 'Slow and a little strange.'],
   night: ['Night watch', 'A music box in the dark.'],
   snow: ['First snow', 'Cold, bright bells.'],
   sneak: ['On tiptoe', 'Short strings, for sneaking past.'],
-  hunt: ['The hunt', 'Drums and strings, for a fight.'],
+  hunt: ['The hunt', 'Fast from the start, for a chase.'],
 };
 const PLAY = '<path d="M8 5v14l11-7z"/>', STOP = '<path d="M7 7h10v10H7z"/>';
 /** What can be listened to in the editor: `music:<track>` or `loop:<loop>`. */
@@ -27,7 +27,7 @@ export function musicPanel(o: Options, { sound }: Level): string {
     return `<div class="tune"><button class="lv" data-act="music" data-v="${v}" aria-pressed="${v === sound.music}">${name}</button>${v === 'none' || o.live ? '' : `<button class="tiny" data-act="listen" data-v="music:${v}" aria-pressed="${on}" aria-label="${label}" title="${label}"><svg viewBox="0 0 24 24">${on ? STOP : PLAY}</svg></button>`}</div>`;
   };
   return `<section><h3>Music</h3>${row('none', 'No music')}${TRACKS.map((t) => row(t, MUSIC[t][0])).join('')}
-      <p>${sound.music === 'none' ? 'The level plays without music.' : MUSIC[sound.music][1]}</p></section>
+      <p>${sound.music === 'none' ? 'The level plays without music.' : `${MUSIC[sound.music][1]} Drums and strings come in over it when dogs are near.`}</p></section>
     <section>${toggle('nature', 'Nature sounds', sound.nature)}<p>${sound.nature ? 'Water, campfires, wind and rain are heard by themselves. Birds sing by day and crickets at night.' : 'Only the sounds you place are heard.'}</p></section>`;
 }
 

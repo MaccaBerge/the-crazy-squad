@@ -19,9 +19,20 @@ function piece(tempo, beats, bars, seed) {
   return { beat, beats, rnd, put, tune, done };
 }
 
+/** The chords of each piece, a bar each. What lies over it when dogs are near goes by them too. */
+const half = 'G^ G^ A/G A/G Em Em D D  G^ G^ A/G A/G Bm Bm D D', run = 'Dm Dm Bb Bb Gm Gm A7 A7';
+const SONG = Object.fromEntries(Object.entries({
+  valley: 'D A/C# Bm G D F#m G A  D A/C# Bm G Em G D A  Bm G D A Bm G Em A  D A/C# Bm G Em G D D',
+  woods: 'Em9 Em9 Am9 Em9 Cmaj Am9 Em9 Em9  Em9 D6 Cmaj Em9 Am9 D6 Em9 Em9  Cmaj G Am9 Em9 Cmaj D6 Em9 Em9',
+  night: 'Bm G D A Bm G Em F#m  G A Bm D G A Bm Bm  Em G Bm F#m',
+  snow: `${half}  Em Em Bm Bm C C D D  ${half}`,
+  sneak: 'Cm Cm Ab G7 Cm Cm Fm G7  Cm Ab Fm G7 Cm Ab G7 Cm  Fm Fm Cm Cm Ab Ab G7 G7  Cm Cm Ab G7 Cm Fm G7 Cm',
+  hunt: `${run} Dm Dm F F Bb Gm A7 A7 ${run} Bb F Gm Dm Bb F A7 A7 ${run}`,
+}).map(([name, chords]) => [name, chords.split(/\s+/)]));
+
 /** Daylight: a picked guitar, and a flute that comes and goes. */
 function valley() {
-  const p = piece(80, 4, 32, 1), chords = 'D A/C# Bm G D F#m G A  D A/C# Bm G Em G D A  Bm G D A Bm G Em A  D A/C# Bm G Em G D D'.split(/\s+/);
+  const p = piece(80, 4, 32, 1), chords = SONG.valley;
   chords.forEach((name, bar) => {
     const c = chord(name), at = bar * 4, up = [0, 2, 1, 3, 2, 1, 3, 2];
     up.forEach((n, i) => p.put(pluck(c[n], 2.6, p.rnd, 0.62), at + i / 2, i ? 0.42 : 0.6, -0.25, 0.25));
@@ -35,10 +46,9 @@ function valley() {
   pick(64, 'D5:1 F#5:1 B5:2  A5:.5 B5:.5 A5:1 D5:2  F#5:1 E5:1 D5:1 A4:1  C#5:1 E5:3  D5:1 F#5:1 B5:2  A5:1 G5:1 D5:2  G5:1 F#5:1 E5:1 B4:1  C#5:1 E5:1 A5:2');
   return p.done(-20);
 }
-const WOODS = 'Em9 Em9 Am9 Em9 Cmaj Am9 Em9 Em9  Em9 D6 Cmaj Em9 Am9 D6 Em9 Em9  Cmaj G Am9 Em9 Cmaj D6 Em9 Em9';
 /** Under old trees: a low bed, a thumb piano, and something far off. */
 function woods() {
-  const p = piece(66, 4, 24, 2), chords = WOODS.split(/\s+/);
+  const p = piece(66, 4, 24, 2), chords = SONG.woods;
   chords.forEach((name, bar) => { for (const f of chord(name)) p.put(pad(f, 5 * p.beat, 0.9), bar * 4, 0.24, bar % 2 ? 0.3 : -0.3, 0.5); if (bar % 2 === 0) p.put(drum(48, 1.4, p.rnd, 0.08), bar * 4, 0.42, 0, 0.6); });
   const walk = (from, notes) => p.tune(from, notes, (f, d, at) => p.put(kalimba(f, 1.8), at, 0.5, Math.sin(at) * 0.5, 0.7));
   const first = 'E4:.5 B4:.5 G4:1 F#4:.5 E4:1.5  -:2 D4:.5 E4:1.5  A4:.5 E5:.5 B4:1 G4:2  -:4', second = 'G4:.5 B4:.5 E5:1 D5:.5 B4:1.5  -:1 A4:.5 G4:.5 E4:2  F#4:.5 G4:.5 B4:1 F#4:2  -:4';
@@ -62,7 +72,7 @@ function woodsTense() {
 }
 /** The fight: drums and strings at twice the pace, along the chords of `woods`. */
 function woodsFight() {
-  const p = piece(66, 4, 24, 13), chords = WOODS.split(/\s+/);
+  const p = piece(66, 4, 24, 13), chords = SONG.woods;
   chords.forEach((name, bar) => {
     const c = chord(name), at = bar * 4, low = c[0] * (c[0] < 45 ? 2 : 1) / (c[0] > 125 ? 2 : 1);
     for (let i = 0; i < 16; i++) p.put(pluck(c[[0, 1, 2, 1, 3, 1, 2, 1][i % 8]], 0.5, p.rnd, 0.35, 0.3), at + i / 4, i % 4 ? 0.42 : 0.7, i % 2 ? 0.35 : -0.35, 0.2, 0.004);
@@ -77,7 +87,7 @@ function woodsFight() {
 }
 /** Lamps in the dark: a music box over a slow bed. */
 function night() {
-  const p = piece(58, 4, 20, 3), chords = 'Bm G D A Bm G Em F#m  G A Bm D G A Bm Bm  Em G Bm F#m'.split(/\s+/);
+  const p = piece(58, 4, 20, 3), chords = SONG.night;
   chords.forEach((name, bar) => { const c = chord(name); for (const f of c) p.put(pad(f, 5 * p.beat, 0.8), bar * 4, 0.26, 0, 0.5); p.put(bass(c[0] / 2 < 40 ? c[0] : c[0] / 2, 3.6 * p.beat), bar * 4, 0.26, 0, 0.1); });
   const box = (from, notes, loud = 0.36) => p.tune(from, notes, (f, d, at) => p.put(bell(f, 2.6, 0.22), at, loud, Math.sin(at * 1.7) * 0.4, 0.8));
   const theme = 'F#5:1 D5:.5 E5:.5 F#5:1 B5:1  A5:1.5 G5:.5 D5:2  F#5:1 E5:.5 D5:.5 A4:2  E5:3 -:1  F#5:1 D5:.5 E5:.5 F#5:1 D6:1  B5:1.5 A5:.5 G5:2  G5:1 F#5:.5 E5:.5 B4:2  C#5:3 -:1';
@@ -86,7 +96,7 @@ function night() {
 }
 /** Cold and bright: bells in three. */
 function snow() {
-  const p = piece(92, 3, 40, 4), half = 'G^ G^ A/G A/G Em Em D D  G^ G^ A/G A/G Bm Bm D D'.split(/\s+/), chords = [...half, ...'Em Em Bm Bm C C D D'.split(' '), ...half];
+  const p = piece(92, 3, 40, 4), chords = SONG.snow;
   chords.forEach((name, bar) => {
     const c = chord(name), at = bar * 3;
     [3, 2, 1, 2, 3, 2].forEach((n, i) => p.put(bell(c[n] * 2, 1.5, 0.12), at + i / 2, i ? 0.15 : 0.24, i % 2 ? 0.5 : -0.5, 0.7));
@@ -101,7 +111,7 @@ function snow() {
 }
 /** Past the dogs: short strings on tiptoe. */
 function sneak() {
-  const p = piece(104, 4, 32, 5), chords = 'Cm Cm Ab G7 Cm Cm Fm G7  Cm Ab Fm G7 Cm Ab G7 Cm  Fm Fm Cm Cm Ab Ab G7 G7  Cm Cm Ab G7 Cm Fm G7 Cm'.split(/\s+/);
+  const p = piece(104, 4, 32, 5), chords = SONG.sneak;
   const short = (f, at, loud, pan) => p.put(pluck(f, 0.5, p.rnd, 0.75, 0.22), at, loud, pan, 0.35);
   chords.forEach((name, bar) => {
     const c = chord(name), at = bar * 4;
@@ -119,7 +129,7 @@ function sneak() {
 }
 /** The dogs are loose: drums, and strings that don't stop. */
 function hunt() {
-  const p = piece(132, 4, 40, 6), a = 'Dm Dm Bb Bb Gm Gm A7 A7', chords = `${a} Dm Dm F F Bb Gm A7 A7 ${a} Bb F Gm Dm Bb F A7 A7 ${a}`.split(/\s+/);
+  const p = piece(132, 4, 40, 6), chords = SONG.hunt;
   chords.forEach((name, bar) => {
     const c = chord(name), at = bar * 4, calm = bar < 4;
     for (let i = 0; i < 8; i++) p.put(pluck(c[[0, 0, 2, 0, 3, 0, 2, 1][i]] * (c[0] < 70 ? 2 : 1), 0.6, p.rnd, 0.4, 0.35), at + i / 2, i % 4 ? 0.5 : 0.75, i % 2 ? 0.3 : -0.3, 0.2, 0.004);
@@ -142,5 +152,41 @@ function theme() {
   p.tune(0.1, notes, (f, d, at) => { p.put(flute(f, d + 0.1, p.rnd), at, 0.4, 0.2, 1, 0.01), p.put(bell(f * 2, 2, 0.1), at, 0.12, -0.2, 1.2, 0.01); });
   return p.done(-22, 1.8, 3000);
 }
+/** The other pieces: how they go, the two notes that lie under every chord (the home of the piece and its fifth), and what plays in the fight. */
+const OVER = {
+  valley: { tempo: 80, beats: 4, home: 'D3', fifth: 'A2', voice: (f, rnd) => pluck(f, 0.5, rnd, 0.35, 0.3), quick: 4, skin: 1 },
+  night: { tempo: 58, beats: 4, home: 'B2', fifth: 'F#2', voice: (f, rnd) => pluck(f, 0.6, rnd, 0.45, 0.4), quick: 4, skin: 1.2 },
+  snow: { tempo: 92, beats: 3, home: 'D3', fifth: 'A2', voice: (f, rnd) => pluck(f, 0.45, rnd, 0.3, 0.3), quick: 4, skin: 0.8, shine: true },
+  sneak: { tempo: 104, beats: 4, home: 'C3', fifth: 'G2', voice: (f, rnd) => pluck(f, 0.35, rnd, 0.6, 0.2), quick: 2, skin: 1 },
+  hunt: { tempo: 132, beats: 4, home: 'D3', fifth: 'A2', voice: (f, rnd) => pluck(f, 0.4, rnd, 0.3, 0.3), quick: 2, skin: 1.4 },
+};
+/** A heart and a low string that trembles, as for `woods`. */
+function tense(name) {
+  const { tempo, beats, home, fifth } = OVER[name], bars = SONG[name].length % 8 ? 4 : 8, p = piece(tempo, beats, bars, 20), shakes = tempo > 100 ? 4 : 8, slow = tempo > 100 ? 2 : 1;
+  for (let bar = 0; bar < bars; bar++) {
+    const at = bar * beats, note = hz(bar % 4 === 3 ? fifth : home);
+    for (let b = 0; b < beats; b += beats === 3 ? 3 : 2 * slow) p.put(drum(46, 0.5, p.rnd, 0.06), at + b, 0.8, 0, 0.3, 0.004), p.put(drum(42, 0.45, p.rnd, 0.04), at + b + 0.4 * slow, 0.5, 0, 0.3, 0.004);
+    for (let i = 0; i < beats * shakes; i++) p.put(pluck(note, 0.35, p.rnd, 0.85, 0.3), at + i / shakes, 0.16 + 0.12 * Math.sin((Math.PI * i) / (beats * shakes)), i % 2 ? 0.45 : -0.45, 0.4, 0.006);
+    p.put(pad(note / (note > 90 ? 2 : 1), (beats + 1) * p.beat, 0.6), at, 0.3, 0, 0.4);
+    if (bar % 2) p.put(pad(note * 4, beats * p.beat, 1.2), at, 0.08, 0.4, 1.2);
+  }
+  return p.done(-26, 1.5, 2600);
+}
+/** Drums and strings along the chords of the piece. */
+function fight(name) {
+  const { tempo, beats, voice, quick, skin, shine } = OVER[name], chords = SONG[name], p = piece(tempo, beats, chords.length, 30), three = beats === 3, n = beats * quick;
+  chords.forEach((chordName, bar) => {
+    const c = chord(chordName), at = bar * beats, low = c[0] * (c[0] < 45 ? 2 : 1) / (c[0] > 90 ? 2 : 1), up = c[0] < 80 ? 2 : 1;
+    for (let i = 0; i < n; i++) p.put(voice(c[[0, 1, 2, 1, 3, 1, 2, 1][i % (three ? 6 : 8)]] * up, p.rnd), at + i / quick, i % quick ? 0.42 : 0.7, i % 2 ? 0.35 : -0.35, 0.2, 0.004);
+    for (const b of three ? [0, 0.75, 1.5, 2] : quick === 2 ? [0, 1.5, 2, 3.5] : [0, 0.75, 1.25, 2, 2.75]) p.put(drum(56, 0.45, p.rnd, 0.35), at + b, b % 1 ? 0.6 : 0.95, 0, 0.18, 0.003);
+    for (const b of three ? [1, 2.5] : quick === 2 ? [1, 3] : [0.5, 1.5, 2.5, 3.5]) p.put(drum(140, 0.22, p.rnd, skin), at + b, 0.36, 0.1, 0.35, 0.003);
+    for (let i = 0; i < n; i++) p.put(tick(shine ? 9000 : 7600, 0.035, p.rnd), at + i / quick, i % 2 ? 0.2 : 0.1, 0.35, 0.1, 0.003);
+    if (shine) p.put(bell(c[3] * 2, 0.8, 0.4), at, 0.16, 0.4, 0.5);
+    for (const b of three ? [0, 1.5] : [0, 1.5, 2.5]) p.put(bass(low, 0.8 * p.beat), at + b, 0.5, 0, 0.03);
+    if (bar % 4 === 3) for (let i = 0; i < 6; i++) p.put(drum(115 - i * 9, 0.28, p.rnd, 0.5), at + beats - 0.75 + i / 8, 0.35 + i * 0.08, ((i % 3) - 1) * 0.5, 0.3, 0.003);
+    for (const f of c.slice(1)) p.put(pad(f * (f < 200 ? 2 : 1), (beats + 0.3) * p.beat, 0.4), at, 0.12, 0, 0.4);
+  });
+  return p.done(-22, 0.9, 4000);
+}
 /** `<piece>-tense` and `<piece>-fight`: faded in over a piece while the game is so (src/audio/mood.ts). */
-export const LAYERS = { 'woods-tense': woodsTense, 'woods-fight': woodsFight, theme };
+export const LAYERS = { 'woods-tense': woodsTense, 'woods-fight': woodsFight, ...Object.fromEntries(Object.keys(OVER).flatMap((k) => [[`${k}-tense`, () => tense(k)], [`${k}-fight`, () => fight(k)]])), theme };

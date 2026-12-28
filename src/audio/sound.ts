@@ -59,7 +59,18 @@ const ours = named(import.meta.glob('./sounds/effects/*.ogg', { eager: true, que
 const FILES = Object.fromEntries([...ours.filter(([file]) => !swapped.has(effectOf(file))), ...theirs]);
 
 export function preloadSounds(scene: Phaser.Scene) {
+  limit(scene.sound as Phaser.Sound.WebAudioSoundManager);
   for (const [key, url] of Object.entries(FILES)) scene.load.audio(key, url);
+}
+
+const TOP = -3; // dB
+/** The last thing before the speakers: a fight with everything at once is held back instead of crackling. */
+function limit({ context: ctx, masterVolumeNode: all }: Phaser.Sound.WebAudioSoundManager) {
+  if (!ctx) return; // no Web Audio
+  const held = new DynamicsCompressorNode(ctx, { threshold: TOP, knee: 0, ratio: 20, attack: 0.002, release: 0.12 });
+  all.disconnect();
+  // A browser's compressor makes everything louder by 0.6 of what it takes at most (Web Audio, "computing the makeup gain"). This takes that back.
+  all.connect(held).connect(new GainNode(ctx, { gain: 10 ** ((TOP * (1 - 1 / 20) * 0.6) / 20) })).connect(ctx.destination);
 }
 
 /** Volumes are stored as 0–10 steps. */
