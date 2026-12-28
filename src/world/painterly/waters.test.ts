@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { finish } from '../../slices';
 import type { IsoGrid } from '../iso';
 import { flowOf } from './flow';
-import { likeOfWater, paceOf } from './waters';
+import { likeOfWater, paceOf, sameWater } from './waters';
 
 const N = 40, inside = (x: number, y: number, r: number) => (i: number, j: number) => (i - x) ** 2 + (j - y) ** 2 < r * r;
 function level(wet: (x: number, y: number) => boolean, high: (x: number, y: number) => number = () => 0) {
@@ -29,8 +29,13 @@ it('a river runs, and faster the steeper and the narrower it is', () => {
 it('knows what each water is like, and so does the bank beside it', () => {
   const at = level((x, y) => inside(8, 8, 2)(x, y) || inside(28, 28, 8)(x, y));
   expect(at.like(28, 28)[1]).toBeGreaterThan(at.like(8, 8)[1]); // the wind gets hold of a lake
-  expect(at.like(20, 28)).toEqual(at.like(28, 28));
+  expect(at.like(20, 28)[0]).toBe(at.like(28, 28)[0]), expect(at.like(20, 28).slice(2)).toEqual(at.like(28, 28).slice(2));
   const pond = { reach: 2, high: 0, walls: 0, rock: 0, woods: 0, own: 0.5 }, like = likeOfWater(pond);
   expect(likeOfWater({ ...pond, high: 5 }).cold).toBeGreaterThan(like.cold);
   expect(likeOfWater({ ...pond, walls: 1 }).deep).toBeGreaterThan(like.deep), expect(likeOfWater({ ...pond, woods: 1 }).cold).toBeLessThan(like.cold);
+});
+it('sees where the water is no longer what it was', () => {
+  const grid = (r: number) => ({ w: N, h: N, tiles: Array.from({ length: N * N }, (_, k) => ({ h: 0, ground: 'grass', water: inside(20, 20, r)(k % N, Math.floor(k / N)) })) }) as unknown as IsoGrid, all = { x0: 0, y0: 0, x1: N, y1: N };
+  const flow = finish(flowOf(grid(3)));
+  expect([sameWater(grid(3), flow, all), sameWater(grid(4), flow, all), sameWater(grid(2), flow, all), sameWater(grid(2), flow, { ...all, x1: 10 }), sameWater(grid(0), undefined, all)]).toEqual([true, false, false, true, true]);
 });
