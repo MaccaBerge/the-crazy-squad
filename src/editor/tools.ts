@@ -45,7 +45,7 @@ const HINTS: Record<Mode, string> = {
   enemies: 'Pick one on the right, or click one that is there',
   goals: 'Pick one on the right, or click one that is there',
   story: 'Pick one on the right, or click one that is there',
-  limits: 'Draw round where the squad can\'t go, or click one that is there',
+  limits: 'Draw round where the squad can\'t go or has to stay, or click one that is there',
   effects: 'Pick light, air or sound on the right, or click one that is there',
   erase: 'Click or drag over what should go|⌥ click takes only that kind|⇧ drag up or down changes the size',
 };

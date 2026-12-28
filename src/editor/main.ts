@@ -1213,6 +1213,8 @@ function run(art: Art) {
     typed();
     if (what === 'limit-who') limits.tell({ who: v === '*' ? undefined : v }), doc.commit();
     else if (what === 'limit-how') limits.drop(), (limits.how = v as LimitTool['how']);
+    else if (what === 'limit-stay') { const stay = v === 'true'; if (limits.picked) limits.tell({ stay }), doc.commit(); else limits.drop(), (limits.stay = stay); }
+    else if (what === 'limit-round') limits.round();
     else if (what === 'limit-goto') { const at = limits.pick(+v); if (at) lookTo(at); }
     else if (what === 'remove') return limits.remove(), true;
     else if (what === 'done') limits.drop();
