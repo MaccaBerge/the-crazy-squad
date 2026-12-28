@@ -59,6 +59,7 @@ test('nature follows the water, the hour and the weather', () => {
   expect(here(5.5, 10).river.loud).toBeGreaterThan(0.5);
   expect(here(16, 10).river.loud).toBe(0);
   expect(here(5.5, 10, { swell: 1 }).river.loud).toBeCloseTo(1.5 * here(5.5, 10).river.loud); // after rain
+  expect(here(5.5, 10, { runs: () => 0 }).river.loud).toBeLessThan(0.4 * here(5.5, 10).river.loud); // a pond only laps
   expect(here(6, 10).river.pan).toBeLessThan(0); // it lies to the left
   expect(here(4.5, 10.5).river.pan).toBeCloseTo(0); // on a bridge it is all around
   expect(here(8, 10).river.clear).toBeLessThan(here(6, 10).river.clear); // and dull from afar

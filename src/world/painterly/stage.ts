@@ -280,7 +280,7 @@ export class Stage {
     if (!done) return;
     this.flowing = undefined;
     if (this.flowTex) gl.deleteTexture(this.flowTex);
-    this.flowTex = (this.flow = done.value) && this.texture(done.value!, w, h);
+    this.flowTex = (this.flow = done.value) && this.texture(done.value!, w, 2 * h);
     if (this.flowTex) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR), gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
 
