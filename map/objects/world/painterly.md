@@ -29,6 +29,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `gusts.ts`: the lines of wind in a storm
 - `soil.ts`, `slabs.ts`: the ground on tile corners, and the land as pictures in order
 - `tilesets.ts`, `tilesetArt.ts`: cliff walls, grounds and stairs that are added as pictures, in one sheet below `twilight-pass` ([tilesets](../../../docs/tilesets.md))
+- `cliffs.ts`: which piece of a cliff with a broken edge stands where. `slabs.ts` asks it before it lays the plain wall
 - `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as pure water (`pure`), clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
 - `flow.ts`: which way each tile of river runs, and the stones of its bed. `stage.ts` asks again when a brush changes water
@@ -76,5 +77,5 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 
 ## See
 
-- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/birds.test.ts`, `src/world/painterly/fish.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/world/painterly/tilesets.test.ts`, `src/world/slopes.test.ts`, `src/editor/painterly.test.ts`
+- Tests: `src/world/painterly/painterly.test.ts`, `src/world/painterly/light.test.ts`, `src/world/painterly/lampMap.test.ts`, `src/world/painterly/leaves.test.ts`, `src/world/painterly/birds.test.ts`, `src/world/painterly/fish.test.ts`, `src/world/painterly/storm.test.ts`, `src/world/painterly/puddles.test.ts`, `src/world/painterly/ledges.test.ts`, `src/world/painterly/tilesets.test.ts`, `src/world/painterly/cliffs.test.ts`, `src/world/slopes.test.ts`, `src/editor/painterly.test.ts`
 - See it at `?map=iso&level=twilight-crossing`

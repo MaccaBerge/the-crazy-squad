@@ -23,7 +23,7 @@ import { pictureOf } from '../library/pictures';
 import { FLORA, isFlora, sheetFile } from '../world/painterly/pack';
 import { layOut, paintPoses, poseCut, POSE_SHEET } from '../world/painterly/poses';
 import { withTilesets } from '../world/painterly/tilesetArt';
-import { tilesets } from '../world/painterly/tilesets';
+import { SET_KINDS, tilesets } from '../world/painterly/tilesets';
 import { paintAir } from './airPanel';
 import { paintSound } from './soundPanel';
 import { paintStory } from './storyArt';
@@ -88,7 +88,7 @@ const sunMark = () => canvas(30, 56, (ctx) => {
 /** The pictures of Phase 5I, with the plants in every bend, and Codex's water. */
 async function loadPainterly() {
   const [a, b, trees, props, details, pass, water] = await Promise.all((['terrain-0', 'terrain-1', 'trees', 'props', 'details', 'twilight-pass', 'water'] as const).map((n) => load(sheetFile(n))));
-  const sets = new Map(await Promise.all((['wall', 'ground', 'stairs'] as const).flatMap(tilesets).map(async (s) => [s, await load(s.file).catch(() => undefined)] as const)));
+  const sets = new Map(await Promise.all(SET_KINDS.flatMap(tilesets).map(async (s) => [s, await load(s.file).catch(() => undefined)] as const)));
   const loaded = new Map<LibId, { url: string; img: HTMLImageElement | undefined }>();
   /** The pictures of the asset library, in the plants' sheet with the others. Again after each change of the library. `trying`: one that is only being looked at. */
   async function restock(trying?: { id: LibId; img: CanvasImageSource }) {

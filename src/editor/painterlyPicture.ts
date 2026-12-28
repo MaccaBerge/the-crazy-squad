@@ -22,7 +22,8 @@ import { leanOf, loopStep, poseCut, POSE_PAD } from '../world/painterly/poses';
 import { airAt, phaseOf, type Air } from '../world/painterly/sky';
 import { FLAT, landOf, SLOPING, spanOf, type Slab } from '../world/painterly/slabs';
 import { squaresIn } from '../world/painterly/land';
-import { tileset, wallAt } from '../world/painterly/tilesets';
+import { cliffOf } from '../world/painterly/cliffs';
+import { wallAt } from '../world/painterly/tilesets';
 import { rectAt, type Rect } from '../world/near';
 import { REACH } from './nearby';
 import { Places } from './places';
@@ -111,7 +112,7 @@ export function inOrder(given: readonly Item[]): Item[] {
 
 /** A cracked wall or a false cliff, in the pictures of the cliffs. */
 function wall(l: Level, art: Art, t: Thing): Item[] {
-  const { grid: g } = l, tile = tileAt(g, t.x, t.y)!, { h } = tile, top = h + riseOf(g, l.things, t), items: Item[] = [], set = tileset(tile.wall, 'wall'), own = t.y * g.w + t.x, box = { x0: t.x, y0: t.y, x1: t.x + 1, y1: t.y + 1 };
+  const { grid: g } = l, tile = tileAt(g, t.x, t.y)!, { h } = tile, top = h + riseOf(g, l.things, t), items: Item[] = [], { wall: set } = cliffOf(tile.wall), own = t.y * g.w + t.x, box = { x0: t.x, y0: t.y, x1: t.x + 1, y1: t.y + 1 };
   const cut = (img: Picture, x: number, y: number): Cut => ({ img, x, y, w: 32, h: 32 });
   for (const s of landOf(g, [], new Map([[own, top]]), box)) if (s.tile !== own && (s.mask || s.sheet !== 'twilight-pass')) items.push({ ...slabItem(s, art), land: false, thing: t, z: h * STEP, depth: s.depth + 0.04 });
   for (let k = h; k < top; k++) {

@@ -84,6 +84,8 @@ test('stairs go at the foot of a cliff, and vanish with it', () => {
   expect(at(4, 6).ramp).toBe('N');
   setHeights(l, [{ x: 4, y: 5 }], () => 3, 'auto');
   expect(at(4, 6)).toEqual({ h: 0, ground: 'grass' });
+  at(5, 4).wall = 'some-rock'; // their sides are the rock they climb
+  expect(climbAt(l.grid, 'stairs', 6, 4)?.[0].tile.wall).toBe('some-rock');
 });
 
 test('bridges go on water and come off again', () => {
