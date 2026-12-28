@@ -24,6 +24,12 @@ export interface NatureOptions {
 export const startNature = (): NatureOptions => ({ show: 'plant', less: false, brush: newBrush(5), look: { ...DEFAULT_GROVE }, cells: new Set(), past: [], count: 0 });
 export function letGo(n: NatureOptions) { (n.cells = new Set()), (n.past = []), (n.id = undefined), (n.count = 0), (n.walked = undefined); }
 
+/** It is an area that was planted before, just as it is. */
+export function asPlanted(l: Level, n: NatureOptions): boolean {
+  const g = l.groves?.find((k) => k.id === n.id);
+  return !!g && g.cells.length === n.cells.size && g.cells.every((c) => n.cells.has(c)) && (Object.keys(n.look) as (keyof GroveLook)[]).every((k) => n.look[k] === g[k]);
+}
+
 interface Box { x0: number; y0: number; x1: number; y1: number } // without the last
 const REACH = 40; // tiles: what stands further away has nothing to say about what grows here
 const boxOf = (cells: Iterable<number>, w: number, h: number): Box => { const b = { x0: w, y0: h, x1: 0, y1: 0 }; for (const c of cells) { const x = c % w, y = (c - x) / w; (b.x0 = Math.min(b.x0, x)), (b.y0 = Math.min(b.y0, y)), (b.x1 = Math.max(b.x1, x + 1)), (b.y1 = Math.max(b.y1, y + 1)); } return b; };

@@ -2,7 +2,7 @@
 // plan means is in sizePlan.ts, the page with it in sizePanel.ts, and the line and its handles in frame.ts.
 
 import type { Vec } from '../movement';
-import { goOn, type Slices } from '../slices';
+import { finish, goOn, type Slices } from '../slices';
 import { TILE } from '../world/constants';
 import { project, unproject } from '../world/iso';
 import { MIN_SIZE, mostFor, type Level, type Thing } from '../world/levelFile';
@@ -52,6 +52,7 @@ export class SizeTool {
   private standing?: { level: Level; version: number; all: Standing };
   private lands: { key: string; shown: Shown }[] = [];
   private work?: { key: string; steps: Slices<Level>; since: number };
+  private later?: { of: Level; w: number; h: number; by: Plan }; // a plan that cuts something away, and was left without a word
   private pushed = 0;
   private touching = false;
   private keys = { altKey: false, shiftKey: false };
@@ -79,7 +80,14 @@ export class SizeTool {
     const { cam, doc } = this.h;
     if (on && this.of !== doc.whole) this.clear(), (this.was = undefined), (this.of = doc.whole); // another level
     if (on === this.isOpen) return;
-    if (on) (this.was = { x: cam.x, y: cam.y, scale: cam.scale }), this.show();
+    if (on) {
+      const { later } = this, { w, h } = doc.whole.grid;
+      (this.was = { x: cam.x, y: cam.y, scale: cam.scale }), (this.later = undefined);
+      const again = later?.of === doc.whole && later.w === w && later.h === h;
+      if (again) this.plan(later.by);
+      this.show();
+      if (again) this.h.refresh(); // its page was written without it
+    }
     else this.clear(), (this.was = undefined);
   }
   /** Back to the level as it is. */
@@ -99,24 +107,37 @@ export class SizeTool {
     this.h.refresh();
   }
   /** Leaves the level as it was, and the view too. */
-  cancel() { if (this.was) Object.assign(this.h.cam, this.was); this.h.close(); }
+  cancel() { this.clear(); if (this.was) Object.assign(this.h.cam, this.was); this.h.close(); }
   /** True when it was up to this. New land that isn't ready yet is made first. */
   make(): boolean {
-    const { h, by } = this, { doc } = h, { moves, stuck } = this.within, key = this.key();
+    const { h, by } = this, { doc } = h, { stuck } = this.within, key = this.key();
     if (this.held || stuck) return true;
     if (!isPlan(by) || doc.frozen) return h.close(), true;
     const made = this.lands.find((l) => l.key === key)?.shown.level;
     if (key && !made) return (this.making = true), h.refresh(), true;
+    this.put(made);
+    return h.close(), true;
+  }
+  /** The page is left without Make it or Cancel. A bigger level is made, a cut waits until the page is opened again. Returns what to say. */
+  leave(): string {
+    const { by, h: { doc } } = this, { w, h } = doc.whole.grid, key = this.key();
+    if (this.within.stuck || Object.values(by).some((n) => n < 0)) return (this.later = { of: doc.whole, w, h, by }), 'Nothing is cut yet. The new size waits in Level settings, under Size.';
+    this.put(this.lands.find((l) => l.key === key)?.shown.level ?? finish(this.work?.key === key ? this.work.steps : this.grow()));
+    const now = doc.whole.grid;
+    return `The level is now ${now.w} × ${now.h}.`;
+  }
+  private put(made?: Level) {
+    const { h, by } = this, { moves } = this.within;
     h.before();
     const slid = { x: by.W, y: by.N };
-    doc.edit((l) => settle(l, by, moves, made), slid);
+    h.doc.edit((l) => settle(l, by, moves, made), slid);
     this.clear(), h.slide(slid);
-    return h.close(), true;
   }
 
   // ---------- the new land ----------
   /** Which land it is, or nothing when none comes. What is cut away changes nothing in it. */
   private key() { const { W, N, S, E } = this.by, on = [W, N, S, E].map((n) => Math.max(0, n)), { version, level } = this.h.doc; return on.some((n) => n) ? [version, ...on, level.look === 'painterly' ? this.land : 'bare', this.land === 'bare' || this.land === 'water' ? 0 : this.seed].join() : ''; }
+  private grow() { const { level } = this.h.doc; return grown(level, this.by, level.look === 'painterly' ? this.land : 'bare', this.seed); }
   /** The level with its new land. It is made a little in every frame, and only once the frame lies still. `at`: where the level as it is begins in it. */
   ghost(): (Shown & { at: Vec }) | undefined {
     const key = this.isOpen && !this.held ? this.key() : '';
@@ -124,7 +145,7 @@ export class SizeTool {
     let had = this.lands.find((l) => l.key === key);
     if (!had) {
       const { h } = this, { level } = h.doc, { w, h: high } = sized(level.grid, this.by);
-      if (this.work?.key !== key) this.work = { key, steps: grown(level, this.by, level.look === 'painterly' ? this.land : 'bare', this.seed), since: performance.now() };
+      if (this.work?.key !== key) this.work = { key, steps: this.grow(), since: performance.now() };
       h.redraw();
       if (performance.now() - this.work.since < 100 && !this.making) return;
       const done = goOn(this.work.steps, 9);

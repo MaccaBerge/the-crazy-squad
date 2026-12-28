@@ -8,6 +8,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 - Nine tools: Select, Land, Nature, Build, Enemies, Goals, Story, Effects, Erase. The options for the chosen tool are on the right. See "Where things are".
 - What you build is what you play. Play runs the real game on the level, from the middle of the view or from the start. Esc goes back.
 - Nothing is lost: every change is saved as you work, and one drag is one undo. ⌘S, or "Save now" in the level's "…" menu, saves at once and says "Saved ✓" by the name.
+- Nobody has to remember a button. What a tool shows but has not put in the level yet (a trail, an area to plant, new land, a bigger size) goes in when the tool is left in any way: another tool or tab, Level settings, Play, another level, closing the app. A note at the bottom says so, with Undo. Only Cancel, Esc and Undo let go of it. What takes something away is never done by itself: areas marked to erase, and a size that cuts, wait until their tool is opened again. A whole new landscape that is only tried on is not used when the app closes, because Undo is gone then. New tools with a button of this kind join `finishWork` in `main.ts`.
 - It says why. If something can't go somewhere, the pointer tells you the reason. Checks, beside Play, says what would stop the squad from finishing.
 - Automatic edges are a switch. On: shores and paths finish themselves. Off: you pick the exact piece, and nothing round it changes.
 
@@ -373,7 +374,7 @@ Saved areas stay on that Mac. To hand one over, put it in a level and share that
 
 A Painterly Twilight level can be 512 × 512 tiles, an older look 64 × 64: those draw every tile by itself. New level offers 16 to 512. **Change size** under the level map, or Size in Level settings, makes a level bigger or smaller.
 
-- **It is a plan until "Make it".** A frame lies round the level, with a handle on every edge and corner, and an edge can be held anywhere along it. Out adds land, in cuts it away (red). The handle in the middle slides the frame. ⌥ moves both sides, ⇧ as much both ways. The size can be typed too, and "Where it grows" says which side then moves. Undo or Cancel lets go of the plan, and Cancel brings the view back (`sizeTool.ts`, `sizePlan.ts`).
+- **It is a plan until "Make it".** A frame lies round the level, with a handle on every edge and corner, and an edge can be held anywhere along it. Out adds land, in cuts it away (red). The handle in the middle slides the frame. ⌥ moves both sides, ⇧ as much both ways. The size can be typed too, and "Where it grows" says which side then moves. Undo, Esc or Cancel lets go of the plan, and Cancel brings the view back. Left any other way, a bigger level is made and a cut waits (`sizeTool.ts`, `sizePlan.ts`).
 - **New land is shown for real before it is made**: it carries on what is there, or is forest, meadow, water or bare grass. "Another one" grows it differently. It is made a little in every frame, once the frame lies still, and "Make it" puts in that same land. The older looks only get bare grass.
 - **The page says what it means**: the new size, how long it takes to walk along it, how many tiles come and what goes.
 - **The start and the exit come along** to the nearest dry and free tile in the frame. If there is none, it can't be made, and the page says so.

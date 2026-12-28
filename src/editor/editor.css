@@ -282,3 +282,5 @@ kbd{font:600 13px/20px 'Figtree Variable',system-ui,sans-serif;background:var(--
 .newland .pic{height:84px;justify-content:center;gap:8px}.newland .pic svg{width:24px;height:24px}
 #side .foot{position:sticky;bottom:-16px;margin:0 -16px -16px;padding:12px 16px 16px;background:var(--panel);z-index:1}#side .foot button{white-space:nowrap;padding:0 8px}#side .foot .go{flex:1.6}
 #map .size{display:flex;align-items:center;justify-content:space-between;height:36px;padding:0 8px;font-size:14px}#map .size b{font-weight:600}#map .size span{color:var(--soft)}#map .size span::before{content:none}#map .size:hover span{color:var(--ink)}
+#kept{left:50%;bottom:76px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 8px 8px 16px;width:max-content;max-width:min(620px,calc(100% - 2*var(--side) - 48px));z-index:3}#kept[hidden],body.playing #kept{display:none}#kept:has(button[hidden]){padding-right:16px}#kept .wide{width:auto;flex:none}
+@media(max-width:720px){#kept{top:64px;bottom:auto;max-width:calc(100% - 16px)}}

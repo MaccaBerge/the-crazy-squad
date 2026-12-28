@@ -10,7 +10,7 @@ import { fold, seg, slider, toggle } from './widgets';
 
 export function landPanel(o: LandOptions, brush: string): string {
   const area = o.where === 'area', { look } = o, wants = area && !o.cells.size, tried = o.chosen !== undefined;
-  const last = tried ? `<section class="last"><p>This is how it would look. Nothing has changed yet.</p><div class="row"><button class="wide go" data-act="land-use"${o.ready.has(o.chosen!) ? '' : ' disabled'}>Use this one</button><button class="wide" data-act="land-cancel">Cancel</button></div></section>` : '';
+  const last = tried ? `<section class="last"><p>This is how it will look. It is used when you go on to something else, too.</p><div class="row"><button class="wide go" data-act="land-use"${o.ready.has(o.chosen!) ? '' : ' disabled'}>Use this one</button><button class="wide" data-act="land-cancel">Cancel</button></div></section>` : '';
   return `<section>${seg('land-where', o.where, [['level', 'Whole level'], ['area', 'Pick an area']], 'What gets new land')}
       ${area ? `${seg('land-how', o.less ? 'less' : 'brush', [['brush', 'Add'], ['less', 'Take away']], 'What the brush does')}` : ''}
       ${wants ? '<p>Drag over the level where you want new land. It meets the land round it.</p>' : ''}</section>
