@@ -39,7 +39,7 @@ import type { Layer } from '../library/mask';
 import { casts, put, SMALL } from './painterly/parts';
 import { trunksOf, type Planted } from './painterly/place';
 import { BIRD_KINDS, Birds, birdArt, topsOf, type Around, type Perch, type Seen } from './painterly/birds';
-import { Fish } from './painterly/fish';
+import { Fish, FISH_SHEET, fishArt, paintFish } from './painterly/fish';
 import { BIRD_CELL, BIRD_SHEET, paintBirds } from './painterly/birdSheet';
 import { between, sizeOf, whereIs, type Room } from './painterly/within';
 import { Land } from './painterly/land';
@@ -117,6 +117,7 @@ export class PainterlyView {
   private readonly birds = new Birds();
   private readonly fish: Fish;
   private birdTex!: WebGLTexture;
+  private fishTex!: WebGLTexture;
   private readonly tops = new Map<FloraId, Vec[]>(); // where birds can sit on it
   private readonly grown: Grown[] = []; // in the order of the level's list
   private readonly slides = new Map<Sprig, { x: number; y: number; dx: number; dy: number; t: number }>(); // pushed, and still on the way
@@ -213,12 +214,14 @@ export class PainterlyView {
   private textures() {
     const picture = (n: string) => this.scene.textures.get('painterly:' + n).getSourceImage() as HTMLImageElement;
     const canvas = (w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void) => { const c = document.createElement('canvas'); (c.width = w), (c.height = h), paint(c.getContext('2d')!); return c; };
+    const art = (id: FloraId) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; };
     this.outside(() => {
       this.stage = new Stage(this.renderer.gl!, { 'terrain-0': picture('terrain-0'), 'terrain-1': picture('terrain-1'), 'twilight-pass': picture('twilight-pass'), water: picture('water') });
-      const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, (id) => { const key = 'painterly:' + id; return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; }));
+      const poses = canvas(POSE_SHEET.w, POSE_SHEET.h, (ctx) => paintPoses(ctx, { trees: picture('trees'), props: picture('props'), details: picture('details') }, art));
       this.poses = this.stage.texture(poses);
       if (!this.spots.size) for (const a of this.inUse) if (shedOf(a)) this.spots.set(a.id, spotsOn(a, poses));
-      this.birdTex = this.stage.texture(canvas(BIRD_SHEET.w, BIRD_SHEET.h, (ctx) => paintBirds(ctx, (k) => { const key = 'painterly:' + birdArt(k); return this.scene.textures.exists(key) ? this.scene.textures.get(key).getSourceImage() as HTMLImageElement : undefined; })));
+      this.birdTex = this.stage.texture(canvas(BIRD_SHEET.w, BIRD_SHEET.h, (ctx) => paintBirds(ctx, (k) => art(birdArt(k)))));
+      this.fishTex = this.stage.texture(canvas(FISH_SHEET.w, FISH_SHEET.h, (ctx) => paintFish(ctx, (k) => art(fishArt(k)))));
       if (!this.tops.size) this.findTops(poses);
       this.contact = this.stage.texture(canvas(18, 6, (ctx) => { ctx.fillStyle = '#070e28'; for (let y = 0; y < 6; y++) { const w = Math.round(9 * Math.sqrt(1 - ((y - 2.5) / 3) ** 2)); ctx.fillRect(9 - w, y, 2 * w, 1); } }));
       this.cracks = this.stage.texture(halved(paintCracks()));
@@ -375,6 +378,7 @@ export class PainterlyView {
     const v = this.seen(0), { rain, gust, night } = this.weather.air();
     for (const { what, at } of this.birds.step(dt, { ...danger, view: rectAt(v), night, rough: Math.max(rain * 1.4, (gust - 0.6) * 2.5), squad: this.pos, perch: this.perch }))
       if (heard) sfx(this.scene, what === 'wings' ? what : `bird-${what}`, { x: at.x + this.origin.x, y: at.y + this.origin.y });
+    if (!this.stage.charted) return; // which fish come depends on where the rivers run
     for (const r of this.fish.step(dt, { ...danger, view: v, squad: this.pos, current: this.current })) {
       this.drops.fish(r);
       if (r.big && heard) sfx(this.scene, 'step-wet', this.at(r.x, r.y, r.z));
@@ -540,13 +544,13 @@ export class PainterlyView {
       const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), blows = windFrame(elapsed, wind), breeze = blows(view.x + view.w / 2, view.y + view.h / 2);
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
       this.leaves.step(dt, this.grid, view, leaves ? this.crowns.in(rectAt(view, 200)) : [], blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view));
-      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps), above = [...this.leaves.over(this.grid, view), ...this.fish.over(view)];
+      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps), above = this.leaves.over(this.grid, view);
       for (const z of this.zones) if (z.kind === 'air-flies' && Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius) dots.push(...glowAt(z, elapsed, air.flies)), above.push(...sparksAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
       if (wind.windRush > 1) gustLines(this.grid, view, elapsed, blows, (x, y, w, a) => dots.push({ x, y, w, h: 1, c: GUST, a }));
       lamps.forEach((p, i) => { if (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260) dots.push(...haloOf(near[i], p)); });
       this.act(dt);
-      this.above = above.map((o) => this.stage.above(o));
+      this.above = [...above.map((o) => this.stage.above(o)), ...this.fish.over(view).map((q) => ({ ...q, tex: this.fishTex }))];
       this.flying = [...this.pieces.map((o) => o.q), ...dots.map((d) => this.stage.dot(d))];
       this.moment = { time: elapsed, air, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, blow, zones: enabled ? this.zones : [], lamps, glow: enabled ? glowPower(light, clock.phase) : 0, rings: this.drops.ripples(), hits: this.drops.water.take(), lean: Math.cos((ofWind(wind, (w) => w.windDir) * Math.PI) / 180) };
       if (probe.enabled) probe.weather = performance.now() - start;
@@ -657,7 +661,8 @@ export class PainterlyView {
       const p = project(s.tx * TILE, s.ty * TILE, (k + 1) * STEP), n = 1 / CRACKS.stages;
       extra.push({ q: { tex: this.cracks, u0: stage * n, v0: 0, u1: (stage + 1) * n, v1: 1, w: 32, h: 32, ox: 16, oy: 0, x: p.x, y: p.y, z: 0, takes: 'stands' }, key: sortKey((s.tx + 0.5) * TILE, (s.ty + 0.5) * TILE, k * STEP) + 0.04 });
     }
-    for (const { dot, key } of [...this.fish.drawn(v), ...this.blown]) extra.push({ q: this.stage.dot(dot, 'stands'), key });
+    for (const { dot, key } of this.blown) extra.push({ q: this.stage.dot(dot, 'stands'), key });
+    for (const { quad, key } of this.fish.drawn(v)) extra.push({ q: { ...quad, tex: this.fishTex }, key });
     for (const b of this.birds.drawn(rectAt(v))) extra.push({ q: this.birdQuad(b), key: b.key });
     extra.sort((a, b) => a.key - b.key), bodies.sort((a, b) => a.key - b.key);
     let e = 0, m = 0;

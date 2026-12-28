@@ -21,7 +21,7 @@ export interface PoolOfLight { x: number; y: number; z: number; reach: number; p
 export interface Ring { x: number; y: number; r: number; strength: number }
 export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
-export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
+export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; /** It lies between whole px, as a part of something that bends does. */ exact?: boolean; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
 /** `stands`: as everything does. `shines`: its windows and flames glow in the dark. `lives`: someone, who never gets so dark that one loses sight of them. */
 export const TAKES = { stands: 5, shines: 6, lives: 7 } as const;
 export type Takes = keyof typeof TAKES;
@@ -264,6 +264,8 @@ export class Stage {
     this.course(ahead);
   }
 
+  /** Whether it is known where the rivers run. */
+  get charted(): boolean { return !!this.flow || (this.highs && !this.flowing); }
   /** Works out which way the rivers run, a little each frame, and brings it to the graphics card. Until then they run as they did. */
   private course(ahead: boolean) {
     if (!this.flowing) return;
@@ -526,7 +528,7 @@ export class Stage {
       const { tex } = list[i], alive = list[i].takes === 'lives';
       let n = 0;
       for (; i < to && list[i].tex === tex && (list[i].takes === 'lives') === alive; i++) {
-        const q = list[i], pieces = piecesOf(q), k = q.scale ?? 1, high = k * (q.sy ?? 1), left = Math.round(q.x - q.ox * k), top = Math.round(q.y - q.oy * high), alpha = q.alpha ?? 1, wide = ((q.u1 - q.u0) / (q.w * k)) * (q.flip ? -1 : 1), tall = (q.v1 - q.v0) / (q.h * high); // one px to the right and down, in its texture
+        const q = list[i], pieces = piecesOf(q), k = q.scale ?? 1, high = k * (q.sy ?? 1), whole = q.exact ? (n: number) => n : Math.round, left = whole(q.x - q.ox * k), top = whole(q.y - q.oy * high), alpha = q.alpha ?? 1, wide = ((q.u1 - q.u0) / (q.w * k)) * (q.flip ? -1 : 1), tall = (q.v1 - q.v0) / (q.h * high); // one px to the right and down, in its texture
         if (n + pieces > SPRITES) break;
         const across = (q.turn ? q.h : 0) * high + q.w * k, near = q.takes && this.burning.any(q.x - across, q.x + across, q.y + q.z) ? -1 : 0;
         // Thousands of these are written for every picture, so it is done without a list for each corner.

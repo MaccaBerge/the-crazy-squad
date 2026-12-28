@@ -80,13 +80,24 @@ Land that drops away up the screen, to the north or the west, has its wall on th
 
 Marcus, 2026-12-28: "Maybe we should add some fish as well?" The rest here is Claude's choice.
 
-- **Two kinds** (`fish.ts`): small ones in shoals of up to six, and trout that swim alone where there are 20 px of water or more. One for every eight tiles of water near the view, 16 at most and six trout among them. They come by themselves in every Painterly level, in all four kinds of water; nothing is placed or saved.
+- **Five kinds,** drawn by ChatGPT after Marcus' "ChatGPT should probably generate some different kinds of fish", in the art library as `fish-…`. `FISH` in `fish.ts` holds the ways of each:
+
+  | Kind | Where | How it swims |
+  |---|---|---|
+  | Minnow | lakes and rivers | in shoals of three to seven |
+  | Perch | still water only | two or three together, slowly, often at rest |
+  | Trout | mostly rivers | alone, holds its place in the current, leaps |
+  | Char | mostly lakes | alone or two together, leaps |
+  | Pike | still water only, one at a time | lies nearly still, and shoots at minnows that come near every 12 to 30 s. They get away |
+
+- **How many:** one for every eight tiles of water near the view, 16 at most, up to seven of them larger than minnows (a shoal may go over by a few). They come by themselves in every Painterly level, in all four kinds of water; nothing is placed or saved.
 - **In a river** they face the current that `flow.ts` finds, and hold their place. In lakes they wander and turn before the bank.
-- **They shoot off** from the squad (1.9 tiles, further when someone runs), from dogs and from ice that hits the water. Most trout then go down into the deep, and others come up elsewhere.
-- **Now and then one leaps,** every 18 to 45 s if a trout is in view: a splash and a ring where it leaves the water and where it falls back, and its reflection. A small ring every 5 to 10 s is now where a fish really is.
-- **They are drawn by code,** px by px along a spine that bends, so they turn any way without a picture for each. Dark, nearly solid, in Squad 64 colours: seen through more, the light lines on the water turned purple, and a lighter blue could not be seen over the stones of a river.
-- **Not built:** fish in the editor's own view and the older looks, other kinds, catching them, a setting for how many, and swimming under bridges. The splash borrows the sound of a step on wet ground.
-- **Cost,** headless, no graphics card, 960 × 540 beside a lake with 16 fish: 0.2 ms a frame on average, 0.4 ms in 95 of 100 frames and 0.6 ms at worst, the same at 40 × 40 and 512 × 512 (102,000 things). 23 and 26 frames a second with fish against 28 and 26 without, which is within what runs of the same code differ by. Not measured on a Mac.
+- **They shoot off** from the squad (1.9 tiles, further when someone runs), from dogs and from ice that hits the water. Most of the larger ones then go down into the deep, and others come up elsewhere.
+- **Now and then one leaps,** every 18 to 45 s if a trout or a char is in view: a splash and a ring where it leaves the water and where it falls back, and its reflection. A small ring every 5 to 10 s is now where a fish really is.
+- **One picture for all ways.** Each kind has a picture from above and one from the side. The one from above is laid along a spine that bends, in strips of about 5 px, so a fish turns any way and beats its tail without more art; a leap uses the one from the side. All kinds are on one texture, and the graphics card turns the strips. Painting each fish px by px, as the first ones were, would have taken a few hundred rectangles for one fish.
+- **They look sunk** because the picture from above gets a little of the water's blue when the texture is made. Seen through more than now, the light lines on the water turned purple.
+- **Not built:** fish in the editor's own view and the older looks, catching them, a setting for how many, and swimming under bridges. The splash borrows the sound of a step on wet ground.
+- **Cost,** headless, no graphics card, 960 × 540 beside a lake with 16 fish: 0.12 ms a frame at 40 × 40 and 0.14 ms at 512 × 512 (0.2 and 0.3 ms in 95 of 100 frames), against 0.2 ms for the first fish, which were painted px by px. 29 and 30 frames a second with fish against 31 and 27 without, which is within what runs of the same code differ by. Not measured on a Mac.
 
 ## Water
 

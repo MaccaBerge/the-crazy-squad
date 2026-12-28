@@ -12,6 +12,7 @@ import { makePickupTextures } from '../world/pickups';
 import { preloadMap } from '../world/loadMap';
 import { preloadTitle } from './title/squadTitle';
 import { BIRD_KINDS, birdArt } from '../world/painterly/birds';
+import { FISH_KINDS, fishArt } from '../world/painterly/fish';
 import { sheetFile, SHEETS, type SheetName } from '../world/painterly/pack';
 import { plantArt, plantKey, valleyArt } from '../world/valleyNature';
 
@@ -34,7 +35,7 @@ export class PreloadScene extends Phaser.Scene {
       for (const name of valleyArt) this.load.image('nature:'+name, 'assets/iso/'+name+'.png');
       for (const kind of plantArt) this.load.image(plantKey(kind, true), `assets/iso/twilight/${kind}.png`);
       for (const name of Object.keys(SHEETS) as SheetName[]) this.load.image('painterly:' + name, sheetFile(name));
-      for (const id of new Set([...BIRD_KINDS.map(birdArt), ...LIBRARY_USED, ...(ISO ? usedIn([draftFile()]) : [])])) this.load.image('painterly:' + id, pictureOf(id));
+      for (const id of new Set([...BIRD_KINDS.map(birdArt), ...FISH_KINDS.map(fishArt), ...LIBRARY_USED, ...(ISO ? usedIn([draftFile()]) : [])])) this.load.image('painterly:' + id, pictureOf(id));
       this.load.image('twilight-field', 'assets/iso/twilight/ground.png');
       this.load.spritesheet('meadow-tufts~twilight', 'assets/iso/twilight/tufts.png', { frameWidth: 64, frameHeight: 32 });
       for (const [key, file] of [['banks', 'banks'], ['summer-banks', 'summer-banks'], ['iso-ground', 'pixellab'], ['summer-iso-ground', 'summer-meadow']])

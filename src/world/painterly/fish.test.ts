@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { TILE } from '../constants';
 import { project, type IsoGrid, type IsoTile } from '../iso';
-import { Fish, roomy, shape, type FishAround, type Rise } from './fish';
+import { Fish, FISH_CELL, FISH_KINDS, fishArt, roomy, swimming, type FishAround, type Rise } from './fish';
+import { flora } from './pack';
 
 const seeded = (n = 7) => () => (n = (n * 16807) % 2147483647) / 2147483647;
 /** Grass with water where `wet` says, all at one height. */
@@ -49,16 +50,23 @@ test('now and then one leaps: a splash as it leaves the water and one as it fall
   const big = run(fish, around(), 240, () => { shown = Math.max(shown, fish.over(around().view).length); }).filter((r) => r.big);
   expect(big.length).toBeGreaterThan(5);
   expect(big.length).toBeLessThan(30);
-  expect(shown).toBeGreaterThan(3); // the water mirrors it
+  expect(shown).toBe(1); // the water mirrors it
   for (const r of big) expect(roomy(g, r.x, r.y, r.z, 4)).toBe(true);
 });
 
-test('its body is one piece of about its length, whichever way it swims', () => {
-  for (let i = 0; i < 16; i++) {
-    const way = project(Math.cos(i * 0.4), Math.sin(i * 0.4)), rows = shape(way, 16, Math.sin(i), Math.cos(i), 0, 1.7), px = rows.reduce((n, r) => n + r.w, 0);
-    expect(px).toBeGreaterThan(18);
-    expect(px).toBeLessThan(110);
-    const ys = [...new Set(rows.map((r) => r.y))];
-    expect(Math.max(...ys) - Math.min(...ys)).toBe(ys.length - 1);
+test('every kind has its drawing, and only what suits the water comes', () => {
+  for (const k of FISH_KINDS) { const a = flora(fishArt(k)); expect([k, a.w, a.h, a.anchor]).toEqual([k, FISH_CELL.w, FISH_CELL.h, [...FISH_CELL.foot]]); }
+  const kinds = (wet: (x: number, y: number) => boolean, current?: FishAround['current']) => { const all = new Set<string>(); for (let n = 1; n < 12; n++) { const fish = new Fish(land(wet), seeded(n * 31)); run(fish, around({ current }), 20, () => { expect(fish.all.filter((f) => f.kind === 'pike').length).toBeLessThan(2); for (const f of fish.all) all.add(f.kind); }); } return all; };
+  expect(kinds(lake)).toEqual(new Set(FISH_KINDS));
+  // Half of it stands still, and the pike and the perch keep to that half.
+  for (let n = 1; n < 8; n++) { const fish = new Fish(land(lake), seeded(n * 7)); fish.step(0.6, around({ current: (x) => (x > 20 * TILE ? { x: 0, y: 1 } : undefined) })); for (const f of fish.all) if (f.kind === 'pike') expect(f.x).toBeLessThanOrEqual(20 * TILE); }
+  expect(kinds((x) => x > 17 && x < 23, () => ({ x: 0, y: 1 }))).toEqual(new Set(['minnow', 'trout', 'char']));
+});
+
+test('its strips hang together from nose to tail, whichever way it swims', () => {
+  for (const kind of FISH_KINDS) for (let i = 0; i < 16; i++) {
+    const strips = swimming({ x: 100, y: 80, z: 0, dir: i * 0.4, kind, beat: i, turn: 0, show: 1 }), [l, , r] = flora(fishArt(kind)).bounds;
+    strips.forEach((q, n) => { const next = strips[n + 1]; if (!next) return; const back = (q.ox - 1) * q.scale!, a = (q.turn! * Math.PI) / 180; expect(q.x - Math.cos(a) * back).toBeCloseTo(next.x, 1); expect(q.y - Math.sin(a) * back).toBeCloseTo(next.y, 1); });
+    expect(strips.reduce((n, q) => n + q.w, 0) - strips.length + 1).toBeCloseTo(r - l);
   }
 });
