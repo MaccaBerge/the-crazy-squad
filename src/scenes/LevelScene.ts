@@ -68,7 +68,9 @@ import { completeLevel, loadSave, newSave, settings, writeSave } from '../save/s
 import { type Checkpoint, inside, readZones, reviveHp, type Zone } from '../world/zones';
 import { HEAL, isPickupKind, type PickupKind, pickupTexture, REACH, treatIds } from '../world/pickups';
 import { Ambience } from '../audio/ambience';
-import { playMusic, sfx, type Sfx } from '../audio/sound';
+import { Mood } from '../audio/mood';
+import { musicMood, playMusic, sfx, type Sfx } from '../audio/sound';
+import { footDown, stepOn } from '../audio/steps';
 import { DEFAULT_SOUND, readSound, type LevelSound } from '../world/levelSound';
 import { note, text } from '../ui/font';
 import { lastDevice } from '../input/gamepad';
@@ -163,6 +165,8 @@ function beside(to: Vec, from: Vec): Vec {
 export class LevelScene extends Phaser.Scene {
   private iso?: IsoView | PainterlyView;
   private ambience?: Ambience;
+  private mood = new Mood();
+  private foot = { key: '', at: 0 }; // the walk or run that plays, and its last frame
   private music?: LevelSound['music']; // what the level's file asks for
   private sky: LevelWeather = DEFAULT_SKY;
   private gale?: TurningWind; // the wind, once the level editor has changed it
@@ -547,6 +551,7 @@ export class LevelScene extends Phaser.Scene {
     if (isPainterly()) denseView(this.game, false); // its art has one px for each px of the world
     this.iso = isPainterly() ? new PainterlyView(this, level) : new IsoView(this, level);
     this.ambience = new Ambience(this, level);
+    this.mood = new Mood();
     this.music = (level.sound ?? DEFAULT_SOUND).music;
     if (chosen) this.listenToEditor();
     if (import.meta.env.DEV) this.input.keyboard!.on('keydown-B', () => this.iso?.toggleFootprint());
@@ -2111,7 +2116,7 @@ export class LevelScene extends Phaser.Scene {
     const worldDt = Math.min(delta / 1000, 0.05) * this.slow;
     if (this.gale && !this.gale.done) Object.assign(tuning, this.gale.step(worldDt));
     this.iso?.weather(worldDt,tuning);
-    if (this.iso) this.ambience?.update(this.playerFeet, { ...this.iso.weather.air(), wind: this.sky.wind, snowy: !!this.iso.snow, indoors: this.iso.placeOf(this.playerFeet) >= 0 }, delta / 1000);
+    if (this.iso) this.feel(delta / 1000), this.ambience?.update(this.playerFeet, { ...this.iso.weather.air(), wind: this.sky.wind, snowy: !!this.iso.snow, indoors: this.iso.placeOf(this.playerFeet) >= 0 }, delta / 1000, this.mood.hush);
     const velocity = this.iso ? this.travelled : s.body.velocity;
     if (this.iso) this.iso.place({ x: s.body.center.x, y: s.body.bottom }, this.party.active.body, worldDt);
     if (this.iso?.snow) {
@@ -2164,6 +2169,7 @@ export class LevelScene extends Phaser.Scene {
       // Playback follows speed, so feet don't slide while speeding up or slowing down. Full rate at sprint speed for the
       // run and at walk speed for the walk (a character without a run plays its walk faster while sprinting).
       const full = this.moveParams(this.party.active, running).maxSpeed;
+      this.tread(actor, speed > 5 && !big && !(sw && hit) ? key : '');
       actor.anims.timeScale = speed > 5 ? Phaser.Math.Clamp((speed / full) * tuning.animSpeed, 0.3, 2) : 1;
     }
     this.rig.update(this.iso ? worldToScreenDir(velocity) : velocity, this.moveParams(this.party.active, this.sprinting).maxSpeed, delta / 1000);
@@ -2209,6 +2215,28 @@ export class LevelScene extends Phaser.Scene {
       if (this.readout && this.game.getFrame() % 30 === 0)
         this.readout.textContent = `${STRESS_BLADES} blades · ${this.grass.pushed} pushed · ${changed} re-posed in ${ms.toFixed(2)} ms · ${this.game.loop.actualFps.toFixed(0)} fps`;
     }
+  }
+
+  /** What the sound makes of the dogs around: the animals go quiet, the music gains its layers. */
+  private feel(dt: number) {
+    const s = this.playerFeet, d = { hunted: Infinity, prowling: Infinity, waiting: (this.arrivals?.ahead(s) ?? Infinity) / TILE }, place = this.iso!.placeOf(s);
+    for (const dog of this.brains) {
+      if (dog.out) continue;
+      const f = dog.feet, far = Math.hypot(f.x - s.x, f.y - s.y) / TILE, how = HUNTING.has(dog.state) ? 'hunted' : 'prowling';
+      if (far < d[how] && this.iso!.placeOf(f) === place) d[how] = far;
+    }
+    if (this.runner) d.prowling = d.waiting = Infinity; // a cutscene sets its own mood
+    this.mood.step(dt, d);
+    musicMood(this.mood.tense, this.mood.fight);
+  }
+
+  /** A step is heard on the frame where the foot comes down. `key`: the walk or run that shows, if any. */
+  private tread(actor: Phaser.GameObjects.Sprite, key: string) {
+    const f = this.foot, frame = actor.anims.currentFrame;
+    if (!this.iso || !key || !frame) return void (f.key = '');
+    const at = frame.index - 1;
+    if (f.key === key && footDown(actor.anims.getTotalFrames(), f.at, at)) sfx(this, stepOn(this.iso.grid, this.playerFeet), undefined, this.sprinting ? 1.35 : 1);
+    (f.key = key), (f.at = at);
   }
 
   private get visualVelocity() {

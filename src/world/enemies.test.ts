@@ -64,9 +64,12 @@ test('a group comes in one after another when the squad walks there, once, and t
   a.reach({ x: 8, y: 8 });
   arrive(a, 1, dogs);
   expect(dogs).toHaveLength(0);
+  expect(a.ahead({ x: 4.5 * 16, y: 6.5 * 16 })).toBe(0);
+  expect(a.ahead({ x: 4.5 * 16, y: 10 * 16 })).toBeGreaterThan(16);
   a.reach({ x: 4.5 * 16, y: 6.5 * 16 });
   arrive(a, 0.1, dogs);
   expect(dogs).toHaveLength(1);
+  expect(a.ahead({ x: 4.5 * 16, y: 10 * 16 })).toBe(Infinity); // sprung, and the next only comes after it
   a.reach({ x: 4.5 * 16, y: 6.5 * 16 });
   arrive(a, 3, dogs);
   expect(dogs.map((d) => d.kind)).toEqual(['k9-cop', 'k9-cop', 'bruiser']);

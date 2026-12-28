@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { RATE } from './dsp.mjs';
-import { MUSIC } from './music.mjs';
+import { EFFECTS } from './effects.mjs';
+import { LAYERS, MUSIC } from './music.mjs';
 import { NATURE } from './nature.mjs';
 
 const out = fileURLToPath(new URL('../../src/audio/sounds/', import.meta.url)), only = process.argv.slice(2);
@@ -15,7 +16,9 @@ function save(file, channels, quality) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', RATE, '-ac', channels.length, '-i', '-', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-c:a', 'libvorbis', '-q:a', quality, file], { input: Buffer.from(pcm.buffer) });
   console.log(`${file.slice(out.length)}  ${(n / RATE).toFixed(1)} s  ${Math.round(statSync(file).size / 1024)} KB`);
 }
-for (const [folder, made, quality] of [['nature', NATURE, 2], ['music', MUSIC, 2]]) {
+mkdirSync(out + 'effects', { recursive: true });
+for (const [name, make] of Object.entries(EFFECTS)) if (!only.length || only.includes(name)) make().forEach((take, i) => save(`${out}effects/${name}-${i + 1}.ogg`, [take], 3));
+for (const [folder, made, quality] of [['nature', NATURE, 2], ['music', MUSIC, 2], ['layers', LAYERS, 2]]) {
   mkdirSync(out + folder, { recursive: true });
   for (const [name, make] of Object.entries(made)) if (!only.length || only.includes(name)) save(`${out}${folder}/${name}.ogg`, make(), quality);
 }

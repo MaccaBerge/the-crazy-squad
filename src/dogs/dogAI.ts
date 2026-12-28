@@ -200,7 +200,7 @@ export class DogAI {
 
     if (to && dist && (entered === 'windup' || entered === 'alert')) this.aim = { x: to.x / dist, y: to.y / dist }; // aim locks at windup: you can sidestep it
     if (entered === 'attack') this.landed = false;
-    if (entered === 'alert') sfx(this.scene, 'bark');
+    if (entered === 'alert') sfx(this.scene, 'bark', this.display);
 
     let move = { x: 0, y: 0 };
     if (entered === 'idle') this.patrol?.resume(feet); // your trail went cold: back to its round

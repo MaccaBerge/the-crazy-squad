@@ -60,8 +60,8 @@ export function writeVoice(kind: SoundKind, data: unknown): Partial<Voice> | und
 /** Something that sounds, in tiles. */
 /** `of`: the plant or prop it comes from, by its place in the level's list. */
 export interface Source extends Vec, Voice { loop: Loop; of?: number }
-/** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. */
-export type Heard = Record<Loop, { loud: number; pan: number }>;
+/** `loud`: 0 to 1, up to 2 beside something turned up. `pan`: -1 left to 1 right. `clear`: 0 far off or behind a wall, 1 close by. */
+export type Heard = Record<Loop, { loud: number; pan: number; clear: number }>;
 export interface Air { night: number; rain: number; wind: Wind; /** How hard it blows at this moment, 0 to 1, where that is known: gusts are heard. */ gust?: number; snowy: boolean; indoors?: boolean }
 
 /** How much of the weather and the animals outside is heard inside a building. */
@@ -71,10 +71,8 @@ const WATER = { reach: 7, enough: 8 }; // tiles; a pool with fewer tiles than `e
 
 /** What a level sounds like from where the squad stands. */
 export class Soundscape {
-  private readonly water: Vec[] = [];
   private readonly own: Source[];
-  constructor(grid: IsoGrid, falls: Vec[], fires: Vec[], private placed: Source[]) {
-    grid.tiles.forEach((t, i) => { if (t.water || t.ground === 'bridge') this.water.push({ x: (i % grid.w) + 0.5, y: Math.floor(i / grid.w) + 0.5 }); });
+  constructor(private readonly grid: IsoGrid, falls: Vec[], fires: Vec[], private placed: Source[]) {
     const at = (loop: Loop, reach: number, loud: number) => ({ x, y }: Vec): Source => ({ loop, reach, loud, x: x + 0.5, y: y + 0.5 });
     this.own = [...falls.map(at('falls', PLACED_SOUNDS['sound-falls'], 100)), ...fires.map(at('fire', PLACED_SOUNDS['sound-fire'], 100))];
   }
@@ -84,23 +82,31 @@ export class Soundscape {
 
   /** `at` in tiles. The loudest of a kind is the one you hear, so ten fires are not ten times as loud. */
   heard(at: Vec, air: Air, nature: boolean): Heard {
-    const out = Object.fromEntries(LOOPS.map((l) => [l, { loud: 0, pan: 0 }])) as Heard;
+    const out = Object.fromEntries(LOOPS.map((l) => [l, { loud: 0, pan: 0, clear: 1 }])) as Heard;
     const near = (s: Source, share = 1) => {
       const dx = s.x - at.x, dy = s.y - at.y, k = 1 - Math.hypot(dx, dy) / s.reach, loud = k > 0 ? (s.loud / 100) * share * k ** 1.5 : 0;
       // Right on the screen is x going up and y going down. Never all the way to one ear.
-      if (loud > out[s.loop].loud) out[s.loop] = { loud, pan: Math.max(-1, Math.min(1, (dx - dy) / s.reach)) * 0.6 };
+      if (loud > out[s.loop].loud) out[s.loop] = { loud, pan: Math.max(-1, Math.min(1, (dx - dy) / s.reach)) * 0.6, clear: k };
     };
     if (nature) {
       this.own.forEach((s) => near(s));
-      let first: Vec | undefined, far = WATER.reach, count = 0;
-      for (const w of this.water) { const d = Math.hypot(w.x - at.x, w.y - at.y); if (d < WATER.reach) count++; if (d < far) (far = d), (first = w); }
-      if (first) near({ ...first, loop: 'river', reach: WATER.reach, loud: 100 }, Math.min(1, count / WATER.enough));
+      // Only the tiles in earshot, however large the level is. A river is heard from all along it, so it doesn't jump from one side to the other on a bridge.
+      const { grid } = this, r = WATER.reach;
+      let far: number = r, count = 0, x = 0, y = 0;
+      for (let j = Math.max(0, Math.floor(at.y - r)); j < Math.min(grid.h, at.y + r); j++) for (let i = Math.max(0, Math.floor(at.x - r)); i < Math.min(grid.w, at.x + r); i++) {
+        const t = grid.tiles[j * grid.w + i], dx = i + 0.5 - at.x, dy = j + 0.5 - at.y, d = Math.hypot(dx, dy);
+        if (d >= r || !(t.water || t.ground === 'bridge')) continue;
+        const k = (1 - d / r) ** 2;
+        (far = Math.min(far, d)), count++, (x += dx * k), (y += dy * k);
+      }
+      const way = Math.hypot(x, y) || 1;
+      if (count) near({ x: at.x + (x / way) * far, y: at.y + (y / way) * far, loop: 'river', reach: r, loud: 100 }, Math.min(1, count / WATER.enough));
       const dry = 1 - Math.min(1, air.rain * 1.5), alive = air.snowy ? 0 : dry;
       out.wind.loud = BREATH[air.wind] * (air.gust === undefined ? 1 : 0.6 + 0.6 * air.gust);
       out.rain.loud = air.snowy ? 0 : air.rain ** 0.6; // snow falls without a sound
       out.birds.loud = alive * Math.max(0, 1 - air.night * 1.6);
       out.crickets.loud = alive * Math.max(0, air.night * 1.6 - 0.6);
-      if (air.indoors) for (const l of ['wind', 'rain', 'birds', 'crickets'] as const) out[l].loud *= THROUGH_WALLS;
+      if (air.indoors) for (const l of ['wind', 'rain', 'birds', 'crickets'] as const) (out[l].loud *= THROUGH_WALLS), (out[l].clear = 0);
     }
     this.placed.forEach((s) => near(s));
     return out;
