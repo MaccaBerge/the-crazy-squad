@@ -2,6 +2,7 @@
 // on all that stands on it. Lamps reach both. Sparks, smoke and signs keep their own colours.
 // The very last step finds the nearest of the Squad 64 colours for every pixel, without a dither.
 
+import { RUNS } from './flow';
 import { MAX_HEIGHT, STEP } from '../iso';
 import { CELLS } from './lampMap';
 import { LOOK, MARK, SHADE } from './ledges';
@@ -259,9 +260,12 @@ vec3 bedAt(vec2 at, float depth) {
 }
 /** A stone of the bed. x: how bright, 0 between them. y: which one. w: px of the world. */
 vec2 stoneAt(vec2 w) { return texture2D(uNoise, w / 256.0).gb; }
-/** The two halves of uFlow at a spot in tiles. What a water is like has no in-between: two waters only meet where one falls. */
+/** The two halves of uFlow at a spot in tiles. How fast it runs has no in-between, or what is drawn on it would tear as time goes. The rest changes little by little where a river meets a lake. */
 vec4 flowAt(vec2 tile) { return texture2D(uFlow, vec2(tile.x, clamp(tile.y, 0.5, uGrid.y - 0.5)) / uGrid * vec2(1.0, 0.5)); }
-vec4 waterAt(vec2 tile) { return texture2D(uFlow, (clamp(floor(tile), vec2(0.0), uGrid - 1.0) + vec2(0.5, 0.5 + uGrid.y)) / uGrid * vec2(1.0, 0.5)); }
+vec4 waterAt(vec2 tile) {
+  tile = clamp(tile, vec2(0.5), uGrid - 0.5);
+  return vec4(texture2D(uFlow, (floor(tile) + vec2(0.5, 0.5 + uGrid.y)) / uGrid * vec2(1.0, 0.5)).r, texture2D(uFlow, (tile + vec2(0.0, uGrid.y)) / uGrid * vec2(1.0, 0.5)).gba);
+}
 /** Water that runs one of sixteen ways, pace as fast as a lively river. x: white lines and sparks that ride on it. y: broad, soft bands of light and dark. z: white water, where it is steep or high. */
 vec3 runs(vec2 at, vec2 w, float way, float bend, float pace, float high) {
   vec2 d = vec2(cos(way * 0.3926991), sin(way * 0.3926991)), s = vec2(d.x - d.y, (d.x + d.y) * 0.5);
@@ -465,7 +469,8 @@ void main() {
       // The bed below it: round stones, lit by the sun that the surface gathers. The water swallows red first and blue last.
       vec2 world = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
       vec4 flow = uRuns > 0.5 ? flowAt(world / 16.0) : vec4(0.0);
-      float run = flow.b, high = clamp(uRiver.y * (1.15 - 0.4 * like.g) + 1.6 * (pace - 0.95), 0.0, 1.2); // a small stream swells more than a broad river, and a steep one is always white
+      float run = min(1.0, flow.b * ${(1 / RUNS).toFixed(4)}), tight = max(0.0, flow.b - ${RUNS}) * ${(1 / (1 - RUNS)).toFixed(1)}; // how much of a river it is, and how much a narrow place squeezes it
+      float high = clamp(uRiver.y * (1.15 - 0.4 * like.g) + 1.6 * (pace - 0.95) + 0.7 * tight, 0.0, 1.2); // a small stream swells more than a broad river, and a steep or narrow one is always white
       vec3 through = mix(0.5, 0.78, run) * exp(-down * (1.0 + 1.8 * uRiver.y * run) / mix(vec3(7.0, 14.0, 18.0) * (0.7 + 0.6 * like.a), vec3(14.0, 44.0, 56.0), run));
       if (through.b > 0.03) {
         vec2 stone = stoneAt(world + tilt * 0.4);

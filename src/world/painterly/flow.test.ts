@@ -1,13 +1,13 @@
 import { expect, it } from 'vitest';
 import { finish } from '../../slices';
 import type { IsoGrid } from '../iso';
-import { flowOf } from './flow';
+import { flowOf, RUNS } from './flow';
 
 /** ~ water, a digit is water that high up, . is grass. */
 function flow(...rows: string[]) {
   const w = rows[0].length, tiles = rows.flatMap((r) => [...r].map((c) => ({ h: c > '0' && c <= '9' ? +c : 0, ground: 'grass', water: c !== '.' })));
   const f = finish(flowOf({ w, h: rows.length, tiles } as unknown as IsoGrid));
-  return f && ((x: number, y: number) => { const k = 4 * (y * w + x); return [Math.round((f[k] - 128) / 127), Math.round((f[k + 1] - 128) / 127), f[k + 2] / 255]; });
+  return f && ((x: number, y: number) => { const k = 4 * (y * w + x); return [Math.round((f[k] - 128) / 127), Math.round((f[k + 1] - 128) / 127), Math.round((100 * f[k + 2]) / 255 / RUNS) / 100]; });
 }
 const NONE = '............';
 
