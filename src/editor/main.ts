@@ -42,7 +42,7 @@ import { bareSteps, enough, IDEAS, ideaSteps, landAct, landCells, landFor, landH
 import { LimitTool } from './limitTool';
 import type { Trail } from '../world/trails';
 import { trailSteps } from './trail';
-import { DEFAULT_MOUNTAIN, hillside, Mountain, mountainAct } from './mountain';
+import { DEFAULT_MOUNTAIN, Mountain, mountainAct } from './mountain';
 import { topsAt } from '../world/soft';
 import { cantClimb, climbAct, DEFAULT_CLIMB, layClimb, lookRound, wayAlong, type ClimbWay, type Standing } from './climb';
 import { drawn as trailDrawn, letTrailGo, startTrail, strokeBack, trailAct, trailDab, trailHint, trailOn, trailPress } from './trailTool';
@@ -146,7 +146,7 @@ function run(art: Art) {
   const { ids } = saved.tidy, folders = new FolderShelf(saved.tidy.folders), idOf = (i: number) => tags[i]?.id ?? ids[i], tidy = () => ({ ids: levels.map((_, i) => idOf(i)), folders: folders.kept });
   let open = saved.open, skipped = store.skipped.length ? `${store.skipped.map((n) => `“${n}”`).join(', ')} could not be opened. Nothing is lost: a backup is in the level menu, under “Could not be opened”.` : ''; // until it is read
   const doc = new LevelDoc(levels[open], edited, refused);
-  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, brush: newBrush(1), eraser: startEraser(), pull: true, climb: { ...DEFAULT_CLIMB }, hill: { ...DEFAULT_MOUNTAIN }, soft: true, shape: 'natural', thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), trail: startTrail(), soak: true };
+  const o: Options = { mode: 'ground', settings: 'sky', ground: 'path', piece: 0, auto: true, brush: newBrush(1), eraser: startEraser(), pull: true, climb: { ...DEFAULT_CLIMB }, hill: { ...DEFAULT_MOUNTAIN }, shape: 'natural', thing: 'spruce', chip: 'All', query: '', lately: readLately(), armed: false, floor: true, snow: 2, copying: { ground: true }, stamps: saved.stamps, group: new Set(), plants: startPlants(), nature: startNature(), land: startLand(Math.floor(Math.random() * 1e6)), trail: startTrail(), soak: true };
   let grid = false, dusk = false, picked: Thing | undefined, playing: HTMLIFrameElement | undefined;
   const panel = new Panel($('side'), art, act), edges = (): Edges => (o.auto || doc.whole.look === 'painterly' ? 'auto' : o.piece);
   let planting: Planting | undefined; // what was planted last, while it follows the settings
@@ -1708,9 +1708,8 @@ function run(art: Art) {
     if (cells.length === was) return;
     lookRound(doc.level, cells.slice(Math.max(0, was - 1)), o.climb, among, drag.stands), drag.way = wayAlong(doc.level, cells, o.climb, drag.stands), drag.no = cantClimb(doc.level, drag.way, drag.stands), drag.on = new Set(drag.way?.tiles.keys());
   }
-  /** Pulled or levelled land: a hillside goes down from it, or a cliff. Gives back where the land changed. */
+  /** Pulled or levelled land is level. Gives back where the land changed. */
   function toHeight(cells: Cell[], height: (i: number) => number): Part {
-    if (painterly() && o.soft) return hillside(doc.level, cells, height, among);
     setHeights(doc.level, cells, height, edges(), among(cells));
     for (const c of cells) delete tileAt(doc.level.grid, c.x, c.y)!.soft;
     return landAt(cells);
@@ -1988,7 +1987,6 @@ function run(art: Art) {
     if (trailing() && what.startsWith('trail-')) { trailAct(doc, o.trail, what, v, grown?.made); if (held) return freshTrail(); return refresh(); }
     if (o.mode === 'height' && what === 'settled' && ridge?.open) return hillAgain(false), refresh();
     if (mountainAct(o.hill, what, v)) { hillAgain(held); return held ? redraw() : refresh(); }
-    if (what === 'soft') o.soft = v === 'true';
     if (what === 'soak') o.soak = !o.soak;
     if (what === 'air-goto') { const t = doc.level.things[+v]; if (t) return look(t), (picked = t), refresh(); }
     if (nature() && (what === 'nat-open' || what === 'nat-all')) finishWork(); // another area, or all of them

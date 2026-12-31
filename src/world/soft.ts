@@ -69,24 +69,3 @@ export function groundAt(g: IsoGrid, x: number, y: number, fx: number, fy: numbe
   const tops = t.soft && topsAt(g, x, y);
   return tops ? between(tops, fx, fy) : t.h + climbed(t, fx, fy);
 }
-
-const EIGHT = [[1, 0], [0, 1], [1, 1], [-1, 1], [-1, 0], [0, -1], [-1, -1], [1, -1]] as const;
-/** The tiles of these (numbers, or all) that lie a step above or below the land beside them, and would be a hillside if they were soft. Beside stairs it stays level, so they lead where they did. `any`: one is enough. */
-export function unrounded(g: IsoGrid, stays: (k: number) => boolean = () => false, any = false): number[] {
-  const { w, h, tiles } = g, out: number[] = [], plain = (t: IsoTile) => !t.water && !t.ramp && !t.gate && !t.keep && t.ground !== 'bridge' && !isHole(t);
-  for (let y = 0, k = 0; y < h; y++) for (let x = 0; x < w; x++, k++) {
-    const t = tiles[k];
-    if (t.soft || !plain(t)) continue;
-    let found = false;
-    for (const [i, j] of EIGHT) {
-      if (x + i < 0 || y + j < 0 || x + i >= w || y + j >= h) continue;
-      const n = tiles[k + j * w + i];
-      if (n.ramp) { found = false; break; }
-      found ||= (n.h - t.h === 1 || t.h - n.h === 1) && plain(n);
-    }
-    if (!found || stays(k)) continue;
-    out.push(k);
-    if (any) return out;
-  }
-  return out;
-}

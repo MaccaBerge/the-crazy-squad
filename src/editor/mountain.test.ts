@@ -1,9 +1,9 @@
 import { expect, test } from 'vitest';
-import { MAX_HEIGHT, passable } from '../world/iso';
+import { MAX_HEIGHT, passable, tileAt } from '../world/iso';
 import { footprint, newPainterly, writeLevel, type Level } from '../world/levelFile';
 import { DEFAULT_CLIMB, layClimb, lookRound, wayAlong } from './climb';
 import { LevelDoc } from './document';
-import { DEFAULT_MOUNTAIN, hillside, Mountain, raise } from './mountain';
+import { DEFAULT_MOUNTAIN, ledgesOf, Mountain, raise } from './mountain';
 
 const near = (l: Level) => () => l.things, text = (l: Level) => JSON.stringify(writeLevel(l)), N = 48;
 const LINE = Array.from({ length: 12 }, (_, i) => ({ x: 18 + i, y: 22 })), look = { ...DEFAULT_MOUNTAIN, seed: 5 };
@@ -20,15 +20,14 @@ test('drawn bit by bit it is the same as at once, and the same number gives the 
   expect(text(c)).not.toBe(text(a));
 });
 
-test('it is about as high as it was set, ends in the level land, and can be climbed on foot', () => {
-  for (let seed = 1; seed <= 12; seed++) {
-    const l = flat(), { grid: g } = l;
-    raise(l, LINE, { ...look, seed, grows: false }, near(l));
-    expect(Math.abs(top(l) - look.high), `${seed}`).toBeLessThanOrEqual(3);
-    for (let i = 0; i < N; i++) for (const k of [i, i * N, i * N + N - 1, (N - 1) * N + i]) expect(g.tiles[k].h).toBe(0);
-    const seen = new Set([44 * N + 3]);
-    for (const k of seen) { const x = k % N, y = (k - x) / N; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + i >= 0 && x + i < N && y + j >= 0 && y + j < N && passable(g, x, y, x + i, y + j)) seen.add((y + j) * N + x + i); }
-    expect(Math.max(...[...seen].map((k) => g.tiles[k].h)), `${seed}`).toBeGreaterThanOrEqual(look.high / 2);
+test('it is as high as it was set, ends in the level land, and every cliff that is seen has drawn pieces', () => {
+  for (let seed = 1; seed <= 20; seed++) for (const [high, wide, cliffs] of [[10, 16, 60], [14, 18, 100], [5, 14, 0]]) {
+    const l = flat(), { grid: g } = l, name = `${seed} ${high}`;
+    raise(l, LINE, { ...look, high, wide, cliffs, seed, grows: false }, near(l));
+    expect(ledgesOf({ ...look, high, wide, cliffs, seed }).reduce((a, b) => a + b), name).toBe(high);
+    expect(top(l), name).toBe(high);
+    expect(g.tiles[44 * N + 3].h).toBe(0);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) for (const n of [tileAt(g, x + 1, y), tileAt(g, x, y + 1)]) if (n) expect(tileAt(g, x, y)!.h - n.h, `${name} at ${x}, ${y}`).toBeLessThanOrEqual(4);
   }
 });
 
@@ -56,13 +55,6 @@ test('the last one can be made again in another way, and one undo takes it all b
   expect(top(doc.whole)).toBeGreaterThan(low);
   doc.undo();
   expect([text(doc.whole), doc.canUndo, doc.again()]).toEqual([was, false, false]);
-});
-
-test('land that is pulled up runs out as a hillside that can be walked up', () => {
-  const l = flat(), { grid: g } = l, cells = [{ x: 20, y: 20 }, { x: 21, y: 20 }];
-  hillside(l, cells, () => 4, near(l));
-  expect([g.tiles[20 * N + 20].h, g.tiles[20 * N + 40].h]).toEqual([4, 0]);
-  for (let x = 1; x < N; x++) expect(passable(g, x - 1, 20, x, 20), `${x}`).toBe(true);
 });
 
 test('a path that climbs goes up it, and all of the path can be walked', () => {
