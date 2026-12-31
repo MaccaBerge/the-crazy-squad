@@ -231,7 +231,7 @@ export class ArtDialog {
     return use(all.length > 1 && (all.every(({ c }) => (c.of ?? c.id) === (all[0].c.of ?? all[0].c.id)) ? go('Split them into assets of their own', 'split') : go(`Make them looks of “${this.first(all).name}”`, 'join')), all.length > 0 && (this.tab === 'new' ? go('Leave them out', 'dropall', '', { danger: true }) : go(all.every(({ c }) => c.retired) ? 'Offer them again' : 'Put them away', 'awayall', '', { danger: true })));
   }
   /** By name, with the looks of a thing right after it. */
-  private grouped(all: Card[]) { const head = (c: Card) => (c.of && this.lib.cardOf(c.of)) || c; return [...all].sort((a, b) => head(a).name.localeCompare(head(b).name) || +!!a.of - +!!b.of || a.name.localeCompare(b.name)); }
+  private grouped(all: Card[]) { const head = (c: Card) => { const of = c.of ?? c.back; return (of && this.lib.cardOf(of)) || c; }; return [...all].sort((a, b) => head(a).name.localeCompare(head(b).name) || +!!(a.of ?? a.back) - +!!(b.of ?? b.back) || a.name.localeCompare(b.name)); }
   private tileOf(key?: string) { return [...this.part('.artlist').querySelectorAll<HTMLElement>('.pic')].find((b) => b.dataset.v === key); }
   private get choice(): Choice { return { chosen: this.chosen, at: this.at ?? this.picked?.key, from: this.from, ticking: this.ticking }; }
   private choose({ chosen, at, from }: Choice) {
@@ -732,7 +732,7 @@ export class ArtDialog {
       if (what === 'light') { const l = lightsIn(this.now ?? {})[this.pick], k = v as 'steady' | 'always'; if (l) await this.setLight({ [k]: !l[k] }); }
       if (what === 'shade' && this.card) await this.change({ shadow: casts(toFlora(this.card)) ? { size: 0, turn: 0 } : { size: 100, turn: 0 } });
       if (what === 'listen') { const loop = this.now?.sound?.loop; if (this.hears || !loop) this.hush(); else (this.hears = loop), this.on.listen(loop); }
-      if (what === 'alone') await this.change({ of: undefined });
+      if (what === 'alone') await this.change({ of: undefined, back: undefined });
       if (what === 'join' || what === 'split') await this.join(what === 'join');
       if (what === 'grows' && this.card) await this.change({ grows: this.card.grows ? undefined : usualGrowth() });
       if (what === 'ground-on' && this.card?.grows) { const { grows } = this.card, on = grows.on.includes(v as Material) ? grows.on.filter((m) => m !== v) : [...grows.on, v as Material]; await this.change({ grows: on.length ? { ...grows, on } : undefined }); }
@@ -890,7 +890,7 @@ export class ArtDialog {
     if (!on) return this.all(() => ({ of: undefined }));
     const mine = this.tab === 'new' ? this.lib.inbox.filter((n) => all.some(({ c }) => c.id === n.draft.of)).map((n) => n.key) : this.lib.shelf.filter((c) => all.some((a) => a.c.id === c.of)).map((c) => c.id);
     for (const k of mine) this.chosen!.add(k);
-    await this.all((c) => ({ of: c.id === head ? undefined : head }));
+    await this.all((c) => ({ of: c.id === head ? undefined : head, back: undefined }));
   }
   private letGo() { (this.chosen = undefined), (this.ticking = false), (this.from = undefined), (this.bulk = {}); }
   /** The same done to all that are chosen. */
