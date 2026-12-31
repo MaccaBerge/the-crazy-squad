@@ -10,7 +10,7 @@ import { GAP, PER_TILE, waterLine } from './puddles';
 import { CELLS, LampMap } from './lampMap';
 import { NONE, type Cover } from './cover';
 import { EVEN, TRACK, type Tracks } from './tracks';
-import { SQUARE, squaresIn, type Box, type Land } from './land';
+import { SQUARE, squaresIn, WET, type Box, type Land } from './land';
 import type { Air } from './sky';
 import { rippling, waterWay } from './river';
 import { FLAT, LIT as BRIGHT, spanOf, type LandSheet, type Slab } from './slabs';
@@ -22,7 +22,7 @@ import { Waves, wetIn, type Hit, type Wet } from './waves';
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
 export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number; /** Px round it where snow melts, at any hour. */ melts?: number } // foot in projected px
 export interface Ring { x: number; y: number; r: number; strength: number }
-export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; /** How far the rivers have risen after rain, 0 to 1. */ swell?: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number; /** The snow of the whole level. What was painted lies there without it. */ snow?: Cover }
+export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; /** How far the rivers have risen after rain, 0 to 1. */ swell?: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number; /** The snow of the whole level. What was painted lies there without it. */ snow?: Cover; /** All water is frozen that has nothing else painted on it. */ ice?: boolean }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
 export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; /** It lies between whole px, as a part of something that bends does. */ exact?: boolean; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number }; /** Px its crown reaches to each side, which keeps snow off the ground. */ crown?: number; /** Px to each side that it stops the wind, so that snow piles up behind it. */ stops?: number }
 /** `stands`: as everything does. `shines`: its windows and flames glow in the dark. `lives`: someone, who never gets so dark that one loses sight of them. */
@@ -110,6 +110,7 @@ export class Stage {
   private highs = false; // it is of this level
   /** Snow was painted somewhere in this level, or a spot that stays bare. */
   painted = false;
+  private frosty = false; // and ice, thin or firm
   private snows = false; // any snow at all, this frame
   private coat?: { of: WebGLTexture; tex: WebGLTexture }; // where it settles on what has its picture in that sheet
   /** What was trodden in the snow, in a level that is being played. */
@@ -210,13 +211,14 @@ export class Stage {
     const other = land.grid.w !== this.level?.grid.w || land.grid.h !== this.level.grid.h;
     if (other) this.seen.clear();
     this.level = land;
-    if (other || !same) (this.highs = this.painted = false); // brought by `look`: the game sets the land where WebGL is still Phaser's
+    if (other || !same) (this.highs = this.painted = this.frosty = false); // brought by `look`: the game sets the land where WebGL is still Phaser's
   }
 
   /** Brings the heights of these tiles, and the snow that was painted on them, to the graphics card. `all`: the level may be another. */
   private heights(b: Box, all = false) {
     const { gl } = this, w = b.x1 - b.x0, h = b.y1 - b.y0, data = this.level!.heights(b);
-    for (let i = 1; !this.painted && i < data.length; i += 2) if (data[i]) this.painted = true;
+    for (let i = 1; !this.painted && i < data.length; i += 2) if (data[i] % WET && data[i] < WET) this.painted = true;
+    for (let i = 1; !this.frosty && i < data.length; i += 2) if (data[i] > WET) this.frosty = true;
     this.highTex ??= this.texture(null, 1, 1);
     gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, this.highTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
@@ -224,6 +226,9 @@ export class Stage {
     else gl.texSubImage2D(gl.TEXTURE_2D, 0, b.x0, b.y0, w, h, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, data);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   }
+
+  /** The ice of these tiles is another than it was, while the level is played. */
+  thaw(tiles: readonly { x: number; y: number }[]) { for (const { x, y } of tiles) this.heights({ x0: x, y0: y, x1: x + 1, y1: y + 1 }); }
 
   /** The corners of these slabs, as the shader reads them. */
   private corners(slabs: readonly Slab[]): Float32Array {
@@ -532,7 +537,7 @@ export class Stage {
     gl.uniform1i(p.to('uCoat'), COAT), gl.uniform1i(p.to('uCrowns'), CROWNS), gl.uniform1f(p.to('uWorn'), 0);
     gl.uniform1i(p.to('uTrod'), TROD), gl.uniform1f(p.to('uWalked'), this.trodTex ? 1 : 0);
     gl.uniform4f(p.to('uSnow'), snow?.much ?? NONE, snow?.higher ?? 0, snow?.line ?? 0, this.painted ? 2 : this.snows ? 1 : 0);
-    gl.uniform1f(p.to('uDrift'), snow?.drift ?? 0);
+    gl.uniform1f(p.to('uDrift'), snow?.drift ?? 0), gl.uniform1f(p.to('uIce'), m.ice ? 2 : this.frosty ? 1 : 0);
     if (crowns) gl.uniform4f(p.to('uCrownsAt'), c.x, c.y, 0.5 / crowns.w, 0.5 / crowns.h);
     const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
     gl.uniform2f(p.to('uLevel'), POOLS * GAP, POOLS * GAP);

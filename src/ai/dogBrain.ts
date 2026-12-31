@@ -37,9 +37,9 @@ export type Brain = { state: DogState; t: number; sure: number }; // t = seconds
 /**
  * What the dog knows this step. `dist`: distance to the target, or null when there is none. `visible`: no wall between
  * them, and it looks that way. `told`: a packmate that can see the target warned it (blueprint §2). `arrived`: it reached
- * the last seen spot. `hears`: something loud is near.
+ * the last seen spot. `hears`: something loud is near. `trail`: it walks along footprints in the snow.
  */
-export type Sense = { dist: number | null; visible: boolean; told: boolean; arrived: boolean; canBite?: boolean; hears?: boolean };
+export type Sense = { dist: number | null; visible: boolean; told: boolean; arrived: boolean; canBite?: boolean; hears?: boolean; trail?: boolean };
 
 export const newBrain = (): Brain => ({ state: 'idle', t: 0, sure: 0 });
 
@@ -69,6 +69,8 @@ export function think(b: Brain, def: BrainDef, sense: Sense, dt: number): DogSta
   const sees = sense.visible && sense.dist !== null && sense.dist <= def.sight;
   if (def.wary) b.sure = surer(b.sure, def, sense.dist, sees, dt);
   if (b.state === 'suspect' && (sees || sense.hears)) b.t = Math.min(b.t, STARE); // it keeps looking as long as there is something
+  if (sense.trail && b.state === 'suspect') b.t = Math.min(b.t, STARE + 0.05); // and follows a trail as long as there is one
+  if (sense.trail && b.state === 'search') b.t = 0;
   const next = decide(b, def, sense);
   if (next === b.state) return;
   b.state = next;
@@ -76,10 +78,10 @@ export function think(b: Brain, def: BrainDef, sense: Sense, dt: number): DogSta
   return next;
 }
 
-function decide({ state, t, sure }: Brain, def: BrainDef, { dist, visible, told, arrived, canBite = true, hears = false }: Sense): DogState {
+function decide({ state, t, sure }: Brain, def: BrainDef, { dist, visible, told, arrived, canBite = true, hears = false, trail = false }: Sense): DogState {
   const sees = (visible && dist !== null && dist <= def.sight) || told;
   const tracking = (visible && dist !== null && dist <= def.lose) || told;
-  const noticed = told || (sees && (!def.wary || sure >= 1)) ? 'alert' : sees || hears ? 'suspect' : undefined;
+  const noticed = told || (sees && (!def.wary || sure >= 1)) ? 'alert' : sees || hears || trail ? 'suspect' : undefined;
   switch (state) {
     case 'idle':
       return noticed ?? 'idle';

@@ -234,7 +234,7 @@ export function* surveySteps(from: Level): Slices<Way> {
   const reach = (x: number, y: number, home?: Thing): Reach => {
     const r = home && homes.find((h) => h.home === home), i = x + (r?.dx ?? 0), j = y + (r?.dy ?? 0), t = tileAt(grid, i, j);
     if (!t || (home && !r)) return 'closed';
-    return seen.has(j * w + i) ? 'here' : t.water || t.gate || isHole(t) || solid.on.has(j * w + i) ? 'closed' : 'ends';
+    return seen.has(j * w + i) ? 'here' : (t.water && !t.ice) || t.gate || isHole(t) || solid.on.has(j * w + i) ? 'closed' : 'ends';
   };
   const way: Way = { findings: [], route: [], stops: [], reach, behindTrees: () => false, solid: from.things.filter(standsInTheWay), frozen: from.things.filter((t) => t.kind === 'crossing' && !tileAt(grid, t.x, t.y)?.water) };
   if (!start) return (way.findings = [{ text: 'The squad has no start point.', stops: [] }]), way;
@@ -247,12 +247,12 @@ export function* surveySteps(from: Level): Slices<Way> {
     if (!b || (b.off && roomAt(rooms, x + dx, y + dy) < 0)) return;
     if (b.off) return ['floor', 1];
     if (b.gate) return [on?.kind === 'cabin' ? 'cabin' : on && isSolid(on.kind) ? 'furniture' : 'gate', 1];
-    if (b.water) return [on ? 'ice' : 'water', 1];
+    if (b.water && !b.ice) return [on ? 'ice' : 'water', 1];
     if (isHole(b)) return ['hole', 1];
     const s = meets(solid, w, x, y, dx, dy);
     if (s) return [whyOf(s), 1];
     const side: Rise = dx > 0 ? 'E' : dx < 0 ? 'W' : dy > 0 ? 'S' : 'N', back: Rise = dx > 0 ? 'W' : dx < 0 ? 'E' : dy > 0 ? 'N' : 'S';
-    const from = a.water || a.gate || isHole(a) ? a.h : edgeHeight(a, side), to = edgeHeight(b, back); // out of what is already in the way
+    const from = (a.water && !a.ice) || a.gate || isHole(a) ? a.h : edgeHeight(a, side), to = edgeHeight(b, back); // out of what is already in the way
     if (from === to && from !== undefined) return ['water', 0]; // nothing more
     return a.ramp || b.ramp ? ['stairs', 1] : ['cliff', Math.abs(a.h - b.h)];
   };

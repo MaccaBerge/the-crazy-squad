@@ -8,10 +8,14 @@ import { NONE, snowAt, type Cover } from './cover';
 import { noise } from './puddles';
 
 export const TRACK = 512; // px along a side of a square
+/** How much of their speed deep snow takes from everyone. */
+export const WADE = 0.42;
 export const EVEN = 128; // nobody was here. Less: that much more snow than there was. More: pressed down
 const FIRM = 78, FURROW = 52, LAID = 120; // how far a foot and a body in deep snow press it, and how much Jonas lays
 const STRIDE = 5, FAR = 30; // world px between two prints, and what nobody walks in one go
 const FILLS = 70; // s of hard snowfall that a footprint lasts
+const PATH = 45; // pressed down this far, it is as good as a path
+const NOSE = 24, AHEAD = 5, LONG = 300; // px from which a dog smells a footprint, how many prints on it heads for, and how many are kept
 const EVERY = 0.12; // s between two squares that snow falls into, so no frame has more than one
 
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -45,15 +49,30 @@ export class Tracks {
     }
   }
 
+  /** How hard it is to walk here, 0 to 1: deep snow that nobody has trodden. */
+  heavy(p: Vec): number {
+    const pressed = Math.max(0, this.px(p) - EVEN), deep = pressed < PATH ? this.deep(p) : 0;
+    return Math.max(0, Math.min(1, (deep - 0.7) / 0.5)) * (1 - pressed / PATH);
+  }
+  /** The way a dog's nose leads from here along the squad's own footprints, to where they are freshest. Undefined: none that aren't filled with new snow. */
+  scent(p: Vec): Vec | undefined {
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      const q = this.trail[i];
+      if (Math.abs(q.x - p.x) < NOSE && Math.abs(q.y - p.y) < NOSE && this.px(q) > EVEN + 12) return this.trail[Math.min(this.trail.length - 1, i + AHEAD)];
+    }
+  }
+  private px(p: Vec): number { const x = Math.floor(p.x), y = Math.floor(p.y); return this.square(Math.floor(x / TRACK), Math.floor(y / TRACK))?.px[(y % TRACK) * TRACK + (x % TRACK)] ?? EVEN; }
+  private readonly trail: Vec[] = []; // the squad's footprints, the last ones last
+
   /** How deep snow lies here, with what was laid and trodden. 0 or less: none. */
   deep(p: Vec): number {
-    const x = Math.floor(p.x), y = Math.floor(p.y), s = this.square(Math.floor(x / TRACK), Math.floor(y / TRACK)), n = s?.px[(y % TRACK) * TRACK + (x % TRACK)] ?? EVEN;
+    const n = this.px(p);
     return snowAt(this.grid, this.cover(), p) + (n < EVEN ? ((EVEN - n) / EVEN) * 1.4 : 0);
   }
   lies(p: Vec) { return this.deep(p) > 0; }
 
-  /** Someone walks here: a footprint each step, and a furrow where the snow is deep. `size`: of the foot, 1 for a person. */
-  walk(who: object, p: Vec, size = 1) {
+  /** Someone walks here: a footprint each step, and a furrow where the snow is deep. `size`: of the foot, 1 for a person. `ours`: of the squad, so dogs can follow it. */
+  walk(who: object, p: Vec, size = 1, ours = false) {
     const was = this.last.get(who);
     if (!was) return void this.last.set(who, { ...p, left: false });
     const dx = p.x - was.x, dy = p.y - was.y, far = Math.hypot(dx, dy);
@@ -65,7 +84,9 @@ export class Tracks {
     const press = (r: number, by: number, x: number, y: number) => this.spot(x, y, r, (now, d) => Math.max(now, EVEN + by * Math.min(1, 1.6 * (1.1 - d))));
     if (deep > 0.9) press(5 * size, FURROW, p.x, p.y);
     const side = ((was.left ? 1 : -1) * 1.7 * size) / far;
-    press(1.9 * size, deep > 0.9 ? FIRM + 36 : FIRM, p.x - dy * side, p.y + dx * side);
+    const foot = { x: p.x - dy * side, y: p.y + dx * side };
+    press(1.9 * size, deep > 0.9 ? FIRM + 36 : FIRM, foot.x, foot.y);
+    if (ours) { this.trail.push(foot); if (this.trail.length > 2 * LONG) this.trail.splice(0, LONG); }
   }
 
   /** Jonas' deep freeze bursts here: fresh snow lies round it, and fills what was trodden. */

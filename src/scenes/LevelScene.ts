@@ -15,7 +15,9 @@ import { isPainterly, useLook } from '../world/look';
 import { denseView } from '../view';
 import { isoTestLevel, type IsoLevel } from '../world/isoTestLevel';
 import { Limits, steer, type Limit } from '../world/limits';
-import { alignCrossing, fitsFeet, glideFeet, moveFeet, screenToWorldDir, stairPace, surfaceZ, worldToScreenDir } from '../world/iso';
+import { alignCrossing, fitsFeet, glideFeet, moveFeet, screenToWorldDir, stairPace, surfaceZ, tileAt, worldToScreenDir } from '../world/iso';
+import { openWater, ThinIce } from '../world/ice';
+import { type Tracks, WADE } from '../world/painterly/tracks';
 import * as Phaser from 'phaser';
 import { type Dir, sheetDir, snapDir } from '../art/facing';
 import { characterTexture, FRAME, makePlaceholderTextures } from '../art/placeholders';
@@ -99,6 +101,7 @@ const SABER = { glow: 0x2a63ff, edge: 0x6fa8ff, core: 0xf2f7ff }; // Marcus' bla
 const ZAP = 140; // ms a drone zap stays on screen
 const SPARK = 140; // ms a hit spark lasts
 const DEFLECT_ANIM = 0.25; // s the deflect animation plays
+const COLD = 15; // what falling through the ice takes from their health
 const BURST = 350; // ms a freeze burst's ring takes to grow and fade
 const TRUNK_PAD = 3; // px shots treat a tree trunk as wider than its body, to bounce off the trunk you see
 const GUARD_UP = 0.12; // s the guard animation takes to raise the blade, then it holds the last frame
@@ -277,6 +280,10 @@ export class LevelScene extends Phaser.Scene {
   private queue: number[] = []; // scenes about to play, by id
   private speech?: SpeechBox;
   private limits?: Limits; // no-go areas
+  private ice?: ThinIce; // a level of the Painterly Twilight
+  private cracks = new Map<number, Phaser.GameObjects.Graphics>(); // on thin ice, by tile
+  private firm?: Vec; // where the squad last stood on something that carries them
+  private wading = 0; // how deep they are in snow that nobody has trodden, 0 to 1
   private halted = false; // standing before one that they were sent into
   private warned?: { by: Limit; box: SpeechBox; left: number }; // what is said at the edge of one, and for how many ms more
   private title?: () => void; // takes the cutscene title off the screen
@@ -354,6 +361,9 @@ export class LevelScene extends Phaser.Scene {
     this.flightLayers = [];
     this.droneLayers = [];
     this.bursts = [];
+    this.cracks.clear();
+    this.firm = undefined;
+    this.wading = 0;
     this.reload.clear();
     this.guardT = undefined;
     this.guard = new Guard();
@@ -607,6 +617,7 @@ export class LevelScene extends Phaser.Scene {
     onStage(this.active, spawn.x, spawn.y);
     this.active.setVisible(false);
     this.iso.setCharacter(characterTexture(this.party.active));
+    this.ice = level.grid.soil && new ThinIce(level.grid);
     const nav = this.isoNav = new IsoNavigation(level.grid, this.iso.trunks);
     for (const { kind, tx, ty, ...plan } of level.dogs) {
       const { sees, walk, round } = plan, senses = sensesOf(plan), breed = sees ? withSight(BREEDS[kind], sees * TILE) : BREEDS[kind];
@@ -916,6 +927,7 @@ export class LevelScene extends Phaser.Scene {
     const trackers = pack.filter((d) => d.calls);
     const told = (d: DogAI) => trackers.some((o) => o !== d && Phaser.Math.Distance.BetweenPoints(o.feet, d.feet) <= tuning.warnRange);
     const loud = this.sprinting || !!this.swing || !!this.minigun; // walking is quiet
+    const deep = this.deepSnow, nose = deep && ((p: Vec) => deep.scent(p));
     if (this.runner) for (const d of this.brains) d.sprite.body.setVelocity(0); // dogs hold still: no sight, no bites
     else {
       pack.forEach((d, i) => {
@@ -923,7 +935,7 @@ export class LevelScene extends Phaser.Scene {
         const near = nav ? feet.filter((p, j) => i === j ||
           (Math.hypot(p.x - feet[i].x, p.y - feet[i].y) < tuning.packSpace && nav.melee(feet[i], p))) : feet;
         const crowd = separation(near, near.indexOf(feet[i]), tuning.packSpace);
-        d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd, slot: open(slots.get(d)), told: told(d), turn: !nav || d === turn, loud });
+        d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd, slot: open(slots.get(d)), told: told(d), turn: !nav || d === turn, loud, wade: deep?.heavy(feet[i]), nose });
         if (d === turn && d.state === 'windup') this.biteGap = 0.25;
       });
       for (const d of this.brains) if (d.out) d.step(dt, s, tuning, () => {}); // knocked out: only its timers run
@@ -947,6 +959,41 @@ export class LevelScene extends Phaser.Scene {
     for (const id of beaten) this.startScenes('beaten', id);
   }
 
+  /** The snow of a Painterly Twilight level, which has a depth. */
+  private get deepSnow(): Tracks | undefined { return this.iso instanceof PainterlyView ? this.iso.snow : undefined; }
+
+  /** Thin ice cracks under whoever lingers on it, and breaks. Then the squad climbs out where they came from, cold and hurt, and a dog is out of the fight. */
+  private onIce(dt: number) {
+    const { ice, iso } = this;
+    if (!ice || !(iso instanceof PainterlyView) || this.runner) return;
+    const at = this.playerFeet, live = this.brains.filter((d) => !d.out);
+    // A dog that isn't after anyone steps carefully, or a patrol would drown itself before the squad gets there.
+    for (const p of [at, ...live.filter((d) => HUNTING.has(d.state)).map((d) => d.feet)]) {
+      const crack = ice.bear(p, dt);
+      if (!crack) continue;
+      const { tx, ty, how } = crack, k = ty * iso.grid.w + tx;
+      sfx(this, how === 'breaks' ? 'crumble' : 'crack', iso.projectFeet(p));
+      if (how !== 'breaks') { this.crack(k, iso.projectFeet({ x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE }), iso.floorDepth(tx, ty), how); continue; }
+      this.cracks.get(k)?.destroy(), this.cracks.delete(k);
+      iso.thaw([{ x: tx, y: ty }], true);
+      this.chip(iso.projectFeet(p), { x: 0, y: -1 }, 12, Math.PI, 70, 260);
+    }
+    for (const d of live) if (openWater(iso.grid, d.feet)) d.takeHit(Infinity, { x: 0, y: 0 });
+    if (!openWater(iso.grid, at)) { if (tileAt(iso.grid, Math.floor(at.x / TILE), Math.floor(at.y / TILE))?.ice !== 1) this.firm = at; return; }
+    if (!this.firm) return;
+    this.active.body.reset(this.firm.x, this.firm.y);
+    this.travelled.set(0, 0);
+    this.guard.drop(), (this.guardT = undefined);
+    this.hit({ x: 0, y: 0 }, COLD);
+  }
+  /** White cracks over a tile of ice, and more of them. */
+  private crack(k: number, p: Vec, depth: number, how: 1 | 2) {
+    const g = this.cracks.get(k) ?? this.add.graphics().setDepth(depth);
+    this.cracks.set(k, g);
+    for (const [x1, y1, x2, y2] of how === 1 ? [[0, 0, -7, -2], [0, 0, 4, 4], [0, 0, 5, -4]] : [[-7, -2, -11, 1], [-7, -2, -8, -4], [4, 4, 1, 7], [4, 4, 9, 2], [5, -4, 1, -6], [5, -4, 12, -1]])
+      g.lineStyle(1, 0xf0fdff).lineBetween(Math.round(p.x + x1), Math.round(p.y + y1), Math.round(p.x + x2), Math.round(p.y + y2));
+  }
+
   private movePlayer(intent: { move: Vec; attackHeld: boolean }, dt: number) {
     const s = this.active;
     if (this.hurt > 0) {
@@ -960,6 +1007,10 @@ export class LevelScene extends Phaser.Scene {
     if (this.swing) p.maxSpeed *= this.swing.def.slow ?? ATTACK_SLOW;
     if (this.guardT !== undefined) p.maxSpeed *= SHOT.guardSlow;
     if (this.minigun) p.maxSpeed *= MINIGUN.walk;
+    // Deep snow: what lies ahead counts, as their own feet press down what they stand in. Along a trail it is easy again.
+    const deep = this.deepSnow, far = Math.hypot(intent.move.x, intent.move.y) || 1, ahead = { x: this.playerFeet.x + (7 * intent.move.x) / far, y: this.playerFeet.y + (7 * intent.move.y) / far };
+    this.wading += ((deep?.heavy(ahead) ?? 0) - this.wading) * Math.min(1, dt * 8);
+    p.maxSpeed *= 1 - WADE * this.wading;
     // Exhausted (bar just ran dry): walk slower. Animation speed still compares to the normal walk, so the legs look heavy.
     p.maxSpeed *= this.party.stamina[this.party.activeIndex].speedFactor;
     // Before a no-go area they slow down and stand, looking at it, or walk on beside it. Whoever stands there needs a clear way to set off again, so they don't creep.
@@ -1561,7 +1612,7 @@ export class LevelScene extends Phaser.Scene {
         if (shot.ice) this.freeze(20); // a small pop per hit, short enough that a stream doesn't stutter
         if (d.takeHit((shot.ice ? ICE.damage : shot.damage ?? SHOT.backDamage) * this.might, { x: shot.vel.x * k, y: shot.vel.y * k })) sfx(this, 'hit');
         if (shot.scrap) return this.sparks.push({ x: impact.x, y: impact.y, at: this.time.now, big: false }), false;
-        if (shot.ice) d.chill(ICE.chill, ICE.slow);
+        if (shot.ice) d.chill(ICE.chill * (this.inDeep(d.feet) ? ICE.deepChill : 1), ICE.slow);
         if (shot.ice) this.chip(impact, this.iso ? worldToScreenDir(shot.vel) : shot.vel, 6, Math.PI / 3, 60, 150); // ice shards thrown on through the dog
         else this.sparks.push({ x: impact.x, y: impact.y, at: this.time.now, big: true });
         return false;
@@ -1620,14 +1671,19 @@ export class LevelScene extends Phaser.Scene {
     return { x: s.x + f.x * 7, y: s.y - 6 + f.y * 4 };
   }
 
+  /** In deep snow Jonas' ice does more. */
+  private inDeep(p: Vec) { return (this.deepSnow?.deep(p) ?? 0) > 0.9; }
+
   /** Jonas' deep freeze bursts: every dog round `at` freezes solid. */
   private burst(shot: Shot) {
-    const at = this.shotPoint(shot), snow = this.iso?.snow, reach = ICE.burst * (snow?.lies(shot.pos) ? ICE.snowBurst : 1);
+    const at = this.shotPoint(shot), snow = this.iso?.snow, reach = ICE.burst * (this.inDeep(shot.pos) ? ICE.deepBurst : snow?.lies(shot.pos) ? ICE.snowBurst : 1);
     if (this.iso) {
       // The burst sheds one visible shard. Only its landing disturbs the pool.
       if(shot.flight && shot.flight.z>surfaceZ(this.iso.grid,shot.pos.x,shot.pos.y)+1)
         this.iso.water?.ice(shot.pos,shot.flight.z);
       snow?.freeze(shot.pos, reach);
+      const again = this.ice?.mend(shot.pos, reach);
+      if (again?.length && this.iso instanceof PainterlyView) this.iso.thaw(again);
       for (const d of this.brains) {
         const p = d.feet, z = shot.flight!.z;
         if (!d.out && Math.hypot(p.x - shot.pos.x, p.y - shot.pos.y, chestZ(this.iso, p) - z) <= reach + BODY_PAD &&
@@ -2131,8 +2187,9 @@ export class LevelScene extends Phaser.Scene {
     if (this.iso) this.feel(delta / 1000), this.ambience?.update(this.playerFeet, { snowy: !!this.iso.snow, ...this.iso.weather.air(), wind: this.sky.rain === 'blizzard' ? 'storm' : this.sky.wind, indoors: this.iso.placeOf(this.playerFeet) >= 0 }, delta / 1000, this.mood.hush);
     const velocity = this.iso ? this.travelled : s.body.velocity;
     if (this.iso) this.iso.place({ x: s.body.center.x, y: s.body.bottom }, this.party.active.body, worldDt);
+    this.onIce(worldDt);
     if (this.iso?.snow) {
-      this.iso.snow.walk(s, this.playerFeet);
+      this.iso.snow.walk(s, this.playerFeet, 1, true);
       for (const d of this.brains) if (!d.out) this.iso.snow.walk(d, d.feet);
       this.iso.snow.update(worldDt);
     }

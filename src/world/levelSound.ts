@@ -103,7 +103,7 @@ export class Soundscape {
       let far: number = r, count = 0, x = 0, y = 0;
       for (let j = Math.max(0, Math.floor(at.y - r)); j < Math.min(grid.h, at.y + r); j++) for (let i = Math.max(0, Math.floor(at.x - r)); i < Math.min(grid.w, at.x + r); i++) {
         const t = grid.tiles[j * grid.w + i], dx = i + 0.5 - at.x, dy = j + 0.5 - at.y, d = Math.hypot(dx, dy);
-        if (d >= r || !(t.water || t.ground === 'bridge')) continue;
+        if (d >= r || !((t.water && !t.ice) || t.ground === 'bridge')) continue;
         const k = (1 - d / r) ** 2;
         (far = Math.min(far, d)), (count += air.runs ? 0.15 + 0.85 * air.runs(i, j) : 1), (x += dx * k), (y += dy * k);
       }

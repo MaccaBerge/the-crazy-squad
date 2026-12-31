@@ -9,6 +9,7 @@ import { MAX_HEIGHT, STEP } from '../iso';
 import { CELLS } from './lampMap';
 import { LOOK, MARK, SHADE } from './ledges';
 import { LIT } from './slabs';
+import { WET } from './land';
 import { DEEPEST, DRY } from './shores';
 
 export const ZONES = 24, RINGS = 12;
@@ -75,6 +76,7 @@ uniform vec2 uRiver; // how long the rivers have run, which is longer when they 
 uniform sampler2D uSheet; // waves.ts: how clear water slopes
 uniform vec4 uWaves; // whether lakes are clear water (1) or pure water (2), px across its sheet or 0, which way it blows, how bright the sun is
 uniform vec4 uSnow; // the snow of the whole level: how much, more for each px of height, and where it starts (cover.ts). Then 0 for no snow at all, and 2 when some was painted
+uniform float uIce; // 1 when some water was painted as ice, 2 when all of it is frozen that nobody painted: ice.ts
 uniform float uDrift; // how high the wind piles snow up, below 0 to the left
 uniform sampler2D uCrowns; // red: what trees keep off the ground, green: where snow drifts, blue: where lamps and fires melt it: stage.ts
 uniform vec4 uCrownsAt; // x, y, and how much of it one px is
@@ -225,7 +227,7 @@ vec2 landing(vec2 at, bool water, float layers) {
 float soft(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }
 float paintedAt(vec2 t, float own) {
   float s = floor(texture2D(uHigh, (clamp(t, vec2(0.0), uGrid - 1.0) + 0.5) / uGrid).a * 255.0 + 0.5);
-  return s < 0.5 ? own : s < 1.5 ? ${PAINTED[0].toFixed(2)} : s < 2.5 ? ${PAINTED[1].toFixed(2)} : s < 3.5 ? ${PAINTED[2].toFixed(2)} : ${PAINTED[3].toFixed(2)};
+  return s < 0.5 || s > ${WET - 0.5} ? own : s < 1.5 ? ${PAINTED[0].toFixed(2)} : s < 2.5 ? ${PAINTED[1].toFixed(2)} : s < 3.5 ? ${PAINTED[2].toFixed(2)} : ${PAINTED[3].toFixed(2)};
 }
 /** How deep snow lies at a spot of the world, as snowAt in cover.ts. Its line runs up and down a little. */
 float snowBy(vec2 w, float z) {
@@ -304,6 +306,34 @@ vec3 coated(vec3 o, out bool snow) {
   if (deep <= 0.0 || on <= 0.0) return o;
   snow = true;
   return on < 0.07 ? vec3(160.0, 184.0, 219.0) : mix(vec3(208.0, 222.0, 242.0), vec3(250.0, 252.0, 255.0), smoothstep(0.08, 0.32, on));
+}
+/** How a tile of water is frozen, and 1 more: x 0 to 1, y how much it counts, as land has nothing to say. */
+vec2 iceOn(vec2 t) {
+  float s = floor(texture2D(uHigh, (clamp(t, vec2(0.0), uGrid - 1.0) + 0.5) / uGrid).a * 255.0 + 0.5) - ${WET}.0;
+  return s < -0.5 ? vec2(0.0) : vec2(s < 0.5 ? step(1.5, uIce) : s < 1.5 ? 0.0 : s < 2.5 ? 0.5 : 1.0, 1.0);
+}
+/** The ice at a spot of the world: 0 open water, 0.5 thin and 1 firm. */
+float iceBy(vec2 w) {
+  vec2 p = w / 16.0 - 0.5, i = floor(p), f = p - i;
+  vec2 a = mix(mix(iceOn(i), iceOn(i + vec2(1.0, 0.0)), f.x), mix(iceOn(i + vec2(0.0, 1.0)), iceOn(i + 1.0), f.x), f.y);
+  return a.y > 0.0 ? a.x / a.y : 0.0;
+}
+/** What frozen water looks like. much: iceBy with a ragged edge. over: snow that blew onto it. */
+vec3 iced(vec2 at, vec2 w, float z, float much, float depth, out bool over) {
+  over = false;
+  float rag = raggedAt(at), broad = soft(at * vec2(0.03, 0.07) + 40.0), firm = smoothstep(0.62, 0.78, much + 0.3 * rag);
+  if (much < 0.3) return vec3(226.0, 240.0, 250.0); // the edge of it
+  if (firm > 0.5 && uSnow.w > 0.5 && depth > 0.0) {
+    float lies = min(0.5, snowBy(w, z)) * 0.4 + rag - 0.2 - 0.012 * min(12.0, depth);
+    if (lies > 0.0) { over = true; return lies < 0.05 ? vec3(196.0, 214.0, 236.0) : snowColour(at, 0.4); }
+  }
+  // Thin ice shows the dark water below. Firm ice is pale, with paler bands where it froze over again.
+  vec3 low = mix(vec3(46.0, 104.0, 146.0), vec3(76.0, 140.0, 176.0), step(0.5, broad)), high = broad > 0.62 ? vec3(178.0, 224.0, 245.0) : broad > 0.4 ? vec3(142.0, 201.0, 233.0) : vec3(112.0, 176.0, 218.0);
+  vec3 o = mix(low, high, firm);
+  vec2 stone = texture2D(uNoise, (w * mix(0.8, 0.34, step(0.5, firm)) + 3.0) / 256.0).gb;
+  if (stone.x < mix(0.16, 0.09, firm) && soft(w * 0.06 + 11.0) > mix(0.3, 0.44, firm)) o = mix(o, vec3(236.0, 247.0, 253.0), mix(0.62, 0.75, firm));
+  else if (hash(floor(w / 2.0) + 5.0) > 0.988) o = mix(o, vec3(236.0, 247.0, 253.0), 0.7); // air that froze in it
+  return depth < 1.6 ? mix(o, vec3(232.0, 243.0, 251.0), 0.75) : o;
 }
 /** Small lights that drift in the water, one in so many places. */
 vec3 lightsAt(vec2 at, float depth, float share) {
@@ -464,8 +494,21 @@ void main() {
       } else if (depth > 0.0) swell = noise(at * vec2(0.045, 0.17) + vec2(uTime * 0.11, uTime * 0.2)) + 0.6 * noise(at * vec2(0.09, 0.31) - vec2(uTime * 0.16, uTime * 0.13)); // 0 to 1.6, slow
     } else if (bank) under = deepAt(at, z) * 0.02;
     else if (level && (vIs.x < 1.5 || laid) && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
-    bool covered = false;
-    if (uSnow.w > 0.5 && kind < 1.5 && !cascade && (under <= 0.0 || !(lake || bank))) {
+    bool covered = false, frozen = false;
+    if (uIce > 0.5 && ((lake && depth > 0.0) || river)) {
+      vec2 w = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
+      float much = iceBy(w);
+      if (much + 0.28 * raggedAt(at) > 0.25) {
+        o = iced(at, w, z, much, lake ? depth : 9.0, covered), frozen = true;
+        if (!covered) { // it shines a little
+          vec2 m = (at - uView.xy) / uView.zw;
+          vec4 r = texture2D(uMirror, vec2(m.x * uMirrorPart.x, 1.0 - m.y * uMirrorPart.y));
+          if (r.a > 0.0 && abs(r.a * 255.0 - 1.0 - z) < 1.5) o = mix(o, r.rgb * 255.0 * vec3(0.8, 0.95, 1.05), 0.26);
+        }
+        covered = true, river = false, level = false, under = -1.0, depth = 0.0;
+      }
+    }
+    if (!frozen && uSnow.w > 0.5 && kind < 1.5 && !cascade && (under <= 0.0 || !(lake || bank))) {
       o = snowed(o, at, z, covered);
       if (covered) under = -1.0; else if (open) discard;
     }

@@ -115,3 +115,12 @@ test('a noise makes a dog look, and does not make it sure; a bark does', () => {
   expect(run(undefined, 90, 3, { visible: false, hears: true }).entered).toEqual(['suspect']);
   expect(wary(undefined, 90, 0.05, { visible: false, told: true }).entered).toEqual(['alert']);
 });
+
+test('footprints make a dog follow them for as long as there are any', () => {
+  const { b, entered } = run(undefined, 400, 12, { visible: false, trail: true });
+  expect([b.state, entered]).toEqual(['suspect', ['suspect']]);
+  expect(b.t).toBeGreaterThan(STARE); // on its way, not staring
+  expect(run(b, 400, 10, { visible: false }).b.state).toBe('idle');
+  const lost = newBrain(); lost.state = 'search';
+  expect(run(lost, 400, 12, { visible: false, trail: true }).b.state).toBe('search');
+});

@@ -14,6 +14,7 @@ const GROUND: Record<string, Sfx> = { bridge: 'step-wood', floor: 'step-wood', s
 export function stepOn(grid: IsoGrid, at: Vec): Sfx {
   const x = Math.floor(at.x / TILE), y = Math.floor(at.y / TILE), t = tileAt(grid, x, y);
   if (!t) return 'step-grass';
+  if (t.ice) return 'step-stone';
   if (t.snow) return 'step-snow';
   return GROUND[t.ground] ?? (t.path ? 'step-earth' : grid.soil ? SOIL[materialOf(grid, x, y).m] : 'step-grass');
 }

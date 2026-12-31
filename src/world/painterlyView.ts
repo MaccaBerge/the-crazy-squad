@@ -432,6 +432,11 @@ export class PainterlyView {
     this.walls.delete(id), this.blocks.delete(ty * this.grid.w + tx), this.ground.changed(tx, ty);
     this.scene.add.image(p.x, p.y, 'painterly-rubble').setDepth(this.floorDepth(tx, ty) + 4e-8);
   }
+  /** The ice of these tiles broke, or froze again. */
+  thaw(tiles: readonly Vec[], broke = false) {
+    this.outside(() => this.stage.thaw(tiles));
+    if (broke) for (const { x, y } of tiles) { const at = { x: (x + 0.5) * TILE, y: (y + 0.5) * TILE }; this.water.ice(at, surfaceZ(this.grid, at.x, at.y)); }
+  }
   openChest(id: number) { this.chests.get(id)?.setFrame(1); }
 
   // ---------- where things are ----------
@@ -573,7 +578,7 @@ export class PainterlyView {
       this.act(dt);
       this.above = [...above.map((o) => this.stage.above(o)), ...this.fish.over(view).map((q) => ({ ...q, tex: this.fishTex }))];
       this.flying = [...this.pieces.map((o) => o.q), ...dots.map((d) => this.stage.dot(d))];
-      this.moment = { time: elapsed, air, snow: cover, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, swell: enabled ? swollen(left) : 0, blow, zones: enabled ? this.zones : [], lamps, glow: enabled ? glowPower(light, clock.phase) : 0, rings: this.drops.ripples(), hits: this.drops.water.take(), lean: Math.cos((ofWind(wind, (w) => w.windDir) * Math.PI) / 180) };
+      this.moment = { time: elapsed, air, snow: cover, ice: white.ice, wet, rain, pool: enabled && pool > 0.02 ? pool : 0, swell: enabled ? swollen(left) : 0, blow, zones: enabled ? this.zones : [], lamps, glow: enabled ? glowPower(light, clock.phase) : 0, rings: this.drops.ripples(), hits: this.drops.water.take(), lean: Math.cos((ofWind(wind, (w) => w.windDir) * Math.PI) / 180) };
       if (probe.enabled) probe.weather = performance.now() - start;
     };
     return Object.assign(step, {

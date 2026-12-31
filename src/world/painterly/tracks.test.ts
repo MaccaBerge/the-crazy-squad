@@ -37,3 +37,25 @@ test('new snow fills them slowly, and Jonas\' ice at once', () => {
   const b = made(0); b.freeze({ x: 150, y: 300 }, 30);
   expect([b.lies({ x: 150, y: 300 }), b.lies({ x: 250, y: 300 })]).toEqual([true, false]);
 });
+
+test('deep snow is hard to walk in, and a path through it is not', () => {
+  expect(made(40).heavy({ x: 150, y: 300 })).toBe(0);
+  const t = made(100), fresh = t.heavy({ x: 150, y: 300 });
+  expect(fresh).toBeGreaterThan(0.5);
+  go(t, 100, 200);
+  expect(t.heavy({ x: 150, y: 300 })).toBeLessThan(fresh / 3);
+  expect(t.heavy({ x: 150, y: 330 })).toBe(fresh);
+});
+
+test('a nose finds the footprints of the squad and follows them to the end, until new snow fills them', () => {
+  const t = made(60), who = {}, dog = {};
+  for (let x = 100; x <= 300; x += 2) t.walk(who, { x, y: 300 }, 1, true);
+  for (let x = 100; x <= 300; x += 2) t.walk(dog, { x, y: 400 });
+  expect(t.scent({ x: 150, y: 400 })).toBeUndefined();
+  let p = { x: 110, y: 312 };
+  for (let i = 0; i < 40; i++) { const to = t.scent(p)!; expect(to.x).toBeGreaterThanOrEqual(p.x - 2); p = to; }
+  expect(p.x).toBeGreaterThan(290);
+  t.snows = 1;
+  for (let i = 0; i < 800; i++) t.update(0.1);
+  expect(t.scent({ x: 150, y: 300 })).toBeUndefined();
+});
