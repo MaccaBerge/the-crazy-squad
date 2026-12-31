@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { newPainterly, readLevel, writeLevel } from '../levelFile';
 import { paintSnow } from '../snow';
-import { coverOf, snowAt, snowsAt } from './cover';
+import { coverOf, partOf, snowAt, snowsAt } from './cover';
 
 const at = (x: number, y: number) => ({ x: (x + 0.5) * 16, y: (y + 0.5) * 16 });
 
@@ -36,4 +36,19 @@ test('a painted spot keeps its snow, or stays bare, whatever the level has', () 
   expect(readLevel(file)).toEqual(l);
   paintSnow(g, [{ x: 3, y: 3 }], undefined);
   expect(g.tiles[3 * 12 + 3].snow).toBeUndefined();
+});
+
+test('snow builds up from none to all of it, and what was painted lies there all along', () => {
+  const l = newPainterly('Storm', 12), { grid: g } = l, all = coverOf({ snow: 60, line: 0 });
+  paintSnow(g, [{ x: 8, y: 8 }], 3);
+  const deep = [0, 0.3, 0.7, 1].map((share) => snowAt(g, partOf(all, share), at(1, 1)));
+  expect(deep).toEqual([...deep].sort((a, b) => a - b));
+  expect([deep[0] < 0, deep[3]]).toEqual([true, snowAt(g, all, at(1, 1))]);
+  expect(snowAt(g, partOf(all, 0), at(8, 8))).toBeGreaterThan(1);
+});
+
+test('blizzards, drifts and snow that builds up come back from the file, and make it format 31', () => {
+  const made = (w: object) => { const l = newPainterly('Peak', 12); Object.assign(l.weather, { snow: 50 }, w); const file = JSON.parse(JSON.stringify(writeLevel(l))); expect(readLevel(file)).toEqual(l); return file.format; };
+  expect([{}, { rain: 'blizzard' }, { drift: 0 }, { builds: true }].map(made)).toEqual([30, 31, 31, 31]);
+  expect([coverOf({ snow: 50, line: 0, drift: 80, blows: 'left' }).drift, coverOf({ snow: 50, line: 0, drift: 80, blows: 'right' }).drift]).toEqual([-0.8, 0.8]);
 });

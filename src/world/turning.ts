@@ -41,11 +41,11 @@ export class TurningWind {
 }
 
 /** What the weather is like at one moment. All but the wind from 0 to 1. */
-export interface Sky { rain: number; cloud: number; wet: number; pool: number; /** How far rivers have risen. */ swell: number; wind: WindParams }
+export interface Sky { rain: number; cloud: number; wet: number; pool: number; /** How far rivers have risen. */ swell: number; /** How much of a blizzard it is. */ fury: number; wind: WindParams }
 /** Weather that has settled. What comes and goes is left out. */
 export function skyOf(w: LevelWeather): Sky {
   const rain = steadyRain(w.rain) ?? 0;
-  return { rain, cloud: steadyCloud(w.rain), wet: rain ? 1 : 0, pool: puddlesIn(w, fullPuddles(rain)), swell: swollen(fullPuddles(rain)), wind: windOf(w) };
+  return { rain, cloud: steadyCloud(w.rain), wet: rain ? 1 : 0, pool: puddlesIn(w, fullPuddles(rain)), swell: swollen(fullPuddles(rain)), fury: w.rain === 'blizzard' ? 1 : 0, wind: windOf(w) };
 }
 
 export class TurningSky {
@@ -55,6 +55,7 @@ export class TurningSky {
   private readonly wet = turning(TURN.wet);
   private readonly pool = turning(TURN.puddles);
   private readonly swell = turning(TURN.puddles);
+  private readonly fury = turning(TURN.sky);
   private readonly wind: TurningWind;
 
   constructor(w: LevelWeather) { (this.wind = new TurningWind(windOf(w))), (this.now = skyOf(w)), this.step(w, Infinity); }
@@ -63,6 +64,6 @@ export class TurningSky {
   step(w: LevelWeather, dt: number): Sky {
     const to = skyOf(w);
     this.wind.turn(to.wind);
-    return (this.now = { rain: this.rain(to.rain, dt), cloud: this.cloud(to.cloud, dt), wet: this.wet(to.wet, dt), pool: this.pool(to.pool, dt), swell: this.swell(to.swell, dt), wind: this.wind.step(dt) });
+    return (this.now = { rain: this.rain(to.rain, dt), cloud: this.cloud(to.cloud, dt), wet: this.wet(to.wet, dt), pool: this.pool(to.pool, dt), swell: this.swell(to.swell, dt), fury: this.fury(to.fury, dt), wind: this.wind.step(dt) });
   }
 }

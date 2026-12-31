@@ -12,7 +12,7 @@ const smooth=(t:number)=>{
 export function rainfall(seconds:number,mode:string|null) {
   const t=seconds%90;
   if(mode==='clear' || mode==='cloudy') return 0;
-  if(mode==='heavy') return 1;
+  if(mode==='heavy' || mode==='blizzard') return 1;
   if(mode==='drizzle') return .25;
   return .25*smooth((t-12)/7)+.75*smooth((t-22)/8)-smooth((t-43)/10);
 }

@@ -189,6 +189,10 @@ Marcus, 2026-12-31: "I want an updated snow feature, with a lot of different way
 - **It follows the light.** Snow gives back all colours, so it takes less of the hour's tint than the ground does.
 - **Where snow lies it snows instead of raining,** and nothing gets wet. With a snow line it rains in the valley and snows on the mountain, by where the squad stands.
 - **Footprints** (`tracks.ts`): the squad and the dogs leave them, and a furrow in deep snow. They stay, and fresh snow fills them in a little over a minute. Jonas' deep freeze lays new snow.
+- **Drifts:** the wind piles snow up on the side it blows towards, beside whatever stands on the ground and stops it, and covers the side it comes from on trees and rocks. A slider says how much, and it blows the way the leaves do. Drifts are drawn as soft spots into the same small picture as the shade of the crowns, so the ground reads them with a look-up it already made.
+- **It melts round lamps and fires,** by how far they shine and how strongly they burn.
+- **It can build up while it snows** (off unless chosen): the game begins without it, all of it lies there after 75 s of hard snowfall, and it takes nearly seven minutes to melt. Rain takes it in one. The editor always shows all of it.
+- **A blizzard** (Weather, Blizzard) is a storm where one sees clearly only near the squad. The rest is a thick white that moves with the wind. Where no snow lies it is a rain storm.
 - A level only gets snow when its builder chooses it, so it is not in "Bring this level up to date".
 - **Cost,** headless and without a graphics card, 1280 × 720, ms a frame (standing / walking): at 40 × 40 it was 32 / 44 before, 34 / 45 now without snow and 34 / 49 in snowfall. At 512 × 512 it was 51 / 52, 52 / 54 and 54 / 54. The script's share is the same with and without snow. Pulling the slider takes 2 ms a picture at 40 × 40 and 5 at 512 × 512, and painting snow is as fast as painting ground. Not measured on a Mac.
 

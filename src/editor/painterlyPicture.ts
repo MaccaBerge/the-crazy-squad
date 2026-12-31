@@ -19,7 +19,7 @@ import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painter
 import { flora, isFlora, PASS, variation, type Flora, type FloraId } from '../world/painterly/pack';
 import { coatOn } from '../world/painterly/coat';
 import { coverOf } from '../world/painterly/cover';
-import { casts, crownOf, put } from '../world/painterly/parts';
+import { casts, crownOf, put, stopsOf } from '../world/painterly/parts';
 import { leanOf, loopStep, poseCut, POSE_PAD } from '../world/painterly/poses';
 import { airAt, phaseOf, type Air } from '../world/painterly/sky';
 import { FLAT, landOf, type Corners, SLOPING, spanOf, type Slab } from '../world/painterly/slabs';
@@ -320,7 +320,7 @@ export class PainterlyScreen {
 
   private quad(i: Item, cut: Cut, sy: number, bow = 0): Quad {
     const { img, x, y, w, h } = cut;
-    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, bow, flip: i.flip, turn: i.turn, alpha: i.alpha, takes: i.mark ? undefined : i.thing && isActor(i.thing) ? 'lives' : (i.plant ? shines(i.plant) : i.thing && isLight(i.thing.kind)) ? 'shines' : 'stands', cast: i.plant?.card?.shadow, crown: i.plant && crownOf(i.plant) };
+    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, bow, flip: i.flip, turn: i.turn, alpha: i.alpha, takes: i.mark ? undefined : i.thing && isActor(i.thing) ? 'lives' : (i.plant ? shines(i.plant) : i.thing && isLight(i.thing.kind)) ? 'shines' : 'stands', cast: i.plant?.card?.shadow, crown: i.plant && crownOf(i.plant), stops: i.plant && stopsOf(i.plant) };
   }
 
   /** Draws the level where a canvas of this size shows it. `key` names the version of the level, `places` says where all is in it, `view` is what to paint: more than shows, if `place` shall be able to move it. */
@@ -401,6 +401,7 @@ export class PainterlyScreen {
     until(Infinity);
     stage.drawSorted(view, all, keys);
     stage.drawSprites([...effects.flatMap((e) => effectDots(e, t, blows, air.flies)), ...zones.flatMap((z) => glowAt(z, t, flies(z))), ...moment.lamps.flatMap((p, i) => (Math.abs(p.x - view.x - view.w / 2) < view.w / 2 + 20 && Math.abs(p.y - view.y - view.h / 2) < view.h / 2 + 260 ? haloOf(lamps[i], p) : []))].map((d) => stage.dot(d)));
+    if (s.lit) stage.veil(view, moment, 0.75 * sky.fury, 0.35);
   }
 }
 

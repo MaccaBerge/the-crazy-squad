@@ -36,8 +36,8 @@ import { Leaves, shedOf, spotsOn, type Crown, type LeafDot, type Spot } from './
 import { andLater, flora, FLORA_IDS, INK, type Flora, type FloraId } from './painterly/pack';
 import type { Layer } from '../library/mask';
 import { coatOn } from './painterly/coat';
-import { coverOf, snowsAt } from './painterly/cover';
-import { casts, crownOf, put, SMALL } from './painterly/parts';
+import { BUILDS, coverOf, partOf, snowsAt } from './painterly/cover';
+import { casts, crownOf, put, SMALL, stopsOf } from './painterly/parts';
 import { snowyLevel, Tracks } from './painterly/tracks';
 import { hasSnow } from './snow';
 import { trunksOf, type Planted } from './painterly/place';
@@ -85,7 +85,7 @@ export class PainterlyView {
   readonly casters = new Map<Body, number>();
   private readonly tracks: Tracks;
   /** The snow feet walk in, when the level has any. */
-  get snow(): Tracks | undefined { return snowyLevel(this.weather.cover(), this.painted) ? this.tracks : undefined; }
+  get snow(): Tracks | undefined { return snowyLevel(this.weather.most(), this.painted) ? this.tracks : undefined; }
   private readonly painted: boolean; // snow was painted somewhere
   private coat!: () => Uint8Array; // where it settles on the plants
   readonly water: { ice: Drops['ice'] };
@@ -244,7 +244,7 @@ export class PainterlyView {
     const made: Sprig[] = [];
     for (const { key, from, to, ox, down, layer } of parts) {
       const [from_, , to_] = boxOf([-ox, -a.anchor[1], to - from - ox, a.h - a.anchor[1]], turn);
-      const s: Sprig = { a, key, n: this.count++, layer, span: [from_, to_], root: { ...root, z }, from, to, down, flip, pose: NaN, wind: 0, push: 0, v: 0, target: 0, under, box, quad: { tex: this.poses, u0: 0, v0: 0, u1: 0, v1: 0, w: to - from, h: a.h, ox, oy: a.anchor[1], x, y, z, flip, turn, alpha: 1, crown: crownOf(a), takes: shines(a) ? 'shines' : 'stands', cast: a.card?.shadow } };
+      const s: Sprig = { a, key, n: this.count++, layer, span: [from_, to_], root: { ...root, z }, from, to, down, flip, pose: NaN, wind: 0, push: 0, v: 0, target: 0, under, box, quad: { tex: this.poses, u0: 0, v0: 0, u1: 0, v1: 0, w: to - from, h: a.h, ox, oy: a.anchor[1], x, y, z, flip, turn, alpha: 1, crown: crownOf(a), stops: from ? undefined : stopsOf(a), takes: shines(a) ? 'shines' : 'stands', cast: a.card?.shadow } };
       this.bend(s, 0);
       made.push(s);
     }
@@ -534,7 +534,7 @@ export class PainterlyView {
     (clock.phase = phaseAt(light.time)), (clock.running = light.moves);
     const preset = ['dawn', 'midday', 'golden-hour', 'night'].indexOf(params.get('time') ?? '');
     if (preset >= 0) clock.select(preset);
-    let white = { snow: sky.snow, line: sky.line }, cover = coverOf(white);
+    let white = sky, most = coverOf(white), built = sky.builds ? 0 : 1, cover = partOf(most, built), fury = 0; // built: how much of the snow lies there by now
     const winter = () => snowsAt(white, this.painted, surfaceZ(this.grid, this.pos.x, this.pos.y));
     let snowy: number | undefined; // how much of what falls is snow, where the squad is
     let mode: string | null = preview ?? sky.rain, overcast = preview ? 0 : steadyCloud(sky.rain), rain = rainfall(0, mode), falls = rain, flakes = 0, grey: number | undefined, wet = rain ? 1 : 0, elapsed = 0, enabled = true;
@@ -556,6 +556,8 @@ export class PainterlyView {
       if (snowy === undefined && this.pos.x && (snowy = +winter())) (wet = 0), (left = 0), (pool = puddlesIn({ puddles }, 0)); // it has been winter here all along
       snowy = snowy === undefined ? undefined : toward(snowy, +winter(), dt * RUSH);
       (rain = enabled ? falls * (1 - (snowy ?? 0)) : 0), (flakes = enabled ? falls * (snowy ?? 0) : 0), (this.tracks.snows = flakes);
+      if (white.builds) (built = Math.max(0, Math.min(1, built + dt * (flakes ? flakes / BUILDS.up : -(1 - rain) / BUILDS.down - rain / 60)))), (cover = partOf(most, built)); // rain takes it fastest
+      fury = toward(fury, mode === 'blizzard' ? snowy ?? 0 : 0, dt * RUSH);
       const over = Math.max(overcast, falls, rainfall(elapsed + 4, mode), rainfall(Math.max(0, elapsed - 4), mode)), cloud = enabled ? (grey = toward(grey ?? over, over, dt * RUSH)) : 0;
       wet = wetGround(wet, rain, 1 - moodSky(light, clock.phase).night, dt);
       left = fillPuddles(left, rain, 1 - moodSky(light, clock.phase).night, dt);
@@ -563,7 +565,7 @@ export class PainterlyView {
       const air = enabled ? airAt(light, clock.phase, cloud) : PLAIN_AIR, view = this.seen(0), blows = windFrame(elapsed, wind), breeze = blows(view.x + view.w / 2, view.y + view.h / 2);
       blow += (Math.min(1, Math.hypot(breeze.x, breeze.y)) - blow) * Math.min(1, dt * 1.5);
       this.leaves.step(dt, this.grid, view, leaves ? this.crowns.in(rectAt(view, 200)) : [], blows, leaves, this.drops.leafOn), (this.blown = this.leaves.drawn(this.grid, view));
-      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, breeze, lamps, flakes), above = this.leaves.over(this.grid, view);
+      const near = enabled && this.lamps.size ? this.lamps.in(lampsRound(view)).sort((a, b) => this.lampOf.get(a)! - this.lampOf.get(b)!) : [], lamps = poolsOf(near, light, clock.phase, elapsed, (l) => this.lampOf.get(l)!), dots = this.drops.step(dt, view, rain, { ...breeze, x: breeze.x + 1.6 * fury * Math.sign(breeze.x || 1) }, lamps, flakes * (1 + fury)), above = this.leaves.over(this.grid, view);
       for (const z of this.zones) if (z.kind === 'air-flies' && Math.abs(z.x - view.x - view.w / 2) < view.w / 2 + 3 * z.radius && Math.abs(z.y - view.y - view.h / 2) < view.h / 2 + 3 * z.radius) dots.push(...glowAt(z, elapsed, air.flies)), above.push(...sparksAt(z, elapsed, air.flies));
       for (const e of this.effects) if (e.x > view.x - REACH && e.x < view.x + view.w + REACH && e.y > view.y - REACH && e.y < view.y + view.h + REACH) dots.push(...effectDots(e, elapsed, breeze.x, air.flies));
       if (wind.windRush > 1) gustLines(this.grid, view, elapsed, blows, (x, y, w, a) => dots.push({ x, y, w, h: 1, c: GUST, a }));
@@ -575,12 +577,16 @@ export class PainterlyView {
       if (probe.enabled) probe.weather = performance.now() - start;
     };
     return Object.assign(step, {
+      /** How much of a blizzard it is, 0 to 1. */
+      fury: () => (enabled ? fury : 0),
+      /** All the snow there can be here. */
+      most: () => most,
       /** Changes the light and the weather while the level runs. The hour jumps only when the starting hour was changed. */
       tune(next: LevelLight, weather: LevelWeather) {
         if (next.time !== light.time) clock.phase = phaseAt(next.time);
         clock.running = next.moves;
         Object.assign(light, next);
-        (mode = weather.rain), (overcast = steadyCloud(weather.rain)), (puddles = weather.puddles), (leaves = leavesIn(weather)), (white = { snow: weather.snow, line: weather.line }), (cover = coverOf(white));
+        (mode = weather.rain), (overcast = steadyCloud(weather.rain)), (puddles = weather.puddles), (leaves = leavesIn(weather)), (white = weather), (most = coverOf(white)), (built = weather.builds ? built : 1), (cover = partOf(most, built));
       },
       indoors(_on: boolean) {},
       light: light as Readonly<LevelLight>,
@@ -648,7 +654,7 @@ export class PainterlyView {
     this.layers.push(l);
     return l;
   }
-  private drawOver() { this.stage.drawSprites(this.flying); }
+  private drawOver() { this.stage.drawSprites(this.flying), this.stage.veil(this.view, this.moment, this.weather.fury(), 1); }
 
   /** The light of the hour and of the lamps on one of Phaser's own sprites, as a tint over the one it has. A flash of white stays white. */
   private shed(body: Body, z: number, lamps: Near<PoolOfLight>) {
@@ -664,7 +670,7 @@ export class PainterlyView {
     const start = probe.enabled ? performance.now() : 0, { scene, origin, layers } = this, v = this.seen(80), list: Quad[] = [], keys: number[] = [], extra: { q: Quad; key: number }[] = [], bodies: typeof extra = [];
     (this.casting = []), (this.mirrored = []), (this.ready = false);
     if (!this.stage.settled(v, this.moment.pool)) this.outside(() => this.stage.look(v, this.moment.pool));
-    if (this.stage.lacksCoat(this.poses, this.moment.snow)) this.outside(() => this.stage.wear(this.poses, this.coat(), POSE_SHEET.w, POSE_SHEET.h));
+    if (this.stage.lacksCoat(this.poses, this.weather.most())) this.outside(() => this.stage.wear(this.poses, this.coat(), POSE_SHEET.w, POSE_SHEET.h));
     const lamps = new Near<PoolOfLight>(); // by the ground they light
     for (const l of this.moment.lamps) if (l.power > 0) lamps.add(l, { left: l.x - l.reach, right: l.x + l.reach, top: l.y + l.z - l.reach / 2, bottom: l.y + l.z + l.reach / 2 });
     for (const [body, z] of this.casters) {

@@ -10,7 +10,7 @@ import type { Art } from './art';
 import type { LevelDoc } from './document';
 import { drawGround } from './naturePanel';
 import type { Options } from './panel';
-import { card, slider } from './widgets';
+import { card, seg, slider, toggle } from './widgets';
 
 /** What the brush paints: a depth, 0 for bare, or nothing: what the whole level has. */
 export type SnowPaint = SnowDepth | 0 | undefined;
@@ -23,10 +23,11 @@ const OLD: typeof DEPTHS = [...DEPTHS, [0, 'Clear', 'Takes the snow away again.'
 const NEW: typeof DEPTHS = [...DEPTHS, [0, 'Always bare', 'No snow ever lies here. Good for a trail or a campfire.'], [undefined, 'As the level', 'Takes away what you painted.']];
 
 export function snowPanel(o: Options, l: Level, brush: string): string {
-  const own = l.look === 'painterly', kinds = own ? NEW : OLD, { snow, line } = l.weather;
+  const own = l.look === 'painterly', kinds = own ? NEW : OLD, { snow, line, drift, blows, builds } = l.weather;
   const cards = `<div class="grid">${kinds.map(([d, name]) => card('snow', String(d), name, d === o.snow)).join('')}</div><p>${kinds.find(([d]) => d === o.snow)![2]}</p>`;
   if (own) return `<section><h3>The whole level</h3>${slider('snowmuch', 'Snow', snow, [0, 100], 'share')}${snow ? slider('snowline', 'Starts at', line, [0, MAX_HEIGHT], 'height', 1) : ''}
-      <p>${!snow ? 'Pull it up for winter.' : line ? 'The land below stays green, and it rains there instead of snowing.' : 'High land turns white first, and the ground under trees last.'}</p></section>
+      ${snow ? `${slider('drift', 'Drifts', drift, [0, 100], 'share')}${seg('drifts', blows, [['left', 'To the left'], ['right', 'To the right']], 'The wind blows')}${toggle('builds', 'Builds up while it snows', builds)}` : ''}
+      <p>${!snow ? 'Pull it up for winter.' : line ? 'The land below stays green, and it rains there instead of snowing.' : builds ? 'The game begins without snow. It gets white in about a minute of hard snowfall, and melts slowly after it.' : 'High land turns white first, and the ground under trees last. Lamps and fires melt it.'}</p></section>
     <section><h3>Paint it yourself</h3>${cards}</section>
     ${brush}
     ${l.grid.tiles.some((t) => t.snow !== undefined) ? '<section><button class="wide" data-act="melt">Take away all that is painted</button></section>' : ''}`;
@@ -42,6 +43,9 @@ export const snowPaint = (painterly: boolean, now: SnowPaint): SnowPaint => (pai
 export function snowAct(doc: LevelDoc, o: Options, what: string, v: string) {
   if (what === 'snowmuch') doc.begin(), (doc.level.weather.snow = +v);
   if (what === 'snowline') doc.begin(), (doc.level.weather.line = +v);
+  if (what === 'drift') doc.begin(), (doc.level.weather.drift = +v);
+  if (what === 'drifts') doc.edit((l) => { l.weather.blows = v as 'left' | 'right'; });
+  if (what === 'builds') doc.edit((l) => { l.weather.builds = !l.weather.builds; });
   if (what === 'snow') o.snow = v === 'undefined' ? undefined : (+v as SnowPaint);
   if (what === 'snowall') doc.edit((l) => paintSnow(l.grid, everywhere(l.grid), o.snow));
   if (what === 'melt') doc.edit((l) => paintSnow(l.grid, everywhere(l.grid), undefined));

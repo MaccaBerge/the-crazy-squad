@@ -75,7 +75,8 @@ uniform vec2 uRiver; // how long the rivers have run, which is longer when they 
 uniform sampler2D uSheet; // waves.ts: how clear water slopes
 uniform vec4 uWaves; // whether lakes are clear water (1) or pure water (2), px across its sheet or 0, which way it blows, how bright the sun is
 uniform vec4 uSnow; // the snow of the whole level: how much, more for each px of height, and where it starts (cover.ts). Then 0 for no snow at all, and 2 when some was painted
-uniform sampler2D uCrowns; // what trees keep off the ground: stage.ts
+uniform float uDrift; // how high the wind piles snow up, below 0 to the left
+uniform sampler2D uCrowns; // red: what trees keep off the ground, green: where snow drifts, blue: where lamps and fires melt it: stage.ts
 uniform vec4 uCrownsAt; // x, y, and how much of it one px is
 uniform sampler2D uTrod; // what feet pressed down, a px for each world px: tracks.ts
 uniform float uWalked;
@@ -245,6 +246,8 @@ vec3 snowColour(vec2 at, float deep) {
   return mix(vec3(188.0, 206.0, 233.0), vec3(250.0, 252.0, 255.0), clamp(0.74 + 1.5 * side * smoothstep(0.1, 0.7, deep), 0.0, 1.0));
 }
 const vec3 LIP = vec3(150.0, 174.0, 212.0); // the edge of snow that faces the viewer
+/** What the things that stand near a spot of the screen do to the snow there. */
+vec3 byThings(vec2 at) { vec2 c = (at - uCrownsAt.xy) * uCrownsAt.zw; return texture2D(uCrowns, vec2(c.x, 1.0 - c.y)).rgb; }
 /** Ground of colour o with snow on it. z: its height. snow: whether it is covered. */
 vec3 snowed(vec3 o, vec2 at, float z, out bool snow) {
   vec2 w = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
@@ -264,9 +267,11 @@ vec3 snowed(vec3 o, vec2 at, float z, out bool snow) {
     if (bright + 0.5 * soft(at * vec2(0.09, 0.2) + 33.0) + 0.3 * min(1.0, deep) > 0.98) return mix(o, vec3(206.0, 220.0, 241.0), 0.8);
     return o;
   }
-  vec2 c = (at - uCrownsAt.xy) * uCrownsAt.zw;
+  vec3 by = byThings(at);
   float base = snowBy(w, z);
-  base -= 0.8 * texture2D(uCrowns, vec2(c.x, 1.0 - c.y)).r * (1.0 - 0.7 * smoothstep(0.3, 1.1, base)); // last under trees
+  base -= 0.8 * by.r * (1.0 - 0.7 * smoothstep(0.3, 1.1, base)); // last under trees
+  float pile = by.g * abs(uDrift) * smoothstep(-0.5, 0.1, base);
+  base += 1.1 * pile - 2.2 * by.b;
   float press = uWalked > 0.5 ? troddenAt(w) : 0.0;
   if (press < 0.0) base = max(base, -1.0) - 1.4 * press, press = 0.0;
   if (lit > 0.45) base -= 1.3 * max(0.0, abs(1.0 - lit) - 0.12); // and on steep land
@@ -282,6 +287,10 @@ vec3 snowed(vec3 o, vec2 at, float z, out bool snow) {
   }
   snow = true;
   vec3 white = snowColour(at, over);
+  if (pile > 0.02) { // a drift stands up from the snow round it: white on top, and in shade where it ends towards the viewer
+    float edge = 0.1 + 0.05 * soft(at * vec2(0.11, 0.3)), front = byThings(at + vec2(sign(uDrift), 3.0)).g * abs(uDrift);
+    if (pile > edge) return front < edge ? vec3(142.0, 166.0, 208.0) : byThings(at + vec2(sign(uDrift) * 3.0, 6.0)).g * abs(uDrift) < edge ? vec3(200.0, 215.0, 239.0) : vec3(252.0, 254.0, 255.0);
+  }
   if (over < 0.12) return mix(o, white, 0.6);
   return base + raggedAt(at + vec2(0.0, 1.0 + min(1.0, over))) <= 0.04 ? LIP : white;
 }
@@ -291,6 +300,7 @@ vec3 coated(vec3 o, out bool snow) {
   float early = texture2D(uCoat, vUv).r, z = vHigh.x, y = vHigh.y + z;
   if (early <= 0.0) return o;
   float deep = snowBy(vec2(y + vFoot.x * 0.5, y - vFoot.x * 0.5), z) + 0.25 * (hash(floor(vec2(vFoot.x, y))) - 0.5), on = early + 0.72 * min(deep, 0.85) - 1.0;
+  on += 0.3 * abs(uDrift) * clamp((vFoot.x - vAt.x) * sign(uDrift) / 14.0, -1.0, 1.0); // the wind blows it onto one side
   if (deep <= 0.0 || on <= 0.0) return o;
   snow = true;
   return on < 0.07 ? vec3(160.0, 184.0, 219.0) : mix(vec3(208.0, 222.0, 242.0), vec3(250.0, 252.0, 255.0), smoothstep(0.08, 0.32, on));
@@ -740,7 +750,36 @@ void main() {
 export const CROWN_FRAG = `
 precision highp float;
 varying vec2 vUv;
-void main() { float a = smoothstep(1.0, 0.2, length(vUv)); gl_FragColor = vec4(a); }`;
+void main() {
+  float what = floor((vUv.x + 1.0) / 4.0), u = vUv.x - 4.0 * what;
+  if (what < 0.5) gl_FragColor = vec4(smoothstep(1.0, 0.2, length(vec2(u, vUv.y))), 0.0, 0.0, 0.0);
+  else if (what < 1.5) { // a drift: highest close to what stops the wind, with a tail that gets thinner
+    float k = (u + 1.0) * 0.5, thin = 1.0 - 0.75 * k;
+    gl_FragColor = vec4(0.0, smoothstep(0.0, 0.16, k) * (1.0 - k) * smoothstep(1.0, 0.0, abs(vUv.y) / thin), 0.0, 0.0);
+  } else gl_FragColor = vec4(0.0, 0.0, smoothstep(1.0, 0.35, length(vec2(u, vUv.y))), 0.0);
+}`;
+/** A blizzard between the viewer and the level: gusts of white, thickest away from the middle, and flakes that race past. */
+export const VEIL_FRAG = `
+precision highp float;
+varying vec2 vUv;
+uniform vec4 uView;
+uniform vec4 uVeil; // how thick, time, which way it blows, how much thinner in the middle
+uniform vec3 uWhite;
+float veilHash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+float veilSoft(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(veilHash(i), veilHash(i + vec2(1.0, 0.0)), f.x), mix(veilHash(i + vec2(0.0, 1.0)), veilHash(i + 1.0), f.x), f.y); }
+void main() {
+  vec2 px = floor(vec2(vUv.x, 1.0 - vUv.y) * uView.zw), at = px + floor(uView.xy), by = vec2(uVeil.z, 0.32) * uVeil.y;
+  float far = length((vUv - 0.5) * vec2(2.0, 2.0)), gust = 0.65 * veilSoft((at - by * 190.0) * vec2(0.007, 0.022)) + 0.35 * veilSoft((at - by * 260.0) * vec2(0.021, 0.07));
+  float a = clamp(0.95 * smoothstep(0.3, 1.25, far) * uVeil.w + 1.5 * (gust - 0.42) + 0.12, 0.0, 0.86);
+  for (int i = 0; i < 3; i++) {
+    float n = float(i);
+    vec2 q = at - by * (230.0 + 90.0 * n) - vec2(0.0, 40.0 * uVeil.y), size = vec2(34.0, 19.0) + 9.0 * n, cell = floor(q / size), spot = q - cell * size;
+    vec2 on = floor(vec2(veilHash(cell + n * 31.0), veilHash(cell + 57.0 + n * 31.0)) * (size - 5.0));
+    if (spot.x >= on.x && spot.x < on.x + 2.0 + n && spot.y >= on.y && spot.y < on.y + 1.0 + step(1.5, n)) a = max(a, 0.9);
+  }
+  a *= uVeil.x;
+  gl_FragColor = vec4(uWhite * a, a);
+}`;
 /** Everything upside down below its own feet, for the water. Alpha is the height it stands on, and one. */
 export const MIRROR_FRAG = `
 precision highp float;
