@@ -11,7 +11,7 @@ import { TILE } from '../world/constants';
 import { footOf, solidOn } from '../world/way';
 import { isSound } from '../world/levelSound';
 import { isAir } from '../world/painterly/air';
-import { flora, floats, isDetail, isFlora, type FloraId, type Material } from '../world/painterly/pack';
+import { backOf, flora, floats, frontOf, isDetail, isFlora, mirrors, type FloraId, type Material } from '../world/painterly/pack';
 import { placed } from '../world/painterly/place';
 import { layAt } from '../world/painterly/soil';
 import { isGround } from '../world/painterly/tilesets';
@@ -233,8 +233,12 @@ function blockedInside(l: Level, thing: Thing, moving?: Thing): string | undefin
   if (hangs(thing.kind) && !hangsOn(l, thing.x, thing.y, !!thing.flip)) return 'Goes on a wall';
   if (l.things.some((o) => clash(o) && footprint(o).some(([a, b]) => cells.some(([x, y]) => a === x && b === y)))) return 'Something is already here';
 }
-/** What has two sides to choose between, by Flip or Turn. */
-export const canFlip = (k: string) => isClimb(k) || isPlant(k) || k === 'gate' || furnitureBack(k) || (isFlora(k) && flora(k).card?.mirror !== false);
+/** What can be drawn the other way round. */
+export const canFlip = (k: string) => isClimb(k) || isPlant(k) || k === 'gate' || furnitureBack(k) || (isFlora(k) && mirrors(k));
+/** What has a drawing from behind too, so there is more to it than two sides. */
+export const hasBack = (k: string) => isFlora(k) && !!backOf(frontOf(k));
+/** What has more than one way to stand, by Flip or Turn. */
+export const canTurn = (k: string) => canFlip(k) || hasBack(k);
 /**
  * Which way a thing faces here: furniture turns its back to the wall beside it. In a corner or out on the floor it stays as it was.
  * `flipped`: the builder wants the other way, which furniture only gets where it fits.

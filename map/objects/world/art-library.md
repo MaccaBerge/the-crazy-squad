@@ -39,6 +39,7 @@ One description (`card.ts`, with lights and shapes in `extras.ts`, over and unde
 - **Hits:** undo in the window (`artHistory.ts`), if there is something new to change there: it must be in the `Snap`, or it can't be undone.
 - **Hits:** the Nature brush (`added` in `groves.ts`), when `grows` is read otherwise. Areas keep what they grew until they are grown again.
 - **Hits:** what the tools offer (`placeables` in `tools.ts`), when `of` is read otherwise: only the first of several looks is on offer.
+- **Hits:** turning in all four directions, when `back` is read otherwise: `frontOf`, `backOf` and `nextWay` in `pack.ts`, for the hand, what is picked and what the tools offer. The game only sees another asset.
 - **Does not hit:** the older looks. The library is offered in Painterly Twilight only.
 
 ## See

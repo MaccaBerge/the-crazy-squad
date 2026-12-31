@@ -30,7 +30,7 @@ Send only finished assets. Leave out contact sheets, previews, sketches and copi
 7. **No shadow on the ground.** The game casts it, and it moves with the sun. Shading on the thing itself is right.
 8. **Even light from above.** The game adds evening light, moonlight and lantern light. Do not paint a glow round a lamp.
 9. **One thing per picture**, with at least 1 empty pixel on every side. No text or labels round it.
-10. **No mirrored copies.** The editor can flip everything.
+10. **No mirrored copies.** The editor can flip everything. That gives two directions of four. For the other two, see "Seen from behind" below.
 11. **At most 256 × 256 px**, and no larger than the drawing needs.
 
 ### How big things are
@@ -94,6 +94,7 @@ Leave these out unless they are needed:
 | `"bend": 150` | It bends more or less in the wind than usual: 25 to 250 per cent. |
 | `"action": { "does": "break" }` | The squad can do something with it. See "Things the squad can use" below. |
 | `"of": "old-oak"` | It is another drawing of the same thing. See "Several looks" below. |
+| `"back": "guard-booth"` | It shows another asset from behind, so that it can be turned all four ways. See "Seen from behind" below. |
 | `"grows": { "on": ["forest-grass"] }` | The Nature brush plants it. See below. |
 | `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
 | `"floor": [...]` | The squad walks into it or through it: a cave, a hut, a gate, a porch. See below. |
@@ -161,6 +162,21 @@ A forest needs more than one drawing of the same tree. Make each look an asset w
 ```
 
 The editor then offers them as one thing, and each one placed gets a look of its own. All looks of a thing should be about the same size and block about the same ground.
+
+### Seen from behind
+
+What has a front, such as a hut with a door, a sign or a chair, needs two drawings to be turned in all four directions. The first shows the front, towards the lower left or the lower right. The second shows **the same thing turned half round**, so that its front points away from us. The game flips both, and that makes four. Make the second an asset with its own folder, id and foot. Give it the id of the first with `-back` after it, and name the first one in it:
+
+```json
+"back": "guard-booth"
+```
+
+- If the front points to the lower left, the back drawing shows it pointing to the upper right. If it points to the lower right, to the upper left.
+- Draw it in the same size and colours, with the same `blocks`. If the first has `solid` or `floor`, give the same shapes turned half round: every number changes its sign, and a block `[a, b, c, d]` becomes `[-c, -d, -a, -b]`. `mask` and `lights` are places on the picture, so set them anew.
+- A lamp or a window that can't be seen from behind gives no light there. Leave it out of `lights`, unless its light still falls on the ground.
+- If the first has an `action`, give the second the same one. What it turns into (`then`) should be seen from behind too.
+- Never draw the front straight towards us. It then looks the same when it is flipped.
+- What looks the same from all sides, such as a tree, a stone, a barrel or a crate, needs no second drawing.
 
 ### Things the Nature brush plants
 

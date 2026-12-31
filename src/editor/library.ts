@@ -134,6 +134,10 @@ export class Library {
     if (this.inbox.some((o) => o !== n && o.draft.id === id)) n.remarks.push({ text: 'Another one in the inbox has the same id.', stops: true });
     const { of } = n.draft;
     if (typeof of === 'string' && !this.cardOf(of) && !this.inbox.some((o) => o.draft.id === of)) n.remarks.push({ text: `It says that it is another look of “${of.slice(0, 48)}”, which is not here. Until that comes, it is an asset of its own.`, stops: false });
+    const { back } = n.draft, front = typeof back === 'string' ? this.cardOf(back) ?? this.inbox.find((o) => o.draft.id === back)?.card : undefined;
+    if (typeof back === 'string' && !front && !this.inbox.some((o) => o.draft.id === back)) n.remarks.push({ text: `It says that it shows “${back.slice(0, 48)}” from behind, which is not here. Until that comes, it is an asset of its own.`, stops: false });
+    if (front?.back) n.remarks.push({ text: `“${front.name}” is itself seen from behind. "back" must name the one seen from the front.`, stops: true });
+    if (front && card && front.blocks.join() !== card.blocks.join()) n.remarks.push({ text: `It blocks ${card.blocks.join(' × ')} tiles, and “${front.name}” blocks ${front.blocks.join(' × ')}. Seen from behind it stands on the same ground.`, stops: false });
     const then = (n.draft.action as { then?: unknown } | undefined)?.then;
     if (typeof then === 'string' && !this.cardOf(then) && !this.inbox.some((o) => o.draft.id === then)) n.remarks.push({ text: `It says that it turns into “${then.slice(0, 48)}”, which is not here. Until that comes, it turns into nothing.`, stops: false });
     const there = this.cardOf(id);
