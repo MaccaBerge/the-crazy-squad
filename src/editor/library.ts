@@ -30,6 +30,8 @@ export interface New {
 }
 /** One of the inbox as it was, to put it back. */
 export type Back = Pick<New, 'stem' | 'folder' | 'sure' | 'seen' | 'png' | 'pixels' | 'mark'> & { text: string };
+/** Whether it waits for someone to say that it takes the place of an older one. */
+export const asksSame = (n: New) => n.remarks.some((r) => r.fix === 'same');
 export const ready = (n: New) => !!n.card && !n.remarks.some((r) => r.stops);
 
 const bytesOf = async (url: string) => { const r = await fetch(url); if (!r.ok) throw new Error('Its picture could not be found.'); return new Uint8Array(await r.arrayBuffer()); };
