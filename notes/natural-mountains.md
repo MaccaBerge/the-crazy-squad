@@ -1,7 +1,7 @@
 ---
-in: both
+in: editor
 kind: new
 ---
-# Draw natural mountains
+# Draw a mountain
 
-Land, Height, Mountain: draw along the top, and a mountain rises with ridges, rock and trees. The sliders still change it after. The squad can walk up it. Pull now makes hillsides too, or choose Cliff. Rounder hills for older levels: Level settings, Bring this level up to date.
+Land, Height, Mountain: draw along the top, or click for a single peak, and a mountain rises. The sliders and Another shape still change it, until you do something else.
