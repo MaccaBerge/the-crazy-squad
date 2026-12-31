@@ -34,7 +34,7 @@ describe('edges that face away from the viewer', () => {
     const g: IsoGrid = { ...land('00000', '0~000', '00000', '00011', '00011'), soil: newSoil(5, 5) }, marks = landOf(g, []).filter((s) => s.kind === 1 || s.kind === 2);
     const of = (x: number, y: number) => marks.find((s) => s.tile === y * 5 + x && s.lo === s.hi)!.ledge;
     expect(of(1, 1)).toBe(2 * MARK), expect(of(3, 3)).toBe(MARK), expect(of(4, 4)).toBe(0), expect(of(4, 0)).toBe(0);
-    expect([...new Land(g).heights({ x0: 2, y0: 2, x1: 4, y1: 4 })]).toEqual([16, 16, 16, 32]);
+    expect([...new Land(g).heights({ x0: 2, y0: 2, x1: 4, y1: 4 })]).toEqual([16, 0, 16, 0, 16, 0, 32, 0]);
   });
   it('are kept clear of what would cover them', () => {
     const hill = flat(9, (x, y) => (x >= 4 && y >= 4 ? 1 : 0));

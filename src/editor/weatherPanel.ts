@@ -2,6 +2,8 @@
 
 import type { Level } from '../world/levelFile';
 import { LEAVES, PUDDLES, RAINS, WINDS, type Leaves, type LevelWeather, type Puddles, type Rain, type Wind } from '../world/levelWeather';
+import { MAX_HEIGHT, STEP } from '../world/iso';
+import { snowsAt } from '../world/painterly/cover';
 import { hasSnow } from '../world/snow';
 import type { LevelDoc } from './document';
 import { seg } from './widgets';
@@ -31,9 +33,9 @@ const LEAF: Record<Leaves, [string, string]> = {
 };
 
 export function weatherPanel({ weather, grid, look }: Level): string {
-  const snowy = hasSnow(grid) ? 1 : 0;
+  const falls = (z: number) => (look === 'painterly' ? snowsAt(weather, hasSnow(grid), z * STEP) : hasSnow(grid)), snowy = falls(0) ? 1 : 0;
   return `<section><h3>Falls from the sky</h3><div class="seg wrap" role="group" aria-label="Weather">${RAINS.map((r) => `<button data-act="rain" data-v="${r}" aria-pressed="${r === weather.rain}">${RAIN[r][snowy]}</button>`).join('')}</div>
-      <p>${RAIN[weather.rain][2]}${snowy ? ' It snows here instead of raining, because snow lies in the level.' : ''}</p></section>
+      <p>${RAIN[weather.rain][2]}${snowy ? ' It snows here instead of raining, because snow lies in the level.' : falls(MAX_HEIGHT) ? ' Up where the snow starts it snows instead.' : ''}</p></section>
     ${look === 'painterly' ? `<section><h3>Puddles</h3>${seg('puddles', weather.puddles, PUDDLES.map((p) => [p, PUDDLE[p][0]]), 'Puddles')}<p>${PUDDLE[weather.puddles][1]}</p></section>` : ''}
     <section><h3>Wind</h3>${seg('wind', weather.wind, WINDS.map((w) => [w, WIND[w][0]]), 'Wind')}<p>${WIND[weather.wind][1]}</p>
       <h3>Blows towards</h3>${seg('blows', weather.blows, [['left', 'Left'], ['right', 'Right']], 'Blows towards')}</section>

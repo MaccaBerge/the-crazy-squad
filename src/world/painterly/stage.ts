@@ -4,10 +4,12 @@
 
 import { turned } from './turn';
 import { AIR, type AirSpot } from './air';
-import { ALIVE, CAST_VERT, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
+import { ALIVE, CAST_VERT, CROWN_FRAG, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
 import { PASS, SHEETS, SQUAD_64 } from './pack';
 import { GAP, PER_TILE, waterLine } from './puddles';
 import { CELLS, LampMap } from './lampMap';
+import { NONE, type Cover } from './cover';
+import { EVEN, TRACK, type Tracks } from './tracks';
 import { SQUARE, squaresIn, type Box, type Land } from './land';
 import type { Air } from './sky';
 import { rippling, waterWay } from './river';
@@ -20,9 +22,9 @@ import { Waves, wetIn, type Hit, type Wet } from './waves';
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
 export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number } // foot in projected px
 export interface Ring { x: number; y: number; r: number; strength: number }
-export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; /** How far the rivers have risen after rain, 0 to 1. */ swell?: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number }
+export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; /** How far the rivers have risen after rain, 0 to 1. */ swell?: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number; /** The snow of the whole level. What was painted lies there without it. */ snow?: Cover }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
-export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; /** It lies between whole px, as a part of something that bends does. */ exact?: boolean; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number } }
+export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; /** It lies between whole px, as a part of something that bends does. */ exact?: boolean; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number }; /** Px its crown reaches to each side, which keeps snow off the ground. */ crown?: number }
 /** `stands`: as everything does. `shines`: its windows and flames glow in the dark. `lives`: someone, who never gets so dark that one loses sight of them. */
 export const TAKES = { stands: 5, shines: 6, lives: 7 } as const;
 export type Takes = keyof typeof TAKES;
@@ -50,7 +52,8 @@ interface Square { mark: number; flat?: WebGLBuffer; count: number; /** What is 
 const ROUND = 16, POOLS = ROUND * SQUARE * PER_TILE;
 const KEEP = 160; // squares the graphics card remembers
 const SOON = 256, FRAME = 5; // px outside the view that are made ready, and ms a frame that puddles may take
-const LOOSE = 6, SQUAD = 7, BASIN = 7, LIT = 8, HIGH = 9, WAVES = 10, NOISE = 11, FLOW = 12; // the land needs no colours, and the last pass no puddles
+const WALKED = 4; // squares of tracks along a side of their texture, which goes round like the puddle map
+const LOOSE = 6, SQUAD = 7, BASIN = 7, LIT = 8, HIGH = 9, WAVES = 10, NOISE = 11, FLOW = 12, COAT = 13, CROWNS = 14, TROD = 15; // the land needs no colours, and the last pass no puddles
 
 /** Tells apart the 32 × 32 × 32 colours the last pass looks up: the nearest Squad 64 colour, green weighed most. */
 export function squadTable(): Uint8Array {
@@ -73,6 +76,7 @@ export class Stage {
   private readonly scene: Program;
   private readonly shade: Program;
   private readonly mirror: Program;
+  private readonly crown: Program;
   private readonly last: Program;
   private readonly sheets: WebGLTexture[];
   private readonly squad: WebGLTexture;
@@ -103,6 +107,14 @@ export class Stage {
   private readonly burning = new LampMap(); // the lamps that light this frame
   private highTex?: WebGLTexture; // how high each tile of the level is
   private highs = false; // it is of this level
+  /** Snow was painted somewhere in this level, or a spot that stays bare. */
+  painted = false;
+  private snows = false; // any snow at all, this frame
+  private coat?: { of: WebGLTexture; tex: WebGLTexture }; // where it settles on what has its picture in that sheet
+  /** What was trodden in the snow, in a level that is being played. */
+  tracks?: Tracks;
+  private trodTex?: WebGLTexture;
+  private readonly trod = new Map<number, number>(); // place in that texture → the square it has
   private lampTex?: WebGLTexture;
   private lampRows = 0; // of the texture, which only grows
   private readonly exact: number | undefined; // the texture format for numbers that are not rounded. Without it no lamp shines, and all else is as it should be
@@ -126,6 +138,7 @@ export class Stage {
     this.scene = this.compile(SCENE_VERT, SCENE_FRAG);
     this.shade = this.compile(CAST_VERT, SHADE_FRAG);
     this.mirror = this.compile(CAST_VERT, MIRROR_FRAG);
+    this.crown = this.compile(CAST_VERT, CROWN_FRAG);
     this.last = this.compile(FINAL_VERT, FINAL_FRAG);
     const { 'twilight-pass': pass } = pictures; // it is as high as there are tilesets in it
     this.sizes = { 'terrain-0': SHEETS['terrain-0'], 'terrain-1': SHEETS['terrain-1'], 'twilight-pass': [pass.width, pass.height], water: SHEETS.water };
@@ -196,17 +209,18 @@ export class Stage {
     const other = land.grid.w !== this.level?.grid.w || land.grid.h !== this.level.grid.h;
     if (other) this.seen.clear();
     this.level = land;
-    if (other || !same) this.highs = false; // brought by `look`: the game sets the land where WebGL is still Phaser's
+    if (other || !same) (this.highs = this.painted = false); // brought by `look`: the game sets the land where WebGL is still Phaser's
   }
 
-  /** Brings the heights of these tiles to the graphics card. `all`: the level may be another. */
+  /** Brings the heights of these tiles, and the snow that was painted on them, to the graphics card. `all`: the level may be another. */
   private heights(b: Box, all = false) {
     const { gl } = this, w = b.x1 - b.x0, h = b.y1 - b.y0, data = this.level!.heights(b);
+    for (let i = 1; !this.painted && i < data.length; i += 2) if (data[i]) this.painted = true;
     this.highTex ??= this.texture(null, 1, 1);
     gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, this.highTex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    if (all) gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, data);
-    else gl.texSubImage2D(gl.TEXTURE_2D, 0, b.x0, b.y0, w, h, gl.LUMINANCE, gl.UNSIGNED_BYTE, data);
+    if (all) gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE_ALPHA, w, h, 0, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, data);
+    else gl.texSubImage2D(gl.TEXTURE_2D, 0, b.x0, b.y0, w, h, gl.LUMINANCE_ALPHA, gl.UNSIGNED_BYTE, data);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
   }
 
@@ -343,6 +357,43 @@ export class Stage {
     this.lakes = list.flatMap(({ sx, sy }) => this.watery.get(this.slot(sx, sy)) ?? []);
   }
 
+  /** Whether there can be snow in this picture, and nobody has said yet where it settles on the things of this sheet. */
+  lacksCoat(sheet: WebGLTexture, snow?: Cover) { return this.coat?.of !== sheet && (this.painted || (!!snow && snow.much > NONE)); }
+  /** Where snow settles on what has its picture in this sheet: coat.ts. */
+  wear(sheet: WebGLTexture, coat: Uint8Array, w: number, h: number) {
+    const { gl } = this, tex = this.coat?.tex ?? this.texture(null, 1, 1);
+    gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, w, h, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, coat);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    this.coat = { of: sheet, tex };
+  }
+
+  /** Brings the tracks near this view to the graphics card: what changed, or all of a square that takes the place of another. */
+  private tread({ x, y, w, h }: View) {
+    const { gl, tracks, trod } = this;
+    if (!tracks?.squares.size) return;
+    const all = TRACK * WALKED, send = (sx: number, sy: number, b: { x0: number; y0: number; x1: number; y1: number }, px: Uint8Array) => gl.texSubImage2D(gl.TEXTURE_2D, 0, (sx % WALKED) * TRACK + b.x0, (sy % WALKED) * TRACK + b.y0, b.x1 - b.x0, b.y1 - b.y0, gl.LUMINANCE, gl.UNSIGNED_BYTE, px);
+    const made = !this.trodTex;
+    this.trodTex ??= this.texture(null, 1, 1);
+    gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, this.trodTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    if (made) gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, all, all, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, new Uint8Array(all * all).fill(EVEN)), gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT), gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    // The part of the level that can be in view: on low land, and on the highest.
+    const on = (n: number) => Math.max(0, Math.floor(n / TRACK)), whole = { x0: 0, y0: 0, x1: TRACK, y1: TRACK };
+    for (let sy = on(y - (x + w) / 2); sy <= on(y + h + 224 - x / 2); sy++) for (let sx = on(y + x / 2); sx <= on(y + h + 224 + (x + w) / 2); sx++) {
+      const s = tracks.square(sx, sy), key = sy * 65536 + sx, slot = (sy % WALKED) * WALKED + (sx % WALKED), had = trod.get(slot);
+      if (had !== key && (s || had !== undefined)) send(sx, sy, whole, s?.px ?? new Uint8Array(TRACK * TRACK).fill(EVEN)), trod.set(slot, key);
+      else if (s?.fresh) {
+        const { x0, y0, x1, y1 } = s.fresh, part = new Uint8Array((x1 - x0) * (y1 - y0));
+        for (let v = y0; v < y1; v++) part.set(s.px.subarray(v * TRACK + x0, v * TRACK + x1), (v - y0) * (x1 - x0));
+        send(sx, sy, s.fresh, part);
+      }
+      if (s) s.fresh = undefined;
+    }
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  }
+
   /** Lets what is behind a raised tile show through. */
   fade(tile: number, a: number) {
     const { gl } = this;
@@ -388,9 +439,24 @@ export class Stage {
     gl.clearColor(0, 0, 0, 0), gl.clear(gl.COLOR_BUFFER_BIT);
     this.sprites(this.mirror, view, mirrored, (q, a, b, out) => { (out[0] = q.x + a), (out[1] = q.y + b); return q.z; });
     gl.blendEquation(gl.FUNC_ADD);
+    this.snows = this.painted || (!!m.snow && m.snow.much > NONE);
+    if (this.snows) this.crowns(view, casters), this.tread(view);
     this.rippled = !!m.hits && this.lakes.length > 0 && rippling();
     if (this.rippled) this.waves.step(view, m.time, m.hits!, this.tallest, this.basin!, POOLS * GAP, this.lakes);
   }
+
+  /** What trees keep off the ground, as soft round spots. Half as sharp as the screen: nobody sees where they end. */
+  private crowns(view: View, casters: readonly Quad[]) {
+    const { gl } = this, at = this.crownView(view), t = this.target('crowns', at.w / 2, at.h / 2), trees: Quad[] = [];
+    for (const q of casters) if (q.crown) trees.push({ tex: this.squad, u0: -1, v0: -1, u1: 1, v1: 1, w: 2 * q.crown, h: q.crown, ox: q.crown, oy: q.crown / 2, x: q.x, y: q.y, z: q.z });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, t.frame);
+    gl.viewport(0, t.h - at.h / 2, at.w / 2, at.h / 2);
+    this.blend(true);
+    gl.clearColor(0, 0, 0, 0), gl.clear(gl.COLOR_BUFFER_BIT);
+    this.sprites(this.crown, at, trees, (q, a, b, out) => { (out[0] = q.x + a), (out[1] = q.y - b); return q.z; });
+  }
+  /** On even px, so that the spots stay where they are as the view moves. */
+  private crownView({ x, y, w, h }: View): View { const left = 2 * Math.floor(x / 2), top = 2 * Math.floor(y / 2); return { x: left, y: top, w: 2 * Math.ceil((x + w - left) / 2), h: 2 * Math.ceil((y + h - top) / 2) }; }
 
   private sprites(p: Program, view: View, list: readonly Quad[], put: (q: Quad, a: number, b: number, out: number[]) => number) {
     const { gl } = this, on = [0, 0];
@@ -457,6 +523,11 @@ export class Stage {
     gl.uniform4f(p.to('uAir'), this.lit ? air.shade : 0, air.rays, air.fog, m.wet);
     gl.uniform1f(p.to('uSlope'), air.slope);
     gl.uniform1i(p.to('uHigh'), HIGH), gl.uniform2f(p.to('uGrid'), this.level?.grid.w ?? 1, this.level?.grid.h ?? 1);
+    const { snow } = m, crowns = this.targets.get('crowns'), c = this.crownView(view);
+    gl.uniform1i(p.to('uCoat'), COAT), gl.uniform1i(p.to('uCrowns'), CROWNS), gl.uniform1f(p.to('uWorn'), 0);
+    gl.uniform1i(p.to('uTrod'), TROD), gl.uniform1f(p.to('uWalked'), this.trodTex ? 1 : 0);
+    gl.uniform4f(p.to('uSnow'), snow?.much ?? NONE, snow?.higher ?? 0, snow?.line ?? 0, this.painted ? 2 : this.snows ? 1 : 0);
+    if (crowns) gl.uniform4f(p.to('uCrownsAt'), c.x, c.y, 0.5 / crowns.w, 0.5 / crowns.h);
     const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
     gl.uniform2f(p.to('uLevel'), POOLS * GAP, POOLS * GAP);
     gl.uniform4f(p.to('uRain'), m.rain, waterLine(pool), pool, m.blow);
@@ -502,6 +573,9 @@ export class Stage {
     gl.activeTexture(gl.TEXTURE0 + WAVES), gl.bindTexture(gl.TEXTURE_2D, this.waves.now?.tex ?? this.squad);
     gl.activeTexture(gl.TEXTURE0 + NOISE), gl.bindTexture(gl.TEXTURE_2D, this.rough);
     gl.activeTexture(gl.TEXTURE0 + FLOW), gl.bindTexture(gl.TEXTURE_2D, this.flowTex ?? this.squad);
+    gl.activeTexture(gl.TEXTURE0 + COAT), gl.bindTexture(gl.TEXTURE_2D, this.coat?.tex ?? this.squad);
+    gl.activeTexture(gl.TEXTURE0 + CROWNS), gl.bindTexture(gl.TEXTURE_2D, this.targets.get('crowns')?.tex ?? this.squad);
+    gl.activeTexture(gl.TEXTURE0 + TROD), gl.bindTexture(gl.TEXTURE_2D, this.trodTex ?? this.squad);
   }
   private points(buffer: WebGLBuffer, alpha: WebGLBuffer, from: number) {
     const { gl } = this, { at } = this.scene, wide = FLOATS * 4, start = from * 4 * wide;
@@ -561,10 +635,12 @@ export class Stage {
       gl.bindBuffer(gl.ARRAY_BUFFER, this.looseAlpha), gl.bufferData(gl.ARRAY_BUFFER, fades.subarray(0, n * 4), gl.DYNAMIC_DRAW);
       this.points(this.loose, this.looseAlpha, 0);
       gl.activeTexture(gl.TEXTURE0 + LOOSE), gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (this.snows) gl.uniform1f(this.scene.to('uWorn'), tex === this.coat?.of ? 1 : 0);
       if (alive) gl.blendColor(0, 0, 0, ALIVE), gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.CONSTANT_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.drawElements(gl.TRIANGLES, n * 6, gl.UNSIGNED_SHORT, 0);
       if (alive) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
+    if (this.snows) gl.uniform1f(this.scene.to('uWorn'), 0);
     this.release(this.scene);
   }
 
@@ -632,8 +708,8 @@ export class Stage {
     const { gl } = this;
     this.waves.destroy();
     for (const t of this.targets.values()) gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.frame);
-    for (const t of [...this.sheets, this.squad, this.rough, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : []), ...(this.highTex ? [this.highTex] : []), ...(this.flowTex ? [this.flowTex] : [])]) gl.deleteTexture(t);
+    for (const t of [...this.sheets, this.squad, this.rough, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : []), ...(this.highTex ? [this.highTex] : []), ...(this.flowTex ? [this.flowTex] : []), ...(this.coat ? [this.coat.tex] : [])]) gl.deleteTexture(t);
     for (const b of [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones, ...[...this.squares.values()].flatMap((q) => q.flat ?? [])]) gl.deleteBuffer(b);
-    for (const p of [this.scene, this.shade, this.mirror, this.last]) gl.deleteProgram(p.program);
+    for (const p of [this.scene, this.shade, this.mirror, this.crown, this.last]) gl.deleteProgram(p.program);
   }
 }

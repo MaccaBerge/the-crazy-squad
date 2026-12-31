@@ -29,10 +29,9 @@ export function painterlyCopy(from: Level): { level: Level; left: string[] } {
     else if (t.path) layAt(g, x, y, 'trail');
   });
   if (g.tiles.some((t) => t.tall)) left.push('tall grass');
-  if (g.tiles.some((t) => t.snow)) left.push('snow');
   const cabins = l.things.filter((t) => t.kind === 'cabin').length;
   if (cabins) left.push(cabins === 1 ? 'the cabin' : `${cabins} cabins`);
-  for (const t of g.tiles) delete t.tall, delete t.snow, delete t.floor, delete t.path, delete t.piece;
+  for (const t of g.tiles) delete t.tall, delete t.floor, delete t.path, delete t.piece;
   l.things = l.things.flatMap((t): Thing[] => {
     if (t.kind === 'cabin') return [];
     if (t.kind === 'sunbeam') return [{ kind: 'air-beam', x: t.x, y: t.y }];

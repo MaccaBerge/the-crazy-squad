@@ -84,5 +84,7 @@ function stood(grid: IsoGrid, a: Flora, t: Planted): Put {
   return { ...spot, parts };
 }
 
+/** Px to each side that its crown keeps snow off the ground. */
+export const crownOf = (a: Flora) => (a.canopy ? Math.round((a.bounds[2] - a.bounds[0]) * 0.5) : undefined);
 /** Throws a shadow on the ground: trees, and posts and lamps and the like. A house would throw one from its middle. */
 export const casts = (a: Flora) => (a.card?.shadow ? a.card.shadow.size > 0 : a.canopy || (!!a.card && a.layer !== 'ground' && a.anchor[1] - a.bounds[1] > 16 && Math.max(...a.card.blocks) <= 1.2));

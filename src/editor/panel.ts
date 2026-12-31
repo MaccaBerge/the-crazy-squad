@@ -13,7 +13,6 @@ import { landPanel } from './landPanel';
 import { trailPanel, type TrailOptions } from './trailTool';
 import type { NatureOptions } from './nature';
 import { drawGround, floraPanel, keepPanel, MATERIAL_NAMES, naturePanel } from './naturePanel';
-import type { SnowDepth } from '../world/snow';
 import type { Art, Cut } from './art';
 import { canErase, handPiece, isClimb, ONLY_ONE, type Climb, type Ground, type Placeable } from './edit';
 import { brushOf, brushRow } from './brushPanel';
@@ -45,7 +44,7 @@ import { MIX_PICTURE, plantLook, plantPanel, wildPanel, type PlantOptions } from
 import type { MixName } from './grow';
 import { readPlant, type PlantColour } from '../world/plants';
 import { isTree } from '../world/valleyNature';
-import { snowPanel } from './snowPanel';
+import { drawSnow, snowPanel, type SnowPaint } from './snowPanel';
 import { allOf, CHIPS, latelyOf, LONG, shown, type Chip } from './palette';
 import { CATALOGUE, inCategory, nameFor, type Category, type Mode } from './tools';
 import type { Sizing } from './sizePanel';
@@ -93,7 +92,7 @@ export interface Options {
   trail: TrailOptions; // a trail with thick forest on both sides
   soak: boolean; // painterly: water makes the ground beside it wet
   watching?: boolean; // painterly: a day passes in the view, as a preview
-  snow: SnowDepth | 0; // how deep the Snow tool paints; 0 clears
+  snow: SnowPaint; // how deep the Snow tool paints
   copying: Copying;
   group: ReadonlySet<Thing>; // several things chosen with Select
   stamps: Stamp[]; // areas saved to use again
@@ -154,7 +153,7 @@ export class Panel {
   private tool(o: Options, l: Level): string {
     switch (o.mode) {
       case 'select': return this.select(o, l);
-      case 'ground': case 'height': case 'trail': case 'random': case 'snow': return l.room ? this.floor(o, l) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...((l.look === 'painterly' ? [['trail', 'Trail'], ['random', 'Random']] : [['snow', 'Snow']]) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l) : o.mode === 'trail' ? trailPanel(o.trail, this.brush(o, l)) : o.mode === 'random' ? landPanel(o.land, this.brush(o, l)) : snowPanel(o, l, this.brush(o, l))}`;
+      case 'ground': case 'height': case 'trail': case 'random': case 'snow': return l.room ? this.floor(o, l) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ['snow', 'Snow'], ...((l.look === 'painterly' ? [['trail', 'Trail'], ['random', 'Random']] : []) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l) : o.mode === 'trail' ? trailPanel(o.trail, this.brush(o, l)) : o.mode === 'random' ? landPanel(o.land, this.brush(o, l)) : snowPanel(o, l, this.brush(o, l))}`;
       case 'plants': case 'single': return this.nature(o, l);
       case 'build': return this.build(o, l);
       case 'enemies': return enemyPalette(l, o.armed ? o.thing : undefined, o.dogs);
@@ -272,10 +271,11 @@ export class Panel {
       const cut = roomFloor(a, act === 'look' ? v : 'wood', v !== 'false');
       size(cut.width, cut.height, 48);
       ctx().drawImage(cut, 0, 0);
-    } else if (act === 'snow') {
+    } else if (act === 'snow' && look === 'painterly') drawSnow(c, a, v === 'undefined' ? undefined : (+v as SnowPaint));
+    else if (act === 'snow') {
       size(64, 48, 48);
       put(a.valley(look, 0));
-      const snow = snowSample(+v as Options['snow']);
+      const snow = snowSample(+v as 0);
       if (snow) put(snow);
       ctx().globalCompositeOperation = 'destination-over';
       put(snowy(a.ledge(0, look), 'ledge', +v));

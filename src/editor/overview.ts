@@ -8,7 +8,8 @@ import type { Art } from './art';
 import type { Camera } from './camera';
 import { frameOf, miniature, type Frame } from './miniature';
 import type { Item } from './picture';
-import { smallOf, type Colours } from './small';
+import { hasSnow } from '../world/snow';
+import { smallOf, snowOver, type Colours } from './small';
 
 const WIDTH = 208, HEIGHT = 122; // CSS px
 const BIG = 64 * 64; // tiles
@@ -44,6 +45,12 @@ export class Overview {
     ctx.setTransform(k, k / 2, -k, k / 2, f.x, f.y), ctx.drawImage(smallOf(l, colours), 0, 0), ctx.setTransform(1, 0, 0, 1, 0, 0);
     return f;
   }
+  /** A small level as it is, but for the snow, which only the shader makes: that is laid over it tile by tile. */
+  private fine(l: Level, w: number, h: number, items: Item[]): Frame {
+    const f = miniature(this.land, l, this.art, w, h, items), k = TILE * f.scale, ctx = this.land.getContext('2d')!;
+    if (l.look === 'painterly' && (l.weather.snow || hasSnow(l.grid))) (ctx.globalCompositeOperation = 'source-atop'), ctx.setTransform(k, k / 2, -k, k / 2, f.x, f.y), ctx.drawImage(snowOver(l), 0, 0), ctx.setTransform(1, 0, 0, 1, 0, 0), (ctx.globalCompositeOperation = 'source-over');
+    return f;
+  }
 
   /** Its dots are others than before, though the level is the same. */
   redot() { this.undotted = true; }
@@ -54,7 +61,7 @@ export class Overview {
     let stale = version !== this.drawn || view.width !== w;
     if (version !== this.waits) (this.waits = version), (this.since = now);
     if (stale && (!this.frame || view.width !== w || now - this.since >= (l.grid.w * l.grid.h > 4 * BIG ? CALM : REST))) {
-      this.frame = l.look === 'painterly' && l.grid.w * l.grid.h > BIG ? this.plain(l, colours(), w, h) : miniature(this.land, l, this.art, w, h, items());
+      this.frame = l.look === 'painterly' && l.grid.w * l.grid.h > BIG ? this.plain(l, colours(), w, h) : this.fine(l, w, h, items());
       this.drawn = version;
       (stale = false), (this.undotted = true);
     }

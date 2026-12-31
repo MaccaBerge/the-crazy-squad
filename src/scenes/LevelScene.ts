@@ -2128,7 +2128,7 @@ export class LevelScene extends Phaser.Scene {
     const worldDt = Math.min(delta / 1000, 0.05) * this.slow;
     if (this.gale && !this.gale.done) Object.assign(tuning, this.gale.step(worldDt));
     this.iso?.weather(worldDt,tuning);
-    if (this.iso) this.feel(delta / 1000), this.ambience?.update(this.playerFeet, { ...this.iso.weather.air(), wind: this.sky.wind, snowy: !!this.iso.snow, indoors: this.iso.placeOf(this.playerFeet) >= 0 }, delta / 1000, this.mood.hush);
+    if (this.iso) this.feel(delta / 1000), this.ambience?.update(this.playerFeet, { snowy: !!this.iso.snow, ...this.iso.weather.air(), wind: this.sky.wind, indoors: this.iso.placeOf(this.playerFeet) >= 0 }, delta / 1000, this.mood.hush);
     const velocity = this.iso ? this.travelled : s.body.velocity;
     if (this.iso) this.iso.place({ x: s.body.center.x, y: s.body.bottom }, this.party.active.body, worldDt);
     if (this.iso?.snow) {
@@ -2251,7 +2251,7 @@ export class LevelScene extends Phaser.Scene {
     const f = this.foot, frame = actor.anims.currentFrame;
     if (!this.iso || !key || !frame) return void (f.key = '');
     const at = frame.index - 1;
-    if (f.key === key && footDown(actor.anims.getTotalFrames(), f.at, at)) sfx(this, stepOn(this.iso.grid, this.playerFeet), undefined, this.sprinting ? 1.35 : 1);
+    if (f.key === key && footDown(actor.anims.getTotalFrames(), f.at, at)) sfx(this, this.iso.snow?.lies(this.playerFeet) ? 'step-snow' : stepOn(this.iso.grid, this.playerFeet), undefined, this.sprinting ? 1.35 : 1);
     (f.key = key), (f.at = at);
   }
 

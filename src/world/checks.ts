@@ -136,7 +136,7 @@ export function* closerSteps(l: Level, way: Way, routes: DogRoute[]): Slices<Fin
   if (lit.length > LAMPS_AT_ONCE) tell(`${lit.length} lamps can be on screen together. All of them are lit, but above ${LAMPS_AT_ONCE} the game may run less smoothly.`, 'crowd', [spot(lit[0])]);
   if (meet > CELLS.most) tell(`${meet} lamps light the same spot. Only the strongest ${CELLS.most} show there.`, 'crowd', [spot(spotted!)]);
   if (air.length > ZONES_AT_ONCE) tell(`${air.length} light and mist spots can be on screen together. Only the nearest ${ZONES_AT_ONCE} are drawn.`, 'crowd', [spot(air[0])]);
-  for (const [text, bad] of [[MISSING.tall, g.tiles.findIndex((t) => t.tall)], [MISSING.snow, g.tiles.findIndex((t) => t.snow)]] as const) if (bad >= 0) tell(text, 'art', [{ x: bad % g.w, y: Math.floor(bad / g.w) }]);
+  for (const [text, bad] of [[MISSING.tall, g.tiles.findIndex((t) => t.tall)]] as const) if (bad >= 0) tell(text, 'art', [{ x: bad % g.w, y: Math.floor(bad / g.w) }]);
   const cabin = things.find((t) => t.kind === 'cabin');
   if (cabin) tell(MISSING.cabin, 'art', [spot(cabin)]);
   return out;

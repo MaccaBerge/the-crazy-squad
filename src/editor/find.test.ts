@@ -39,8 +39,8 @@ test('the names tools had before lead to where they are now', () => {
 });
 
 test('only what can be used here is found', () => {
-  expect(names('snow')).not.toContain('Snow');
-  expect(names('snow', 'valley')).toContain('Snow');
+  expect(names('snow')).toContain('Snow');
+  expect(names('christmas', 'painterly', true)).not.toContain('Snow');
   expect(names('tree', 'painterly', true)).not.toContain('Spruce');
   expect(names('bed', 'painterly', true)[0]).toBe('Bed');
   expect(names('bed')).not.toContain('Bed');

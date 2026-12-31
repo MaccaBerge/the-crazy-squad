@@ -7,7 +7,7 @@ import { rainfall } from './rain';
 test('the usual weather is left out of the file, odd weather falls back', () => {
   expect(writeWeather(readWeather(undefined))).toBeUndefined();
   expect(readWeather({ rain: 'frogs', wind: 3, blows: 'up' })).toEqual(DEFAULT_SKY);
-  expect(writeWeather({ rain: 'heavy', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'left' })).toEqual({ rain: 'heavy', blows: 'left' });
+  expect(writeWeather({ rain: 'heavy', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'left', snow: 0, line: 0 })).toEqual({ rain: 'heavy', blows: 'left' });
 });
 
 test('weather that lasts falls as hard as the editor shows it, at any moment', () => {

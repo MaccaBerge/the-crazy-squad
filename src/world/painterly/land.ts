@@ -52,12 +52,12 @@ export class Land {
 
   box(sx: number, sy: number): Box { return { x0: sx * SQUARE, y0: sy * SQUARE, x1: Math.min(this.grid.w, (sx + 1) * SQUARE), y1: Math.min(this.grid.h, (sy + 1) * SQUARE) }; }
   slabs(sx: number, sy: number): Slab[] { const box = this.box(sx, sy); return landOf(this.grid, findFalls(this.grid, box), this.blocks, box); }
-  /** The heights of these tiles for the shader: 0 where there is no land, and 16 more for each step from 16 up. What lies between is a slope. */
+  /** The heights of these tiles for the shader: 0 where there is no land, and 16 more for each step from 16 up. What lies between is a slope. After each, the snow that was painted there: 0 for none, 1 for bare, and up to 4. */
   heights({ x0, y0, x1, y1 }: Box): Uint8Array {
-    const out = new Uint8Array((x1 - x0) * (y1 - y0)), { tiles, w } = this.grid;
+    const out = new Uint8Array(2 * (x1 - x0) * (y1 - y0)), { tiles, w } = this.grid;
     // The whole of a gigantic level goes through here when it opens, so nothing is looked up twice.
-    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1) + (tiles[k].slope || tiles[k].soft ? slopeHigh(tiles[k], topsAt(this.grid, k - y * w, y)) : 0); return out; }
-    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1) + slopeHigh(tiles[y * w + x], topsAt(this.grid, x, y));
+    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) (out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1) + (tiles[k].slope || tiles[k].soft ? slopeHigh(tiles[k], topsAt(this.grid, k - y * w, y)) : 0)), (out[n++] = (tiles[k].snow ?? -1) + 1); return out; }
+    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) (out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1) + slopeHigh(tiles[y * w + x], topsAt(this.grid, x, y))), (out[n++] = (tiles[y * w + x].snow ?? -1) + 1);
     return out;
   }
   /** How low the ground lies there, for puddles. */
@@ -79,7 +79,7 @@ export class Land {
 }
 
 /** What a tile is drawn from, in one number, but for which way a bridge runs. */
-export const tileNumber = (t: IsoTile) => t.h + (t.water ? 16 : 0) + (isHole(t) ? 32 : t.ground === 'bridge' ? 64 : 0) + 128 * shapeOf(t) + (t.wall || t.steps ? 4096 * (setNumber(t.wall) + 97 * setNumber(t.steps)) : 0);
+export const tileNumber = (t: IsoTile) => t.h + (t.snow === undefined ? 0 : (t.snow + 1) * 524288) + (t.water ? 16 : 0) + (isHole(t) ? 32 : t.ground === 'bridge' ? 64 : 0) + 128 * shapeOf(t) + (t.wall || t.steps ? 4096 * (setNumber(t.wall) + 97 * setNumber(t.steps)) : 0);
 /** The same for the ground on its corners. `c`: the first of them, `row`: corners in a row. */
 export const soilNumber = (s: readonly number[], c: number, row: number) => s[c] + 97 * (s[c + 1] + 97 * (s[c + row] + 97 * s[c + row + 1]));
 

@@ -16,10 +16,11 @@ import type { Part } from './document';
 // ---------- tiles ----------
 const words: string[] = ['', 'grass', 'water', 'bridge', 'stairs'], numbers = new Map(words.map((s, i) => [s, i]));
 const wordOf = (s: string) => { let n = numbers.get(s); if (n === undefined) numbers.set(s, (n = words.push(s) - 1)); return n; };
+const BARE = 7; // where the number of a floor goes: no look has both
 const PIECE = 2 ** 24, WALL = 2 ** 34, STAIRS = 2 ** 43;
 /** All a level file says about a tile, in one number. */
 function codeOf(t: IsoTile): number {
-  return t.h + (t.water ? 16 : 0) + (t.path ? 32 : 0) + (t.tall ? 64 : 0) + (t.keep ? 128 : 0) + (t.off ? 256 : 0) + (t.snow ?? 0) * 512 + (t.floor ? FLOORS.indexOf(t.floor) + 1 : 0) * 2048 + shapeOf(t) * 16384 + (t.ground === 'grass' ? 1 : wordOf(t.ground)) * 524288
+  return t.h + (t.water ? 16 : 0) + (t.path ? 32 : 0) + (t.tall ? 64 : 0) + (t.keep ? 128 : 0) + (t.off ? 256 : 0) + (t.snow ?? 0) * 512 + (t.floor ? FLOORS.indexOf(t.floor) + 1 : t.snow === 0 ? BARE : 0) * 2048 + shapeOf(t) * 16384 + (t.ground === 'grass' ? 1 : wordOf(t.ground)) * 524288
     + (t.piece || t.wall || t.steps ? (t.piece ? wordOf(t.piece) : 0) * PIECE + setNumber(t.wall) * WALL + setNumber(t.steps) * STAIRS : 0);
 }
 function tileOf(n: number): IsoTile {
@@ -32,7 +33,7 @@ function tileOf(n: number): IsoTile {
   if (low & 1536) t.snow = ((low >> 9) & 3) as SnowDepth;
   if (wall) t.wall = wall;
   if (steps) t.steps = steps;
-  if (floor) t.floor = FLOORS[floor - 1];
+  if (floor === BARE) t.snow = 0; else if (floor) t.floor = FLOORS[floor - 1];
   if (piece) t.piece = words[piece] as Piece;
   return t;
 }
