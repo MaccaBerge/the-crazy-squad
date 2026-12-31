@@ -16,7 +16,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 | Place | What is there |
 |---|---|
-| Top left | the level menu (levels only), the [game plan](game-plan.md), Share, Level settings, the [art library](art-library.md), [Bugs and ideas](shared-project.md#bugs-and-ideas), undo, redo, search and Settings. A yellow number means something waits there |
+| Top left | the level menu (levels only), the [game plan](game-plan.md), Share, Level settings, Update level (only while the level lacks something new), the [art library](art-library.md), [Bugs and ideas](shared-project.md#bugs-and-ideas), undo, redo, search and Settings. A yellow number means something waits there |
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
@@ -36,7 +36,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 Level settings holds what is true for the whole level: Sky, Weather, Sound, Size, Look for the older looks, and Plan, which is what the game plan says about it. Inside a building it is Room settings. The same panel changes the level live in Play.
 
-**Bring this level up to date**, at the top of Level settings, lists what is new but doesn't come to a level by itself (Marcus, 28 December: the way going forward). Nothing there changes a level until somebody switches it on. Each one shows or is heard in the level at once, "Switch on all of them" is one step to undo, and a switch goes by what is in the level, so nothing about it is saved in the level. The button is only there while there is something to offer: Done takes it away for that level, also when something was left off, until there is something newer (`Offered`, remembered on each computer). A new level doesn't have it. The page can always be found with the search. The list is `FRESH` in `src/editor/fresh.ts`.
+**Bring this level up to date**, behind Update level in the top bar and at the top of Level settings, lists what is new but doesn't come to a level by itself (Marcus, 28 December: the way going forward). Nothing there changes a level until somebody switches it on. Each one shows or is heard in the level at once, "Switch on all of them" is one step to undo, and a switch goes by what is in the level, so nothing about it is saved in the level. Whether a level has the newest shows without looking for it (Marcus, 31 December): Update level in the top bar has the number of what is new, the level menu has "3 new" beside each level that lacks something, and Checks says in words what is missing, also what was left off on purpose. The buttons and the marks are only there while there is something to offer: Done takes it away for that level, also when something was left off, until there is something newer (`Offered`, remembered on each computer). A new level doesn't have it. The page can always be found with the search. The list is `FRESH` in `src/editor/fresh.ts`.
 
 The level menu holds the levels, in folders with a name and a colour, one level deep. The episodes of the [game plan](game-plan.md) come first, as folders that the plan fills. Folders and levels are dragged into place, or moved from their "…", and what was just moved can be undone there. Removing a folder keeps its levels. Everyone in the shared project has the same folders ([how](shared-project.md)), but each person folds them in and out for themselves. A level shows a picture of the ground around its start, where it is on its way, who changed it last and when. What can be done with a level is behind its "…", also when it isn't open: move, share, rename, copy, older versions, save as a file, put away. Share holds the level's way into the game ([shared project](shared-project.md)).
 
@@ -69,7 +69,7 @@ Rules for anything new:
 
 ### Small windows
 
-Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings, Art library, Bugs and ideas, Game plan and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
+Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings and Update level, Art library, Bugs and ideas, Game plan and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
 
 ### Placing things
 

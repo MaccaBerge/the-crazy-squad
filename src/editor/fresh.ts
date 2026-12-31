@@ -82,7 +82,7 @@ export class Offered {
   private readonly all: Record<string, readonly string[]> = {};
   constructor(private readonly storage: Pick<Storage, 'getItem' | 'setItem'>) { try { const d = JSON.parse(storage.getItem(KEY) ?? '{}'); if (d && typeof d === 'object') for (const [id, on] of Object.entries(d)) if (Array.isArray(on)) this.all[id] = on; } catch { /* all of it is offered once more */ } }
   /** What there is still to offer. */
-  left(id: string, l: Level) { const had = this.all[id]; return missing(l).filter((f) => !had?.includes(f.id)); }
+  left(id: string, lacks: readonly Fresh[]) { const had = this.all[id]; return lacks.filter((f) => !had?.includes(f.id)); }
   /** The level was offered all there is now. */
   done(id: string) { this.put(id, FRESH.map((f) => f.id)); }
   /** A copy was offered what the level it is from was. */
@@ -93,12 +93,18 @@ export class Offered {
 /** The way to the page, in Level settings, as long as there is something to offer. */
 export const freshDoor = (left: number) => (left ? `<section><button class="wide lv" data-act="settings" data-v="fresh">Bring this level up to date<i>${left} to try</i></button></section>` : '');
 
+/** Whether the level has what is new, for Checks. `lacks`: what it doesn't have. `left`: how much of that nobody has answered yet. */
+export function freshState(l: Level, lacks: readonly Fresh[], left: number): string {
+  const look = l.look === 'painterly' ? '' : ' that its older look can have', names = lacks.map((f) => f.name).join(', ');
+  return `<section><h3>What is new</h3><p>${left ? `This level doesn't have the newest yet: ${names}.` : names ? `Nothing new is waiting for this level. Switched off here: ${names}.` : `This level is up to date. It has everything new${look}.`}</p>${names && `<button class="wide" data-act="settings" data-v="fresh">${left ? 'Update this level' : 'Change'}</button>`}</section>`;
+}
+
 export function freshPanel(o: Options, l: Level): string {
   const list = listed(l, o.fresh?.ids), left = missing(l).length;
-  return `${heading('Bring it up to date')}<section><p>${list.length ? 'These are new, but only come to a level when you want them. Switch one on to see or hear it here. Switch it off, or press Undo, and the level is as before. Press Done when it is as you like it.' : 'This level has everything that is new.'}</p></section>
+  return `${heading('Bring it up to date')}<section><p>${list.length ? 'These are new, but only come to a level when you want them. Switch one on to see or hear it here. Switch it off, or press Undo, and the level is as before. Press Done when it is as you like it.' : 'This level has everything that is new.'}</p>${left > 1 ? '<button class="wide" data-act="fresh-all">Switch on all of them</button>' : ''}</section>
     ${list.map((f) => `<section>${toggle(`fresh-${f.id}`, f.name, f.has(l))}<p>${f.about(l)}</p></section>`).join('')}
     ${l.look === 'painterly' ? '' : '<section><h3>This level has an older look</h3><p>Most of what is new is only in the Twilight look. Look, in Level settings, makes a copy of the level in it, and leaves this one as it is.</p></section>'}
-    <section>${left > 1 ? '<button class="wide" data-act="fresh-all">Switch on all of them</button>' : ''}<button class="wide" data-act="fresh-done">Done</button></section>`;
+    <section><button class="wide" data-act="fresh-done">Done</button></section>`;
 }
 
 /** A click on the page. `what` without `fresh-`. */

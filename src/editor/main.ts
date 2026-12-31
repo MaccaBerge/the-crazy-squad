@@ -82,7 +82,7 @@ import { clearPlants, Planting } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
 import { snowAct } from './snowPanel';
 import { weatherAct } from './weatherPanel';
-import { FRESH, freshAct, missing, Offered, type FreshId } from './fresh';
+import { FRESH, freshAct, freshState, missing, type Fresh, Offered, type FreshId } from './fresh';
 import { WeatherScreen } from './weatherPreview';
 import { drawWay, stopAt, tipOf } from './wayView';
 import { heading, moved as slid } from './widgets';
@@ -330,6 +330,7 @@ function run(art: Art) {
     const { closed } = shared, news = skipped || shared.news, was = doc.frozen, stage = stageNow(), asks = !news && !!stage?.bar && stage.steps[0] === 'ready'; // someone wrote what to change
     doc.frozen = !!closed;
     if (was !== doc.frozen) history();
+    showNew();
     $('held').hidden = !closed && !news && !asks;
     $('held').querySelector('span')!.textContent = [asks && stage!.text, news || (closed && (closed.who ? `${closed.who} has ${asks ? 'it' : 'this level'} open.${shared.waitsFor() ? ' What you changed is kept here, and sent when they are out of it.' : ''}` : 'You can look at this level, but not change it.'))].filter(Boolean).join(' ');
     $('take').hidden = !closed?.who || !!news, $('mycopy').hidden = !closed || asks || !!news, $('heard').hidden = !news, $('ready').hidden = !asks;
@@ -690,9 +691,9 @@ function run(art: Art) {
     if (o.side === 'checks') showPanel();
   }
   /** What is wrong, ready to be shown. It is worked out by `wayNow`. */
-  const checksPanel = () => (checked ? checkPanel(checked, doc.home ? [] : wrong) : `${heading('Checks')}<p class="fine">Looking the level over…</p>`);
+  const checksPanel = () => (checked ? checkPanel(checked, doc.home ? [] : wrong, freshState(doc.whole, lacking(), leftNew())) : `${heading('Checks')}<p class="fine">Looking the level over…</p>`);
   /** The number on the Checks button follows a moment after the last change, so it never holds up a stroke. */
-  function lookOver() { clearTimeout(glance); glance = setTimeout(() => { if (drag || playing || moving()) return lookOver(); wayNow(), warm(); }, 700); }
+  function lookOver() { clearTimeout(glance); glance = setTimeout(() => { if (drag || playing || moving()) return lookOver(); wayNow(), warm(), showNew(); }, 700); }
   /** What undo needs is made a little at a time once the level rests, so the first press of the mouse needn't wait for it. */
   let readying: Slices<void> | undefined;
   function readied() {
@@ -1948,7 +1949,7 @@ function run(art: Art) {
   // ---------- options ----------
   function act(what: string, v: string, held = false) {
     if (what === 'listen') return hear(v);
-    if (what === 'settings') return v && (o.settings = v as SettingsTab), openSide('level');
+    if (what === 'settings') return o.side === 'checks' && showWay(false), v && (o.settings = v as SettingsTab), openSide('level');
     if (o.live || o.side === 'level') return settingsAct(what, v, held);
     if (what === 'steps') return stepsAct(v);
     if (what === 'seek') return (o.query = v), panel.found(o, doc.level);
@@ -2061,7 +2062,7 @@ function run(art: Art) {
       add(level);
       return void ($('hint').textContent = left.length ? `Left out, because there is no art for it yet: ${left.join(', ')}.` : 'This is the copy. The other level is still in the menu.');
     }
-    if (what === 'fresh-done') return offers.done(idOf(open)), keep(), (o.settings = 'sky'), openSide('level');
+    if (what === 'fresh-done') return offers.done(idOf(open)), showNew(), keep(), (o.settings = 'sky'), openSide('level');
     if (what.startsWith('fresh-')) doc.edit((_, l) => freshAct(l, what.slice(6)));
     soundAct(doc, what, v), lightAct(doc, what, v), weatherAct(doc, what, v);
     if (o.live) tellGame();
@@ -2090,7 +2091,19 @@ function run(art: Art) {
     setMode('plants');
   }
   const offers = new Offered(localStorage);
-  o.offers = () => offers.left(idOf(open), doc.whole).length;
+  /** What a level could have and doesn't, worked out once until the level changes: it goes through the whole level. */
+  const lacks = new WeakMap<Level, { version: number; now: Fresh[] }>();
+  function lacking(i = open) {
+    const l = i === open ? doc.whole : levels[i], version = i === open ? doc.version : -1;
+    let k = lacks.get(l);
+    if (k?.version !== version) lacks.set(l, (k = { version, now: missing(l) }));
+    return k.now;
+  }
+  const leftNew = (i = open) => offers.left(idOf(i), lacking(i)).length;
+  /** "Update level" in the top bar, as long as there is something to offer. */
+  function showNew() { const n = doc.frozen ? 0 : leftNew(); badge('freshbtn', n, n === 1 ? '1 new feature' : `${n} new features`); if ($('freshbtn').hidden === !!n) ($('freshbtn').hidden = !n), fitBars(); }
+  $('freshbtn').onclick = () => { closePops(), act('settings', 'fresh'); };
+  o.offers = leftNew;
   /** Switched on in "Bring it up to date" since that was opened, so the level shows it. */
   const tried = (id: FreshId) => !!o.fresh?.ids.has(id) && FRESH.find((f) => f.id === id)!.has(doc.whole);
   /** The page goes by the level, also after Undo: the day passes and the music plays while they are switched on. */
@@ -2369,7 +2382,7 @@ function run(art: Art) {
   }
   const foldersNow = () => withEpisodes(folders.now, episodesNow().values());
   const menuNow = (episodes = episodesNow()): MenuShows => ({
-    rows: rowsNow(), episodes, folders: withEpisodes(folders.now, episodes.values()), shut, query, now: Date.now(), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, naming, sizing, picks: picks?.chosen, said, undo: !!undoing,
+    rows: rowsNow().map((r) => ({ ...r, fresh: leftNew(r.i) })), episodes, folders: withEpisodes(folders.now, episodes.values()), shut, query, now: Date.now(), open, signedIn: shared.signedIn, mayShare: !!shared.me?.access.create, naming, sizing, picks: picks?.chosen, said, undo: !!undoing,
     inGame: GAME_LEVELS.filter((f) => !levels.some((k) => slug(k.name) === f)), // the others are in the list already
     away: shared.signedIn ? shared.list.filter((l) => l.away) : [], mayBring: !!shared.me?.access.away, unread: shared.unread, lost: store.lost.map((l) => ({ name: l.name, when: l.at ? new Date(l.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '' })), unfolded,
   });
@@ -2667,7 +2680,7 @@ function run(art: Art) {
     if (m === 'shareall') levels.forEach((_, i) => shared.share(i)), void shared.now();
     if (m === 'bring') try { await shared.do('POST', `levels/${v}/away`, { away: false }); } catch (err) { said = (err as Error).message; }
     if (m === 'sizes') sizing = sizing === undefined ? '' : undefined;
-    if (m === 'new') { const into = sizing; add(newPainterly(`Level ${levels.length + 1}`, +v!), true), offers.done(idOf(open)), setMode('random'); if (into && folderOf(into)) folders.take({ do: 'put', level: idOf(open), folder: into }); else if (into) plan.change('new level', () => ask.putLevel(plan.shelf.now, idOf(open), doc.whole.name, into)); } // an empty level starts with ideas for its land
+    if (m === 'new') { const into = sizing; add(newPainterly(`Level ${levels.length + 1}`, +v!), true), offers.done(idOf(open)), showNew(), setMode('random'); if (into && folderOf(into)) folders.take({ do: 'put', level: idOf(open), folder: into }); else if (into) plan.change('new level', () => ask.putLevel(plan.shelf.now, idOf(open), doc.whole.name, into)); } // an empty level starts with ideas for its land
     if (m === 'game') try { add(await gameLevel(v!), true); } catch (err) { said = (err as Error).message; }
     menu();
   });

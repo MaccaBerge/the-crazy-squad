@@ -29,12 +29,12 @@ p{margin:0;color:var(--soft)}
 #lvlname{font-weight:600;max-width:200px;overflow:hidden;text-overflow:ellipsis}#saved{color:var(--soft)}#saved.yes{color:var(--go);font-weight:600}#saved.no{color:#ffb3a3;font-weight:600}#lvl svg{width:16px;height:16px}
 #tl #back,#tr :is(#update,#news){background:var(--raise);font-weight:600}#tl #back:hover,#tr :is(#update,#news):hover{background:var(--over)}
 #update:not([hidden])+#news{display:none}
-body.indoors :is(#map,#mapbtn){display:none}
+body.indoors :is(#map,#mapbtn,#freshbtn){display:none}
 #checks{color:#a9dd8a}#checks .no,#checks.bad .ok{display:none}#checks.bad{color:#ffcf87}#checks.bad .no{display:inline}#checks b{font-weight:600;margin-right:-4px}
 #tr :is(#play,#morebtn){background:var(--go);color:var(--goink);font-weight:600;border-radius:8px 0 0 8px}
 #tr #morebtn{border-radius:0 8px 8px 0;min-width:36px;padding:0 8px;margin-left:-3px}
 #tr :is(#play,#morebtn):hover{background:#97d671}#play svg{fill:currentColor;stroke:none}
-.b1 #checks .lab,.b2 #saved:not(.no),.b3 #settings .lab,.b4 :is(#libbtn,#planbtn,#reportbtn) .lab,.b5 #sharebtn .lab,.b5 :is(#update,#news) .lab,.b6 #findbtn,.b6 #prefsbtn,.b7 #undo,.b7 #redo,.b7 #tl .sep,.b9 #settings,.b9 :is(#libbtn,#planbtn,#reportbtn),.b10 #sharebtn{display:none!important}
+.b1 #checks .lab,.b2 #saved:not(.no),.b3 :is(#settings,#freshbtn) .lab,.b4 :is(#libbtn,#planbtn,#reportbtn) .lab,.b5 #sharebtn .lab,.b5 :is(#update,#news) .lab,.b6 #findbtn,.b6 #prefsbtn,.b7 #undo,.b7 #redo,.b7 #tl .sep,.b9 :is(#settings,#freshbtn),.b9 :is(#libbtn,#planbtn,#reportbtn),.b10 #sharebtn{display:none!important}
 #tl #barmore{display:none}.b6 #tl #barmore{display:flex}.b8 #lvlname{max-width:96px}.b8 #back span{display:none}
 
 #rail{left:12px;top:76px;width:84px;padding:4px;display:flex;flex-direction:column;gap:4px;max-height:calc(100% - 88px);overflow:auto;scrollbar-width:none}
@@ -98,7 +98,7 @@ body:has(#views:not([hidden])):not(.playing) #side{display:none}
 #menu .levels>p,.levs>p{padding:8px}
 .folder .lv{gap:8px}.fhead,.lev{display:flex;align-items:center;gap:4px;border-radius:8px}.fhead .lv{height:44px;font-weight:600}.fhead .chev{width:16px;height:16px;color:var(--soft);transition:transform .12s}.fhead [aria-expanded=true] .chev{transform:rotate(90deg)}.fhead .lv>span{white-space:nowrap}
 .levs{display:flex;flex-direction:column;gap:4px}.folder>.levs{margin:0 0 8px 15px;padding-left:9px;border-left:2px solid var(--mark)}.folder.none>.levs{margin:0;padding:0;border:0}.folder.none>h3{padding:12px 8px 8px}.folder.none:first-child{padding-top:4px}
-.lev,.fhead{padding-right:4px}.lev .tiny,.fhead .tiny{width:36px;height:36px}.lev:hover{background:var(--raise)}.lev[data-now]{background:var(--over)}#menu .lev .lv{height:56px;background:none;gap:12px}.lev canvas{width:64px;height:40px;border-radius:6px;background:var(--back);flex:none}.lev .lv>span{white-space:nowrap}.lev small{font-weight:400}.lev small b{font-weight:400;color:var(--ink)}.lev small b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dot);margin-right:6px}
+.lev,.fhead{padding-right:4px}.lev .tiny,.fhead .tiny{width:36px;height:36px}.lev:hover{background:var(--raise)}.lev[data-now]{background:var(--over)}#menu .lev .lv .badge{margin-left:auto;padding:0 8px;flex:none}#menu .lev .lv{height:56px;background:none;gap:12px}.lev canvas{width:64px;height:40px;border-radius:6px;background:var(--back);flex:none}.lev .lv>span{white-space:nowrap}.lev small{font-weight:400}.lev small b{font-weight:400;color:var(--ink)}.lev small b::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--dot);margin-right:6px}
 .naming{display:flex;gap:8px;padding:8px}.naming .wide{flex:none}
 .alone{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 0 8px 8px;margin-top:4px;border-top:1px solid var(--line);font-size:14px;color:var(--soft)}.alone .wide{color:#f0efec;font-size:15px}
 #menu .folds{border:0;padding:0 8px}

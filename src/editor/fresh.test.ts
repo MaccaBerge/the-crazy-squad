@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { newLevel, newPainterly, readLevel, writeLevel, type Level } from '../world/levelFile';
 import { LevelDoc } from './document';
-import { FRESH, freshAct, missing, Offered, songFor } from './fresh';
+import { FRESH, freshAct, freshState, missing, Offered, songFor } from './fresh';
 
 /** Twilight, with a step in its land and a dog from before they looked one way. */
 const old = (): Level => { const l = newPainterly('old', 16); l.things.push({ kind: 'bruiser', x: 2, y: 2 }, { kind: 'k9-cop', x: 5, y: 2, dog: { sees: 4, walk: [[5, 6]] } }); for (const k of [20, 21, 36, 37]) l.grid.tiles[k].h = 1; return l; };
@@ -44,7 +44,7 @@ test('an older look is only offered what it can show, and the music follows the 
 
 test('what a level was offered is not offered again, and something newer is', () => {
   const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  const l = old(), left = (id: string) => new Offered(storage).left(id, l).map((f) => f.id);
+  const l = old(), left = (id: string) => new Offered(storage).left(id, missing(l)).map((f) => f.id);
   expect(left('a')).toHaveLength(FRESH.length);
   const o = new Offered(storage);
   o.done('a'), o.copied('a', 'b');
@@ -53,4 +53,12 @@ test('what a level was offered is not offered again, and something newer is', ()
   expect(left('a')).toEqual([FRESH[0].id]);
   kept.set('crazy-squad/editor-fresh', 'no');
   expect(left('a')).toHaveLength(FRESH.length);
+});
+
+test('Checks tells a level that lacks something from one that is up to date', () => {
+  const l = old(), says = (left: number) => freshState(l, missing(l), left);
+  expect(says(1)).toContain('Update this level');
+  expect(says(0)).toContain('Switched off here'), expect(says(0)).toContain('Change'); // left off on purpose
+  freshAct(l, 'all');
+  expect(says(0)).toContain('up to date. It has everything new.'), expect(says(0)).not.toContain('<button');
 });
