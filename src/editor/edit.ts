@@ -88,13 +88,14 @@ export function handPiece(ground: Ground, pick: number): Piece {
 /** What stays on a tile when the terrain under it changes: dirt on its corner, and snow. */
 export const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}), ...(t.wall ? { wall: t.wall } : {}) });
 
-const plainGround = (t: IsoTile) => ({ ...makeTile(t.h, '.')!, ...lying(t) });
+/** On a hillside it lies as the land beside it does. */
+const plainGround = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y)!; return { ...makeTile(t.h, AROUND.some(([dx, dy]) => tileAt(g, x + dx, y + dy)?.soft) ? 'o' : '.')!, ...lying(t) }; };
 /** Stairs and slopes that no longer lead up turn back into the ground they stood on, and so do those that led to them. `cells`: where something changed, or everywhere. */
 export function tidyStairs(g: IsoGrid, cells?: Iterable<Cell>) {
   const look = (x: number, y: number) => {
     const t = tileAt(g, x, y);
     if (!t?.ramp || (leads(g, x, y, 1) && (t.slope !== 'high' || leads(g, x, y, -1)))) return;
-    g.tiles[y * g.w + x] = plainGround(t);
+    g.tiles[y * g.w + x] = plainGround(g, x, y);
     round(x, y);
   };
   const round = (x: number, y: number) => { for (const [dx, dy] of BESIDE) look(x + dx, y + dy); };
@@ -114,12 +115,12 @@ export function clearGround(l: Level, cells: readonly Cell[]) {
 export function fillHoles(l: Level, cells: readonly Cell[]) {
   const { grid: g } = l;
   let left = cells.filter((c) => isHole(tileAt(g, c.x, c.y)));
-  const lay = ({ x, y }: Cell, h: number) => { const { path, floor } = tileAt(g, x, y)!; g.tiles[y * g.w + x] = { ...makeTile(h, '.')!, ...(path ? { path } : {}), ...(floor ? { floor } : {}) }; };
+  const lay = ({ x, y }: Cell, h: number, soft?: boolean) => { const { path, floor } = tileAt(g, x, y)!; g.tiles[y * g.w + x] = { ...makeTile(h, soft ? 'o' : '.')!, ...(path ? { path } : {}), ...(floor ? { floor } : {}) }; };
   while (left.length) {
     // From the rim inwards, so the middle of a wide hole gets its height too.
-    const rim = left.flatMap((c) => { const by = AROUND.map(([dx, dy]) => tileAt(g, c.x + dx, c.y + dy)).find((t) => t && !isHole(t)); return by ? [{ c, h: by.h }] : []; });
+    const rim = left.flatMap((c) => { const by = AROUND.map(([dx, dy]) => tileAt(g, c.x + dx, c.y + dy)).find((t) => t && !isHole(t)); return by ? [{ c, h: by.h, soft: by.soft }] : []; });
     if (!rim.length) return left.forEach((c) => lay(c, 0));
-    for (const { c, h } of rim) lay(c, h);
+    for (const { c, h, soft } of rim) lay(c, h, soft);
     left = left.filter((c) => isHole(tileAt(g, c.x, c.y)));
   }
 }
@@ -392,7 +393,7 @@ export function clearBuilt(l: Level, x: number, y: number): boolean {
   const { grid: g } = l, i = y * g.w + x, t = g.tiles[i];
   if (!t?.ramp && t?.ground !== 'bridge') return false;
   const all = flightOf(g, x, y), h = Math.min(...all.map((c) => tileAt(g, c.x, c.y)!.h));
-  if (t.ramp) for (const c of all) { const k = c.y * g.w + c.x; g.tiles[k] = { ...plainGround(g.tiles[k]), h }; }
+  if (t.ramp) for (const c of all) { const k = c.y * g.w + c.x; g.tiles[k] = { ...plainGround(g, c.x, c.y), h }; }
   else g.tiles[i] = { ...makeTile(t.h, '~')!, ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}) };
   tidyStairs(g, all);
   return true;

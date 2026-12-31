@@ -3,7 +3,8 @@
 // same shader (stage.ts). Each picture also knows how high the ground it shows is, so shadows bend over cliffs. No Phaser.
 
 import { TILE } from '../constants';
-import { climbed, project, slopes, sortKey, STEP, isHole, tileAt, type IsoGrid, type IsoTile, type Rise } from '../iso';
+import { between, leansAt, remembering, topsAt, type Tops } from '../soft';
+import { climbed, passable, project, slopes, sortKey, STEP, isHole, tileAt, type IsoGrid, type IsoTile, type Rise } from '../iso';
 import { bridgeRunsNorth, fallsAt, findFalls, type Fall } from '../tileLook';
 import { groundCut, PASS, variation } from './pack';
 import { ledgeMark, MARK, topNear } from './ledges';
@@ -36,6 +37,9 @@ export interface Slab {
   hi: number;
   /** Px that each corner of the picture goes up or down with a slope: top left, top right, bottom left, bottom right. */
   bend?: Corners;
+  /** Soft land instead: px that its north, east, south and west corner lie above `z`, and how bright it is at each (`litBy`). */
+  tops?: Tops;
+  lit?: Tops;
   /** Only this much of the picture shows, as rows of it at the same corners: a cliff beside a slope. */
   cut?: Corners;
   /** Ground out of a tileset: the corners of the tile it lies on (tilesets.ts). Its picture is no diamond, so the slab is one. */
@@ -50,7 +54,12 @@ export type Corners = readonly [number, number, number, number];
 /** Which way a slope climbs, as its `ledge`: the shader gives each its own light. */
 export const SLOPING: Record<Rise, number> = { N: MARK, W: 2 * MARK, S: 3 * MARK, E: 4 * MARK };
 /** The first and the last row of the screen that a slab can reach. */
-export const spanOf = ({ y, h, bend }: Slab): [number, number] => (bend ? [y + Math.min(bend[0], bend[1]), y + h + Math.max(bend[2], bend[3])] : [y, y + h]);
+export const spanOf = ({ y, h, bend, tops }: Slab): [number, number] => (tops ? [y + Math.min(-tops[0], h / 2 - tops[1], h / 2 - tops[3], h - tops[2]), y + Math.max(-tops[0], h / 2 - tops[1], h / 2 - tops[3], h - tops[2])] : bend ? [y + Math.min(bend[0], bend[1]), y + h + Math.max(bend[2], bend[3])] : [y, y + h]);
+
+/** What `kind` of soft land gets more for how bright it is: more than any of SLOPING, and less than a half. */
+export const LIT = 0.3;
+/** How bright ground is that climbs so many steps a tile east and south: brightest where it faces the viewer's left, and dark on both of the other sides, so that a mountain has a shape from far away. */
+export const litBy = ([e, s]: readonly [number, number]) => Math.max(0.48, Math.min(1.36, 1 - (s < 0 ? 0.17 : 0.32) * s - 0.26 * Math.abs(e)));
 
 /** Ground at height 0 lies under everything, in the order of the list. */
 export const FLAT = -Infinity;
@@ -67,6 +76,9 @@ function rowsBack(g: IsoGrid, x: number, y: number): number {
   return high(x - 2, y) && high(x, y - 2) && high(x - 2, y - 1) && high(x - 1, y - 2) && high(x - 2, y - 2) ? 2 : 1;
 }
 
+/** The same for soft land: what lies behind it leads down to it or on from it, with no cliff that it would have to stand before. */
+const climbsOn = (g: IsoGrid, x: number, y: number) => passable(g, x, y, x - 1, y) && passable(g, x, y, x, y - 1) && (tileAt(g, x - 1, y - 1)?.h ?? -9) >= tileAt(g, x, y)!.h - 1;
+
 const NO_BLOCKS: ReadonlyMap<number, number> = new Map();
 const mid = (n: number) => (n + 0.5) * TILE;
 const S = PASS.size;
@@ -74,42 +86,57 @@ const S = PASS.size;
 const OUTER = [[-0.5, 0.5], [0.5, -0.5], [0.5, 1.5], [1.5, 0.5]];
 /** Both ends of the edge that a side of the land comes down from, and of the same edge on the tile below it: from the left. */
 const SOUTH = [0, 1, 1, 1, 0, 0, 1, 0], EAST = [1, 1, 1, 0, 0, 1, 0, 0];
-const highAt = (t: IsoTile | undefined, fx: number, fy: number) => (!t ? 0 : slopes(t) ? t.h + climbed(t, fx, fy) : t.h);
+const highAt = (t: IsoTile | undefined, tops: Tops | undefined, fx: number, fy: number) => (!t ? 0 : tops ? between(tops, fx, fy) : slopes(t) ? t.h + climbed(t, fx, fy) : t.h);
 const kept = (n: number) => Math.max(0, Math.min(1, n));
 
 /** `blocks`: how high a cracked wall or a false cliff on a tile reaches, in levels. It is a piece of cliff like any other. `box`: only these tiles. */
-export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks: ReadonlyMap<number, number> = NO_BLOCKS, { x0, y0, x1, y1 } = { x0: 0, y0: 0, x1: g.w, y1: g.h }): Slab[] {
+export const landOf = (g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks: ReadonlyMap<number, number> = NO_BLOCKS, box = { x0: 0, y0: 0, x1: g.w, y1: g.h }): Slab[] => remembering(g, () => laid(g, falls, blocks, box));
+function laid(g: IsoGrid, falls: readonly Fall[], blocks: ReadonlyMap<number, number>, { x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }): Slab[] {
   const out: Slab[] = [], spill = new Map<number, Fall[]>(), top = topNear(g, blocks, { x0, y0, x1, y1 });
   for (const f of falls) { const k = f.y * g.w + f.x, on = spill.get(k); if (on) on.push(f); else spill.set(k, [f]); }
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
     if (isHole(tileAt(g, x, y))) continue;
     const t = tileAt(g, x, y)!, tile = y * g.w + x, high = t.h * STEP, cx = mid(x), cy = mid(y), p = project(x * TILE, y * TILE, high);
     const level = (z: number) => ({ z, zx: 0, zy: 0, lo: z, hi: z });
-    const slope = slopes(t), { wall, pieces, bent } = cliffOf(t.wall), most = t.h + (slope ? 1 : 0);
+    const slope = slopes(t), { wall, pieces, bent } = cliffOf(t.wall), tops = t.soft ? topsAt(g, x, y) : undefined, most = tops ? Math.ceil(Math.max(...tops)) : t.h + (slope ? 1 : 0);
     const pass = (frame: number, at: { x: number; y: number }, rest: Pick<Slab, 'z' | 'zx' | 'zy' | 'lo' | 'hi' | 'depth'> & Partial<Slab>) =>
       out.push({ sheet: 'twilight-pass', sx: frame * S, sy: 0, w: S, h: S, x: at.x - TILE, y: at.y, kind: 1, tile, ...rest });
     // One piece of a cliff can stand for a whole side of the tile.
-    const [left, right] = pieces && t.h && !t.ramp ? [stripAt(g, pieces, x, y, false), stripAt(g, pieces, x, y, true)] : [];
+    const [left, right] = pieces && t.h && !t.ramp && !tops ? [stripAt(g, pieces, x, y, false), stripAt(g, pieces, x, y, true)] : [];
     // The faces below it, from the bottom up. A cliff's picture has its south side on the left and its east side on the right.
     const raised = (k: number) => sortKey(cx, cy, k * STEP);
     /** What hangs over the edge from the ground on top, when all of that edge has it. */
     const lip = (a: number, b: number) => { const n = g.soil![a], set = n === g.soil![b] ? tileset(groundId(n), 'ground') : undefined; return set?.lip ? set : undefined; };
+    const ends: Tops[] = [];
+    /** Both ends of the edge that a side comes down from, and of the same edge on the tile below it. */
+    const edge = (east: boolean): Tops => (ends[+east] ??= (() => {
+      const e = east ? EAST : SOUTH, i = east ? x + 1 : x, j = east ? y : y + 1, n = tileAt(g, i, j), low = n?.soft ? topsAt(g, i, j) : undefined;
+      return [highAt(t, tops, e[0], e[1]), highAt(t, tops, e[2], e[3]), highAt(n, low, e[4], e[5]), highAt(n, low, e[6], e[7])] as const;
+    })());
     const faces = (k: number, on = tile) => {
       const at = project(x * TILE, y * TILE, (k + 1) * STEP), top = (k + 1) * STEP, up = blocks.get(tile) ?? 0;
       for (const east of [false, true]) {
         if (on === tile && (east ? right : left)) continue;
-        const i = east ? x + 1 : x, j = east ? y : y + 1, n = tileAt(g, i, j), e = east ? EAST : SOUTH;
-        if ((n?.h ?? 0) > k || (on !== tile && i < g.w && j < g.h && (blocks.get(j * g.w + i) ?? 0) > k)) continue;
+        const i = east ? x + 1 : x, j = east ? y : y + 1, [A, B, C, D] = edge(east);
+        if (Math.min(C, D) > k + 0.99 || (on !== tile && i < g.w && j < g.h && (blocks.get(j * g.w + i) ?? 0) > k)) continue;
         const side = { tile: on, w: S / 2, z: top + (east ? 15.25 : 7.75), zx: east ? -0.5 : 0.5, zy: -1, lo: top - STEP, hi: top, depth: raised(k) }, to = east ? { x: at.x + S / 2, y: at.y } : at;
+        const high = on === tile ? most : up, c = wall && wallAt(wall, east ? -y : x, high - 1 - k, k - Math.min(k, Math.floor(Math.min(C, D)))), sx = (c ? c.sx : PASS.face * S) + (east ? S / 2 : 0), sy = c ? { sy: c.sy } : {};
         let cut: Corners | undefined;
-        if ((slope && k === t.h) || slopes(n)) { // the land beside it or on top of it slopes, so there is less of the side to see
-          const [a, b] = on === tile ? [kept(highAt(t, e[0], e[1]) - k), kept(highAt(t, e[2], e[3]) - k)] : [1, 1], c = Math.min(a, kept(highAt(n, e[4], e[5]) - k)), d = Math.min(b, kept(highAt(n, e[6], e[7]) - k));
-          if (a <= c && b <= d) continue;
-          if (a < 1 || b < 1 || c > 0 || d > 0) { const l = east ? S / 2 : S / 4, r = east ? S / 4 : S / 2; cut = [l + STEP * (1 - a) - 0.7, r + STEP * (1 - b) - 0.7, l + STEP * (1 - c) + 0.7, r + STEP * (1 - d) + 0.7]; }
-        }
-        const high = on === tile ? most : up, c = wall && wallAt(wall, east ? -y : x, high - 1 - k, k - Math.min(k, n?.h ?? 0));
-        pass(PASS.face, to, { ...side, sx: (c ? c.sx : PASS.face * S) + (east ? S / 2 : 0), ...(c ? { sy: c.sy } : {}), ...(cut ? { cut } : {}) });
-        const hangs = !t.ramp && k === high - 1 && g.soil ? lip((y + 1) * (g.w + 1) + x + (east ? 1 : 0), (east ? y : y + 1) * (g.w + 1) + x + 1) : undefined;
+        if ((on === tile && Math.min(A, B) < k + 1) || Math.max(C, D) > k) { // the land beside it or on top of it slopes, so there is less of the side to see
+          // An edge that goes through more than this row bends where it comes in and where it goes out, so there it is parted.
+          const parts = [0, S / 2];
+          if (tops || Math.abs(C - D) > 1) for (const [a, b] of [[A, B], [C, D]]) for (const n of [k, k + 1]) if ((a - n) * (b - n) < 0) parts.push(Math.round(((a - n) / (a - b)) * (S / 2)));
+          parts.sort((a, b) => a - b);
+          const l = east ? S / 2 : S / 4, r = east ? S / 4 : S / 2;
+          for (let n = 0; n + 1 < parts.length; n++) {
+            const u = parts[n], v = parts[n + 1], at = (a: number, b: number, n: number) => kept(a + ((b - a) * n) / (S / 2) - k), [a, b] = on === tile ? [at(A, B, u), at(A, B, v)] : [1, 1], c = Math.min(a, at(C, D, u)), d = Math.min(b, at(C, D, v)), down = (n: number) => l + ((r - l) * n) / (S / 2);
+            if (u === v || (a < c + 0.07 && b < d + 0.07)) continue;
+            cut = [down(u) + STEP * (1 - a) - 0.7, down(v) + STEP * (1 - b) - 0.7, down(u) + STEP * (1 - c) + 0.7, down(v) + STEP * (1 - d) + 0.7];
+            pass(PASS.face, { x: to.x + u, y: to.y }, { ...side, z: side.z + side.zx * u, w: v - u, sx: sx + u, ...sy, cut });
+          }
+          if (!cut) continue;
+        } else pass(PASS.face, to, { ...side, sx, ...sy });
+        const hangs = !t.ramp && !tops && !(cut && Math.abs(C - D) > 1) && k === high - 1 && g.soil ? lip((y + 1) * (g.w + 1) + x + (east ? 1 : 0), (east ? y : y + 1) * (g.w + 1) + x + 1) : undefined;
         if (hangs) { const c = lipAt(hangs, east ? -y : x); pass(PASS.face, to, { ...side, sx: c.sx + (east ? S / 2 : 0), sy: c.sy, ...(cut ? { cut } : {}) }); }
       }
     };
@@ -119,6 +146,16 @@ export function landOf(g: IsoGrid, falls: readonly Fall[] = findFalls(g), blocks
       if (over[0]?.mask !== 15 || rest.kind === 2) out.push({ sheet: c.sheet, sx: c.x, sy: c.y, w: S, h: S / 2, x: p.x - TILE, ...rest });
       for (const o of over) out.push({ sheet: 'twilight-pass', ...o, w: S, h: S / 2, x: p.x - TILE, ...rest });
     };
+    if (tops) {
+      const [a, b, c, d] = tops, least = Math.min(...tops), up = tops.map((n) => STEP * (n - t.h)) as unknown as Tops;
+      // Land that climbs so steeply towards the viewer that one looks at its back is not seen.
+      const back = climbsOn(g, x, y) ? 1000 : 0;
+      if (c - a < 1) lay({ y: p.y, kind: 1, tile, z: high, zx: 0, zy: 0, lo: STEP * least, hi: STEP * Math.max(a, b, c, d), depth: sortKey(x * TILE, y * TILE, least * STEP - 1) - back, tops: up, lit: leansAt(g, x, y).map(litBy) as unknown as Tops });
+      // On most of a hillside there is no side to see.
+      const from = Math.min(...[false, true].map((east) => { const [A, B, C, D] = edge(east); return A > C + 0.07 || B > D + 0.07 ? Math.floor(Math.min(C, D)) : Infinity; }));
+      for (let k = from; k < most; k++) faces(k);
+      continue;
+    }
     for (let k = 0; k < t.h - (t.ramp ? 0 : 1); k++) faces(k);
     if (slope) {
       // The ground that lies there, bent. Px of its picture go straight on with the height, so its corners say all.

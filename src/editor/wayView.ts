@@ -2,7 +2,8 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { climbed, project, shapeOf, STEP, tileAt, type IsoGrid } from '../world/iso';
+import { project, shapeOf, STEP, tileAt, type IsoGrid } from '../world/iso';
+import { groundAt } from '../world/soft';
 import { tilesIn, type Rect } from '../world/near';
 import type { Level, Thing } from '../world/levelFile';
 import type { Spot, Stop, Way, Why } from '../world/way';
@@ -93,7 +94,7 @@ const quad = (to: Path2D, c: readonly Pt[]) => { c.forEach((p, i) => (i ? to.lin
 /** The corners of a tile's top, on the slope if it is stairs. */
 function corners(g: IsoGrid, x: number, y: number, at: (x: number, y: number, h: number) => Pt) {
   const t = tileAt(g, x, y)!;
-  return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => at(x + i, y + j, t.h + climbed(t, i, j)));
+  return [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => at(x + i, y + j, groundAt(g, x, y, i, j)));
 }
 
 let last: Walks | undefined, lastOf: readonly unknown[] = [];

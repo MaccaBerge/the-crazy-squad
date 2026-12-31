@@ -19,6 +19,7 @@ const READS = {
   share: (n: number) => `${n}%`,
   tone: (n: number) => (n > 0 ? `+${n}` : `${n}`),
   tiles: (n: number) => (n === 1 ? '1 tile' : `${n} tiles`),
+  steps: (n: number) => (n === 1 ? '1 step' : `${n} steps`),
   seconds: (n: number) => `${n} s`,
   minutes: (n: number) => `${n} min`,
   blows: (n: number) => (n === 1 ? '1 blow' : `${n} blows`),

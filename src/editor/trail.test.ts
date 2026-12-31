@@ -165,7 +165,7 @@ describe('trails that were made before', () => {
     for (const size of [44, 160]) {
       const { l, line } = across(size, 5), m = withTrail(landscape(l, lookFor('River valley', 3, false)), DEFAULT_TRAIL, line), file = JSON.parse(plain(m)), back = readLevel(file);
       const order = (t: Trail) => ({ ...t, line: [...t.line].sort((a, b) => a - b), soil: [...t.soil].sort((a, b) => a[0] - b[0]), gone: t.gone.map((g) => JSON.stringify({ made: g.made, ...g })).sort() });
-      expect(file.format).toBe(23), expect(back.trails!.map(order)).toEqual(m.trails!.map(order)), expect(same(back)).toBe(same(m));
+      expect(file.format).toBe(28), expect(back.trails!.map(order)).toEqual(m.trails!.map(order)), expect(same(back)).toBe(same(m));
       expect(JSON.parse(unpack(pack(plain(m))))).toEqual(file);
       const bare = (l: Level) => same(withTrail(l, DEFAULT_TRAIL, new Set(), new Set(), l.trails![0].id)), was = bare(back);
       enlarge(back, 'N', 4), enlarge(back, 'W', 3), cut(back, 'W', 3), cut(back, 'N', 4);

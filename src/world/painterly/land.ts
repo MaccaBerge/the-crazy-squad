@@ -2,6 +2,7 @@
 // gigantic level costs a frame no more than a small one. stage.ts draws them. No Phaser.
 
 import { TILE } from '../constants';
+import { topsAt } from '../soft';
 import { isHole, MAX_HEIGHT, shapeOf, STEP, type IsoGrid, type IsoTile } from '../iso';
 import { bridgeRunsNorth, findFalls } from '../tileLook';
 import { basinsOf, inPuddle, type Basins } from './puddles';
@@ -55,8 +56,8 @@ export class Land {
   heights({ x0, y0, x1, y1 }: Box): Uint8Array {
     const out = new Uint8Array((x1 - x0) * (y1 - y0)), { tiles, w } = this.grid;
     // The whole of a gigantic level goes through here when it opens, so nothing is looked up twice.
-    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1) + (tiles[k].slope ? slopeHigh(tiles[k]) : 0); return out; }
-    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1) + slopeHigh(tiles[y * w + x]);
+    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1) + (tiles[k].slope || tiles[k].soft ? slopeHigh(tiles[k], topsAt(this.grid, k - y * w, y)) : 0); return out; }
+    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1) + slopeHigh(tiles[y * w + x], topsAt(this.grid, x, y));
     return out;
   }
   /** How low the ground lies there, for puddles. */

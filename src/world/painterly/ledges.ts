@@ -4,7 +4,8 @@
 // behind the ledge at every hour of the clock. glsl.ts draws both, from the map of heights that stage.ts keeps. No Phaser.
 
 import { TILE } from '../constants';
-import { isHole, MAX_HEIGHT, slopes, tileAt, type IsoGrid, type IsoTile } from '../iso';
+import { topsAt, type Tops } from '../soft';
+import { isHole, MAX_HEIGHT, passable, slopes, tileAt, type IsoGrid, type IsoTile } from '../iso';
 
 /** World px that the shade reaches past what the ledge hides, along each side of a tile: the dark part, and all of it. */
 export const SHADE = { near: 10, far: 29 } as const;
@@ -20,11 +21,13 @@ export function landHigh(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: num
 }
 
 /** What a slope gets more in the map of heights: it reaches almost as high as the land it leads to, so no edge is seen between them. */
-export const slopeHigh = (t: IsoTile | undefined) => (slopes(t) ? (t.slope === 'low' ? 7 : 15) : 0);
+export const slopeHigh = (t: IsoTile | undefined, tops?: Tops) => (tops ? softHigh(t!.h, tops) : (slopes(t) ? (t.slope === 'low' ? 7 : 15) : 0));
+/** Soft land that isn't level counts as high as its highest corner, and never as a whole step, which would be level land. */
+const softHigh = (h: number, tops: Tops) => { const n = 16 * (Math.max(...tops) - h); return n % 16 ? n : n - 1; };
 
 /** True for the top of an edge that faces away: the ground up the screen from it is lower. `h`: another height than the tile's own. */
 export const isRim = (g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y)) =>
-  [[x - 1, y], [x, y - 1]].some(([i, j]) => { const n = landHigh(g, blocks, i, j); return n >= 0 && n + (slopeHigh(tileAt(g, i, j)) > 7 ? 1 : 0) < h; });
+  [[x - 1, y], [x, y - 1]].some(([i, j]) => { const own = tileAt(g, x, y), by = tileAt(g, i, j); if (own?.soft || by?.soft) return !!by && !isHole(by) && !passable(g, x, y, i, j) && by.h < h; const n = landHigh(g, blocks, i, j); return n >= 0 && n + (slopeHigh(tileAt(g, i, j)) > 7 ? 1 : 0) < h; });
 
 /** How many steps higher the land is whose shade can reach this tile. 0 for none. `top`: how high the land is that can be near, if that is known: it saves most of the looking. */
 export function shadeOn(g: IsoGrid, blocks: ReadonlyMap<number, number>, x: number, y: number, h = landHigh(g, blocks, x, y), top = MAX_HEIGHT): number {
