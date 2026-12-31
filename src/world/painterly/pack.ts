@@ -126,5 +126,4 @@ export const INK = 0x050219;
 export const MISSING = {
   cabin: 'Cabins have no Painterly Twilight art yet.',
   tall: 'Tall grass has no Painterly Twilight art yet. Grass clumps bend for the squad too.',
-  snow: 'Snow has no Painterly Twilight art yet.',
 } as const;

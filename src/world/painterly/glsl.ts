@@ -2,6 +2,8 @@
 // on all that stands on it. Lamps reach both. Sparks, smoke and signs keep their own colours.
 // The very last step finds the nearest of the Squad 64 colours for every pixel, without a dither.
 
+import { EVEN, TRACK } from './tracks';
+import { LINE, PAINTED } from './cover';
 import { RUNS } from './flow';
 import { MAX_HEIGHT, STEP } from '../iso';
 import { CELLS } from './lampMap';
@@ -72,6 +74,13 @@ uniform float uRuns; // whether there is any water
 uniform vec2 uRiver; // how long the rivers have run, which is longer when they are high, and how far the rain has raised them
 uniform sampler2D uSheet; // waves.ts: how clear water slopes
 uniform vec4 uWaves; // whether lakes are clear water (1) or pure water (2), px across its sheet or 0, which way it blows, how bright the sun is
+uniform vec4 uSnow; // the snow of the whole level: how much, more for each px of height, and where it starts (cover.ts). Then 0 for no snow at all, and 2 when some was painted
+uniform sampler2D uCrowns; // what trees keep off the ground: stage.ts
+uniform vec4 uCrownsAt; // x, y, and how much of it one px is
+uniform sampler2D uTrod; // what feet pressed down, a px for each world px: tracks.ts
+uniform float uWalked;
+uniform sampler2D uCoat; // where snow settles on what stands: coat.ts
+uniform float uWorn; // whether that goes for this picture
 varying vec2 vUv;
 varying vec2 vAt;
 varying vec3 vHigh;
@@ -132,17 +141,19 @@ vec3 lamplight(vec3 lit, vec3 o, vec3 colour, float much) {
   vec3 deep = colour * colour, pale = mix(o, vec3(dot(o, vec3(0.3, 0.59, 0.11))), 0.45);
   return lit * mix(vec3(1.0), deep, min(1.0, much)) + much * deep * (pale * 0.9 + 12.0);
 }
+/** The light of the hour on snow. It gives back all colours, so it is paler than all else, and takes only a little of the sky's tint. */
+vec3 onSnow(vec3 gain) { return mix(vec3(1.0), gain / max(gain.r, max(gain.g, gain.b)), 0.25) * vec3(0.955, 0.985, 1.04) * min(1.0, 1.24 * dot(gain, vec3(0.35, 0.45, 0.2))); }
 /** The light on a px of something that stands at height vHigh.x with its foot on row vHigh.y. */
-vec3 standing(vec3 o, float kind) {
+vec3 standing(vec3 o, float kind, bool snow) {
   vec2 at = floor(vAt) + 0.5;
   float z = vHigh.x, foot = vHigh.y, up = max(0.0, foot - at.y);
   vec3 raw = o, gain = uStand.rgb;
-  vec3 lit = opened(o) * gain + uRaise.rgb * (0.35 + 0.65 * o / 255.0);
+  vec3 lit = snow ? o * onSnow(gain) : opened(o) * gain + uRaise.rgb * (0.35 + 0.65 * o / 255.0);
   // People and dogs stay easy to see. The game tints their sprites by the same sum: tintOn in moment.ts.
   bool lives = kind > 6.5;
   vec3 tint = min(vec3(1.0), mix(gain, vec3(max(gain.r, max(gain.g, gain.b))), 0.25) * 0.85 + 0.15);
   // The sun or the moon catches the edge that is turned to it.
-  if (kind < 6.5 && vIs.x > 3.5 && uSunlit.r + uSunlit.g + uSunlit.b > 1.0) {
+  if (kind < 6.5 && !snow && vIs.x > 3.5 && uSunlit.r + uSunlit.g + uSunlit.b > 1.0) {
     float edge = 1.0 - max(texture2D(uLoose, vUv - vec2(0.0, vPx.y)).a, texture2D(uLoose, vUv + vec2(vPx.x * uSunlit.a, 0.0)).a);
     lit += uSunlit.rgb * step(0.5, edge) * (0.25 + 0.75 * max(raw.r, max(raw.g, raw.b)) / 255.0);
   }
@@ -211,6 +222,79 @@ vec2 landing(vec2 at, bool water, float layers) {
 }
 /** As noise(), from a texture: clear water asks for it many times. */
 float soft(vec2 p) { vec2 i = floor(p), f = p - i; return texture2D(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0).r; }
+float paintedAt(vec2 t, float own) {
+  float s = floor(texture2D(uHigh, (clamp(t, vec2(0.0), uGrid - 1.0) + 0.5) / uGrid).a * 255.0 + 0.5);
+  return s < 0.5 ? own : s < 1.5 ? ${PAINTED[0].toFixed(2)} : s < 2.5 ? ${PAINTED[1].toFixed(2)} : s < 3.5 ? ${PAINTED[2].toFixed(2)} : ${PAINTED[3].toFixed(2)};
+}
+/** How deep snow lies at a spot of the world, as snowAt in cover.ts. Its line runs up and down a little. */
+float snowBy(vec2 w, float z) {
+  float own = uSnow.x + z * uSnow.y;
+  if (uSnow.z > 0.0) own -= ${LINE.less.toFixed(1)} * (1.0 - smoothstep(uSnow.z - ${LINE.below}.0, uSnow.z + ${LINE.above}.0, z + 24.0 * (soft(w * 0.045) - 0.5)));
+  if (uSnow.w < 1.5) return own;
+  vec2 p = w / 16.0 - 0.5, i = floor(p), f = p - i;
+  return mix(mix(paintedAt(i, own), paintedAt(i + vec2(1.0, 0.0), own), f.x), mix(paintedAt(i + vec2(0.0, 1.0), own), paintedAt(i + 1.0, own), f.x), f.y);
+}
+/** What makes the edge of snow ragged, from -0.4 to 0.4: broad patches, and small ones in them. */
+float raggedAt(vec2 at) { return 0.36 * soft(at * vec2(0.04, 0.08) + 5.0) + 0.3 * soft(at * vec2(0.13, 0.26) + 60.0) + 0.14 * soft(at * vec2(0.42, 0.84)) - 0.4; }
+/** How far the snow is pressed down at a spot of the world, or below 0 how much more was laid there. */
+float troddenAt(vec2 w) { return (texture2D(uTrod, (floor(w) + 0.5) / ${TRACK * 4}.0).r * 255.0 - ${EVEN}.0) / ${EVEN}.0; }
+/** The colour of snow at a spot of the screen. deep: how much of it lies there. */
+vec3 snowColour(vec2 at, float deep) {
+  vec2 q = at * vec2(0.045, 0.09);
+  float side = soft(q) - soft(q + vec2(0.3, 0.32)); // it lies in soft waves, and the side of one that faces the light is white
+  return mix(vec3(188.0, 206.0, 233.0), vec3(250.0, 252.0, 255.0), clamp(0.74 + 1.5 * side * smoothstep(0.1, 0.7, deep), 0.0, 1.0));
+}
+const vec3 LIP = vec3(150.0, 174.0, 212.0); // the edge of snow that faces the viewer
+/** Ground of colour o with snow on it. z: its height. snow: whether it is covered. */
+vec3 snowed(vec3 o, vec2 at, float z, out bool snow) {
+  vec2 w = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
+  float slants = fract(vIs.y), lit = slants / ${LIT}, bright = dot(o, vec3(0.3, 0.6, 0.1)) / 255.0;
+  float up = vHigh.y != vHigh.z && slants < 0.01 ? highAt(w - 1.5) - z : -1.0;
+  snow = false;
+  if (up < -0.5 && vHigh.y != vHigh.z && slants < 0.01) { // right at a corner
+    up = max(highAt(w - vec2(1.5, 0.0)), highAt(w - vec2(0.0, 1.5))) - z;
+    if (up < -0.5) return o;
+  }
+  if (up > -0.5) { // the side of a cliff: a cap that hangs over its edge, and a little on what sticks out of the rock
+    float deep = snowBy(w - 3.0, z + up) + 0.5 * raggedAt(vec2(at.x, 9.0));
+    if (deep <= 0.0) return o;
+    float low = 1.0 + 6.0 * min(1.0, deep) * (0.35 + soft(vec2(at.x * 0.24, 7.0)));
+    if (up < low) { snow = true; return up > low - 1.3 ? LIP : snowColour(at, 0.4); }
+    if (up < low + 2.0) return o * 0.74;
+    if (bright + 0.5 * soft(at * vec2(0.09, 0.2) + 33.0) + 0.3 * min(1.0, deep) > 0.98) return mix(o, vec3(206.0, 220.0, 241.0), 0.8);
+    return o;
+  }
+  vec2 c = (at - uCrownsAt.xy) * uCrownsAt.zw;
+  float base = snowBy(w, z);
+  base -= 0.8 * texture2D(uCrowns, vec2(c.x, 1.0 - c.y)).r * (1.0 - 0.7 * smoothstep(0.3, 1.1, base)); // last under trees
+  float press = uWalked > 0.5 ? troddenAt(w) : 0.0;
+  if (press < 0.0) base = max(base, -1.0) - 1.4 * press, press = 0.0;
+  if (lit > 0.45) base -= 1.3 * max(0.0, abs(1.0 - lit) - 0.12); // and on steep land
+  if (base < -0.6) return o;
+  float deep = base + raggedAt(at), over = deep + 0.4 * (bright - 0.25) * (1.0 - smoothstep(0.1, 0.6, deep)); // blades of grass catch it first
+  if (over <= 0.0) return base + raggedAt(at - vec2(0.0, 1.0)) > 0.2 ? o * 0.74 : o;
+  if (press > 0.05) {
+    // Through thin snow a foot reaches the ground. In deeper snow it leaves a hollow: dark on the side of the light, and its near rim shines.
+    if (over < 0.75 * press) return o * 0.8;
+    snow = true;
+    float behind = troddenAt(w - 2.0);
+    return behind < 0.6 * press ? vec3(126.0, 150.0, 196.0) : mix(vec3(196.0, 211.0, 236.0), vec3(158.0, 180.0, 217.0), min(1.0, press * 1.4));
+  }
+  snow = true;
+  vec3 white = snowColour(at, over);
+  if (over < 0.12) return mix(o, white, 0.6);
+  return base + raggedAt(at + vec2(0.0, 1.0 + min(1.0, over))) <= 0.04 ? LIP : white;
+}
+/** Snow on something that stands, of colour o. Each has its own share, so a wood turns white tree by tree. */
+vec3 coated(vec3 o, out bool snow) {
+  snow = false;
+  float early = texture2D(uCoat, vUv).r, z = vHigh.x, y = vHigh.y + z;
+  if (early <= 0.0) return o;
+  float deep = snowBy(vec2(y + vFoot.x * 0.5, y - vFoot.x * 0.5), z) + 0.25 * (hash(floor(vec2(vFoot.x, y))) - 0.5), on = early + 0.72 * min(deep, 0.85) - 1.0;
+  if (deep <= 0.0 || on <= 0.0) return o;
+  snow = true;
+  return on < 0.07 ? vec3(160.0, 184.0, 219.0) : mix(vec3(208.0, 222.0, 242.0), vec3(250.0, 252.0, 255.0), smoothstep(0.08, 0.32, on));
+}
 /** Small lights that drift in the water, one in so many places. */
 vec3 lightsAt(vec2 at, float depth, float share) {
   vec2 q = at + 4096.0 + vec2(uTime * 1.3 * uWaves.z, 2.0 * sin(uTime * 0.21)), cell = floor(q / vec2(46.0, 27.0));
@@ -300,8 +384,13 @@ float foamAt(vec2 w) {
 void main() {
   vec4 c = sheet();
   float kind = vIs.y;
-  bool cascade = kind > 2.5 && kind < 3.5 && uWaves.x > 1.5; // pure water that falls
-  if (cascade ? vHigh.x < vHigh.y - 1.3 || vHigh.x >= vHigh.z : c.a < 0.004) discard;
+  bool open = false, cascade = kind > 2.5 && kind < 3.5 && uWaves.x > 1.5; // pure water that falls
+  if (cascade ? vHigh.x < vHigh.y - 1.3 || vHigh.x >= vHigh.z : c.a < 0.004) {
+    // Between the ground and the side of a cliff the pictures leave single px open. Snow on the edge would show them as black dots.
+    vec2 at = floor(vAt) + 0.5;
+    if (cascade || uSnow.w < 0.5 || kind < 0.5 || kind > 1.5 || fract(kind) > 0.01 || vHigh.y == vHigh.z || abs(vHigh.x - vHigh.z) > 1.0 || highAt(vec2(at.y + vHigh.z + at.x * 0.5, at.y + vHigh.z - at.x * 0.5) - 1.5) < vHigh.z - 0.5) discard;
+    open = true, c = vec4(0.0, 0.0, 0.0, 1.0);
+  }
   bool river = false, bank = false, laid = vIs.x > 1.5 && vIs.x < 2.5 && kind > 0.5 && kind < 2.5 && vPx.x > 0.5; // laid: ground out of a tileset, on the corners that its phase tells
   if (laid) {
     vec2 at = floor(vAt) + 0.5;
@@ -327,7 +416,12 @@ void main() {
     if (river && is < 254.0 && noise(floor(vAt) * vec2(0.055, 0.11) + vec2(uTime * 0.05, uTime * 0.09)) < 0.56) c.rgb = is > 252.5 ? vec3(13.0, 16.0, 52.0) / 255.0 : vec3(19.0, 99.0, 141.0) / 255.0;
     c.a = 1.0;
   }
-  if (kind > 4.5) c.rgb = clamp(standing(c.rgb * 255.0, kind) / 255.0, 0.0, 1.0);
+  if (kind > 4.5) {
+    bool snow = false;
+    vec3 o = c.rgb * 255.0;
+    if (uWorn > 0.5 && !(kind > 5.5 && o.r > 247.0 && o.g > 140.0 && o.r - o.b > 107.0)) o = coated(o, snow);
+    c.rgb = clamp(standing(o, kind, snow) / 255.0, 0.0, 1.0);
+  }
   else if (kind > 0.5) {
     vec2 at = floor(vAt) + 0.5;
     float z = cascade ? vHigh.x : clamp(vHigh.x, vHigh.y, vHigh.z);
@@ -360,6 +454,11 @@ void main() {
       } else if (depth > 0.0) swell = noise(at * vec2(0.045, 0.17) + vec2(uTime * 0.11, uTime * 0.2)) + 0.6 * noise(at * vec2(0.09, 0.31) - vec2(uTime * 0.16, uTime * 0.13)); // 0 to 1.6, slow
     } else if (bank) under = deepAt(at, z) * 0.02;
     else if (level && (vIs.x < 1.5 || laid) && uRain.z > 0.0) under = lowAt(at, z) - uRain.y;
+    bool covered = false;
+    if (uSnow.w > 0.5 && kind < 1.5 && !cascade && (under <= 0.0 || !(lake || bank))) {
+      o = snowed(o, at, z, covered);
+      if (covered) under = -1.0; else if (open) discard;
+    }
     vec2 rain = vec2(0.0);
     if (uRain.x > 0.0 && (level || river)) rain = landing(at, under > 0.0 || kind > 1.5, clear && depth > 0.0 ? 1.0 : 2.0);
     if (under > 0.0) {
@@ -432,12 +531,14 @@ void main() {
     bool warm = o.r > o.b + 12.0;
     vec3 gain = uGain;
     if (warm) gain.rg = mix(vec2(0.91 + 0.09 * uGain.r, 0.8 + 0.2 * uGain.g), uGain.rg, smoothstep(0.5, 1.0, uDark) * 0.7); // wood and leaves stay warm until it is really dark
+    vec3 lift = uLift;
+    if (covered) gain = onSnow(gain), lift *= 0.3;
     float light = ray * uAir.y;
     float dim = 1.0 - min(0.92, max(shade * uAir.x, leaves * 0.62));
-    vec3 lit = opened(o) * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
+    vec3 lit = (covered ? o : opened(o)) * gain + lift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
     float ledge = floor(fract(kind) / ${MARK.toFixed(2)} + 0.5);
-    if (ledge > 0.5) lit = vHigh.y == vHigh.z ? atLedge(lit, at, z, ledge - 1.0) : ledge > 4.5 ? lit * fract(kind) / ${LIT} : lit * mix(1.0, ledge < 1.5 ? 1.12 : ledge < 2.5 ? 0.88 : ledge < 3.5 ? 0.74 : 0.66, min(1.0, (vHigh.z - vHigh.y) / 16.0)); // a slope is as bright as it is turned to the sky on the left: SLOPING in slabs.ts
+    if (ledge > 0.5) lit = vHigh.y == vHigh.z ? mix(lit, atLedge(lit, at, z, ledge - 1.0), covered ? 0.5 : 1.0) : ledge > 4.5 ? lit * fract(kind) / ${LIT} : lit * mix(1.0, ledge < 1.5 ? 1.12 : ledge < 2.5 ? 0.88 : ledge < 3.5 ? 0.74 : 0.66, min(1.0, (vHigh.z - vHigh.y) / 16.0)); // a slope is as bright as it is turned to the sky on the left: SLOPING in slabs.ts
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     vec2 lamps = lampsBy(vec2(at.x, at.y + z));
     for (int i = 0; i < ${CELLS.most}; i++) {
@@ -635,6 +736,11 @@ void main() {
   if (texture2D(uLoose, vUv).a < 0.45) discard;
   gl_FragColor = vec4(vHigh / 255.0, 0.0, 0.0, 1.0);
 }`;
+/** A soft round spot, for what trees keep off the ground. */
+export const CROWN_FRAG = `
+precision highp float;
+varying vec2 vUv;
+void main() { float a = smoothstep(1.0, 0.2, length(vUv)); gl_FragColor = vec4(a); }`;
 /** Everything upside down below its own feet, for the water. Alpha is the height it stands on, and one. */
 export const MIRROR_FRAG = `
 precision highp float;

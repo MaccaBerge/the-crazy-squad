@@ -86,7 +86,7 @@ export function handPiece(ground: Ground, pick: number): Piece {
 }
 
 /** What stays on a tile when the terrain under it changes: dirt on its corner, and snow. */
-export const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}), ...(t.wall ? { wall: t.wall } : {}) });
+export const lying = (t: IsoTile) => ({ ...(t.path ? { path: true } : {}), ...(t.floor ? { floor: t.floor } : {}), ...(t.snow !== undefined ? { snow: t.snow } : {}), ...(t.keep ? { keep: true } : {}), ...(t.wall ? { wall: t.wall } : {}) });
 
 /** On a hillside it lies as the land beside it does. */
 const plainGround = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, x, y)!; return { ...makeTile(t.h, AROUND.some(([dx, dy]) => tileAt(g, x + dx, y + dy)?.soft) ? 'o' : '.')!, ...lying(t) }; };
@@ -151,7 +151,7 @@ export function paint(l: Level, cells: Cell[], ground: Ground, edges: Edges, bes
     const on = near.at(x, y).filter((o) => !isAir(o.kind) && !isSound(o.kind) && (o.kind === 'crossing' || floats(o.kind)) !== (ground === 'water') && footprint(o).some(([a, b]) => a === x && b === y));
     if (on.some((o) => o.kind === 'start' || o.kind === 'cabin')) continue;
     if (on.length) on.forEach((o) => { gone.add(o), near.delete(o); });
-    g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow && ground !== 'water' ? { snow: t.snow } : {}), ...(t.wall ? { wall: t.wall } : {}) };
+    g.tiles[i] = { ...makeTile(t.h, ground === 'water' ? '~' : '.')!, ...(t.snow !== undefined && ground !== 'water' ? { snow: t.snow } : {}), ...(t.wall ? { wall: t.wall } : {}) };
     if (byHand) g.tiles[i].piece = handPiece(ground, edges);
     else for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const n = tileAt(g, x + dx, y + dy); if (n) delete n.path, delete n.floor; } // what lies on all its corners
   }

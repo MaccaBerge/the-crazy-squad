@@ -6,6 +6,7 @@ import type { WindVec } from '../../nature/wind';
 import { TILE } from '../constants';
 import { project, STEP, type IsoGrid } from '../iso';
 import { streaks } from '../rain';
+import { snowfall } from '../snowfall';
 import { findFalls, type Fall } from '../tileLook';
 import { exposedWater, Rings, waterPools } from '../waterSurface';
 import type { AirSpot } from './air';
@@ -67,6 +68,9 @@ export class Drops {
   private readonly walkers: Vec[] = []; // where each pair of feet last splashed or was first seen
   private readonly spray: { x: number; y: number; vx: number; vy: number; end: number }[] = [];
   private readonly falling: { x: number; y: number; z: number; pool: number; start: number; end: number; lift: number }[] = [];
+  private readonly snow = snowfall();
+  private snowing = false; // the last flakes still fade
+  private corner: Vec = { x: 0, y: 0 }; // of the view, a frame ago
   private t = 0;
 
   constructor(private readonly grid: IsoGrid) {
@@ -113,7 +117,7 @@ export class Drops {
   }
 
   /** What there is to draw now, for the part of the level in view. */
-  step(dt: number, view: View, rain: number, wind: WindVec, lamps: readonly PoolOfLight[] = []): Dot[] {
+  step(dt: number, view: View, rain: number, wind: WindVec, lamps: readonly PoolOfLight[] = [], flakes = 0): Dot[] {
     const t = (this.t += dt), out: Dot[] = [];
     if (rippling()) this.water.step(dt, view);
     for (let i = this.falling.length - 1; i >= 0; i--) {
@@ -130,11 +134,20 @@ export class Drops {
     // Rain that falls past a lamp catches its light.
     const lit = lamps.filter((l) => l.power > 0.05 && l.x > view.x - l.reach && l.x < view.x + view.w + l.reach && l.y > view.y - l.reach && l.y < view.y + view.h + l.reach);
     const box = { x: view.x, y: view.y, width: view.w, height: view.h };
-    for (const s of this.fall(box, rain, wind.x, dt)) {
+    const drop = (x: number, y: number, w: number, h: number, c: number, a: number) => {
       let shine = 0;
-      for (const l of lit) shine = Math.max(shine, l.power * (1 - Math.hypot(s.x - l.x, s.y - l.y + l.height) / (l.reach * 0.6)));
-      out.push({ x: s.x, y: s.y, w: s.w, h: s.h, c: shine > 0.12 ? LAMPLIT : RAIN, a: Math.min(0.95, s.a * (1 + Math.max(0, shine))) });
+      for (const l of lit) shine = Math.max(shine, l.power * (1 - Math.hypot(x - l.x, y - l.y + l.height) / (l.reach * 0.6)));
+      out.push({ x, y, w, h, c: shine > 0.12 ? LAMPLIT : c, a: Math.min(0.95, a * (1 + Math.max(0, shine))) });
+    };
+    for (const s of this.fall(box, rain, wind.x, dt)) drop(s.x, s.y, s.w, s.h, RAIN, s.a);
+    // Snow, by the same rules as in the older looks.
+    if (flakes > 0 || this.snowing) {
+      let c = 0, a = 1;
+      const before = out.length, pen = { fillStyle(colour: number, alpha: number) { (c = colour), (a = alpha); return pen; }, fillRect(x: number, y: number, w: number, h: number) { drop(x, y, w, h, c, a); return pen; } };
+      this.snow(pen as never, box as never, flakes, wind.x, dt, view.x - this.corner.x, view.y - this.corner.y);
+      this.snowing = out.length > before;
     }
+    this.corner = { x: view.x, y: view.y };
     return out;
   }
   /** The rings on the water now. */

@@ -56,6 +56,7 @@ import { groundId, isGround, shaped, tileset, unshaped, type Shape } from '../wo
 import { clockText } from '../world/lighting';
 import { drawLight } from './lightPreview';
 import { moodLight, moodSky, readyMood } from '../world/lighting';
+import { inSnow, snowsAt } from '../world/painterly/cover';
 import { hasSnow, paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, dogWay, type Item } from './picture';
@@ -80,7 +81,7 @@ import { Ears } from './ears';
 import { isListening, soundAct, voiceAct } from './soundPanel';
 import { clearPlants, Planting } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
-import { snowAct } from './snowPanel';
+import { snowAct, snowPaint } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { FRESH, freshAct, freshState, missing, type Fresh, Offered, type FreshId } from './fresh';
 import { WeatherScreen } from './weatherPreview';
@@ -162,7 +163,8 @@ function run(art: Art) {
     letGo(o.nature), letLandGo(o.land), letTrailGo(o.trail), (o.watching = false);
     lastMode.land = 'ground';
     rail();
-    if (dusk ? o.mode === 'snow' : o.mode === 'random' || o.mode === 'trail') setMode('ground');
+    if (!dusk && (o.mode === 'random' || o.mode === 'trail')) setMode('ground');
+    o.snow = snowPaint(look === 'painterly', o.snow);
   }
   const pages = { keys: document.createElement('div'), people: document.createElement('div'), mac: document.createElement('div'), news: document.createElement('div') }, more = new MoreMenu();
   const keys = new KeysDialog(pages.keys, $<HTMLDialogElement>('press'), localStorage, nameKeys), hub = window.desktop?.github && new Hub(window.desktop.github);
@@ -729,6 +731,15 @@ function run(art: Art) {
     (skyOver = level), (seenAt = now);
   }
   const painterly = () => doc.whole.look === 'painterly' && !indoors();
+  let painted = false, paintedOf = -1; // looked up once for each version of the level: it goes through all of it
+  /** Whether what falls in the middle of the window is snow. */
+  function snowsHere() {
+    const { whole, level: { grid }, version, busy } = doc;
+    if (!busy && version !== paintedOf) (painted = hasSnow(whole.grid)), (paintedOf = version);
+    if (!painterly() || !whole.weather.snow) return painted;
+    const at = whole.weather.line ? cam.pick(grid, { x: innerWidth / 2, y: innerHeight / 2 }) : undefined;
+    return snowsAt(whole.weather, painted, at ? (tileAt(grid, at.x, at.y)?.h ?? 0) * STEP : 0);
+  }
   /** Planting an area of a Painterly Twilight level. */
   const nature = () => o.mode === 'plants' && painterly();
   /** A landscape that makes itself. */
@@ -789,7 +800,7 @@ function run(art: Art) {
       screen!.covers(view, cam.dpr);
       drawItems(ctx, shown, origin, cam.scale, 0, squash(now));
     } else if (still) screen!.place(cam.dpr, origin, cam.scale);
-    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !dim(), hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), hand: aloft, picked, sky: sky.now }, sc!.places, wide);
+    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !dim(), hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), hand: aloft, picked, sky: painterly() && (sky.now.rain || sky.now.wet || sky.now.pool) && snowsHere() ? inSnow(sky.now, 1, doc.whole.weather.puddles === 'always') : sky.now }, sc!.places, wide);
     else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) l.room ? drawRoomLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000) : drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000, sky.now.cloud);
     drawnNow.clear(), overlay(base, next?.at ? doc.level : l);
@@ -1780,7 +1791,7 @@ function run(art: Art) {
   function cancel() { areas.cancel(), limits.cancel(), rounds.cancel(), sizer.let(), typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
-    if (o.mode === 'snow') return (o.snow = tile.snow ?? 0), refresh();
+    if (o.mode === 'snow') return (o.snow = snowPaint(painterly(), tile.snow)), refresh();
     const tool = setter(t);
     if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setMode(tool);
     if (t || tile.ramp || tile.ground === 'bridge') return inHand(t?.kind ?? (tile.ramp ? ((o.stairs = tile.steps), climbOf(tile)) : 'bridge'));
@@ -1988,9 +1999,9 @@ function run(art: Art) {
     if (voice) voiceAct(doc, voice, what, v);
     if (lamp && isAir(lamp.kind)) { if (airAct(doc, lamp, what, v)) return void (clearTimeout(typing), (typing = setTimeout(typed, 700)), redraw()); }
     else if (lamp) lampAct(doc, lamp, what, v);
+    if (o.mode === 'snow') snowAct(doc, o, what, v);
     if (held && picked && (isDogKind(picked.kind) || what === 'near' || what.startsWith('secs:'))) doc.begin(), (isEnemy(picked.kind) ? enemyAct : storyAct)(doc.level, picked, what, v); // the slider for its sight or its area: one undo, once it is let go
     if (held) return redraw();
-    if (o.mode === 'snow') snowAct(doc, o, what, v);
     if (o.group.size && groupAct(what)) return;
     if (o.mode === 'select' && !picked && what !== 'settled') { if (!copyAct(what, v)) refresh(), chip(); return; }
     if (picked && setter(picked) && settingClick(picked, what, v)) return;
@@ -2273,7 +2284,7 @@ function run(art: Art) {
   $('fliphand').onclick = flipNow;
   // The sound of the level, from the middle of the view. Nothing of it runs until it is switched on.
   const HEAR_KEY = 'crazy-squad/editor-hear';
-  let hearing = localStorage.getItem(HEAR_KEY) === 'on', heardAt = 0, ear: Vec | undefined, snowy = false, snowyOf = -1;
+  let hearing = localStorage.getItem(HEAR_KEY) === 'on', heardAt = 0, ear: Vec | undefined;
   const ears = new Ears(), showHear = () => $('hear').setAttribute('aria-pressed', String(hearing));
   $('hear').onclick = () => { localStorage.setItem(HEAR_KEY, (hearing = !hearing) ? 'on' : 'off'), showHear(); if (hearing) quiet(), refresh(); };
   addEventListener('visibilitychange', () => { if (document.hidden) ears.rest(); });
@@ -2284,8 +2295,7 @@ function run(art: Art) {
     const { whole, level, version, busy } = doc, spot = cam.pick(level.grid, { x: innerWidth / 2, y: innerHeight / 2 }), time = hourNow(now) ?? whole.light.time;
     heardAt = now;
     if (spot) ear = { x: spot.x + 0.5 + spot.off.x / TILE, y: spot.y + 0.5 + spot.off.y / TILE }; // beside the land the last place is still heard
-    if (!busy && version !== snowyOf) (snowy = !painterly() && hasSnow(whole.grid)), (snowyOf = version);
-    ears.hear(level, busy ? undefined : version, ear ?? { x: level.grid.w / 2, y: level.grid.h / 2 }, { night: moodSky({ ...whole.light, time }, phaseOf(time)).night, rain: steadyRain(whole.weather.rain) ?? 0, wind: whole.weather.wind, snowy, indoors: indoors() }, whole.sound);
+    ears.hear(level, busy ? undefined : version, ear ?? { x: level.grid.w / 2, y: level.grid.h / 2 }, { night: moodSky({ ...whole.light, time }, phaseOf(time)).night, rain: steadyRain(whole.weather.rain) ?? 0, wind: whole.weather.wind, snowy: snowsHere(), indoors: indoors() }, whole.sound);
   }
   showSnap();
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
@@ -2949,7 +2959,7 @@ function run(art: Art) {
     if (!covered) turnWeather(now);
     if (!covered && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
-    if (!covered) weather.draw(view, cam.dpr, painterly() && !calm.matches && sky.now.wind.windRush > 1 ? doc.level.grid : undefined, falls, () => !painterly() && hasSnow(doc.level.grid), sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (!covered) weather.draw(view, cam.dpr, painterly() && !calm.matches && sky.now.wind.windRush > 1 ? doc.level.grid : undefined, falls, snowsHere, sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
   }
   title();
   history();

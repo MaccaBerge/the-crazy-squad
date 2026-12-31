@@ -17,7 +17,9 @@ import { airSpot, glowAt, glowPower, lampsRound, PLAIN_AIR, poolsOf, sparksAt } 
 import { layered } from '../world/painterly/layers';
 import { Leaves, shedOf, spotsOn, type Crown, type Spot } from '../world/painterly/leaves';
 import { flora, isFlora, PASS, variation, type Flora, type FloraId } from '../world/painterly/pack';
-import { casts, put } from '../world/painterly/parts';
+import { coatOn } from '../world/painterly/coat';
+import { coverOf } from '../world/painterly/cover';
+import { casts, crownOf, put } from '../world/painterly/parts';
 import { leanOf, loopStep, poseCut, POSE_PAD } from '../world/painterly/poses';
 import { airAt, phaseOf, type Air } from '../world/painterly/sky';
 import { FLAT, landOf, type Corners, SLOPING, spanOf, type Slab } from '../world/painterly/slabs';
@@ -318,7 +320,7 @@ export class PainterlyScreen {
 
   private quad(i: Item, cut: Cut, sy: number, bow = 0): Quad {
     const { img, x, y, w, h } = cut;
-    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, bow, flip: i.flip, turn: i.turn, alpha: i.alpha, takes: i.mark ? undefined : i.thing && isActor(i.thing) ? 'lives' : (i.plant ? shines(i.plant) : i.thing && isLight(i.thing.kind)) ? 'shines' : 'stands', cast: i.plant?.card?.shadow };
+    return { tex: this.texture(img), u0: x / img.width, v0: y / img.height, u1: (x + w) / img.width, v1: (y + h) / img.height, w, h, ox: i.flip ? w - i.ox : i.ox, oy: i.oy, x: i.x, y: i.y, z: i.z ?? 0, scale: i.scale, sy, bow, flip: i.flip, turn: i.turn, alpha: i.alpha, takes: i.mark ? undefined : i.thing && isActor(i.thing) ? 'lives' : (i.plant ? shines(i.plant) : i.thing && isLight(i.thing.kind)) ? 'shines' : 'stands', cast: i.plant?.card?.shadow, crown: i.plant && crownOf(i.plant) };
   }
 
   /** Draws the level where a canvas of this size shows it. `key` names the version of the level, `places` says where all is in it, `view` is what to paint: more than shows, if `place` shall be able to move it. */
@@ -354,6 +356,8 @@ export class PainterlyScreen {
     const { places } = this.land;
     const sky = s.sky ?? skyOf(l.weather), { cloud } = sky, rain = s.lit ? sky.rain : 0, pool = s.lit && sky.pool > 0.02 ? sky.pool : 0;
     stage.look(view, pool, !s.calm);
+    const snow = coverOf(l.weather), sheet = this.art.painterly.poses;
+    if (stage.lacksCoat(this.texture(sheet), snow)) stage.wear(this.texture(sheet), coatOn(sheet as HTMLCanvasElement, (sheet as HTMLCanvasElement).getContext('2d')!), sheet.width, sheet.height);
     const { seconds: t } = s, phase = phaseOf(s.hour ?? l.light.time), wind = windFrame(t, sky.wind);
     const seen = items.filter((i) => !i.land && (s.marks || !i.mark) && i.x + (i.turn ? 260 : 140) > view.x && i.x - (i.turn ? 260 : 140) < view.x + view.w && i.y + (i.turn ? 260 : 130) > view.y && i.y - 260 < view.y + view.h);
     const quads = seen.map((i) => {
@@ -385,7 +389,7 @@ export class PainterlyScreen {
     }
     water?.step(Math.max(0, Math.min(past, 0.3)), view);
     if (!s.calm) this.leaves.step(past, l.grid, view, many ? this.crowns(items) : [], wind, many, (p, tile) => (water?.land(p.x, p.y, l.grid.tiles[tile].h * STEP, 3, 0.7), water)), (this.last = t);
-    const moment: Moment = { time: t, air, wet: s.lit ? sky.wet : 0, rain, pool, swell: s.lit ? sky.swell : 0, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], glow: s.lit ? glowPower(l.light, phase) : 0, rings: [], hits: water?.take(), lean: ofWind(sky.wind, (w) => Math.cos((w.windDir * Math.PI) / 180)) };
+    const moment: Moment = { time: t, air, snow, wet: s.lit ? sky.wet : 0, rain, pool, swell: s.lit ? sky.swell : 0, blow: ofWind(sky.wind, (w) => w.windBase), zones: s.lit ? zones : [], lamps: s.lit ? poolsOf(lamps, l.light, phase, t, (_, i) => own[i]) : [], glow: s.lit ? glowPower(l.light, phase) : 0, rings: [], hits: water?.take(), lean: ofWind(sky.wind, (w) => Math.cos((w.windDir * Math.PI) / 180)) };
     stage.prepare(view, moment, quads.filter((_, n) => seen[n].casts), quads.filter((_, n) => !seen[n].mark && seen[n].plant?.layer !== 'ground' && seen[n].layer !== 'under' && seen[n].alpha === undefined).concat((s.calm ? [] : [...this.leaves.over(l.grid, view), ...zones.flatMap((z) => sparksAt(z, t, flies(z)))]).map((o) => stage.above(o))));
     stage.open(view, [5 / 255, 2 / 255, 25 / 255]);
     stage.begin(view, moment);

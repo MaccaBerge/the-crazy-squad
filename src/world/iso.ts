@@ -74,7 +74,7 @@ export interface IsoTile {
   path?: boolean; // dirt on its north corner, over any ground (tileLook.ts)
   piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into
-  snow?: SnowDepth; // how deep snow lies on it (snow.ts)
+  snow?: SnowDepth | 0; // how deep snow lies on it (snow.ts). 0: it stays bare, however much snow the level has
   soft?: boolean; // Painterly Twilight: its corners go by the land round it, so it lies as a hillside does (soft.ts)
   keep?: boolean; // Painterly Twilight: the nature brush plants nothing here
 }

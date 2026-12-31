@@ -153,7 +153,8 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/world/tallGrass.ts` | tall grass: where its tufts stand, how it sways and bends |
 | `src/world/snow.ts` | how deep snow lies: painting, reading and writing it |
 | `src/world/snowSurface.ts`, `snowDress.ts` | snow as pixels: the ground's, and on trees, rocks, cliffs, stairs and the cabin |
-| `src/world/isoSnow.ts`, `src/editor/snowArt.ts` | puts those pixels on screen in the game, and in the editor |
+| `src/world/isoSnow.ts`, `src/editor/snowArt.ts` | puts those pixels on screen in the game, and in the editor. Painterly Twilight has its own: [Snow](painterly-twilight.md#snow) |
+| `src/editor/snowPanel.ts` | the Snow tab of Land |
 | `src/world/story.ts` | scenes, puzzles and gates: reading, checking, and turning them into what the game plays |
 | `src/world/enemies.ts` | what a dog sees and where it walks, and groups: reading, checking, and running them |
 | `src/ai/patrol.ts` | how a dog walks its stops |
@@ -229,7 +230,7 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 
 | Key | Holds |
 |---|---|
-| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed. `21` brought ground that was taken away. `22` brought no-go areas. `23` brought trails that can be worked on again. `25` brought areas to stay inside, which an older editor would turn round. `26` brought slopes and [tilesets](tilesets.md) |
+| `format` | the lowest that has everything the level uses, so an older editor refuses the level instead of losing part of it. `2` brought light, snow and story. `3` brought the mood, lamp settings, sunbeams and weather. `4` brought tall grass. `5` brought patrols, sight and groups. `6` brought secrets. `7` brought sound. `8` brought sizes and colours of plants, and settings for wild ones. `9` brought insides, and more than one cabin. `10` brought the twilight look, its ground and its plants. `11` brought plants off the middle of their tiles. `12` brought Painterly Twilight. `13` brought everything standing anywhere, off the grid `14` brought puddles that always or never lie there. `15` brought things from the art library. `16` brought signs with words of their own. `17` brought things that are turned. `18` brought levels with no leaves in the wind, or many. `19` brought levels of more than 64 tiles a side. `20` brought levels of more than 128, with rows and plants packed. `21` brought ground that was taken away. `22` brought no-go areas. `23` brought trails that can be worked on again. `25` brought areas to stay inside, which an older editor would turn round. `26` brought slopes and [tilesets](tilesets.md). `30` brought snow to Painterly Twilight |
 | `name`, `look` | the title, and the art set: `valley`, `summer`, `twilight` or `painterly` ([its own document](painterly-twilight.md)) |
 | `scatter` | whether ferns, heather and rocks grow by themselves along water, paths and cliffs |
 | `wild` | what is not as usual of those wild plants: `water`, `cliffs`, `paths`, `open` and `meadow` (tufts and daisies), 0 to 300 per cent, `without` (kinds that don't grow) and `seed` |
@@ -242,7 +243,7 @@ What each update brought, in plain words, is under Settings, What's new. It is i
 | `floor` | what lies on the tile's north corner in the twilight look: `d` deep forest floor, `e` packed earth, `r` rock, `w` wet ground. Left out when there is none |
 | `pieces` | looks set by hand, `"x,y"` to `p0`–`p15` (grass and path) or `s0`–`s511` (shore). Left out when there are none |
 | `tall` | `^` where tall grass grows. Left out when there is none |
-| `snow` | `.` none, `1` a dusting, `2` snow, `3` deep. Left out when there is none |
+| `snow` | `.` goes by the whole level, `0` stays bare (only Painterly Twilight), `1` a dusting, `2` snow, `3` deep. Left out when nobody painted. The snow of the whole level is `snow` and `line` in `weather` |
 | `limits` | no-go areas: `at` (its corners, `[x, y]` in world px), `says` (up to 140 letters, may be empty) and `who` (as in a scene's speech; left out: whoever is played). `stay: true`: the squad stays inside it instead. Left out when there are none |
 | `things` | `{ kind, x, y, flip? }`: start, exit, checkpoint, cabin, treats, plants, dogs, lantern, campfire, sunbeam, group, hidden path (`hidden`), cracked wall (`wall`), treat chest (`chest`), and the story pieces below |
 | `kind` | `lib:<id>` as a `kind` is a thing from the [art library](art-library.md). One that is missing stays in the file |

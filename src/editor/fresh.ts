@@ -26,7 +26,7 @@ export interface Fresh {
 }
 
 /** The music that suits a level by its snow and the hour it starts at. */
-export const songFor = ({ grid, light: { time } }: Level): Track => (hasSnow(grid) ? 'snow' : time >= 21.5 || time < 5 ? 'night' : time >= 7 && time < 18 ? 'valley' : 'woods');
+export const songFor = ({ grid, weather, light: { time } }: Level): Track => (hasSnow(grid) || (weather.snow && !weather.line) ? 'snow' : time >= 21.5 || time < 5 ? 'night' : time >= 7 && time < 18 ? 'valley' : 'woods');
 
 /** Every dog, also those in buildings. */
 const dogsIn = (l: Level): Thing[] => l.things.flatMap((t) => (isDog(t.kind) ? [t] : t.inside ? dogsIn(t.inside) : []));

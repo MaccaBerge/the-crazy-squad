@@ -46,6 +46,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `air.ts`, `drops.ts`: beams, mist and fireflies that are placed; rain and spray
 - `puddles.ts`: where rain gathers. The shader shows it, and `drops.ts` asks it where feet splash
 - `leaves.ts`: leaves that come off the trees and blow away, in the editor and the game. How one falls is in `src/nature/leafFall.ts`
+- `cover.ts`, `coat.ts`, `tracks.ts`: snow: how deep it lies, where it settles on things, and footprints ([snow](snow.md))
 - `birds.ts`: where birds sit, when they sing and what makes them fly off. The game asks it once a frame (`wildlife` in `src/world/painterlyView.ts`). `birdSheet.ts`: their pictures
 - `fish.ts`: the kinds of fish and the ways of each, where they swim, what scares them and when they leap, and the strips their pictures are bent in. The pictures are `fish-…` in the art library, loaded by `PreloadScene`. The game asks it once a frame (`wildlife`), `drops.ts` makes their rings, and `flow` in `stage.ts` tells them the current
 - `groves.ts`: what the nature brush grows where. `src/editor/nature.ts` guards ways and keeps locked plants

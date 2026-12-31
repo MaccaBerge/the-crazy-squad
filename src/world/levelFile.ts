@@ -105,7 +105,7 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
@@ -119,7 +119,7 @@ export interface LevelFile {
   sound?: Partial<LevelSound>;
   tall?: string[]; // ^ where tall grass grows
   wild?: Partial<Wild>; // what grows by itself, when it isn't as usual
-  snow?: string[]; // how deep snow lies: . none, 1 a dusting, 2 snow, 3 deep
+  snow?: string[]; // how deep snow lies: . as in the whole level, 1 a dusting, 2 snow, 3 deep, 0 always bare
   soil?: string[]; // painterly: the ground on every corner, a row and a column more than there are tiles (painterly/soil.ts)
   sets?: string[]; // painterly: the tilesets it uses by name (painterly/tilesets.ts). A is the first of them in `soil`, `walls` and `steps`
   walls?: string[]; // painterly: which one the sides of a tile are drawn with
@@ -211,7 +211,7 @@ export function* writeSteps(l: Level): Slices<LevelFile> {
   yield;
   const heights = yield* rows((t) => HEIGHTS[t.h]), ground = yield* rows(letter), path = yield* rows((t) => (t.path ? '#' : '.')), own = l.look === 'painterly' ? yield* painterlyRows(l, rows, sets) : {};
   const file: LevelFile = {
-    format: tiles.some((t) => t.soft) ? 29 : things.some(watches) ? 28 : tiles.some((t) => t.h > OLD_HEIGHT) ? 27 : sets.length || tiles.some((t) => t.slope) ? 26 : limits?.some((a) => a.stay) ? 25 : things.some(anySize) ? 24 : trails ? 23 : limits ? 22 : tiles.some(isHole) ? 21 : big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: weather?.snow || weather?.line || (snow && l.look === 'painterly') ? 30 : tiles.some((t) => t.soft) ? 29 : things.some(watches) ? 28 : tiles.some((t) => t.h > OLD_HEIGHT) ? 27 : sets.length || tiles.some((t) => t.slope) ? 26 : limits?.some((a) => a.stay) ? 25 : things.some(anySize) ? 24 : trails ? 23 : limits ? 22 : tiles.some(isHole) ? 21 : big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights, ground, path,
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -255,7 +255,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   let f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   if (f.format >= 20) f = spread(f);
   const h = f.heights?.length, w = f.heights?.[0]?.length;

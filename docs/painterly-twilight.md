@@ -179,6 +179,19 @@ They took the place of Phase 5I's river, which was hard to tell from grass.
 - **The ground answers:** rings on water, a small leap on the ground. Feet in a puddle make rings and spray. Rings start each row elsewhere, so they never stand in a grid.
 - Cliffs and bridges are not mirrored. Puddles are for the eye only: nobody slows down or slips.
 
+## Snow
+
+Marcus, 2026-12-31: "I want an updated snow feature, with a lot of different ways to control it", and "add the snow procedurally like you did in the old version, so chatgpt dont have to generate anything new". All of it is made by code.
+
+- **Three ways to say how much** (Land, Snow): a slider for the whole level, the height it starts at, and a brush for a dusting, snow or deep snow, or for a spot that always stays bare. What is painted wins over the rest. `cover.ts` has the numbers, for the shader and for feet.
+- **Where it settles:** high land turns white first, the ground under trees last, and steep land and cliff faces hardly at all. Cliffs get a cap with an uneven lower edge. Blades of grass catch the first flakes. The edges are broad and ragged, never a grid.
+- **On trees, rocks, houses and props** (`coat.ts`): worked out once from the pictures themselves, one number for each px that says how early it turns white. So any amount of snow is one look-up, no picture is made twice, and new art gets snow without anyone doing anything.
+- **It follows the light.** Snow gives back all colours, so it takes less of the hour's tint than the ground does.
+- **Where snow lies it snows instead of raining,** and nothing gets wet. With a snow line it rains in the valley and snows on the mountain, by where the squad stands.
+- **Footprints** (`tracks.ts`): the squad and the dogs leave them, and a furrow in deep snow. They stay, and fresh snow fills them in a little over a minute. Jonas' deep freeze lays new snow.
+- A level only gets snow when its builder chooses it, so it is not in "Bring this level up to date".
+- **Cost,** headless and without a graphics card, 1280 × 720, ms a frame (standing / walking): at 40 × 40 it was 32 / 44 before, 34 / 45 now without snow and 34 / 49 in snowfall. At 512 × 512 it was 51 / 52, 52 / 54 and 54 / 54. The script's share is the same with and without snow. Pulling the slider takes 2 ms a picture at 40 × 40 and 5 at 512 × 512, and painting snow is as fast as painting ground. Not measured on a Mac.
+
 ## Leaves in the wind
 
 - **The old system is back** (Marcus, 2026-12-24): leaves come off the crowns, swing down and drift with the wind, as in the first levels (`src/nature/leafFall.ts`). `leaves.ts` does it for this look, in the editor and the game.
@@ -229,7 +242,7 @@ Marcus has not confirmed these.
 - Both rails of a bridge are drawn. In 5J only one shows.
 - How bright and dark each hour is, the golden evening, and that painted windows shine by themselves.
 - Where puddles lie, how large they get and the colours of the sky in them. All of it is drawn by code, in Squad 64 colours, with no new art.
-- No snow, tall grass or cabins in this look until there is art for them.
+- No tall grass or cabins in this look until there is art for them.
 
 ## Missing art, for Codex
 
@@ -244,7 +257,7 @@ Same rules as Phase 5I: Squad 64 colours, 32 × 16 diamonds, one step is 16 px h
 | Stairs climbing north | the west stairs, mirrored |
 | A bridge running north to south, and bridge ends | the 5I bridge, mirrored |
 | Cabin and other buildings, with insides | can't be placed |
-| Tall grass, snow | can't be painted |
+| Tall grass | can't be painted |
 | Lantern, campfire | shared art, in Squad 64 colours |
 | Terminal, machine, valve, gate | shared code-drawn shapes |
 | Cracked wall, rubble, treat chest | shared code-drawn shapes on 5I cliffs |

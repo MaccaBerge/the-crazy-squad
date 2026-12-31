@@ -1,6 +1,7 @@
 // A level's weather: what falls from the sky, and the wind. The game (valleyWeather.ts, LevelScene) and the level editor
 // (editor/weatherPreview.ts) both read it from here. No Phaser.
 
+import { MAX_HEIGHT } from './iso';
 import { WEATHER, type WindParams } from '../nature/weather';
 
 export const RAINS = ['natural', 'clear', 'cloudy', 'drizzle', 'heavy'] as const;
@@ -23,19 +24,25 @@ export interface LevelWeather {
   leaves: Leaves;
   wind: Wind;
   blows: 'right' | 'left';
+  /** How much snow lies in the whole level, 0 to 100, and the height it starts at, in steps: 0 for everywhere. Only the Painterly Twilight look has them. */
+  snow: number;
+  line: number;
 }
 /** What a level has when its file doesn't say. */
-export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'right' };
+export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'right', snow: 0, line: 0 };
 
 /** Reads the `weather` key of a level file. Anything missing or odd becomes the default. */
 export function readWeather(data: unknown): LevelWeather {
   const w = (data && typeof data === 'object' ? data : {}) as Partial<LevelWeather>;
+  const whole = (n: unknown, most: number) => (typeof n === 'number' && n > 0 ? Math.min(most, Math.round(n)) : 0);
   return {
     rain: RAINS.includes(w.rain as Rain) ? w.rain! : DEFAULT_SKY.rain,
     puddles: PUDDLES.includes(w.puddles as Puddles) ? w.puddles! : DEFAULT_SKY.puddles,
     leaves: LEAVES.includes(w.leaves as Leaves) ? w.leaves! : DEFAULT_SKY.leaves,
     wind: WINDS.includes(w.wind as Wind) ? w.wind! : DEFAULT_SKY.wind,
     blows: w.blows === 'left' ? 'left' : 'right',
+    snow: whole(w.snow, 100),
+    line: whole(w.line, MAX_HEIGHT),
   };
 }
 

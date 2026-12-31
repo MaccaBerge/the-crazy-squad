@@ -27,6 +27,15 @@ Painted per tile in the [level editor](level-editor.md), drawn as one surface wi
 
 - **joins:** [level-file](level-file.md) (the `snow` key), [iso](iso.md) (`IsoView` draws it), [combat](../play/combat.md) (`ICE.snowBurst`: deep freeze reaches further over snow)
 
+## In Painterly Twilight
+
+The same `IsoTile.snow`, where 0 is a spot that stays bare, on top of `snow` and `line` in the level's weather. The shader (`snowed` and `coated` in `glsl.ts`) draws it, nothing above does.
+
+- `painterly/cover.ts`: how deep it lies anywhere. The shader has the same rule, so change both
+- `painterly/coat.ts`: how early each px of a plant or prop turns white
+- `painterly/tracks.ts`: footprints, as a square map of the world that `stage.ts` keeps on the graphics card
+- `PainterlyView.snow` has what `LevelScene` uses of `isoSnow`: `walk`, `update`, `freeze`, `lies`
+
 ## If you change this
 
 - **Hits:** the time of day tints snow only because its pictures exist before `IsoView` collects the scenery. `valleyLight.ts` softens its dapples where snow lies.
