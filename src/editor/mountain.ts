@@ -13,6 +13,7 @@ import { coversEdge } from '../world/painterly/ledges';
 import { MATERIALS } from '../world/painterly/pack';
 import { shaped, tileset } from '../world/painterly/tilesets';
 import { landAt, type Part } from './document';
+import { crags } from './crags';
 import { tidyStairs, type Cell } from './edit';
 import { goes } from './landscape';
 import { plantSteps } from './nature';
@@ -151,11 +152,14 @@ export class Mountain {
     g.soil![k] = to;
   }
 
-  /** The hand lets go: trees grow at its foot and on the lower ledges, and stones further up. */
+  /** The hand lets go: big rocks lean on its cliffs, trees grow at its foot and on the lower ledges, and stones further up. */
   done() {
     const { l, look } = this, { grid: g } = l, { w } = g;
     if (!look.grows || !this.was.size) return;
-    const wood: number[] = [], bare: number[] = [];
+    const wood: number[] = [], bare: number[] = [], raised = new Set<number>(), part = landAt([...this.was.keys()].map((k) => ({ x: k % w, y: Math.floor(k / w) }))), taken = new Set<number>();
+    for (const [k, own] of this.was) if (g.tiles[k].h !== own.h) raised.add(k);
+    for (const t of this.near([{ x: Math.max(0, part.x0 - 4), y: Math.max(0, part.y0 - 4) }, { x: Math.min(w - 1, part.x1 + 4), y: Math.min(g.h - 1, part.y1 + 4) }])) if (!loose(t)) for (const [x, y] of footprint(t)) taken.add(y * w + x);
+    l.things.push(...crags(g, raised, (k) => !taken.has(k) && !stays(g.tiles[k]), look.seed));
     for (const [k, own] of this.was) {
       const x = k % w, y = (k - x) / w, { h } = g.tiles[k];
       if (h === own.h || coversEdge(g, x, y)) continue;

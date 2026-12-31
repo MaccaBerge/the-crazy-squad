@@ -2,7 +2,7 @@
 
 These are the rules for every new picture in the game. Follow them exactly: the game checks each picture by itself, and what does not fit is sent back.
 
-They cover trees, bushes, small plants, rocks, dead wood, props and buildings. They do not cover ground tiles, cliffs or water yet, nor things the squad walks up on or across, such as bridges, piers, stairs and ramps. Do not send those as assets.
+They cover trees, bushes, small plants, rocks, dead wood, props and buildings. Big rocks for mountains are in them too: see "Pieces of a mountain". They do not cover ground tiles, cliffs or water yet, nor things the squad walks up on or across, such as bridges, piers, stairs and ramps. Do not send those as assets.
 
 ## What to deliver
 
@@ -95,6 +95,7 @@ Leave these out unless they are needed:
 | `"action": { "does": "break" }` | The squad can do something with it. See "Things the squad can use" below. |
 | `"of": "old-oak"` | It is another drawing of the same thing. See "Several looks" below. |
 | `"back": "guard-booth"` | It shows another asset from behind, so that it can be turned all four ways. See "Seen from behind" below. |
+| `"mountain": { "part": "peak" }` | It is a piece of a mountain. See below. |
 | `"grows": { "on": ["forest-grass"] }` | The Nature brush plants it. See below. |
 | `"solid": [...]` | One block is not enough, such as a tent the squad can walk into. See below. |
 | `"floor": [...]` | The squad walks into it or through it: a cave, a hut, a gate, a porch. See below. |
@@ -185,6 +186,27 @@ What has a front, such as a hut with a door, a sign or a chair, needs two drawin
 ```
 
 `on` is the ground it grows on: `forest-grass`, `deep-floor`, `packed-earth`, `trail`, `rocky-ground` or `wet-ground`. `often` is 10 to 500, where 100 is as often as any other plant there. `apart` is how many tiles there are between two of them at least, 0 to 12. Only the first of several looks needs it.
+
+### Pieces of a mountain
+
+The Mountain tool makes level ledges with cliffs between them. Then it stands big rocks against those cliffs, so that their straight lines are broken. A step is 16 px high. `part` says where the rock belongs:
+
+| `part` | Where it stands | Where `foot` is |
+|---|---|---|
+| `face` | Leans on a straight cliff that goes down to the right. Its back, the upper right side of its diamond, touches the cliff. Also give `steps`, 1 to 4: how high that cliff is | The middle of its diamond |
+| `corner` | Stands round a corner of a cliff that points towards us. Also give `steps` | On the corner itself. The two sides of the cliff go up to the left and up to the right from there |
+| `peak` | On level land at the very top | The middle of its diamond |
+| `foot` | Loose stones below a cliff | The middle of its diamond |
+| `rim` | Low rocks on an edge that faces away from us, up to the right | The middle of its diamond |
+
+```json
+"blocks": [3, 1.5], "cover": true, "mountain": { "part": "face", "steps": 4 }
+```
+
+- A `face` and a `corner` reach the top of the cliff behind them, 16 px for each step above the back of their diamond, and up to 10 px more. Broad at the foot, narrower at the top, never a box.
+- Always give `blocks`, and never `solid`. A `face` is at most 2 tiles deep, the second number.
+- The game flips them for the other side of the land, so none is needed for that.
+- The colours are those of the cliff they stand at. Moss on top is right. Draw no snow: the game makes it.
 
 ### Things with room inside
 

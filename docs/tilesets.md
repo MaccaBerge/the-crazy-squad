@@ -26,6 +26,7 @@ Land, Height, Mountain (`src/editor/mountain.ts`). Draw along the top, or click 
 - **Only drawn pieces.** It is made of level ledges with Granite cliff between them. No cliff that is seen is over four steps, because that is the tallest that is drawn. Nothing is bent or stretched but the soft curve of `natural` (below).
 - **Its form:** each ledge has an edge of its own, at least two tiles wide and with two tiles of ground in front, as that is what the pieces need. Two low cliffs sometimes join and are one.
 - **The settings still change it,** until something else is done: Height, Width, Tall cliffs (from many low ledges to a few tall ones), trees and stones, and Another shape. They open the last step once more (`again` in `document.ts`), so all of it is one step to undo.
+- **Big rocks lean on its cliffs** (`src/editor/crags.ts`), when the art library has any. An asset says where it belongs with `mountain` in its description: `face`, `corner`, `peak`, `foot` or `rim` ([ART-RULES.md](../public/art-kit/ART-RULES.md)). They are the kind of thing that breaks the straight lines in Marcus' concept picture. Things and not land, because then each has an outline of its own, covers several tiles, blocks as it was drawn, and can be moved, turned or erased by hand. They cost what a tree costs, nothing about them is new in the level file, and new ones come in through the art library.
 - **What was placed stays.** The mountain begins a tile away from water, bridges, stairs, protected ground and anything that covers more than a tile.
 - **It is land like any other** when it is made: paint it, pull it, set stairs on it, let a path climb it.
 - **Only the land round the newest piece of the line** is worked out in a stroke, so the size of the level doesn't matter.
@@ -100,7 +101,7 @@ Land, Height, Climb (`src/editor/climb.ts`), after Marcus' concept picture: a tr
 | File | Job |
 |---|---|
 | `src/world/soft.ts` | how high the corners of soft land lie, for levels that have it |
-| `src/editor/mountain.ts` | mountains |
+| `src/editor/mountain.ts`, `crags.ts` | mountains, and the big rocks on them |
 | `src/world/iso.ts` | what a slope is, how high it is at a spot, and where one can walk |
 | `src/world/painterly/tilesets.ts` | the descriptions, where each lies in the sheet, and which piece goes where |
 | `src/world/painterly/tilesetArt.ts` | paints them all into one sheet when the editor or game starts |
@@ -130,5 +131,5 @@ A tileset that is missing stays in the file, and its place looks like the first 
 - **The older looks.** They have no slopes and no tilesets. A level with slopes that is turned back to one of them shows stairs there.
 - **Corners of slopes from Build.** They have cliffs at their corners.
 - **A mountain that can be opened again** once something else was done, or stays as an object.
-- **Big rocks, peaks and drawn slopes on a mountain.** They wait for ChatGPT's drawings.
+- **Drawn slopes on a mountain.** ChatGPT tried some on 30 December 2026 (`phase-8o` in the art folder). Until then stairs or Climb lead up.
 - **An inbox like the art library's.** A tileset is put in the folder by hand, until there are enough of them to be worth it.
