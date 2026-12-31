@@ -16,7 +16,7 @@ Our own editor for isometric levels, made so Christian can build a level without
 
 | Place | What is there |
 |---|---|
-| Top left | the level menu (levels only), the [game plan](game-plan.md), Share, Level settings, the [art library](art-library.md), undo, redo, search and Settings. A yellow number means something waits there |
+| Top left | the level menu (levels only), the [game plan](game-plan.md), Share, Level settings, the [art library](art-library.md), [Bugs and ideas](shared-project.md#bugs-and-ideas), undo, redo, search and Settings. A yellow number means something waits there |
 | Top right | Checks, with the number of problems, and Play. The arrow has "from the start" |
 | Left | what you put into the level, in the order a level is built |
 | Right | the tool's options, or what is picked. One panel at a time |
@@ -69,7 +69,7 @@ Rules for anything new:
 
 ### Small windows
 
-Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings, Art library, Game plan and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
+Nothing is drawn smaller and nothing goes away. `fitBars` in `chrome.ts` measures the bars and lets parts give way one at a time until they fit: the words of Checks, the state beside the level's name, the words of Level settings, Art library, Bugs and ideas, Game plan and Share, then Find and Settings into the "…" menu, then undo and redo, then a long level name is cut shorter. A button without words gets a tip with its name and key. A new button in the top bar needs its place in that order (`b1` to `b10` in `editor.css`).
 
 ### Placing things
 

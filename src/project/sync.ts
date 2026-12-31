@@ -2,7 +2,7 @@
 // made from, and is sent when the project can be reached. No screen and no Level here, only text, so it is tested against
 // the real service (server/together.test.mjs).
 
-import type { ArtListed, LevelBody, Listed, Me, News, Review } from '../../server/access.ts';
+import type { ArtListed, LevelBody, Listed, Me, News, Report, Reports, Review } from '../../server/access.ts';
 import { noFolders, stepped, stepsTo, type Folders, type FolderStep } from '../../server/folders.ts';
 import type { Plan } from '../../server/plan.ts';
 import { bytesOf as bytes, letters } from '../../server/pack.ts';
@@ -92,6 +92,9 @@ export class Shared {
   private turn?: number;
   private tidied?: number; // the project's number for its folders
   private planned?: number; // and for its game plan
+  private reported?: number; // and for its bugs and ideas
+  /** The bugs and ideas, once they are here. */
+  reports?: Reports;
   private artAt = ''; // the project's number for its art and whether this person may add to it, when it was last the same here
   private readonly strange = new Set<string>(); // art this editor can't read, or the project won't have
 
@@ -123,7 +126,7 @@ export class Shared {
   approvedArt() { this.artAt = ''; return this.now(); }
 
   signedInAs(me: Me) { (this.me = me), (this.state = 'offline'); }
-  signedOut(news = '') { (this.state = 'out'), (this.me = undefined), (this.list = []), (this.holds = this.asked = undefined), (this.artAt = ''), (this.news = news); }
+  signedOut(news = '') { (this.state = 'out'), (this.me = undefined), (this.list = []), (this.reports = undefined), (this.holds = this.asked = undefined), (this.artAt = ''), (this.news = news); }
 
   /** Changes the open level even if someone else has it. */
   take() { this.taking = true; return this.now(); }
@@ -144,6 +147,7 @@ export class Shared {
       await this.fetch();
       await this.tidy();
       await this.plan();
+      if (this.reported !== undefined && this.reported !== this.reports?.turn) try { this.reports = await this.get<Reports>('reports'); } catch (e) { console.warn('The bugs and ideas did not come:', e); } // a service from before them has none
       this.state = 'on';
       this.shareArt();
     } catch (e) {
@@ -158,7 +162,7 @@ export class Shared {
     const open = this.tag()?.id, take = this.taking;
     this.taking = false;
     const news = await asked<News>(this.link.ask('POST', 'sync', { open, ...(take ? { take } : {}) }));
-    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.tidied = news.folders), (this.planned = news.plan), (this.packs = news.packs === true), (this.asked = open), (this.holds = news.yours ? open : undefined);
+    (this.me = news.me), (this.list = news.levels), (this.turn = news.art), (this.tidied = news.folders), (this.planned = news.plan), (this.reported = news.reports), (this.packs = news.packs === true), (this.asked = open), (this.holds = news.yours ? open : undefined);
   }
 
   /** A level on its way: packed, if the service takes it so. */
@@ -304,6 +308,8 @@ export class Shared {
     const who = t && this.waitsFor(this.at(t));
     if (who) throw new Refused(409, `${who} has this level open, so your last changes are not sent yet. Take over, or wait until they are out of it.`, true);
   }
+  /** The bugs and ideas somebody else wrote or answered, that this person hasn't seen: those after `seen`. */
+  newReports(seen: number): Report[] { return (this.reports?.reports ?? []).filter((r) => r.news && r.turn > seen); }
   /** Asks for something that changes the project, and brings the result here. */
   async do<T>(method: string, path: string, body?: object): Promise<T> { const v = await asked<T>(this.link.ask(method, path, body)); await this.now(); return v; }
   get<T>(path: string): Promise<T> { return asked<T>(this.link.ask('GET', path)); }

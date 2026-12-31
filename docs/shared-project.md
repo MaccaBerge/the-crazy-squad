@@ -14,7 +14,20 @@ Levels that Marcus and Christian build together: the same on every Mac, with old
 - **Older versions** are one per sitting: what one person does within 10 minutes. Going back adds a version and removes none.
 - **The folders are everybody's.** Anyone in the project may tidy them: it changes no level, and removing a folder keeps what was in it.
 - **The [game plan](game-plan.md) is everybody's.** Two people can change it at once, and it holds the story, which isn't in the repo.
+- **[Bugs and ideas](#bugs-and-ideas) are everybody's.** Anyone in the project can report one. The admin answers.
 - **Approved art is everybody's.** What one adds to the [art library](art-library.md) is with the others in half a minute, before it is in the game.
+
+## Bugs and ideas
+
+Marcus, 31 December 2026: Christian should be able to report bugs, features with flaws and features that are missing.
+
+- **Bugs and ideas** at the top of the editor, or **Report something** while a level is played, where the game waits meanwhile. Also in the Help menu and the search.
+- There are three kinds: Something is wrong, Could be better, Something is missing.
+- **A picture and the place go with it**: the level as it is drawn then, its name, the middle of the view, the tool, the window and the build. The picture has only the level or the game, not the panels. Another one can be pasted or chosen, or it can be left out.
+- **The admin says how it goes** (New, Planned, Done, Not now) and can write an answer. "Copy all the open ones as text" is for handing them to whoever builds.
+- **A yellow number** counts what is new to a person: for the admin what others wrote, for others the answers to their own. What was seen is remembered on each computer.
+- What is being written stays on that computer until it is sent, except the picture, which goes when the editor closes. Nothing is sent by itself when it was offline: press Send again.
+- The one who wrote it, or the admin, can remove it. It can't be changed after it is sent.
 
 ## From a level to the game
 
@@ -41,6 +54,7 @@ An approval is for one version: a change to the level takes it away. A level wit
 | `src/project/link.ts` | how the editor reaches the service |
 | `desktop/project.mjs` | the Mac app's side: it holds the key and adds it to what the page asks |
 | `src/editor/projectDialog.ts` | People and This Mac in Settings, older versions, and what to change |
+| `src/editor/reportDialog.ts` | the window for bugs and ideas |
 | `src/editor/levelMenu.ts` | what the level menu and Share show |
 | `src/editor/review.ts` | ready, approved and in the game: what each person sees, and what makes a level fit to send |
 | `desktop/github.mjs` | the pull requests |

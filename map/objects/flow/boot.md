@@ -22,6 +22,7 @@ The shorter screen side always shows 240 world pixels and the longer side shows 
 - the config (`pixelArt`, `roundPixels`, arcade physics, `Scale.FIT`): `src/main.ts#game`
 - the scene list; `PreloadScene` is first, so it starts: `src/main.ts#game`
 - performance numbers, if they were left on: `src/numbers.ts#startNumbers`
+- `hold` from the level editor lets the game wait while something is written over it: `src/main.ts`
 - the dev tuning panel is wired below it: [tuning](../play/tuning.md)
 
 ## Connected to

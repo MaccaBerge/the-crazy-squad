@@ -34,6 +34,7 @@ entity: server/project.ts
 - **Hits:** the key is in `project.key` in the app's folder, and the tags under `shared` in `Work/levels.json`, beside `ids` and `folders`.
 - **Hits:** an approval belongs to a version (`reviews` in `server/project.ts`). Whatever writes a level goes through `next`, which takes it away.
 - **Hits:** `put` in `desktop/github.mjs` is missing in apps up to build 665. The editor says so.
+- **Hits:** the yellow number of every editor, if a report (`reports` in `server/project.ts`) changes without a higher `turn`. One that is removed stays as an empty row for that reason.
 - **Does not hit:** the game, until a pull request from "Put in the game" is merged.
 
 ## See
