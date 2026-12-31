@@ -27,7 +27,7 @@ export function poolsOf(lamps: readonly Lamp[], light: LevelLight, phase: number
   const power = glowPower(light, phase), day = light.lamps === 'off' ? 0 : glowPower({ ...light, lamps: 'always' }, phase), all = lamps.map(lampNumbers), shares = glowShares(lamps, (n) => all[n].reach, true);
   return lamps.map((l, i) => {
     const { reach, height, bright, steady, on } = all[i];
-    return { x: l.x, y: l.y, z: l.z, reach, height, colour: on, power: (l.own?.always ? day : power) * bright * (0.4 + 0.6 * shares[i]) * (steady ? 1 : flicker(t, own(l, i) * 2.3)) };
+    return { x: l.x, y: l.y, z: l.z, reach, melts: light.lamps === 'off' ? 0 : reach * 0.42, height, colour: on, power: (l.own?.always ? day : power) * bright * (0.4 + 0.6 * shares[i]) * (steady ? 1 : flicker(t, own(l, i) * 2.3)) };
   });
 }
 

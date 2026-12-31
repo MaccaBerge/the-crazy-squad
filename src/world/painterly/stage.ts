@@ -20,7 +20,7 @@ import { goOn, finish, type Slices } from '../../slices';
 import { Waves, wetIn, type Hit, type Wet } from './waves';
 
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
-export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number } // foot in projected px
+export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number; /** Px round it where snow melts, at any hour. */ melts?: number } // foot in projected px
 export interface Ring { x: number; y: number; r: number; strength: number }
 export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; /** How far the rivers have risen after rain, 0 to 1. */ swell?: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number; /** The snow of the whole level. What was painted lies there without it. */ snow?: Cover }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
@@ -453,7 +453,7 @@ export class Stage {
     // Beside a thing as wide as its foot is: a tree lets the wind through under its crown, a rock or a house stops it.
     const drift = snow?.drift ?? 0, flat = (what: number, x: number, y: number, z: number, wide: number, flip = false): Quad => ({ tex: this.squad, u0: 4 * what - 1, v0: -1, u1: 4 * what + 1, v1: 1, w: 2 * wide, h: wide, ox: wide, oy: wide / 2, x, y, z, flip });
     if (drift) for (const q of all) if (q.stops) { const long = Math.min(70, 14 + 1.5 * q.stops); trees.push(flat(1, q.x + Math.sign(drift) * (long - 0.2 * q.stops), q.y, q.z, long, drift < 0)); }
-    for (const l of lamps) if (l.power > 0 && l.x > at.x - 80 && l.x < at.x + at.w + 80 && l.y > at.y - 80 && l.y < at.y + at.h + 80) trees.push(flat(2, l.x, l.y, l.z, l.reach * 0.42 * Math.min(1, l.power * 5)));
+    for (const l of lamps) if (l.melts && l.x > at.x - 80 && l.x < at.x + at.w + 80 && l.y > at.y - 80 && l.y < at.y + at.h + 80) trees.push(flat(2, l.x, l.y, l.z, l.melts));
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.frame);
     gl.viewport(0, t.h - at.h / 2, at.w / 2, at.h / 2);
     this.blend(true);
