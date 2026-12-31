@@ -48,7 +48,7 @@ import { loadMap } from '../world/loadMap';
 import { props, spawnEntities } from '../world/spawner';
 import { DOG_KINDS, Dogs, isDogKind } from '../dogs/dogs';
 import { BREEDS, withSight } from '../dogs/breeds';
-import { Arrivals, room } from '../world/enemies';
+import { Arrivals, BARK, room, sensesOf } from '../world/enemies';
 import { DogAI } from '../dogs/dogAI';
 import { Patrol } from '../ai/patrol';
 import type { Vec } from '../movement';
@@ -115,7 +115,7 @@ export const tuning = {
   iframes: 0.8, swapSafe: 0.3, // s: can't be hit again after a hit / right after swapping in
   hitstop: 50, heavyHitstop: 80, // ms the world freezes when a hit lands (combat blueprint §5)
   packSpace: 22, packPush: 1.5, // px dogs keep between them, and how hard they steer apart
-  warnRange: 160, // px a dog that's after you warns packmates across, even ones that can't see you
+  warnRange: BARK * TILE, // px a dog that's after you warns packmates across, even ones that can't see you
   packRing: 18, // px from you to each hunting dog's spot in the ring (inside their reach, so they can still bite)
   slowmo: 0.3, // world speed during Christian's slow-mo (everything but him)
   slowmoAttack: 1.6, // and his attacks play this much faster then: a flurry, same damage per hit
@@ -608,10 +608,12 @@ export class LevelScene extends Phaser.Scene {
     this.active.setVisible(false);
     this.iso.setCharacter(characterTexture(this.party.active));
     const nav = this.isoNav = new IsoNavigation(level.grid, this.iso.trunks);
-    for (const { kind, tx, ty, sees, walk, round } of level.dogs) {
+    for (const { kind, tx, ty, ...plan } of level.dogs) {
+      const { sees, walk, round } = plan, senses = sensesOf(plan), breed = sees ? withSight(BREEDS[kind], sees * TILE) : BREEDS[kind];
       const [p, ...stops] = [[tx, ty], ...(walk ?? [])].map(([x, y]) => cellFeet({ x, y }, DOG_FEET.h));
-      const dog = new DogAI(this, kind, sees ? withSight(BREEDS[kind], sees * TILE) : BREEDS[kind], p.x, p.y, { view: this.iso, nav });
+      const dog = new DogAI(this, kind, plan.wary ? { ...breed, brain: { ...breed.brain, wary: true } } : breed, p.x, p.y, { view: this.iso, nav });
       dog.patrol = new Patrol([p, ...stops], round);
+      if (senses) dog.notice(senses);
       this.brains.push(dog);
     }
     this.arrivals = new Arrivals(level.run?.groups ?? [], cp?.beaten);
@@ -911,8 +913,9 @@ export class LevelScene extends Phaser.Scene {
     };
     // Dogs that can see you warn every packmate within warnRange, so the whole gang comes, not only the ones with you in
     // sight. A warned dog passes it on only once it sees you itself, so the news never spreads further than the eyes.
-    const trackers = pack.filter((d) => d.seesTarget);
+    const trackers = pack.filter((d) => d.calls);
     const told = (d: DogAI) => trackers.some((o) => o !== d && Phaser.Math.Distance.BetweenPoints(o.feet, d.feet) <= tuning.warnRange);
+    const loud = this.sprinting || !!this.swing || !!this.minigun; // walking is quiet
     if (this.runner) for (const d of this.brains) d.sprite.body.setVelocity(0); // dogs hold still: no sight, no bites
     else {
       pack.forEach((d, i) => {
@@ -920,7 +923,7 @@ export class LevelScene extends Phaser.Scene {
         const near = nav ? feet.filter((p, j) => i === j ||
           (Math.hypot(p.x - feet[i].x, p.y - feet[i].y) < tuning.packSpace && nav.melee(feet[i], p))) : feet;
         const crowd = separation(near, near.indexOf(feet[i]), tuning.packSpace);
-        d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd, slot: open(slots.get(d)), told: told(d), turn: !nav || d === turn });
+        d.step(dt, s, tuning, (push, damage) => this.hit(push, damage), { crowd, slot: open(slots.get(d)), told: told(d), turn: !nav || d === turn, loud });
         if (d === turn && d.state === 'windup') this.biteGap = 0.25;
       });
       for (const d of this.brains) if (d.out) d.step(dt, s, tuning, () => {}); // knocked out: only its timers run

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { BREEDS, withSight } from '../dogs/breeds';
 import type { DogKind } from '../dogs/kinds';
-import { Arrivals, groupRuns, room, waitsForItself, type Group } from './enemies';
+import { Arrivals, asType, groupRuns, sensesOf, typeOf, room, waitsForItself, type Group } from './enemies';
 import { newLevel, placeId, readLevel, toIsoLevel, writeLevel, type Level, type Thing } from './levelFile';
 import { problems } from './way';
 import { dress, tidyStory, type Scene } from './story';
@@ -27,6 +27,18 @@ test('enemies come back from the file as they were, in format 5, and a plain dog
   add(l, { kind: 'group', x: 4, y: 9, group: group({ start: 'after', after: g.id }) });
   expect(writeLevel(l).format).toBe(5);
   expect(again(l)).toEqual(l);
+});
+
+test('a dog that looks one way keeps all that is set, needs format 28, and nonsense is put right', () => {
+  const l = split(), dog = add(l, { kind: 'bruiser', x: 3, y: 3, dog: asType({ look: 90, walk: [[4, 3]] }, 'sleeping') });
+  expect([writeLevel(l).format, typeOf(dog.dog)]).toEqual([28, 'sleeping']);
+  expect(again(l)).toEqual(l);
+  dog.dog = { cone: 9000, look: -90, ears: 0.2, wary: 'yes', sees: 9 } as never;
+  expect(again(l).things.at(-1)!.dog).toEqual({ cone: 360, look: 270, wary: true });
+  dog.dog = { look: 90, wary: true, ears: 5 }; // without a view it is a dog from before
+  expect(again(l).things.at(-1)!.dog).toBeUndefined();
+  expect(sensesOf({ sees: 4 })).toBeUndefined();
+  expect(sensesOf({ cone: 90, ears: 2 })).toMatchObject({ look: 0, half: Math.PI / 4, ears: 32 });
 });
 
 test('small faults in a file are put right', () => {
