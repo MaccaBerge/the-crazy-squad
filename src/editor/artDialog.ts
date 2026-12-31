@@ -27,7 +27,7 @@ import { hintHtml } from './hint';
 import { banded, clicked, swept, towards, type Choice } from './listChoice';
 import { ArtScene, type Backdrop, type Held, type SceneGround, type SceneHour } from './artScene';
 import { alike, ArtHistory, waits, type Place } from './artHistory';
-import { ready, type Library, type New } from './library';
+import { asksSame, ready, type Library, type New } from './library';
 import type { Command } from './shortcuts';
 import { folded, moved } from './widgets';
 import { CTRL, esc } from './html';
@@ -315,7 +315,8 @@ export class ArtDialog {
     else {
       const uses = e ? this.on.uses(e.card.id) : 0, may = this.on.may(), there = n && this.lib.cardOf(String(d.id)), shown: Shown = { d, card: this.card, id: e?.card.id, open: this.opened, on: this.open_, picks: this.picks, point: this.point, sketch: this.scene?.sketch, adding: this.adding, looks: this.looks(d), others: this.others(d), hears: this.hears };
       const more = `<button class="tiny" data-do="menu" data-v="one" aria-haspopup="menu" aria-label="More for this one" title="More">${DOTS}</button>`, say = e?.card.retired ? 'It is put away. Levels that have it keep it.' : uses ? `${uses === 1 ? '1 is' : `${uses} are`} in your levels${e!.changed ? ', and change too' : ''}.` : '';
-      box.innerHTML = `<h2>${esc(d.name || n?.stem || '')}</h2>${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${r.stops ? '' : `<button class="tiny" data-do="fine" data-v="${esc(r.text)}" aria-label="Dismiss" title="Dismiss: it is fine as it is">${CROSS}</button>`}${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>` : ''}</li>`).join('')}</ul>` : ''}
+      const olds = n ? this.lib.inbox.filter(asksSame).length : 0;
+      box.innerHTML = `<h2>${esc(d.name || n?.stem || '')}</h2>${n?.remarks.length ? `<ul class="artwrong">${n.remarks.map((r) => `<li class="${r.stops ? 'no' : 'look'}">${r.stops ? '' : `<button class="tiny" data-do="fine" data-v="${esc(r.text)}" aria-label="Dismiss" title="Dismiss: it is fine as it is">${CROSS}</button>`}${esc(r.text)}${r.fix === 'colours' ? '<button class="wide" data-do="colours">Match the colours</button>' : r.fix === 'same' ? `<button class="wide" data-do="same">It is a new drawing of “${esc(there?.name)}”</button>${olds > 1 ? `<button class="wide" data-do="same" data-v="all" title="Nothing is replaced until you add them">All ${olds} that ask this are new drawings</button>` : ''}` : ''}</li>`).join('')}</ul>` : ''}
       ${n?.sure && there ? `<p>Takes the place of “${esc(there.name)}” in every level. The old one stands on the left.</p>` : ''}
       ${this.group.size ? `<div class="artgroup"><div class="bar"><b>${saying(this.group)} chosen</b><button class="tiny" data-do="group-none" aria-label="Let go" title="Let go">${CROSS}</button></div><div class="row"><button class="wide" data-do="group-copy">Duplicate</button><button class="wide" data-do="group-less">Remove</button><button class="wide" data-do="lift" title="${this.on.tip('Copy, to paste on another one', 'copy')}">Copy</button></div></div>` : ''}
       ${this.clip && (n || may) ? `<button class="wide" data-do="lay" title="${this.on.tip('Paste', 'paste')}">Paste ${saying(inClip(this.clip))}</button>` : ''}
@@ -767,7 +768,7 @@ export class ArtDialog {
       }
       if (n && what === 'unfine') await lib.dismiss([n], { back: true });
       if (n && what === 'colours') await lib.recolour(n);
-      if (n && what === 'same') (n.sure = true), lib.check(n);
+      if (n && what === 'same') { const all = v === 'all' ? lib.inbox.filter(asksSame) : [n]; for (const k of all) (k.sure = true), lib.check(k); if (all.length > 1) this.said = `${all.length} take the place of the old ones once you add them.`; }
       if (n && what === 'drop') { const next = after(lib.inbox, n); await lib.drop([n]), (this.at = next), (this.said = `${n.draft.name || n.stem} is left out.${n.folder !== undefined ? ' Its files are in “done” in the art folder.' : ''}`); }
       if ((n && what === 'add') || what === 'all' || what === 'addall') {
         const next = what === 'add' ? after(lib.inbox, n!) : undefined, cards = await lib.add(what === 'add' ? [n!] : what === 'all' ? lib.inbox.filter(ready) : this.each().flatMap(({ n }) => (n && ready(n) ? [n] : [])));

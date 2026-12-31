@@ -52,7 +52,7 @@ Two files with the same name: `old-oak.png` and `old-oak.json`. The rules for bo
 ## Rules
 
 - **The id never changes.** Levels name an asset by its id. The name, the picture and all else can change.
-- **A new drawing takes the place of the old one in every level.** The editor shows both side by side and asks first.
+- **A new drawing takes the place of the old one in every level.** The editor shows both side by side and asks first. When several ask, one button answers for all of them. Nothing is replaced until they are added.
 - **The same picture with the same id is not new.** It goes straight to `done/`. A description alone is changed in the editor.
 - **Nothing is deleted.** An asset can be put away: it is not offered any more, and levels that have it keep it. What leaves the inbox lies in `done/`.
 - **Something this version has not got shows as a box with a question mark**, and stays in the level. Checks says what is missing.
