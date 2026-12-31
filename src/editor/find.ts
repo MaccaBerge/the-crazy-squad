@@ -9,7 +9,7 @@ import { CATALOGUE, homeOf, nameFor, nameIn, offered, placeables, toolOf, type C
 
 export type SettingsTab = 'sky' | 'weather' | 'sound' | 'size' | 'look' | 'plan' | 'fresh';
 /** Where the search leads. */
-export interface Place { mode?: Mode; pull?: 'climb' | 'hill'; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; numbers?: true; special?: true; editor?: 'keys' | 'people' | 'mac' | 'news'; art?: true; share?: true; plan?: true; snap?: true; hear?: true }
+export interface Place { mode?: Mode; pull?: 'climb' | 'hill'; tab?: 'area' | 'keep' | 'wild'; thing?: Placeable; ground?: Ground; settings?: SettingsTab; checks?: true; over?: CheckView; numbers?: true; special?: true; editor?: 'keys' | 'people' | 'mac' | 'news'; report?: true; art?: true; share?: true; plan?: true; snap?: true; hear?: true }
 export interface Entry { name: string; where: string; words: string; /** What kind of thing it is, in general words. */ kind?: string; to: Place }
 
 /** The general words for each kind, on top of its name. */
@@ -85,6 +85,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
   ["What's new", 'release notes news changes changed update version build history latest editor settings', { editor: 'news' }],
   ['Share this level', 'save file copy backup download approve ready send game older versions history publish review', { share: true }],
   ['Art library', 'assets new art inbox pictures submit import add chatgpt codex sprites', { art: true }],
+  ['Bugs and ideas', 'report bug problem wrong broken error idea wish feature request missing better feedback tell marcus help', { report: true }],
   ['Game plan', 'roadmap episodes story cutscenes clues reveals order levels notes todo to-do progress overview', { plan: true }],
   ['Hear the level', 'sound music on off mute listen audio speaker volume', { hear: true }],
   ['Snap to grid', 'line up align magnet free placing off exact tiles straight', { snap: true }],
@@ -100,7 +101,7 @@ const REST: [name: string, words: string, to: Place, only?: 'old' | 'painterly']
 const OUTSIDE = (to: Place) => !!to.settings || to.mode === 'height' || to.mode === 'random' || to.mode === 'trail' || to.mode === 'snow' || to.mode === 'limits' || to.mode === 'plants';
 
 export function entries(look: Look, indoors: boolean): Entry[] {
-  const place = (to: Place) => (to.art ? 'Art library' : to.plan ? 'Game plan' : to.snap || to.hear ? 'Bottom right' : to.share ? 'Share' : to.editor ? 'Settings' : to.checks ? 'Checks' : to.over || to.numbers || to.special ? 'View' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
+  const place = (to: Place) => (to.art ? 'Art library' : to.plan ? 'Game plan' : to.report ? 'Bugs and ideas' : to.snap || to.hear ? 'Bottom right' : to.share ? 'Share' : to.editor ? 'Settings' : to.checks ? 'Checks' : to.over || to.numbers || to.special ? 'View' : to.settings ? 'Level settings' : nameIn(toolOf(to.mode!), indoors));
   const make = (name: string, words: string, to: Place, kind = ''): Entry => ({ name, kind, words: `${words} ${place(to)}`, where: place(to), to });
   return [
     ...placeables().filter((k) => offered(k, indoors, look)).map((k) => make(nameFor(k, look), isLib(k) ? `art library ${flora(k).card!.words.join(' ')} ${flora(k).card!.group}` : WORDS[k], { mode: homeOf(k), thing: k }, KINDS[CATALOGUE[k].category])),

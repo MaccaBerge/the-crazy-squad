@@ -25,12 +25,17 @@ export interface Listed { id: string; name: string; version: number; by: string;
 export interface Review { state: 'ready' | 'changes' | 'approved'; version: number; by: string; at: number; /** What to change. */ note?: string }
 /** The version that was sent to GitHub, as which file, in which pull request. */
 export interface Sent { version: number; file: string; number?: number; at: number }
-export interface News { me: Me; levels: Listed[]; /** The level asked for is yours to change now. */ yours: boolean; /** Another number than last time: the approved art is not the same. */ art: number; /** The service takes levels packed (pack.ts). One from before that doesn't say so. */ packs?: true; /** Another number than last time: the folders are not the same. A service from before folders doesn't say. */ folders?: number; /** The same for the game plan. */ plan?: number }
+export interface News { me: Me; levels: Listed[]; /** The level asked for is yours to change now. */ yours: boolean; /** Another number than last time: the approved art is not the same. */ art: number; /** The service takes levels packed (pack.ts). One from before that doesn't say so. */ packs?: true; /** Another number than last time: the folders are not the same. A service from before folders doesn't say. */ folders?: number; /** The same for the game plan. */ plan?: number; /** And for the bugs and ideas. */ reports?: number }
 /** `sum`: of its two files, to tell two drawings with the same number apart. */
 export interface ArtListed { id: string; rev: number; sum: string }
 /** A level as it is kept: packed, or as text if it came from an editor from before that. */
 export type LevelBody = { packed: string } | { text: string };
 export interface Kept { version: number; name: string; by: string; at: number }
+export type Kind = 'bug' | 'flaw' | 'idea';
+export type Answer = 'new' | 'planned' | 'done' | 'no';
+/** A bug or an idea somebody wrote. `where`: what they were at. `answer`: how it goes, with `note` from the admin. `news`: somebody else changed it last, and it is this person's own, or they are the admin. */
+export interface Report { id: string; kind: Kind; text: string; where: string; picture: boolean; by: string; at: number; mine: boolean; answer: Answer; note: string; turn: number; news: boolean }
+export interface Reports { turn: number; reports: Report[] }
 export interface Person { id: string; name: string; role: Role; access: Access; macs: { id: string; name: string; seen: number; here: boolean }[] }
 /** `person`: whom it lets back in, if they are in the project already. */
 export interface Invite { id: string; name: string; until: number; person: string | null }

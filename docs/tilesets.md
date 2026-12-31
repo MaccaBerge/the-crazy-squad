@@ -125,7 +125,7 @@ Chosen for speed:
 
 ## In the level file
 
-Format 28 has soft land: `o` in `ground`.
+Format 29 has soft land: `o` in `ground`.
 
 Format 26, only when a level uses any of this, so other levels are the same file as before. `sets` names the tilesets once. `walls`, `steps` and `soil` have a letter for each, by the place of its name: `A` is the first. In `ground`, `n` and `w` are steep slopes that climb that way. `A` `B` `C` `D` are the lower half of a gentle slope that climbs north, east, south and west, and `a` `b` `c` `d` the upper half.
 

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { type BrainDef, hurt, newBrain, type Sense, staggers, think } from './dogBrain';
+import { type BrainDef, hurt, newBrain, type Sense, STARE, staggers, surer, think } from './dogBrain';
 
 const def: BrainDef = { sight: 100, lose: 150, reach: 20, alert: 0.3, windup: 0.4, attack: 0.1, recover: 0.5, stagger: 0.3, search: 3, lost: 1 };
 
@@ -88,4 +88,30 @@ test('a hit staggers only if it pushes, at least as hard as the poise, and not w
   expect(staggers(120, 150, 0)).toBe(false);
   expect(staggers(200, 200, 0)).toBe(true);
   expect(staggers(200, 200, 0.5)).toBe(false); // still guarded from the last stagger
+});
+
+/** The same for a dog that makes sure first. */
+const wary = (b = newBrain(), dist: number, seconds: number, sense: Partial<Sense> = {}) => {
+  const entered: string[] = [];
+  for (let i = 0; i < Math.round(seconds * 60); i++) { const s = think(b, { ...def, wary: true }, { dist, visible: true, told: false, arrived: false, ...sense }, 1 / 60); if (s) entered.push(s); }
+  return { b, entered };
+};
+
+test('a wary dog is in doubt first, and surer the closer you are', () => {
+  expect(wary(undefined, 90, 0.5).entered).toEqual(['suspect']);
+  expect(wary(undefined, 90, 2).entered).toEqual(['suspect', 'alert', 'chase']);
+  expect(surer(0, def, 10, true, 0.1)).toBeGreaterThan(surer(0, def, 90, true, 0.1));
+});
+
+test('slipping away while it is in doubt: it goes to look, finds nobody and forgets you', () => {
+  const { b } = wary(undefined, 90, 0.5);
+  expect(wary(b, 90, STARE + 1, { visible: false }).b.state).toBe('suspect');
+  expect(wary(b, 90, 0.1, { visible: false, arrived: true }).entered).toEqual(['lost']);
+  expect(wary(b, 90, 3, { visible: false }).entered).toEqual(['idle']);
+  expect(b.sure).toBe(0);
+});
+
+test('a noise makes a dog look, and does not make it sure; a bark does', () => {
+  expect(run(undefined, 90, 3, { visible: false, hears: true }).entered).toEqual(['suspect']);
+  expect(wary(undefined, 90, 0.05, { visible: false, told: true }).entered).toEqual(['alert']);
 });

@@ -3,7 +3,7 @@
 
 import type { Vec } from '../movement';
 import { TILE } from '../world/constants';
-import { isHole, project, sortKey, STEP, surfaceZ, tileAt } from '../world/iso';
+import { isHole, project, sortKey, STEP, surfaceZ, tileAt, worldToScreenDir } from '../world/iso';
 import { cabinSlices } from '../world/cabin';
 import { cornerOf, spotOf } from '../world/offGrid';
 import { DEFAULT_PLANT, readPlant, type PlantLook } from '../world/plants';
@@ -131,6 +131,11 @@ function block(l: Level, art: Art, t: Thing): Item[] {
   return items;
 }
 
+/** Which of the eight ways it is drawn, for the degrees it looks to in the level. */
+export function dogWay(look = 0): number {
+  const s = worldToScreenDir({ x: Math.cos((look * Math.PI) / 180), y: Math.sin((look * Math.PI) / 180) });
+  return (Math.round(Math.atan2(s.y, s.x) / (Math.PI / 4)) + 8) % 8;
+}
 /** Everything drawn for one thing. */
 export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   if (isFurniture(t.kind)) return furnitureItems(art, t);
@@ -140,7 +145,7 @@ export function thingItems(l: Level, art: Art, t: Thing): Item[] {
   if (isBlock(t)) return block(l, art, t);
   const as = disguise(t);
   if (as && as !== 'rock') return plant(l, art, as, t.x, t.y, !!t.flip, DEFAULT_PLANT, t);
-  const cut = t.kind === 'cabin' ? snowy(art.thing.cabin, 'cabin', tileAt(l.grid, t.x + 1, t.y + 1)?.snow) : art.thing[t.kind];
+  const cut = t.kind === 'cabin' ? snowy(art.thing.cabin, 'cabin', tileAt(l.grid, t.x + 1, t.y + 1)?.snow) : isDog(t.kind) && t.dog?.cone ? art.dog(t.kind, dogWay(t.dog.look)) : art.thing[t.kind];
   if (t.kind === 'cabin') {
     // Cut into upright slices, each sorted by the wall tile behind it, so things beside the cabin sort right.
     const c = cornerOf(t), x = (c.x + 3) * TILE, y = (c.y + 3) * TILE, z = surfaceZ(l.grid, x - 1, y - 1), p = project(x, y, z);

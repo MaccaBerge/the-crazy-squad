@@ -21,6 +21,7 @@ A dog's settings and a group are fields on ordinary things, so moving, copying, 
 - `enemyFields`: checks a thing's `dog` and `group`, for reading and writing
 - `groupRuns`: the groups as the game plays them. An unfinished group is left out
 - `Arrivals`: which groups have come and which are beaten. `reach` (the squad stands here), `after` (a puzzle, scene or group is done), `step`
+- `DOG_TYPES`, `typeOf`, `asType`: the ready-made dogs. `sensesOf`: a dog's view, ears and sleep as the game takes them ([senses.ts](../../../src/ai/senses.ts))
 - `room`: free tiles to come in on
 - tests: `src/world/enemies.test.ts`, `src/ai/patrol.test.ts`, `src/editor/enemyTool.test.ts`
 
@@ -32,6 +33,7 @@ A dog's settings and a group are fields on ordinary things, so moving, copying, 
 
 - **Hits:** `GroupRun.last` marks groups that wait for the last enemy, or never come. Without it, a scene that starts when every enemy is beaten would wait for them for ever.
 - **Hits:** after a restart, `createIso` calls in groups whose puzzle, scene or group was already done. Leave it out and a gate that waits for them stays shut.
+- **Hits:** a dog without `cone` is one from before format 28, and has to stay as it was. What is new about dogs is only read when there is a `cone`.
 - **Does not hit:** Tiled maps, or the save.
 
 ## See

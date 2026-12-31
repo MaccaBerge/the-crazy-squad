@@ -6,9 +6,10 @@ import { worldToScreenDir } from '../world/iso';
 import * as Phaser from 'phaser';
 import { sfx } from '../audio/sound';
 import { type Dir, snapDir } from '../art/facing';
-import { type Brain, biteHits, hurt, newBrain, STAGGER_GUARD, staggers, think } from '../ai/dogBrain';
+import { type Brain, biteHits, hurt, newBrain, STAGGER_GUARD, STARE, staggers, think, HUNTING } from '../ai/dogBrain';
 import { type Cell, cellFeet, clearLine, findPath, lineOfSight } from '../ai/path';
 import { type Patrol, STROLL } from '../ai/patrol';
+import { angleTo, Gaze, inView, type Senses, TOUCH } from '../ai/senses';
 import type { SolidAt } from '../collision/cornerAssist';
 import { Health } from '../collision/hits';
 import { stepVelocity, type Vec } from '../movement';
@@ -82,6 +83,10 @@ export class DogAI {
   /** Where it walks when it isn't after anyone. Without it, it stands where it is. */
   patrol?: Patrol;
   private strolling = false;
+  private senses?: Senses;
+  private gaze = new Gaze(0);
+  private toward = 0; // what it looks at, as an angle
+  private asleep = false;
   private comingT = 0; // s left of knowing where you are
   private dustT = 0; // s left of the dust it came in with
   /** Seconds since being knocked out, or -1 while still in the fight. */
@@ -155,6 +160,16 @@ export class DogAI {
     this.frozenT = Math.max(this.frozenT, s);
   }
 
+  /** How it notices you, when it isn't all round it. */
+  notice(s: Senses) {
+    (this.senses = s), (this.asleep = s.sleeps), (this.gaze = new Gaze(s.look)), (this.toward = s.look);
+    this.face(s.look);
+  }
+  /** It calls the others when it sees you. */
+  get calls() { return this.seesTarget && !this.senses?.alone; }
+  /** Turns the picture of it that way. */
+  private face(angle: number) { this.dir = snapDir(this.dir, worldToScreenDir({ x: Math.cos(angle), y: Math.sin(angle) })); }
+
   /** It just came in, and it came for you: it knows where you are until it sees you itself. */
   arrive() {
     this.comingT = COMING;
@@ -169,9 +184,9 @@ export class DogAI {
    * Fixed physics step: think, then move. `onHit` fires once per attack that reaches the target, with the push and damage.
    * What the pack gives it: `crowd` is the push away from packmates (separation), mixed into its steering. `slot` is its
    * own spot in the ring round the target, chased instead of the target itself so a pack surrounds you. `told` means a
-   * packmate tracking the target warned it, so it hunts even out of sight.
+   * packmate tracking the target warned it, so it hunts even out of sight. `loud`: the target runs or fights.
    */
-  step(dt: number, target: { x: number; y: number } | undefined, t: DogTuning, onHit: (push: Vec, damage: number) => void, { crowd = { x: 0, y: 0 }, slot, told = false, turn = true }: { crowd?: Vec; slot?: Vec; told?: boolean; turn?: boolean } = {}) {
+  step(dt: number, target: { x: number; y: number } | undefined, t: DogTuning, onHit: (push: Vec, damage: number) => void, { crowd = { x: 0, y: 0 }, slot, told = false, turn = true, loud = false }: { crowd?: Vec; slot?: Vec; told?: boolean; turn?: boolean; loud?: boolean } = {}) {
     const s = this.sprite, b = this.breed;
     // Hit immunity and the hit flash stay in real time, so Christian's fast combos still connect in slow-mo.
     this.health.tick(dt);
@@ -187,17 +202,21 @@ export class DogAI {
     const to = target && { x: target.x - feet.x, y: target.y - feet.y };
     const dist = to ? Math.hypot(to.x, to.y) : null;
     const eye = (p: Vec) => ({ x: p.x, y: p.y - EYES });
-    const visible = !!target && (this.iso ? dist !== null && dist <= b.brain.lose && this.iso.nav.sees(feet, target) : !this.sight || lineOfSight(this.sight, eye(s), eye(target)));
-    this.seesTarget = visible && dist !== null && dist <= b.brain.lose && this.brain.state !== 'idle';
+    // While it hunts it knows what is round it. Before that it sees only what it looks at. The line of sight comes last: it takes the longest.
+    const own = this.senses, after = HUNTING.has(this.brain.state), looks = !own || after || (!this.asleep && !!target && inView(this.gaze.at, own.half, angleTo(feet, target)));
+    const visible = !!target && looks && (this.iso ? dist !== null && dist <= b.brain.lose && this.iso.nav.sees(feet, target) : !this.sight || lineOfSight(this.sight, eye(s), eye(target)));
+    this.seesTarget = visible && dist !== null && dist <= b.brain.lose && (after || this.brain.state === 'search');
+    const hears = !!own && dist !== null && (dist <= TOUCH || (loud && dist <= own.ears));
     this.dustT = Math.max(0, this.dustT - dt);
     this.comingT = this.seesTarget ? 0 : Math.max(0, this.comingT - dt);
     told ||= this.comingT > 0;
-    if (target && (this.seesTarget || told)) this.lastSeen = { x: target.x, y: target.y };
+    if (target && (this.seesTarget || told || hears || (visible && dist !== null && dist <= b.brain.sight))) this.lastSeen = { x: target.x, y: target.y };
     const arrived = !!this.lastSeen && Math.hypot(this.lastSeen.x - feet.x, this.lastSeen.y - feet.y) <= ARRIVED;
     // Recheck at impact: a target can leave the landing during windup.
     const canBite = !this.iso || (!!target && dist !== null && dist <= Math.max(b.brain.reach, b.lunge.reach + b.lunge.radius) && this.iso.nav.melee(feet, target));
-    const entered = think(this.brain, b.brain, { dist, visible, told, arrived, canBite: canBite && turn }, dt);
+    const entered = think(this.brain, b.brain, { dist, visible, told, arrived, canBite: canBite && turn, hears }, dt);
     const state = this.brain.state;
+    if (state !== 'idle') this.asleep = false;
     this.wait = state === 'chase' && canBite && dist !== null && dist <= b.brain.reach ? this.wait + dt : 0;
 
     if (to && dist && (entered === 'windup' || entered === 'alert')) this.aim = { x: to.x / dist, y: to.y / dist }; // aim locks at windup: you can sidestep it
@@ -206,9 +225,9 @@ export class DogAI {
 
     let move = { x: 0, y: 0 };
     if (entered === 'idle') this.patrol?.resume(feet); // your trail went cold: back to its round
-    const stroll = state === 'idle' ? this.patrol?.step(feet, dt) : undefined;
+    const stroll = state === 'idle' && !this.asleep ? this.patrol?.step(feet, dt) : undefined;
     this.strolling = !!stroll;
-    const heading = state === 'chase' && target ? slot ?? target : state === 'search' ? this.lastSeen : stroll;
+    const heading = state === 'chase' && target ? slot ?? target : state === 'search' || (state === 'suspect' && this.brain.t > STARE) ? this.lastSeen : stroll;
     if (heading) {
       const goal = this.pursuit ? this.pursuit.steer(feet, heading, dt, state === 'chase' ? target : undefined) : this.steer(heading, dt);
       const gx = goal.x - feet.x, gy = goal.y - feet.y, gd = Math.hypot(gx, gy);
@@ -225,12 +244,22 @@ export class DogAI {
     // Packmates push apart in every state, the lunge too: they all aim at you, so without it they'd land in one spot.
     const apart = { x: crowd.x * t.packPush, y: crowd.y * t.packPush };
     move = { x: move.x + apart.x, y: move.y + apart.y };
-    const p = { maxSpeed: t.walkSpeed * b.speed * (stroll ? STROLL : 1), accel: t.accel * b.accel, decel: t.decel * b.accel };
+    const p = { maxSpeed: t.walkSpeed * b.speed * (stroll || state === 'suspect' ? STROLL : 1), accel: t.accel * b.accel, decel: t.decel * b.accel };
     const v = this.knockT > 0 ? (this.knockT = Math.max(0, this.knockT - dt), { x: this.knock.x * (this.knockT / KNOCK), y: this.knock.y * (this.knockT / KNOCK) })
       : state === 'attack' ? { x: this.aim.x * b.lunge.speed + apart.x * p.maxSpeed, y: this.aim.y * b.lunge.speed + apart.y * p.maxSpeed } : stepVelocity({ x: s.body.velocity.x / ts, y: s.body.velocity.y / ts }, move, dt, p);
     s.body.setVelocity(v.x * ts, v.y * ts); // the body moves in real time, so slow-mo scales its speed
-    const face = heading ? move : state === 'idle' || state === 'lost' ? { x: 0, y: 0 } : this.aim;
-    this.dir = snapDir(this.dir, this.iso ? worldToScreenDir(face) : face);
+    const face = heading ? move : state === 'idle' || state === 'lost' || state === 'suspect' ? { x: 0, y: 0 } : this.aim;
+    if (own) {
+      const still = !heading || !(move.x || move.y);
+      if (HUNTING.has(state)) (this.toward = angleTo({ x: 0, y: 0 }, still ? this.aim : move)), (this.gaze.at = this.toward);
+      else {
+        if (state === 'suspect' && this.lastSeen && !arrived) this.toward = angleTo(feet, this.lastSeen);
+        else if (!still) this.toward = angleTo({ x: 0, y: 0 }, move);
+        else if (state === 'idle' && !this.patrol?.roams) this.toward = own.look;
+        this.gaze.step(dt, this.toward, !this.asleep && still && (state === 'lost' || (state === 'idle' && (own.sweeps || !!this.patrol?.roams))));
+      }
+      this.face(this.gaze.at);
+    } else this.dir = snapDir(this.dir, this.iso ? worldToScreenDir(face) : face);
 
     if (state === 'attack' && !this.landed && target && biteHits(feet, this.aim, target, b.lunge, canBite)) {
       this.landed = true;
@@ -273,7 +302,7 @@ export class DogAI {
     s.anims.resume(); // thawed
     const speed = this.sprite.body.velocity.length();
     this.tread(speed, now);
-    const anim = speed > 5 && (state === 'chase' || state === 'search' || this.strolling) ? 'walk' : 'idle';
+    const anim = speed > 5 && (state === 'chase' || state === 'search' || state === 'suspect' || this.strolling) ? 'walk' : 'idle';
     const { dir, flip } = animDir(this.dir);
     const key = `dog-${this.kind}/${anim}-${dir}`;
     if (!this.scene.anims.exists(key)) {
@@ -294,7 +323,8 @@ export class DogAI {
 
     const g = this.marks.clear();
     // Speech bubbles: "!" while it tells the pack it has seen you, "?" when your trail has gone cold.
-    if (state === 'alert' || state === 'lost') this.bubble(g, Math.round(s.x), Math.round(s.y - (this.health.fraction < 1 ? 33 : 30)), state === 'alert' ? '!' : '?', this.brain.t);
+    if (state === 'alert' || state === 'lost' || state === 'suspect') this.bubble(g, Math.round(s.x), Math.round(s.y - (this.health.fraction < 1 ? 33 : 30)), state === 'alert' ? '!' : '?', this.brain.t, state === 'suspect' ? this.brain.sure : 0);
+    if (this.asleep) this.snore(g, now);
     if (state === 'attack') this.swipe(g);
     if (this.dustT > 0) this.dust(g, 1 - this.dustT / POOF);
     // Chilled: frost under its feet and specks of frost drifting down its sides, flickering as the chill wears off.
@@ -369,15 +399,26 @@ export class DogAI {
     }
   }
 
+  /** Asleep: small Zs that rise from its head and fade. */
+  private snore(g: Phaser.GameObjects.Graphics, now: number) {
+    const s = this.display;
+    for (let i = 0; i < 2; i++) {
+      const p = (now / 2400 + i / 2) % 1, x = Math.round(s.x + 4 + p * 6), y = Math.round(s.y - 24 - p * 12);
+      g.fillStyle(0xe6faf6, 1 - p).fillRect(x, y, 4, 1).fillRect(x + 2, y + 1, 1, 1).fillRect(x + 1, y + 2, 1, 1).fillRect(x, y + 3, 4, 1);
+    }
+  }
+
   /**
    * A small speech bubble with its tail on (x, y): a pale 7×9 box with a dark outline, holding a red "!" or a dark "?".
-   * It pops up a pixel for its first moment, so it catches the eye.
+   * It pops up a pixel for its first moment, so it catches the eye. `full`: how much of it is gold, as the dog gets surer that it is you.
    */
-  private bubble(g: Phaser.GameObjects.Graphics, x: number, y: number, glyph: '!' | '?', age: number) {
+  private bubble(g: Phaser.GameObjects.Graphics, x: number, y: number, glyph: '!' | '?', age: number, full = 0) {
     if (age < 0.08) y -= 1;
     const l = x - 4, top = y - 12;
     g.fillStyle(0x241520).fillRect(l, top, 9, 11).fillRect(x - 1, top + 11, 3, 1).fillRect(x, top + 12, 1, 1); // outline and tail
     g.fillStyle(0xe6faf6).fillRect(l + 1, top + 1, 7, 9).fillRect(x, top + 10, 1, 1);
+    const gold = Math.round(9 * full);
+    if (gold) g.fillStyle(0xf2a846).fillRect(l + 1, top + 10 - gold, 7, gold);
     if (glyph === '!') g.fillStyle(0xb4443a).fillRect(x, top + 2, 1, 4).fillRect(x, top + 7, 1, 1);
     else g.fillStyle(0x241520).fillRect(x - 1, top + 2, 2, 1).fillRect(x + 1, top + 3, 1, 1).fillRect(x, top + 4, 1, 1).fillRect(x, top + 7, 1, 1);
   }

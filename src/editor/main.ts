@@ -5,7 +5,7 @@ import '@fontsource-variable/figtree';
 import './editor.css';
 import type { Vec } from '../movement';
 import { isDogKind } from '../dogs/kinds';
-import { headCount, isEnemy } from '../world/enemies';
+import { asType, headCount, isEnemy, USUAL_SIGHT, type DogType } from '../world/enemies';
 import { gateRow, isDoor, isStory } from '../world/story';
 import { DRAFT_KEY } from '../world/draft';
 import { TILE } from '../world/constants';
@@ -24,7 +24,7 @@ import { Overview } from './overview';
 import { drawSigns, nameOver, namesOf, readShown, signAt, signOver, SORTS, specialPanel, specials, writeShown, type Sort, type Special } from './special';
 import { joined, LevelDoc, landAt, type Part } from './document';
 import { aboutAll } from './nearby';
-import { blendIn, blocked, brush, canErase, canFlip, climbAt, climbOf, copyNear, facing, fillHoles, flightOf, gridSpot, isClimb, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, paintWall, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, canFlip, canTurn, climbAt, climbOf, copyNear, facing, fillHoles, flightOf, gridSpot, hasBack, isClimb, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, paintWall, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { newBrush, placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText, type Brush } from './brushSize';
 import { builtOn, choose, chooseAll as tickAll, edgeOf, grouped, kindOf, reachOf, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
 import { recount, unfold } from './eraserPanel';
@@ -47,7 +47,7 @@ import { topsAt } from '../world/soft';
 import { cantClimb, climbAct, DEFAULT_CLIMB, layClimb, lookRound, wayAlong, type ClimbWay, type Standing } from './climb';
 import { drawn as trailDrawn, letTrailGo, startTrail, strokeBack, trailAct, trailDab, trailHint, trailOn, trailPress } from './trailTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
-import { flora, headOf, isFlora, isSolidFlora, looksOf } from '../world/painterly/pack';
+import { flora, headOf, isFlora, isSolidFlora, looksFacing, nextWay, frontOf } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
 import { painterlyCopy } from '../world/painterly/convert';
@@ -58,7 +58,7 @@ import { drawLight } from './lightPreview';
 import { moodLight, moodSky, readyMood } from '../world/lighting';
 import { hasSnow, paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
-import { drawItems, picture, thingItems, type Item } from './picture';
+import { drawItems, picture, thingItems, dogWay, type Item } from './picture';
 import { Outline, thingUnder } from './under';
 import { PainterlyScreen, Scene, viewOf, withOne } from './painterlyPicture';
 import { FarPicture } from './far';
@@ -70,7 +70,8 @@ import { AIR, isAir, usualAir } from '../world/painterly/air';
 import { airSpot } from '../world/painterly/moment';
 import { askText, nameOf } from './storyPanel';
 import { answer, storyAct, wrongAim } from './storyTool';
-import { answerEnemy, enemyAct, needs, sight, wrongSpot } from './enemyTool';
+import { answerEnemy, enemyAct, needs, turnDog, wrongSpot } from './enemyTool';
+import { DogViews, gripsOf, pulled, viewEdge, viewTiles, type Grip } from './dogView';
 import { disguise, isSecret, riseOf, sameSecret } from '../world/secrets';
 import { secretAct } from './secretPanel';
 import { isSound, readVoice } from '../world/levelSound';
@@ -111,6 +112,7 @@ import { brushOf, howNow } from './brushPanel';
 import { hintHtml } from './hint';
 import { keepLately, readLately, used, type Chip } from './palette';
 import { SettingsDialog, type PageId } from './settingsDialog';
+import { pictureOf, ReportDialog } from './reportDialog';
 import { Hub } from './github';
 import { usedIn } from '../library/pictures';
 import { isAhead } from '../library/mine';
@@ -264,7 +266,7 @@ function run(art: Art) {
       levels.splice(i, 1), tags.splice(i, 1), ids.splice(i, 1);
       if (i === open) show(Math.max(0, i - 1)); else if (i < open) open--;
     },
-    changed() { keep(), holdOff(), projectBox.refresh(), drawPops(), menusSoon(); if (plan.isOpen) plan.refresh(); },
+    changed() { keep(), holdOff(), projectBox.refresh(), reports.refresh(), drawPops(), menusSoon(); if (plan.isOpen) plan.refresh(); },
   };
   const shared = new Shared(link!, shelf, {
     mine: library.mine, rev: (id) => library.cardOf(id)?.rev ?? 0, take: (id, text, png) => library.take(id, text, png),
@@ -284,6 +286,28 @@ function run(art: Art) {
     { id: 'mac', name: 'This Mac', box: pages.mac, icon: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM9 20h6"/></svg>', on: () => joinable || !!window.desktop || !!store.other, show: () => projectBox.page('mac') },
     { id: 'news', name: "What's new", box: pages.news, icon: $('news').querySelector('svg')!.outerHTML, on: () => !!news.now || !!window.desktop, show: () => news.show() },
   ], () => { projectBox.left(), view.focus(); });
+  // ---------- bugs and ideas ----------
+  const reports = new ReportDialog($<HTMLDialogElement>('reports'), shared, localStorage, {
+    where() {
+      const l = doc.whole, at = cam.pick(doc.level.grid, { x: innerWidth / 2, y: innerHeight / 2 });
+      return [`${playing ? 'Playing' : 'Building'} “${l.name}”`, indoors() && 'inside a building', !playing && at && `at ${Math.round(at.x)}, ${Math.round(at.y)}`, !playing && `with ${nameIn(toolOf(o.mode), indoors())}`, `window ${innerWidth} × ${innerHeight}`, news.now && `build ${news.now.build}`].filter(Boolean).join(', ');
+    },
+    async picture() {
+      const inside = playing?.contentWindow, game = inside?.document.querySelector('canvas');
+      // What the graphics card drew can only be read before the frame is over: after the game has drawn, or right after drawing the level here.
+      if (inside) return game ? new Promise((done, no) => { const late = setTimeout(done, 1000); inside.requestAnimationFrame(() => { clearTimeout(late); try { pictureOf([game]).then(done, no); } catch (e) { no(e); } }); }) : undefined;
+      (behindNow = []), render(performance.now());
+      return pictureOf([screen?.canvas, view, weather.canvas].filter((c) => !!c));
+    },
+    join: () => openPrefs('mac'),
+    seen: () => reportsNew(),
+    closed() { gameWaits(false), playing ? playing.contentWindow?.focus() : view.focus(), menusSoon(); },
+  });
+  const gameWaits = (on: boolean) => playing?.contentWindow?.postMessage({ hold: on }, location.origin);
+  function reportsNew() { const n = reports.fresh; badge('reportbtn', n, n === 1 ? '1 is new to you' : `${n} are new to you`), ($('reportbtn').hidden = $('playreport').hidden = !joinable); }
+  /** While a level is played, the game waits once its picture is taken. */
+  async function report() { if (!joinable || reports.open) return; if (drag) cancel(); typed(), closePops(); const live = !!playing; await reports.show(live); if (live && reports.open) gameWaits(true); menusSoon(); }
+  $('reportbtn').onclick = $('playreport').onclick = () => void report();
   /** The levels a new editor starts with are in the way beside the shared ones, unless they were built on. */
   function clearOut() {
     if (!tags.some(Boolean)) return;
@@ -310,7 +334,7 @@ function run(art: Art) {
     $('held').querySelector('span')!.textContent = [asks && stage!.text, news || (closed && (closed.who ? `${closed.who} has ${asks ? 'it' : 'this level'} open.${shared.waitsFor() ? ' What you changed is kept here, and sent when they are out of it.' : ''}` : 'You can look at this level, but not change it.'))].filter(Boolean).join(' ');
     $('take').hidden = !closed?.who || !!news, $('mycopy').hidden = !closed || asks || !!news, $('heard').hidden = !news, $('ready').hidden = !asks;
     const n = waits().length;
-    badge('sharebtn', n, n === 1 ? '1 level waits for you' : `${n} levels wait for you`), where(), drawPops();
+    badge('sharebtn', n, n === 1 ? '1 level waits for you' : `${n} levels wait for you`), reportsNew(), where(), drawPops();
   }
   /** The levels where it is this person's turn, the open one too. */
   const waits = () => waiting(shared.signedIn ? shared.list : [], shared.me).filter((l) => tags.some((t) => t?.id === l.id));
@@ -365,8 +389,9 @@ function run(art: Art) {
     if (!link) return;
     const { ready, signedIn } = await link.state();
     joinable = ready || signedIn;
+    reportsNew();
     if (signedIn) (shared.state = 'offline'), await shared.now();
-    link.onInvite((code) => { joinable = true; closePops(), projectBox.invited(code); });
+    link.onInvite((code) => { joinable = true; reportsNew(), closePops(), projectBox.invited(code); });
     setInterval(() => { if (!document.hidden) void shared.now(); }, 15_000);
     addEventListener('visibilitychange', () => void shared.now());
     addEventListener('online', () => void shared.now());
@@ -480,6 +505,9 @@ function run(art: Art) {
   const arms = (mode: Mode) => mode === 'single' || mode === 'build' || mode === 'effects' || mode === 'story' || mode === 'enemies' || mode === 'goals';
   /** Clicking the level puts down `o.thing`. */
   let flipped = false; // what is in the hand goes down the other way round
+  let dogLook = 0; // and a dog in the hand looks this way, in degrees
+  /** The dog in the hand, as it would stand here. */
+  const handDog = (kind: Thing['kind'], x: number, y: number): Thing => ({ kind, x, y, dog: asType({ look: dogLook }, o.dogs ?? 'guard') });
   const placing = () => o.side !== 'level' && arms(o.mode) && (o.armed || !!carry?.on);
   /** Things a tool picks when they are clicked, and places anywhere else. */
   const own = (t?: Thing) => !!t && ((!o.armed && (o.mode === 'single' || o.mode === 'build') && homeOf(t.kind) === o.mode) || (o.mode === 'effects' && (isAir(t.kind) || t.kind === 'sunbeam' || isSound(t.kind))) || (o.mode === 'build' && isLight(t.kind)) || (o.mode === 'goals' && (CATALOGUE[t.kind].category === 'Squad' || t.kind === 'treat')));
@@ -742,13 +770,13 @@ function run(art: Art) {
     // Between two steps of the clock the level behind the tools is the same picture, and a view that moves only moves it. At each
     // step it is painted, moving or not, so leaves and water never stop. `LIVE` keeps that small enough for one frame.
     const wide = isFar ? part : round(part, cam.scale);
-    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, dim(), signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y, flipped].join(), calm.matches && on, last];
+    const same = [l, sc, name, cam.scale, view.width, view.height, cam.dpr, dim(), signs(), picked, shadow && [shadow.kind, shadow.x, shadow.y, shadow.off?.x, shadow.off?.y, flipped, dogLook, o.dogs].join(), calm.matches && on, last];
     const still = behind && !isFar && !o.watching && now >= landing + 50 && same.every((v, i) => v === behindNow[i]) && screen!.holds(part);
     if (!still) behindNow = behind && !isFar ? same : [];
     let shown = still ? [] : !sc ? next?.items() ?? list() : isFar ? (signs() ? sc.signs(rectAt(part)) : []) : sc.items(wide);
     aloft = undefined;
     if (shadow && !still) {
-      const next: Thing = (aloft = { kind: shadow.kind, x: shadow.x, y: shadow.y, ...(facing(l, shadow.kind, shadow.x, shadow.y, only(l)?.flip, flipped) ? { flip: true } : {}), ...(shadow.kind === 'hidden' ? { secret: { as: blendIn(l, shadow.x, shadow.y) } } : {}) });
+      const next: Thing = (aloft = { kind: shadow.kind, x: shadow.x, y: shadow.y, ...(facing(l, shadow.kind, shadow.x, shadow.y, only(l)?.flip, flipped) ? { flip: true } : {}), ...(shadow.kind === 'hidden' ? { secret: { as: blendIn(l, shadow.x, shadow.y) } } : {}), ...(isDogKind(shadow.kind) ? handDog(shadow.kind, shadow.x, shadow.y) : {}) });
       stand(next, shadow.off);
       shown = withOne(shown, thingItems(l, art, next).map((i) => ({ ...i, alpha: 0.65 * (i.alpha ?? 1) })));
     }
@@ -858,6 +886,7 @@ function run(art: Art) {
     }
     const on = target(), round = (by: Outline, t: Thing, colour: readonly [number, number, number], tint: number) => by.draw(ctx, partsOf(t), t, nameNow(), origin, cam.scale, cam.dpr, colour, tint);
     if (picked) { if (!round(chosen, picked, GOLD, 0)) outline(origin, picked, '#ffd75e', '', 2); rings(origin, picked), drawTurn(origin, picked); }
+    if (aloft && isDogKind(aloft.kind)) dogSees(origin, aloft, true);
     if (o.group.size) ring(origin, round);
     if (drag?.kind === 'band' && drag.far) square(origin, drag.from, drag.to);
     if (on && (on !== picked || o.mode === 'erase')) { if (!round(pointed, on, o.mode === 'erase' ? RED : o.aim ? GOLD : WHITE, 0.12)) outline(origin, on, '#fff', '#ffffff30', 2); }
@@ -887,7 +916,7 @@ function run(art: Art) {
     }
     if (planting && !drag && follows()) border(origin, [...planting.cells.values()], '#ffffffa0', '#ffffff0c', 1.5);
     if (outlining()) return outlining()!.draw(origin);
-    if (!hover || on || gripped(mouse) || drag?.kind === 'move' || drag?.kind === 'turn' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
+    if (!hover || on || gripped(mouse) || dogGrip(mouse) || drag?.kind === 'look' || drag?.kind === 'move' || drag?.kind === 'turn' || drag?.kind === 'group' || drag?.kind === 'band' || choosing || o.side === 'level') return;
     if (o.aim) return outline(origin, hover, cant(hover) ? '#ff8d78' : '#ffd75e', '#ffd75e40', 2);
     if (hand()) { if (!random() || shown === doc.level) dabs(origin); }
     else if (placing()) {
@@ -1084,6 +1113,32 @@ function run(art: Art) {
     const { spot } = marks(origin);
     for (const t of [...others()].sort((a, b) => +(a === picked) - +(b === picked))) if (isSound(t.kind)) ringRound(spot(t), readVoice(t.kind, t.voice).reach, t === picked);
   }
+  const dogViews = new DogViews();
+  /** What a dog sees: the edge of its view, and for the one it is about also the ground it really sees. */
+  function dogSees(origin: Vec, t: Thing, mine: boolean) {
+    const l = doc.level, s = cam.scale, line = (all: Vec[]) => { ctx.beginPath(); for (const p of all) ctx.lineTo(origin.x + p.x * s, origin.y + p.y * s); ctx.closePath(), ctx.stroke(); };
+    if (mine) {
+      const { x0, y0, x1, y1 } = viewTiles(t), path = dogViews.get(l, doc.version, t, () => (painterly() ? scene().places.about(x0, y0, x1, y1) : l.things));
+      ctx.save(), ctx.translate(origin.x, origin.y), ctx.scale(s, s), (ctx.fillStyle = '#ffd75e38'), ctx.fill(path), ctx.restore();
+    }
+    (ctx.strokeStyle = mine ? '#ffd75e' : '#ffffff60'), (ctx.lineWidth = (mine ? 2 : 1.5) * cam.dpr), line(viewEdge(l, t));
+    if (mine && t.dog?.ears) ctx.setLineDash([3 * cam.dpr, 5 * cam.dpr]), (ctx.strokeStyle = '#8fd8ff'), line(viewEdge(l, t, t.dog.ears * TILE, 360)), ctx.setLineDash([]);
+  }
+  /** The handles of the dog that is picked. One that sees all round and never was turned has none: its kind comes first. */
+  const dogGrip = (at: Vec | undefined): Grip | undefined => {
+    if (!at || !picked?.dog?.cone || !isDogKind(picked.kind) || o.aim || o.side === 'level' || choosing || space || (drag && drag.kind !== 'look')) return;
+    if (drag?.kind === 'look') return drag.grip;
+    const p = cam.toLevel(at), most = ((touching ? 20 : 11) * cam.dpr) / cam.scale;
+    return gripsOf(doc.level, picked).find(([, q]) => Math.hypot(q.x - p.x, q.y - p.y) < most)?.[0];
+  };
+  function dogGrips(origin: Vec, t: Thing) {
+    if (!t.dog?.cone || o.aim || (drag && drag.kind !== 'look')) return;
+    const hot = dogGrip(mouse), s = cam.scale, [foot] = viewEdge(doc.level, t, 0, 0), all = gripsOf(doc.level, t), tip = all[0][1];
+    ctx.beginPath(), ctx.moveTo(origin.x + foot.x * s, origin.y + foot.y * s), ctx.lineTo(origin.x + tip.x * s, origin.y + tip.y * s);
+    for (const [c, w] of [['#241520', 3.5], ['#ffd75e', 1.5]] as const) (ctx.strokeStyle = c), (ctx.lineWidth = w * cam.dpr), ctx.stroke();
+    for (const [grip, p] of all) for (const [colour, r] of [['#241520', grip === hot ? 9 : 7], [grip === hot ? '#fff' : '#ffd75e', grip === hot ? 7 : 5]] as const) (ctx.fillStyle = colour), ctx.beginPath(), ctx.arc(origin.x + p.x * s, origin.y + p.y * s, r * cam.dpr, 0, 7), ctx.fill();
+  }
+
   /** How far dogs see, where they walk, and where groups come from. */
   function enemies(origin: Vec) {
     const things = others(), { spot, link, dot, area } = marks(origin);
@@ -1091,7 +1146,8 @@ function run(art: Art) {
     for (const t of [...things].sort((a, b) => +(a === picked) - +(b === picked))) {
       const mine = t === picked;
       if (isDogKind(t.kind)) {
-        ringRound(spot(t), sight(t), mine);
+        dogSees(origin, t, mine);
+        if (mine) dogGrips(origin, t);
         const stops = (t.dog?.walk ?? []).map(([x, y]) => ({ x, y })), way: Cell[] = [t, ...stops, ...(t.dog?.round ? [t] : [])];
         for (let i = 1; i < way.length; i++) link(way[i - 1], way[i], mine);
         if (mine) stops.forEach((c, i) => dot(c, String(i + 1)));
@@ -1166,6 +1222,7 @@ function run(art: Art) {
     | { kind: 'band'; from: Vec; to: Vec; at: Vec; far: boolean; before: Thing[] } // the square, in px of the level
     | { kind: 'group'; all: Moved[]; lead: Thing; start: Vec; moved: boolean; grab?: Vec; copy: boolean; in: boolean; /** Shift has been down since the press, for the copy. */ shift: boolean; why?: string }
     | { kind: 'turn'; thing: Thing; way: Side; from: number; was: number }
+    | { kind: 'look'; thing: Thing; grip: Grip } // a dog's view is turned or shaped
     | { kind: 'size'; y: number; from: number; moved: boolean } // the brush gets bigger or smaller
     | { kind: 'edges' } // the frame of the level does (sizeTool.ts)
     | { kind: 'mark' } // an area for the eraser or a brush, or a no-go area: outlineTool.ts knows
@@ -1373,11 +1430,13 @@ function run(art: Art) {
   function put(h: Hover) {
     const made = place(doc.level, o.thing, h.x, h.y, h.off, flipped, o.stairs);
     if (made) doc.touch();
-    if (made && isFlora(o.thing)) { const all = looksOf(o.thing); o.thing = all[Math.floor(Math.random() * all.length)]; } // the next one may look different
+    if (made && isFlora(o.thing)) { const all = looksFacing(o.thing); o.thing = all[Math.floor(Math.random() * all.length)] ?? o.thing; } // the next one may look different
     if (made) keepLately((o.lately = used(o.lately, isFlora(o.thing) ? headOf(o.thing) : o.thing)));
     if (!made || made === true) return;
+    if (isDogKind(made.kind)) made.dog = handDog(made.kind, h.x, h.y).dog;
     settle(made);
     const tool = setter(made);
+    if (isDogKind(made.kind) && o.dogs === 'patrol') return (picked = made), (o.armed = false), setMode('enemies'), startAim({ what: 'walk' }), refresh(); // it asks where it walks
     if (!tool || isDoor(made.kind) || isDogKind(made.kind) || made.kind === 'hidden' || made.kind === 'wall') return;
     // A scene, a puzzle, a group or a chest needs more said about it, so its settings open at once.
     (picked = made), (o.armed = false);
@@ -1447,7 +1506,8 @@ function run(art: Art) {
   }
   /** Takes `o.thing` in the hand, or lets it go. In a narrow window the options fold away meanwhile, so the level shows. */
   function takeUp(on: boolean) {
-    (o.armed = on && arms(o.mode)), (flipped = false);
+    (o.armed = on && arms(o.mode)), (flipped = false), (dogLook = 0);
+    if (isFlora(o.thing)) o.thing = frontOf(o.thing);
     if (o.armed && document.documentElement.classList.contains('slim')) o.mini ??= 'while placing';
     if (!o.armed && o.mini === 'while placing') delete o.mini;
     sayHint();
@@ -1558,7 +1618,7 @@ function run(art: Art) {
     if (edge) return void (view.style.cursor = edge);
     if (outlining() && drag?.kind !== 'pan') return void (view.style.cursor = outlining()!.cursor());
     const t = !drag && o.mode === 'select' && !choosing && centred && mouse ? target() : undefined;
-    if (drag?.kind === 'turn' || gripped(mouse)) return void (view.style.cursor = TURNING);
+    if (drag?.kind === 'turn' || gripped(mouse) || dogGrip(mouse)) return void (view.style.cursor = TURNING);
     view.style.cursor = drag ? (drag.kind === 'group' && drag.copy ? 'copy' : '') : o.mode === 'select' && choosing ? 'crosshair' : t && canCopy(t) ? 'copy' : '';
   }
   function press(e: PointerEvent, h: Hover) {
@@ -1665,7 +1725,7 @@ function run(art: Art) {
     } else if (drag.kind === 'area') {
       if (hover) o.copying.area = between(drag.from, hover);
     } else if (drag.kind === 'group') moveAllTo(at);
-    else if (drag.kind === 'turn') return;
+    else if (drag.kind === 'turn' || drag.kind === 'look') return;
     else if (drag.kind === 'move') {
       drag.moved ||= Math.hypot(at.x - drag.start.x, at.y - drag.start.y) > 5;
       // What stands free of the grid is held where it was grabbed, so it can be moved a little. Anything else goes to the pointer's tile.
@@ -1696,7 +1756,7 @@ function run(art: Art) {
     if (drag?.kind === 'hill') { const { it } = drag; return (drag = undefined), hillDone(it), refresh(), redraw(); }
     if (drag?.kind === 'climb' && drag.way && !drag.no && drag.cells.length > 1) { const { way } = drag; doc.begin(), doc.touch(layClimb(doc.level, way, o.climb, among)); }
     if (drag?.kind === 'pull' && !drag.moved) pull(drag.lower ? -1 : 1);
-    const placed = drag?.kind === 'turn' || (drag?.kind === 'move' && !!drag.grab); // its panel says whether it is off the middle
+    const placed = drag?.kind === 'turn' || drag?.kind === 'look' || (drag?.kind === 'move' && !!drag.grab); // its panel says whether it is off the middle
     if (drag?.kind === 'move' && drag.moved) settle(drag.thing);
     if (drag?.kind === 'pan' && drag.from && (picked || o.group.size) && Math.hypot(drag.last.x - drag.from.x, drag.last.y - drag.from.y) <= 5) typed(), gather([]);
     if (drag?.kind === 'band') {
@@ -1753,7 +1813,9 @@ function run(art: Art) {
     if (resizing() && e.shiftKey && !e.button && !space) return (drag = { kind: 'size', y: at.y, from: brushNow()!.size, moved: false }), chip(), sayPointer(), redraw();
     if (sizer.isOpen && !e.button && !space && sizer.press(at, touching)) return (drag = { kind: 'edges' }), chip(), sayPointer(), redraw();
     const grip = !e.button && !(e.metaKey || e.ctrlKey) ? gripped(at) : undefined;
-    if (grip && picked) typed(), (drag = { kind: 'turn', thing: picked, way: grip.side, from: wayTo(at, grip.at), was: readTurn(picked.turn) }), doc.begin();
+    const eyes = !e.button && !(e.metaKey || e.ctrlKey) ? dogGrip(at) : undefined;
+    if (eyes && picked) typed(), (drag = { kind: 'look', thing: picked, grip: eyes }), doc.begin();
+    else if (grip && picked) typed(), (drag = { kind: 'turn', thing: picked, way: grip.side, from: wayTo(at, grip.at), was: readTurn(picked.turn) }), doc.begin();
     else if (!e.button && !space && (e.metaKey || e.ctrlKey) && o.mode === 'select' && !o.copying.stamp && o.side !== 'level') { const from = cam.toLevel(at); (choosing = true), delete o.copying.area, (drag = { kind: 'band', from, to: from, at, far: false, before: chosenNow() }); }
     else if (outlining() && !e.button && !space && !(rounding() && e.altKey && hover && (o.mode === 'ground' || o.mode === 'snow'))) typed(), (drag = { kind: 'mark' }), (picked = undefined), outlining()!.press(at, e), refresh();
     else if (e.button || space || !hover) drag = { kind: 'pan', last: at, ...(e.button || space || o.side ? {} : { from: at }) };
@@ -1795,6 +1857,12 @@ function run(art: Art) {
     if (drag?.kind === 'turn') {
       const { thing: t, was, from } = drag, step = e.shiftKey ? 45 : e.altKey ? 1 : 5, to = readTurn(Math.round((was + wayTo(at, turnBox(t)!.at) - from) / step) * step);
       if (to !== readTurn(t.turn)) turnThing(t, to), doc.touch();
+      return chip(), sayPointer();
+    }
+    if (drag?.kind === 'look') {
+      const { thing: t, grip } = drag, was = dogWay(t.dog?.look);
+      t.dog = pulled(doc.level, t, grip, cam.toLevel(at), e.shiftKey ? 45 : e.altKey ? 1 : 5);
+      if (dogWay(t.dog.look) !== was) painterly() ? scene().again(t) : doc.touch(); // it is drawn another way now
       return chip(), sayPointer();
     }
     if (drag?.kind === 'group' && !e.shiftKey) drag.shift = false;
@@ -1846,7 +1914,7 @@ function run(art: Art) {
     const stop = over && hover && !drag ? stopAt(wayNow(), hover.x, hover.y, doc.home) : undefined;
     const size = mouse && resizing() && (drag ? drag.kind === 'size' : centred) ? sizeText(placeOf(brushNow()!.size)) : '';
     const jam = drag?.kind === 'group' ? drag.why : drag?.kind === 'climb' && drag.cells.length > 1 ? drag.no : undefined, up = drag?.kind === 'climb' && drag.way ? (drag.way.need ? `Climbs ${drag.way.need} ${drag.way.need === 1 ? 'step' : 'steps'}` : 'Level all the way') : '', sizes = sizer.chip();
-    const text = sizes ? sizes.text : outlining() ? outlining()!.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : size || (mouse && hover ? no || jam || ask || up || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
+    const text = sizes ? sizes.text : outlining() ? outlining()!.chip() : drag?.kind === 'turn' ? `${readTurn(drag.thing.turn)}°` : drag?.kind === 'look' ? (drag.grip === 'turn' ? '' : `${(drag.thing.dog?.cone ?? 360) >= 360 ? 'All round' : `${drag.thing.dog!.cone}°`}, ${drag.thing.dog?.sees ?? USUAL_SIGHT} tiles`) : size || (mouse && hover ? no || jam || ask || up || height || stuck || (a && !s ? `${a.w} × ${a.h}` : '') || (stop ? tipOf(stop) : '') : '');
     c.hidden = !text;
     c.className = no || jam || stuck || sizes?.no ? 'no' : '';
     c.textContent = text || '';
@@ -1864,7 +1932,7 @@ function run(art: Art) {
     if (!carry) return;
     if (!carry.on) {
       if (Math.hypot(e.clientX - carry.from.x, e.clientY - carry.from.y) < 6) return;
-      (carry.on = true), (o.thing = carry.kind), (flipped = false), refresh();
+      (carry.on = true), (o.thing = carry.kind), (flipped = false), (dogLook = 0), refresh();
     }
     mouse = { x: e.clientX, y: e.clientY };
     hover = document.elementFromPoint(e.clientX, e.clientY) === view ? ((centred = e.shiftKey), pick(mouse)) : undefined;
@@ -1936,14 +2004,15 @@ function run(art: Art) {
     if (what === 'cliff') o.cliff = v || undefined;
     if (what === 'shape') o.shape = v as Shape;
     if (what === 'stairs') o.stairs = v || undefined;
+    if (what === 'dogtype') o.dogs = v as DogType;
     if (what === 'thing') { if (carried) return; const again = o.armed && o.thing === v; (o.thing = v as Options['thing']), (picked = undefined), takeUp(!again); }
     if (what === 'chip') (o.chip = v as Chip), (o.query = ''), ($('side').scrollTop = 0);
     if (what === 'floor') o.floor = v === 'true';
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
       const t = picked;
-      if (what === 'flip') doc.edit(() => flipOver(t));
-      if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
+      if (what === 'flip' || (what === 'turn' && isFlora(t.kind))) doc.edit(() => flipOver(t));
+      else if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
       if (what === 'inside') return goIn(t);
       if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
       if (what === 'remove') removePicked();
@@ -1952,17 +2021,25 @@ function run(art: Art) {
     if (o.ground === 'path' && !o.auto && what === 'auto') o.piece = 15;
     refresh();
   }
-  /** Flips a thing as it is seen, so a turned one leans the other way too. */
-  function flipOver(t: Thing) { delete t.made; if (t.flip) delete t.flip; else t.flip = true; if (t.turn) turnThing(t, -t.turn); }
-  /** Flips what is on its way: in the hand, being dragged, or a copy. Else what is picked. */
+  /** Turns a thing to its next side, or flips it when it has only two. As it is seen, so a tilted one leans the other way too. */
+  function flipOver(t: Thing) {
+    const was = !!t.flip, next = isFlora(t.kind) ? nextWay(t.kind, was) : { kind: t.kind, flip: !was };
+    delete t.made, (t.kind = next.kind);
+    if (next.flip) t.flip = true; else delete t.flip;
+    if (t.turn && next.flip !== was) turnThing(t, -t.turn);
+  }
+  /** Turns or flips what is on its way: in the hand, being dragged, or a copy. Else what is picked. */
   function flipNow() {
-    if (drag?.kind === 'move') { const t = drag.thing; if (canFlip(t.kind)) furnitureBack(t.kind) ? turn(doc.level, t) : flipOver(t), doc.touch(), redraw(); }
-    else if (placing()) { if (canFlip(o.thing)) (flipped = !flipped), showFlip(), chip(), redraw(); }
+    // A dog turns to the next of eight ways.
+    if (drag?.kind === 'move' && isDogKind(drag.thing.kind)) return turnDog(drag.thing), doc.touch(), redraw();
+    if (placing() && isDogKind(o.thing)) return (dogLook = (dogLook + 45) % 360), chip(), redraw();
+    if (drag?.kind === 'move') { const t = drag.thing; if (canTurn(t.kind)) furnitureBack(t.kind) ? turn(doc.level, t) : flipOver(t), doc.touch(), redraw(); }
+    else if (placing()) { if (isFlora(o.thing)) ({ kind: o.thing, flip: flipped } = nextWay(o.thing, flipped)); else if (canTurn(o.thing)) flipped = !flipped; showFlip(), chip(), redraw(); }
     else if (!drag) tap('[data-act=flip], [data-act=turn], [data-act=mirror]');
   }
   function showFlip() {
-    const b = $('fliphand'), none = !placing() || !canFlip(o.thing);
-    b.setAttribute('aria-pressed', String(flipped));
+    const b = $('fliphand'), none = !placing() || !(canTurn(o.thing) || isDogKind(o.thing)), turns = hasBack(o.thing) || isDogKind(o.thing);
+    b.setAttribute('aria-pressed', String(flipped && !turns)), (b.querySelector('.lab')!.textContent = turns ? 'Turn' : 'Flip'), b.setAttribute('aria-label', turns ? 'Turn' : 'Flip');
     if (b.hidden !== none) (b.hidden = none), fitBars();
   }
   /** Moves a thing that is free of the grid a little. `v`: px to the right and down on the screen. */
@@ -2069,7 +2146,7 @@ function run(art: Art) {
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
     const inside = indoors();
-    let plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : rounding() ? roundHint(rounds.way, rounds.drawing) : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : limiting() ? limitHint(limits.drawing, limits.picked, keys.first('remove')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) ? keys.first('turn') : undefined);
+    let plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : rounding() ? roundHint(rounds.way, rounds.drawing) : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : limiting() ? limitHint(limits.drawing, limits.picked, keys.first('remove')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canTurn(o.thing) || isDogKind(o.thing) ? keys.first('turn') : undefined, hasBack(o.thing) || isDogKind(o.thing));
     if (hilling() && !picked) plain = 'Draw along the top of the mountain|Click for a single peak|Esc cancels';
     if (climbing() && !picked) plain = 'Drag from low land to high land|Bends make room for more steps|Esc cancels';
     if (resizing() && o.mode !== 'erase' && plain.split('|').length < 3) plain += '|⇧ drag up or down changes the size';
@@ -2635,6 +2712,7 @@ function run(art: Art) {
     if (to.share) return pop('share', 'sharebtn');
     if (to.art) return openArt();
     if (to.plan) return openPlan();
+    if (to.report) return void report();
     if (to.snap) return snapTo(true);
     if (to.hear) return void (hearing || $('hear').click());
     if (to.checks) return showWay(true);
@@ -2750,6 +2828,7 @@ function run(art: Art) {
     'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), special: () => $('specialbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), hear: () => $('hear').click(), numbers: () => $('fps').click(), settings: () => openPrefs(),
   };
   addEventListener('keydown', (e) => {
+    if (reports.open) return;
     if (playing) return void (e.key === 'Escape' && stop());
     if (settings.open || projectBox.open || plan.isOpen) return;
     if (artBox.open) { const name = pressed(e); if (artBox.key(e, name ? whose(name, keys.changes) : undefined)) e.preventDefault(); return; }
@@ -2793,8 +2872,8 @@ function run(art: Art) {
   function menusSoon() { if (bar && !menusTimer) menusTimer = setTimeout(() => { menusTimer = 0; menusNow(); }, 100); }
   function menusNow() {
     const list = appMenu({
-      changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
-      levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, shared: shared.signedIn && !!tags[open],
+      changes: keys.changes, front: reports.open ? 'window' : playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
+      levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, joinable, shared: shared.signedIn && !!tags[open],
       map: mapped, special: special.on, grid, light: painterly() ? !plain : dusk, hear: hearing, numbers: numbersOn(), snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
     }), text = JSON.stringify(list);
     if (text !== menusWere) (menusWere = text), bar!.show(list).catch((e: Error) => console.error('The menus could not be shown:', e));
@@ -2803,12 +2882,13 @@ function run(art: Art) {
   const MENU: Record<string, () => unknown> = {
     new: () => { pop('menu', 'lvl', true), (sizing = ''), menu(); }, rename: () => { pop('menu', 'lvl', true), (naming = idOf(open)), menu(); },
     'open-file': async () => { await openFile(() => store.pick!()); const why = said; if (why) pop('menu', 'lvl', true), (said = why), menu(); },
-    'copy-level': () => copyLevel(), 'copy-file': () => toFile(), share: () => pop('share', 'sharebtn', true), older: () => older(), library: () => openArt(), plan: openPlan, keys: () => openPrefs('keys'), news: () => openPrefs('news'),
+    'copy-level': () => copyLevel(), 'copy-file': () => toFile(), share: () => pop('share', 'sharebtn', true), older: () => older(), library: () => openArt(), plan: openPlan, keys: () => openPrefs('keys'), news: () => openPrefs('news'), report,
   };
   function fromMenu(id: string) {
     const c = COMMANDS.find((k) => k === id), [what, v] = id.split(':');
     menusSoon();
-    if (playing) return id === 'stop' ? stop() : id === 'save' && saveAsked();
+    if (reports.open) return;
+    if (playing) return id === 'stop' ? stop() : id === 'report' ? report() : id === 'save' && saveAsked();
     if ((c === 'undo' || c === 'redo') && inWords() && !(artBox.open && document.activeElement!.id !== 'artquery')) return void bar!.edit(c);
     if (settings.open || projectBox.open) return;
     if (plan.isOpen) return (c === 'undo' || c === 'redo' || c === 'find') && plan.do(c);
@@ -2825,7 +2905,7 @@ function run(art: Art) {
     for (const what of ['click', 'keyup', 'pointerup', 'input', 'focusin']) addEventListener(what, menusSoon, true);
     // Cut, Copy and Paste are the Mac's own, for words. With no words about they are for what is chosen in the level.
     const words = (e: Event) => inWords() || !(e.target === document || e.target === document.body); // or a mouse that marks words
-    document.addEventListener('selectstart', (e) => { if (words(e)) return; e.preventDefault(); if (!playing && !settings.open && !projectBox.open && !artBox.open && !plan.isOpen && !drag) typed(), setMode('select'), gather(seen()); });
+    document.addEventListener('selectstart', (e) => { if (words(e)) return; e.preventDefault(); if (!playing && !reports.open && !settings.open && !projectBox.open && !artBox.open && !plan.isOpen && !drag) typed(), setMode('select'), gather(seen()); });
     for (const what of ['copy', 'cut', 'paste'] as const) {
       document.addEventListener(`before${what}`, (e) => { if (!inWords()) e.preventDefault(); }); // or the menu thinks there is nothing to copy
       document.addEventListener(what, (e) => { if (!inWords() && getSelection()?.isCollapsed !== false) e.preventDefault(), fromMenu(what); });

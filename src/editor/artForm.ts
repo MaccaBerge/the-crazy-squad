@@ -164,6 +164,7 @@ const SECTIONS: Record<Section, { sum: (s: Shown) => string; body: (s: Shown) =>
 };
 /** The other drawings of the same thing. */
 function looks({ d, looks: all }: Shown): string {
+  if (d.back) return `<div class="field artnext"><span>Seen from behind</span></div><p>This shows “${esc(d.back)}” from behind. The tools offer the two as one, and R turns it to the next side.</p><button class="wide" data-do="alone">Make it an asset of its own</button>`;
   if (!all || all.length < 2) return '';
   const [head] = all;
   return `<div class="field artnext"><span>Looks</span><b>${all.length}</b></div><p>${d.of ? `This is another look of “${esc(head.name)}”. The tools offer them as one, and each one placed gets a look of its own.` : 'The tools offer them as one, and each one placed gets a look of its own.'}</p>${d.of ? '<button class="wide" data-do="alone">Make it an asset of its own</button>' : ''}`;

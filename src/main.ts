@@ -46,6 +46,8 @@ if (perf && new URLSearchParams(location.search).get('map') === 'iso') {
   profileValley(game,perf);
 }
 startNumbers();
+// The level editor plays its draft in a frame, and lets it wait while something is written over it.
+if (window.parent !== window) addEventListener('message', (e) => { if (e.source === window.parent && e.origin === location.origin && typeof e.data?.hold === 'boolean') e.data.hold ? game.loop.sleep() : game.loop.wake(); });
 if (!density) addEventListener('resize', () => fitView(game));
 
 const { panel, sync } = tuningPanel(tuning, {

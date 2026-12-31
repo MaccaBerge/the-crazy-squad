@@ -39,6 +39,21 @@ describe('isometric dog navigation', () => {
     expect(nav.clear(at(12, 24), at(14, 24))).toBe(false);
   });
 
+  it('the view that the editor draws is what the dog sees', () => {
+    let same = 0, all = 0;
+    for (const a of [at(6, 14), at(12, 24), at(16, 22), ...level.dogs.map((d) => at(d.tx, d.ty))]) for (let n = 0; n < 48; n++) {
+      const angle = n * Math.PI / 24, view = nav.view(a, angle, 140);
+      for (let d = 10; d <= 138; d += 8) {
+        const b = { x: a.x + Math.cos(angle) * d, y: a.y + Math.sin(angle) * d };
+        if (b.x < 0 || b.y < 0 || b.x >= level.grid.w * 16 || b.y >= level.grid.h * 16) continue;
+        all++;
+        if (nav.sees(a, b) === view.some(([from, to]) => d >= from && d <= to)) same++;
+      }
+    }
+    expect(all).toBeGreaterThan(3000);
+    expect(same / all).toBeGreaterThan(0.98); // it looks every 2 px, not every px
+  });
+
   it('sees over water but takes the bridge', () => {
     const a = at(16, 22), b = at(22, 22);
     expect(nav.sees(a, b)).toBe(true);
