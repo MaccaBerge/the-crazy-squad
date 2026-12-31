@@ -110,6 +110,7 @@ import { brushOf, howNow } from './brushPanel';
 import { hintHtml } from './hint';
 import { keepLately, readLately, used, type Chip } from './palette';
 import { SettingsDialog, type PageId } from './settingsDialog';
+import { pictureOf, ReportDialog } from './reportDialog';
 import { Hub } from './github';
 import { usedIn } from '../library/pictures';
 import { isAhead } from '../library/mine';
@@ -262,7 +263,7 @@ function run(art: Art) {
       levels.splice(i, 1), tags.splice(i, 1), ids.splice(i, 1);
       if (i === open) show(Math.max(0, i - 1)); else if (i < open) open--;
     },
-    changed() { keep(), holdOff(), projectBox.refresh(), drawPops(), menusSoon(); if (plan.isOpen) plan.refresh(); },
+    changed() { keep(), holdOff(), projectBox.refresh(), reports.refresh(), drawPops(), menusSoon(); if (plan.isOpen) plan.refresh(); },
   };
   const shared = new Shared(link!, shelf, {
     mine: library.mine, rev: (id) => library.cardOf(id)?.rev ?? 0, take: (id, text, png) => library.take(id, text, png),
@@ -282,6 +283,28 @@ function run(art: Art) {
     { id: 'mac', name: 'This Mac', box: pages.mac, icon: '<svg viewBox="0 0 24 24"><path d="M4 5h16v11H4zM9 20h6"/></svg>', on: () => joinable || !!window.desktop || !!store.other, show: () => projectBox.page('mac') },
     { id: 'news', name: "What's new", box: pages.news, icon: $('news').querySelector('svg')!.outerHTML, on: () => !!news.now || !!window.desktop, show: () => news.show() },
   ], () => { projectBox.left(), view.focus(); });
+  // ---------- bugs and ideas ----------
+  const reports = new ReportDialog($<HTMLDialogElement>('reports'), shared, localStorage, {
+    where() {
+      const l = doc.whole, at = cam.pick(doc.level.grid, { x: innerWidth / 2, y: innerHeight / 2 });
+      return [`${playing ? 'Playing' : 'Building'} “${l.name}”`, indoors() && 'inside a building', !playing && at && `at ${Math.round(at.x)}, ${Math.round(at.y)}`, !playing && `with ${nameIn(toolOf(o.mode), indoors())}`, `window ${innerWidth} × ${innerHeight}`, news.now && `build ${news.now.build}`].filter(Boolean).join(', ');
+    },
+    async picture() {
+      const inside = playing?.contentWindow, game = inside?.document.querySelector('canvas');
+      // What the graphics card drew can only be read before the frame is over: after the game has drawn, or right after drawing the level here.
+      if (inside) return game ? new Promise((done, no) => { const late = setTimeout(done, 1000); inside.requestAnimationFrame(() => { clearTimeout(late); try { pictureOf([game]).then(done, no); } catch (e) { no(e); } }); }) : undefined;
+      (behindNow = []), render(performance.now());
+      return pictureOf([screen?.canvas, view, weather.canvas].filter((c) => !!c));
+    },
+    join: () => openPrefs('mac'),
+    seen: () => reportsNew(),
+    closed() { gameWaits(false), playing ? playing.contentWindow?.focus() : view.focus(), menusSoon(); },
+  });
+  const gameWaits = (on: boolean) => playing?.contentWindow?.postMessage({ hold: on }, location.origin);
+  function reportsNew() { const n = reports.fresh; badge('reportbtn', n, n === 1 ? '1 is new to you' : `${n} are new to you`), ($('reportbtn').hidden = $('playreport').hidden = !joinable); }
+  /** While a level is played, the game waits once its picture is taken. */
+  async function report() { if (!joinable || reports.open) return; if (drag) cancel(); typed(), closePops(); const live = !!playing; await reports.show(live); if (live && reports.open) gameWaits(true); menusSoon(); }
+  $('reportbtn').onclick = $('playreport').onclick = () => void report();
   /** The levels a new editor starts with are in the way beside the shared ones, unless they were built on. */
   function clearOut() {
     if (!tags.some(Boolean)) return;
@@ -308,7 +331,7 @@ function run(art: Art) {
     $('held').querySelector('span')!.textContent = [asks && stage!.text, news || (closed && (closed.who ? `${closed.who} has ${asks ? 'it' : 'this level'} open.${shared.waitsFor() ? ' What you changed is kept here, and sent when they are out of it.' : ''}` : 'You can look at this level, but not change it.'))].filter(Boolean).join(' ');
     $('take').hidden = !closed?.who || !!news, $('mycopy').hidden = !closed || asks || !!news, $('heard').hidden = !news, $('ready').hidden = !asks;
     const n = waits().length;
-    badge('sharebtn', n, n === 1 ? '1 level waits for you' : `${n} levels wait for you`), where(), drawPops();
+    badge('sharebtn', n, n === 1 ? '1 level waits for you' : `${n} levels wait for you`), reportsNew(), where(), drawPops();
   }
   /** The levels where it is this person's turn, the open one too. */
   const waits = () => waiting(shared.signedIn ? shared.list : [], shared.me).filter((l) => tags.some((t) => t?.id === l.id));
@@ -363,8 +386,9 @@ function run(art: Art) {
     if (!link) return;
     const { ready, signedIn } = await link.state();
     joinable = ready || signedIn;
+    reportsNew();
     if (signedIn) (shared.state = 'offline'), await shared.now();
-    link.onInvite((code) => { joinable = true; closePops(), projectBox.invited(code); });
+    link.onInvite((code) => { joinable = true; reportsNew(), closePops(), projectBox.invited(code); });
     setInterval(() => { if (!document.hidden) void shared.now(); }, 15_000);
     addEventListener('visibilitychange', () => void shared.now());
     addEventListener('online', () => void shared.now());
@@ -2653,6 +2677,7 @@ function run(art: Art) {
     if (to.share) return pop('share', 'sharebtn');
     if (to.art) return openArt();
     if (to.plan) return openPlan();
+    if (to.report) return void report();
     if (to.snap) return snapTo(true);
     if (to.hear) return void (hearing || $('hear').click());
     if (to.checks) return showWay(true);
@@ -2768,6 +2793,7 @@ function run(art: Art) {
     'zoom-in': () => zoom(1), 'zoom-out': () => zoom(-1), fit, map: () => $('mapbtn').click(), special: () => $('specialbtn').click(), grid: () => $('grid').click(), snap: () => $('snap').click(), light: () => $('dusk').click(), hear: () => $('hear').click(), numbers: () => $('fps').click(), settings: () => openPrefs(),
   };
   addEventListener('keydown', (e) => {
+    if (reports.open) return;
     if (playing) return void (e.key === 'Escape' && stop());
     if (settings.open || projectBox.open || plan.isOpen) return;
     if (artBox.open) { const name = pressed(e); if (artBox.key(e, name ? whose(name, keys.changes) : undefined)) e.preventDefault(); return; }
@@ -2811,8 +2837,8 @@ function run(art: Art) {
   function menusSoon() { if (bar && !menusTimer) menusTimer = setTimeout(() => { menusTimer = 0; menusNow(); }, 100); }
   function menusNow() {
     const list = appMenu({
-      changes: keys.changes, front: playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
-      levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, shared: shared.signedIn && !!tags[open],
+      changes: keys.changes, front: reports.open ? 'window' : playing ? 'game' : settings.open || projectBox.open ? 'window' : artBox.open ? 'library' : plan.isOpen ? 'plan' : 'level',
+      levels: levels.map((l) => l.name), open, tool: toolOf(o.mode), tools: toolsFor(indoors()).map((t) => ({ id: t.id, name: nameIn(t.id, indoors()) })), indoors: indoors(), frozen: doc.frozen, joinable, shared: shared.signedIn && !!tags[open],
       map: mapped, special: special.on, grid, light: painterly() ? !plain : dusk, hear: hearing, numbers: numbersOn(), snap: snaps, over, views: Object.entries(VIEWS) as [CheckView, string][],
     }), text = JSON.stringify(list);
     if (text !== menusWere) (menusWere = text), bar!.show(list).catch((e: Error) => console.error('The menus could not be shown:', e));
@@ -2821,12 +2847,13 @@ function run(art: Art) {
   const MENU: Record<string, () => unknown> = {
     new: () => { pop('menu', 'lvl', true), (sizing = ''), menu(); }, rename: () => { pop('menu', 'lvl', true), (naming = idOf(open)), menu(); },
     'open-file': async () => { await openFile(() => store.pick!()); const why = said; if (why) pop('menu', 'lvl', true), (said = why), menu(); },
-    'copy-level': () => copyLevel(), 'copy-file': () => toFile(), share: () => pop('share', 'sharebtn', true), older: () => older(), library: () => openArt(), plan: openPlan, keys: () => openPrefs('keys'), news: () => openPrefs('news'),
+    'copy-level': () => copyLevel(), 'copy-file': () => toFile(), share: () => pop('share', 'sharebtn', true), older: () => older(), library: () => openArt(), plan: openPlan, keys: () => openPrefs('keys'), news: () => openPrefs('news'), report,
   };
   function fromMenu(id: string) {
     const c = COMMANDS.find((k) => k === id), [what, v] = id.split(':');
     menusSoon();
-    if (playing) return id === 'stop' ? stop() : id === 'save' && saveAsked();
+    if (reports.open) return;
+    if (playing) return id === 'stop' ? stop() : id === 'report' ? report() : id === 'save' && saveAsked();
     if ((c === 'undo' || c === 'redo') && inWords() && !(artBox.open && document.activeElement!.id !== 'artquery')) return void bar!.edit(c);
     if (settings.open || projectBox.open) return;
     if (plan.isOpen) return (c === 'undo' || c === 'redo' || c === 'find') && plan.do(c);
@@ -2843,7 +2870,7 @@ function run(art: Art) {
     for (const what of ['click', 'keyup', 'pointerup', 'input', 'focusin']) addEventListener(what, menusSoon, true);
     // Cut, Copy and Paste are the Mac's own, for words. With no words about they are for what is chosen in the level.
     const words = (e: Event) => inWords() || !(e.target === document || e.target === document.body); // or a mouse that marks words
-    document.addEventListener('selectstart', (e) => { if (words(e)) return; e.preventDefault(); if (!playing && !settings.open && !projectBox.open && !artBox.open && !plan.isOpen && !drag) typed(), setMode('select'), gather(seen()); });
+    document.addEventListener('selectstart', (e) => { if (words(e)) return; e.preventDefault(); if (!playing && !reports.open && !settings.open && !projectBox.open && !artBox.open && !plan.isOpen && !drag) typed(), setMode('select'), gather(seen()); });
     for (const what of ['copy', 'cut', 'paste'] as const) {
       document.addEventListener(`before${what}`, (e) => { if (!inWords()) e.preventDefault(); }); // or the menu thinks there is nothing to copy
       document.addEventListener(what, (e) => { if (!inWords() && getSelection()?.isCollapsed !== false) e.preventDefault(), fromMenu(what); });

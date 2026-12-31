@@ -358,3 +358,15 @@ test('a project that was begun anew gets the plan that is here', async () => {
   c.shelf.plan = boss.shelf.plan, await c.s.now();
   expect([c.shelf.plan.now.eps.length, c.shelf.plan.turn, c.shelf.plan.changed]).toEqual([1, 1, false]);
 });
+
+test('a bug one reports is new to the admin, and the answer is new to the one who wrote it', async () => {
+  const c = await friend(), id = 'aaaaaaaa-1', fresh = (e, seen = 0) => e.s.newReports(seen).map((r) => r.answer);
+  await c.s.do('PUT', `reports/${id}`, { kind: 'idea', text: 'Boats' });
+  await boss.s.now();
+  expect([fresh(boss), fresh(boss, 1), fresh(c)]).toEqual([['new'], [], []]);
+  await boss.s.do('POST', `reports/${id}/answer`, { answer: 'planned' });
+  await c.s.now();
+  expect([fresh(c, 1), fresh(boss)]).toEqual([['planned'], []]);
+  c.s.signedOut();
+  expect(c.s.reports).toBeUndefined();
+});

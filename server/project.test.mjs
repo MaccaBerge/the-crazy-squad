@@ -268,3 +268,22 @@ test('a picture for the game plan is there once, as it was sent', async () => {
   expect((await nobody('GET', `planfiles/${id}`)).status).toBe(401);
   expect((await boss('GET', `planfiles/${'0'.repeat(40)}`)).status).toBe(404);
 });
+
+test('anyone in the project can report a bug or an idea, and only the admin answers', async () => {
+  const boss = await admin(), c = await builder(boss, { levels: [], create: false }), d = await builder(boss), picture = letters(new Uint8Array([1, 2, 3]));
+  const put = (who, id, more = {}) => who('PUT', `reports/${id}`, { kind: 'bug', text: ' The river\nstops ', where: 'Building “Mill”', ...more }).then((r) => r.status), list = async (who) => (await who('GET', 'reports')).reports;
+  expect((await c('POST', 'sync', {})).reports).toBe(0);
+  expect([await put(c, ID, { picture }), await put(c, ID, { picture })]).toEqual([200, 200]); // the answer got lost, and it was sent again
+  expect(await list(boss)).toMatchObject([{ id: ID, kind: 'bug', text: 'The river\nstops', picture: true, by: 'Christian', at: now, mine: false, answer: 'new', news: true }]);
+  expect(await list(c)).toMatchObject([{ mine: true, news: false }]);
+  expect((await list(d))[0].news).toBe(false);
+  expect((await boss('GET', `reports/${ID}/picture`)).data).toBe(picture);
+  for (const more of [{ kind: 'x' }, { text: '  ' }, { text: 7 }, { picture: '<b>' }, { picture: 7 }, { picture: null }]) expect(await put(c, OTHER, more), JSON.stringify(more)).toBe(400);
+  expect(await put(c, OTHER, { picture: 'A'.repeat(900_001) })).toBe(413);
+  expect([await put(d, ID), (await c('POST', `reports/${ID}/answer`, { answer: 'done' })).status, (await d('DELETE', `reports/${ID}`)).status, (await boss('POST', `reports/${ID}/answer`, { answer: 'gone' })).status, (await nobody('GET', 'reports')).status]).toEqual([409, 403, 403, 400, 401]);
+  await boss('POST', `reports/${ID}/answer`, { answer: 'planned', note: 'Next week' });
+  expect(await list(c)).toMatchObject([{ answer: 'planned', note: 'Next week', news: true, turn: 2 }]);
+  expect((await list(boss))[0].news).toBe(false);
+  await c('DELETE', `reports/${ID}`);
+  expect([await list(boss), (await boss('POST', 'sync', {})).reports, (await boss('GET', `reports/${ID}/picture`)).status, (await boss('POST', `reports/${ID}/answer`, { answer: 'done' })).status]).toEqual([[], 3, 404, 404]);
+});

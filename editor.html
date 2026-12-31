@@ -17,6 +17,7 @@
   <span class="sep"></span>
   <button id="settings" aria-pressed="false" title="Sky, weather and sound for the whole level" data-keys="level"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span class="lab" id="settingsname">Level settings</span></button>
   <button id="libbtn" title="Trees, props and buildings of your own"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span class="lab">Art library</span><b class="badge" hidden></b></button>
+  <button id="reportbtn" title="Tell what is wrong, could be better or is missing" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24"><path d="M4 5h16v11h-8l-5 4v-4H4zM12 8v3.5M12 13.5v.1"/></svg><span class="lab">Bugs and ideas</span><b class="badge" hidden></b></button>
   <span class="sep"></span>
   <button id="undo" aria-label="Undo" title="Undo" data-keys="undo"><svg viewBox="0 0 24 24"><path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3"/></svg></button>
   <button id="redo" aria-label="Redo" title="Redo" data-keys="redo"><svg viewBox="0 0 24 24"><path d="m16 5 4 4-4 4M20 9H10a5 5 0 0 0 0 10h3"/></svg></button>
@@ -63,9 +64,10 @@
 <dialog id="artlib" class="box" aria-labelledby="arttitle"></dialog>
 <dialog id="gameplan" class="box" aria-label="Game plan"></dialog>
 <dialog id="prefs" class="box" aria-labelledby="prefstitle"></dialog>
+<dialog id="reports" class="box" aria-labelledby="reportstitle"></dialog>
 <dialog id="press" class="box" aria-labelledby="pressname"></dialog>
 <div id="chip" hidden></div>
-<div id="playbar" class="box" hidden><span id="playtip"></span><button id="tune" aria-pressed="false">Level settings</button><button id="playfps" aria-pressed="false" title="How smooth the game runs">Numbers</button><button id="stop">Back to building</button></div>
+<div id="playbar" class="box" hidden><span id="playtip"></span><button id="tune" aria-pressed="false">Level settings</button><button id="playfps" aria-pressed="false" title="How smooth the game runs">Numbers</button><button id="playreport" title="The game waits while you write" hidden>Report something</button><button id="stop">Back to building</button></div>
 <script type="module" src="/src/editor/main.ts"></script>
   </body>
 </html>

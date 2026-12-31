@@ -1,7 +1,7 @@
 // The shared project: who is in it, what each may do, and the levels with their older versions. Every rule is checked here,
 // since an app on someone's Mac can be changed. It knows nothing of Cloudflare: worker.ts and local.mjs give it a database.
 
-import { FULL, mayEdit, readAccess, START, type Access, type ArtListed, type Invite, type Kept, type Listed, type Me, type News, type Person, type Review, type Role, type LevelBody, type Sent } from './access.ts';
+import { FULL, mayEdit, readAccess, START, type Access, type ArtListed, type Invite, type Kept, type Listed, type Me, type News, type Person, type Report, type Reports, type Review, type Role, type LevelBody, type Sent } from './access.ts';
 import { noFolders, readStep, stepped, type Folders } from './folders.ts';
 import { bytesOf, letters, packedLength, unpack } from './pack.ts';
 
@@ -26,7 +26,7 @@ export const HOLDS = MINUTE;
 /** Changes by one person within this time are one older version. */
 export const ONE_SITTING = 10 * MINUTE;
 /** `BIGGEST`: letters of a level that comes as text, and bytes of one that comes packed. A row can hold 2 million. */
-const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000, MOST_STEPS = 6000, MOST_FILES = 1000;
+const BIGGEST = 1_000_000, MOST_LEVELS = 1000, BIGGEST_PICTURE = 900_000, MOST_ART = 5000, LONGEST_NOTE = 1000, MOST_STEPS = 6000, MOST_FILES = 1000, MOST_REPORTS = 2000, LONGEST_REPORT = 4000;
 /** Letters of base64 in a picture or a sound for the plan: 1.3 MB of file. */
 export const BIGGEST_FILE = 1_800_000;
 
@@ -50,6 +50,9 @@ const TABLES = [
   // One row: the game plan, as JSON (plan.ts). And the pictures and sounds in it that came from a computer: base64, and never changed.
   'CREATE TABLE IF NOT EXISTS plan (id INTEGER PRIMARY KEY, text TEXT NOT NULL, turn INTEGER NOT NULL)',
   'CREATE TABLE IF NOT EXISTS planfiles (id TEXT PRIMARY KEY, type TEXT NOT NULL, data TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL)',
+  // Bugs and ideas. `moved`: who changed it last. `turn` goes up with every change, as for art. One that was removed stays as an empty row, `answer` 'gone', so that it does.
+  'CREATE TABLE IF NOT EXISTS reports (id TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, place TEXT NOT NULL, person TEXT NOT NULL, by TEXT NOT NULL, at INTEGER NOT NULL, answer TEXT NOT NULL, note TEXT NOT NULL, moved TEXT NOT NULL, turn INTEGER NOT NULL)',
+  'CREATE TABLE IF NOT EXISTS reportpictures (report TEXT PRIMARY KEY, data TEXT NOT NULL)',
 ];
 
 class No extends Error { readonly status: number; readonly held: boolean; constructor(status: number, message: string, held = false) { super(message); (this.status = status), (this.held = held); } }
@@ -63,6 +66,8 @@ const newCode = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) =>
 const newKey = () => hex(crypto.getRandomValues(new Uint8Array(32)));
 const tidyCode = (s: unknown) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/(.{4})(?=.)/g, '$1-');
 const nameOf = (v: unknown, otherwise = '') => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 60) : '') || otherwise;
+/** Something written, which may have more than one line. */
+const wordsOf = (v: unknown, most: number) => (typeof v === 'string' ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, most) : '');
 
 interface Caller extends Me { mac: string }
 
@@ -112,6 +117,10 @@ export class Project {
       case 'GET art': return this.db.run('SELECT id, rev, sum FROM art ORDER BY id') as ArtListed[];
       case 'GET art/:id': return this.db.run('SELECT id, rev, text, png FROM art WHERE id = ?', id)[0] ?? no(404, 'That art is not in the shared project.');
       case 'PUT art/:id': return this.addArt(me, id, body);
+      case 'GET reports': return this.reports(me);
+      case 'PUT reports/:id': return this.db.together(() => this.report(me, id, body));
+      case 'GET reports/:id/picture': return this.db.run('SELECT data FROM reportpictures WHERE report = ?', id)[0] ?? no(404, 'That picture is not in the shared project.');
+      case 'DELETE reports/:id': return this.db.together(() => this.dropReport(me, id));
     }
     if (me.role !== 'admin') no(403, 'Only the admin can do that.');
     switch (ask) {
@@ -122,6 +131,7 @@ export class Project {
       case 'DELETE people/:id': return this.db.together(() => this.remove(id));
       case 'DELETE macs/:id': return this.signOut(id);
       case 'POST levels/:id/sent': return this.sent(id, body);
+      case 'POST reports/:id/answer': return this.db.together(() => this.answerReport(me, id, body));
     }
     return no(404, 'The shared project doesn\'t know that. The editor may need an update.');
   }
@@ -209,7 +219,7 @@ export class Project {
         ...(s ? { sent: { version: s.version, file: s.file, at: s.at, ...(s.number ? { number: s.number } : {}) } satisfies Sent } : {}) };
     });
     const { mac: _, ...known } = me;
-    return { me: known, levels, yours, packs: true, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0, folders: this.db.run('SELECT turn FROM folders')[0]?.turn ?? 0, plan: this.db.run('SELECT turn FROM plan')[0]?.turn ?? 0 };
+    return { me: known, levels, yours, packs: true, art: this.db.run('SELECT max(turn) AS n FROM art')[0].n ?? 0, folders: this.db.run('SELECT turn FROM folders')[0]?.turn ?? 0, plan: this.db.run('SELECT turn FROM plan')[0]?.turn ?? 0, reports: this.reportTurn() };
   }
 
   /** Everyone in the project may tidy: it changes no level, and nothing is lost by it. */
@@ -315,7 +325,7 @@ export class Project {
   // ---------- into the game ----------
   /** Says that a level is ready, what to change in it, or that it is approved. `none` takes it back. */
   private review(me: Caller, id: string, body: Row) {
-    const l = this.row(id), { state, version } = body, note = typeof body.note === 'string' ? body.note.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, '').trim().slice(0, LONGEST_NOTE) : '';
+    const l = this.row(id), { state, version } = body, note = wordsOf(body.note, LONGEST_NOTE);
     if (!['ready', 'changes', 'approved', 'none'].includes(state)) no(400, 'The shared project didn\'t understand that.');
     const was = this.db.run('SELECT state FROM reviews WHERE level = ?', id)[0]?.state, own = mayEdit(me.access, id);
     if (state === 'ready' ? !own : state === 'none' ? !me.access.approve && !(own && was === 'ready') : !me.access.approve) no(403, state === 'ready' ? 'You can\'t change this level.' : 'You can\'t approve levels.');
@@ -349,6 +359,39 @@ export class Project {
       this.db.run('INSERT OR REPLACE INTO art (id, rev, text, png, sum, by, at, turn) VALUES (?, ?, ?, ?, ?, ?, ?, (SELECT coalesce(max(turn), 0) + 1 FROM art))', id, n, text, png, sum, me.name, this.now());
     });
     return {};
+  }
+
+  // ---------- bugs and ideas ----------
+  private reportTurn(): number { return this.db.run('SELECT max(turn) AS n FROM reports')[0].n ?? 0; }
+  private reports(me: Caller): Reports {
+    const pictures = new Set(this.db.run('SELECT report FROM reportpictures').map((p) => p.report));
+    return { turn: this.reportTurn(), reports: this.db.run("SELECT * FROM reports WHERE answer <> 'gone' ORDER BY at DESC, id").map((r): Report => ({
+      id: r.id, kind: r.kind, text: r.text, where: r.place, picture: pictures.has(r.id), by: r.by, at: r.at, mine: r.person === me.id, answer: r.answer, note: r.note, turn: r.turn, news: r.moved !== me.id && (r.person === me.id || me.role === 'admin'),
+    })) };
+  }
+  /** Everyone in the project may write one. The editor makes the id, so one that is sent again because the answer got lost is there once. */
+  private report(me: Caller, id: string, { kind, text, where, picture }: Row) {
+    const said = wordsOf(text, LONGEST_REPORT);
+    if (!/^[a-z0-9-]{8,40}$/.test(id) || !['bug', 'flaw', 'idea'].includes(kind)) no(400, 'The shared project didn\'t understand that.');
+    if (!said) no(400, 'Write what it is about.');
+    if (picture !== undefined && (typeof picture !== 'string' || !/^[\w+/]+={0,2}$/.test(picture))) no(400, 'That is not a picture.');
+    if (picture?.length > BIGGEST_PICTURE) no(413, 'The picture is too big for the shared project.');
+    const old = this.db.run('SELECT person FROM reports WHERE id = ?', id)[0];
+    if (old) return old.person === me.id ? {} : no(409, 'That is there already.');
+    if (this.db.run("SELECT count(*) AS n FROM reports WHERE answer <> 'gone'")[0].n >= MOST_REPORTS) no(413, 'The shared project is full.');
+    this.db.run("INSERT INTO reports (id, kind, text, place, person, by, at, answer, note, moved, turn) VALUES (?, ?, ?, ?, ?, ?, ?, 'new', '', ?, ?)", id, kind, said, wordsOf(where, 200), me.id, me.name, this.now(), me.id, this.reportTurn() + 1);
+    if (picture) this.db.run('INSERT INTO reportpictures (report, data) VALUES (?, ?)', id, picture);
+  }
+  private oneReport(id: string): Row { return this.db.run("SELECT * FROM reports WHERE id = ? AND answer <> 'gone'", id)[0] ?? no(404, 'That is not there any more.'); }
+  private answerReport(me: Caller, id: string, { answer, note }: Row) {
+    const was = this.oneReport(id), said = note === undefined ? was.note : wordsOf(note, LONGEST_NOTE);
+    if (!['new', 'planned', 'done', 'no'].includes(answer)) no(400, 'The shared project didn\'t understand that.');
+    if (answer !== was.answer || said !== was.note) this.db.run('UPDATE reports SET answer = ?, note = ?, moved = ?, turn = ? WHERE id = ?', answer, said, me.id, this.reportTurn() + 1, id);
+  }
+  private dropReport(me: Caller, id: string) {
+    if (this.oneReport(id).person !== me.id && me.role !== 'admin') no(403, 'Only the admin, or who wrote it, can remove it.');
+    this.db.run("UPDATE reports SET answer = 'gone', text = '', place = '', note = '', turn = ? WHERE id = ?", this.reportTurn() + 1, id);
+    this.db.run('DELETE FROM reportpictures WHERE report = ?', id);
   }
 
   // ---------- the admin's page ----------

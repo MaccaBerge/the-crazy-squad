@@ -17,7 +17,7 @@ export type MenuItem = '-'
   | { app: AppOwn; name: string };
 export interface MenuList { name: string; /** A menu the Mac knows: it gives Help its search field. */ role?: 'help' | 'window'; items: MenuItem[] }
 
-export type MenuId = Command | 'new' | 'rename' | 'open-file' | 'copy-level' | 'copy-file' | 'share' | 'older' | 'library' | 'plan' | 'stop' | 'keys' | 'news' | `open:${number}` | `over:${CheckView}`;
+export type MenuId = Command | 'new' | 'rename' | 'open-file' | 'copy-level' | 'copy-file' | 'share' | 'older' | 'library' | 'plan' | 'stop' | 'keys' | 'news' | 'report' | `open:${number}` | `over:${CheckView}`;
 
 /** The keys as the app takes them, or none for a key the Mac would show as another one: [ and ] move about on a Norwegian keyboard. */
 export function menuKeys(keys: string): string | undefined {
@@ -32,6 +32,7 @@ export interface MenuState {
   front: 'level' | 'library' | 'plan' | 'game' | 'window';
   levels: readonly string[]; open: number; tool: ToolId; tools: readonly { id: ToolId; name: string }[]; indoors: boolean;
   /** Somebody else has the level, so its name stays. */ frozen: boolean;
+  /** There is a shared project to be in. */ joinable: boolean;
   /** It is in the shared project, which keeps older versions. */ shared: boolean;
   map: boolean; special: boolean; grid: boolean; light: boolean; hear: boolean; numbers: boolean; snap: boolean; over?: CheckView; views: readonly (readonly [CheckView, string])[];
 }
@@ -44,7 +45,7 @@ export function appMenu(s: MenuState): MenuList[] {
   const now = keysNow(s.changes);
   const item = (id: MenuId, name: string, more: { on?: boolean; off?: boolean } = {}): MenuItem => {
     const own = id in now ? now[id as Command] : [], shown = own.find((k) => k.startsWith('mod+')) ?? own[0], keys = shown && menuKeys(shown); // the kind of keys menus are known for, if there is a choice
-    const works = s.front === 'level' || (id === 'save' && s.front === 'game') || (s.front === 'library' && IN_LIBRARY.has(id)) || (s.front === 'plan' && IN_PLAN.has(id));
+    const works = s.front === 'level' || ((id === 'save' || id === 'report') && s.front === 'game') || (s.front === 'library' && IN_LIBRARY.has(id)) || (s.front === 'plan' && IN_PLAN.has(id));
     return { id, name, ...(keys ? { keys } : {}), ...(more.on === undefined ? {} : { on: more.on }), ...(more.off || !works ? { off: true } : {}) };
   };
   const role = (r: string): MenuItem => ({ role: r }), away = s.front !== 'level';
@@ -75,6 +76,6 @@ export function appMenu(s: MenuState): MenuList[] {
       item('checks', 'Checks'), item('level', s.indoors ? 'Room Settings' : 'Level Settings'),
     ] },
     { name: 'Window', role: 'window', items: [role('minimize'), role('zoom'), '-', role('front')] },
-    { name: 'Help', role: 'help', items: [item('news', "What's New"), item('keys', 'Shortcuts')] },
+    { name: 'Help', role: 'help', items: [item('news', "What's New"), item('keys', 'Shortcuts'), ...(s.joinable ? ['-' as const, item('report', 'Report a Bug or an Idea…')] : [])] },
   ];
 }
