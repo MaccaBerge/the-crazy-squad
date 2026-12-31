@@ -2,8 +2,7 @@
 // switch that goes by what is in the level, so nothing about it is saved. A new feature of this kind gets its place in FRESH. No screen.
 
 import { asType, typeOf, type DogPlan } from '../world/enemies';
-import { footprint, isDog, type Level, type Thing } from '../world/levelFile';
-import { unrounded } from '../world/soft';
+import { isDog, type Level, type Thing } from '../world/levelFile';
 import type { Track } from '../world/levelSound';
 import { TILE } from '../world/constants';
 import { hasSnow } from '../world/snow';
@@ -13,7 +12,7 @@ import type { Options } from './panel';
 import { MUSIC } from './soundPanel';
 import { heading, toggle } from './widgets';
 
-export type FreshId = 'dogs' | 'music' | 'showers' | 'day' | 'edge' | 'hills';
+export type FreshId = 'dogs' | 'music' | 'showers' | 'day' | 'edge';
 export interface Fresh {
   id: FreshId;
   name: string;
@@ -29,22 +28,12 @@ export interface Fresh {
 /** The music that suits a level by its snow and the hour it starts at. */
 export const songFor = ({ grid, light: { time } }: Level): Track => (hasSnow(grid) ? 'snow' : time >= 21.5 || time < 5 ? 'night' : time >= 7 && time < 18 ? 'valley' : 'woods');
 
-/** The tiles that were made soft here, so that taking it back leaves the hills somebody drew. */
-const rounded = new WeakMap<Level['grid'], number[]>();
-/** Whether something big stands on a tile. It is only looked up once somebody asks. */
-const under = (l: Level) => { let on: Set<number> | undefined; return (k: number) => (on ??= new Set(l.things.flatMap((t) => { const all = footprint(t); return all.length > 1 ? all.map(([x, y]) => y * l.grid.w + x) : []; }))).has(k); };
 /** Every dog, also those in buildings. */
 const dogsIn = (l: Level): Thing[] => l.things.flatMap((t) => (isDog(t.kind) ? [t] : t.inside ? dogsIn(t.inside) : []));
 const kindFor = (d?: DogPlan) => (d?.walk ? 'patrol' : 'guard');
 
 /** In the order they are shown, the newest first. */
 export const FRESH: readonly Fresh[] = [
-  {
-    id: 'hills', name: 'Rounder hills', about: () => 'Edges that are one step high turn into hillsides, and the squad can walk up them. Higher cliffs, stairs, water and land under buildings stay.', twilight: true,
-    has: (l) => !unrounded(l.grid, under(l), true).length,
-    add: (l) => { const on = unrounded(l.grid, under(l)); for (const k of on) l.grid.tiles[k].soft = true; rounded.set(l.grid, on); },
-    drop: (l) => { for (const k of rounded.get(l.grid) ?? l.grid.tiles.keys()) delete l.grid.tiles[k].soft; },
-  },
   {
     id: 'dogs', name: 'Dogs to sneak past', about: () => 'Dogs look one way, and get suspicious before they attack. Those that walk become patrols, the others guards. Click one to turn it or to choose another kind.',
     has: (l) => dogsIn(l).every((t) => t.dog?.cone), // a dog that was made to see further or shorter by hand still does

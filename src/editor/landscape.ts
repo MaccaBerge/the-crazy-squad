@@ -12,7 +12,6 @@ import { flora, floats, isFlora, isUnknown } from '../world/painterly/pack';
 import { coversEdge } from '../world/painterly/ledges';
 import { newSoil } from '../world/painterly/soil';
 import { isBlock } from '../world/secrets';
-import { unrounded } from '../world/soft';
 import { joinUp, places } from './links';
 import { plantSteps } from './nature';
 import { dice, flow, flowing, FOUR, route, shapeLand, spread } from './terrain';
@@ -181,10 +180,6 @@ export function* landSteps(l: Level, look: LandLook, cells?: ReadonlySet<number>
   const over = (x: number, y: number, m: number) => { if (x >= 0 && y >= 0 && x <= w && y <= h && [[x, y], [x - 1, y], [x, y - 1], [x - 1, y - 1]].every(([a, b]) => !inside(a, b) || free[b * w + a])) lay(x, y, m); };
   for (const [i, g] of [first, ...goals, ...glades].entries()) if (free[g] && dice(i, 4, seed, 61) < 0.55) { const x = g % w, y = Math.floor(g / w); for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const k = clampTo(y + b, h) * w + clampTo(x + a, w); if (Math.hypot(a, b) < 1 + 2.2 * flow(x + a, y + b, 3, seed, 83) && glade[k] && toWater[k] > 1) over(x + a, y + b, 2); } }
   for (const k of marks) { const x = k % w, y = (k - x) / w; if (tiles[k].ramp || tiles[k].ground === 'bridge') { for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) over(x + a, y + b, 3); } else { const broad = flow(x, y, 6, seed, 86); over(x, y, 3); if (broad > 0.42) over(x + 1, y, 3); if (broad > 0.56) over(x, y + 1, 3), over(x + 1, y + 1, 3); } }
-
-  // ---------- hills, where it goes up one step at a time ----------
-  for (const k of unrounded(grid, (k) => !free[k] || !!pads[k])) tiles[k].soft = true;
-  yield;
 
   // ---------- what grows ----------
   const beside = marks.length ? (yield* spread(w, h, marks, 2)).far : undefined, thick: number[] = [], light: number[] = [], bank: number[] = [];

@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { passable, surfaceZ, STEP } from './iso';
 import { newPainterly, readLevel, writeLevel } from './levelFile';
 import { TILE } from './constants';
-import { topsAt, unrounded } from './soft';
+import { topsAt } from './soft';
 
 /** `rows`: heights. `level`: these stay level. */
 const land = (rows: string[], level: (x: number, y: number) => boolean = () => false) => {
@@ -31,10 +31,7 @@ test('two steps are a cliff, and level land beside a hill stays level', () => {
   for (let y = 0; y < 5; y++) { expect(topsAt(g, 4, y)).toBeUndefined(); expect(topsAt(g, 3, y) ?? [0, 0, 0, 0]).toMatchObject({ 1: 0, 2: 0 }); }
 });
 
-test('it is kept when a level is saved, and only what lies a step off is made round', () => {
+test('it is kept when a level is saved', () => {
   const l = land(HILL);
   expect(readLevel(JSON.parse(JSON.stringify(writeLevel(l)))).grid.tiles.every((t) => t.soft)).toBe(true);
-  const old = land(['00000', '02200', '02210', '00000', '00000'], () => true).grid;
-  expect(unrounded(old)).toEqual([[2, 1], [3, 1], [4, 1], [2, 2], [3, 2], [4, 2], [2, 3], [3, 3], [4, 3]].map(([x, y]) => y * old.w + x));
-  expect(unrounded(land(['000', '020', '000'], () => true).grid)).toEqual([]);
 });
