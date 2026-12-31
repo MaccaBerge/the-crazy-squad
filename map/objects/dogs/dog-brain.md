@@ -18,7 +18,7 @@ idle → alert ("!") → chase → windup → attack → recover; losing sight l
 
 ## Shape
 
-- `suspect`: it saw or heard something and goes to look. A wary dog (`wary`) is sure once `surer` reaches 1. It is not in `HUNTING`
+- `suspect`: it saw or heard something, or smells footprints in the snow (`Sense.trail`), and goes to look. A wary dog (`wary`) is sure once `surer` reaches 1. It is not in `HUNTING`
 
 - `canBite` prevents windup across blocked ground. A committed lunge plays out, but `biteHits` requires fresh clearance to deal damage.
 

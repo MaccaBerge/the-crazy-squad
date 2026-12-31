@@ -15,6 +15,7 @@ import { Health } from '../collision/hits';
 import { stepVelocity, type Vec } from '../movement';
 import { DEPTH } from '../world/constants';
 import { toTile } from '../world/grid';
+import { WADE } from '../world/painterly/tracks';
 import { animDir, type Breed } from './breeds';
 import type { DogKind } from './dogs';
 
@@ -34,6 +35,8 @@ const FLASH = 0.06; // s of white after a hit
 const DIZZY = 0.6; // s of spinning with stars when knocked out, before the poof
 const POOF = 0.25; // s of the poof
 const COMING = 20; // s a dog that came for you knows where you are, unless it sees you first
+const SNIFF = 0.2; // s between two sniffs at the snow
+const TRAILS = 0.7; // share of its speed it keeps along footprints
 const STRIDE = 15; // px between two of its steps that are heard
 const SLOW_PUSH = 2; // hits in slow-mo push this much harder (still played out in slow motion): the reward for hitting then
 
@@ -87,6 +90,8 @@ export class DogAI {
   private gaze = new Gaze(0);
   private toward = 0; // what it looks at, as an angle
   private asleep = false;
+  private smelt?: Vec; // where the footprints it is on lead
+  private sniffT = 0;
   private comingT = 0; // s left of knowing where you are
   private dustT = 0; // s left of the dust it came in with
   /** Seconds since being knocked out, or -1 while still in the fight. */
@@ -185,8 +190,9 @@ export class DogAI {
    * What the pack gives it: `crowd` is the push away from packmates (separation), mixed into its steering. `slot` is its
    * own spot in the ring round the target, chased instead of the target itself so a pack surrounds you. `told` means a
    * packmate tracking the target warned it, so it hunts even out of sight. `loud`: the target runs or fights.
+   * `wade`: how hard the snow is to walk in, 0 to 1. `nose`: where footprints of the squad lead from a spot.
    */
-  step(dt: number, target: { x: number; y: number } | undefined, t: DogTuning, onHit: (push: Vec, damage: number) => void, { crowd = { x: 0, y: 0 }, slot, told = false, turn = true, loud = false }: { crowd?: Vec; slot?: Vec; told?: boolean; turn?: boolean; loud?: boolean } = {}) {
+  step(dt: number, target: { x: number; y: number } | undefined, t: DogTuning, onHit: (push: Vec, damage: number) => void, { crowd = { x: 0, y: 0 }, slot, told = false, turn = true, loud = false, wade = 0, nose }: { crowd?: Vec; slot?: Vec; told?: boolean; turn?: boolean; loud?: boolean; wade?: number; nose?: (p: Vec) => Vec | undefined } = {}) {
     const s = this.sprite, b = this.breed;
     // Hit immunity and the hit flash stay in real time, so Christian's fast combos still connect in slow-mo.
     this.health.tick(dt);
@@ -211,10 +217,13 @@ export class DogAI {
     this.comingT = this.seesTarget ? 0 : Math.max(0, this.comingT - dt);
     told ||= this.comingT > 0;
     if (target && (this.seesTarget || told || hears || (visible && dist !== null && dist <= b.brain.sight))) this.lastSeen = { x: target.x, y: target.y };
+    if (!after && !this.asleep && nose && (this.sniffT -= dt) <= 0) (this.sniffT = SNIFF), (this.smelt = nose(feet));
+    const trail = !!this.smelt && !after && !this.asleep && !this.seesTarget;
+    if (trail) this.lastSeen = this.smelt;
     const arrived = !!this.lastSeen && Math.hypot(this.lastSeen.x - feet.x, this.lastSeen.y - feet.y) <= ARRIVED;
     // Recheck at impact: a target can leave the landing during windup.
     const canBite = !this.iso || (!!target && dist !== null && dist <= Math.max(b.brain.reach, b.lunge.reach + b.lunge.radius) && this.iso.nav.melee(feet, target));
-    const entered = think(this.brain, b.brain, { dist, visible, told, arrived, canBite: canBite && turn, hears }, dt);
+    const entered = think(this.brain, b.brain, { dist, visible, told, arrived, canBite: canBite && turn, hears, trail }, dt);
     const state = this.brain.state;
     if (state !== 'idle') this.asleep = false;
     this.wait = state === 'chase' && canBite && dist !== null && dist <= b.brain.reach ? this.wait + dt : 0;
@@ -244,7 +253,7 @@ export class DogAI {
     // Packmates push apart in every state, the lunge too: they all aim at you, so without it they'd land in one spot.
     const apart = { x: crowd.x * t.packPush, y: crowd.y * t.packPush };
     move = { x: move.x + apart.x, y: move.y + apart.y };
-    const p = { maxSpeed: t.walkSpeed * b.speed * (stroll || state === 'suspect' ? STROLL : 1), accel: t.accel * b.accel, decel: t.decel * b.accel };
+    const p = { maxSpeed: t.walkSpeed * b.speed * (stroll || state === 'suspect' ? (trail ? TRAILS : STROLL) : 1) * (1 - WADE * wade), accel: t.accel * b.accel, decel: t.decel * b.accel };
     const v = this.knockT > 0 ? (this.knockT = Math.max(0, this.knockT - dt), { x: this.knock.x * (this.knockT / KNOCK), y: this.knock.y * (this.knockT / KNOCK) })
       : state === 'attack' ? { x: this.aim.x * b.lunge.speed + apart.x * p.maxSpeed, y: this.aim.y * b.lunge.speed + apart.y * p.maxSpeed } : stepVelocity({ x: s.body.velocity.x / ts, y: s.body.velocity.y / ts }, move, dt, p);
     s.body.setVelocity(v.x * ts, v.y * ts); // the body moves in real time, so slow-mo scales its speed

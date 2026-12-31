@@ -31,9 +31,11 @@ export interface LevelWeather {
   drift: number;
   /** The game begins without it. It builds up to `snow` while it snows, and melts slowly when it doesn't. */
   builds: boolean;
+  /** Ponds and rivers are frozen, where nothing else was painted on them. */
+  ice: boolean;
 }
 /** What a level has when its file doesn't say. */
-export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'right', snow: 0, line: 0, drift: 40, builds: false };
+export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'right', snow: 0, line: 0, drift: 40, builds: false, ice: false };
 
 /** Reads the `weather` key of a level file. Anything missing or odd becomes the default. */
 export function readWeather(data: unknown): LevelWeather {
@@ -49,6 +51,7 @@ export function readWeather(data: unknown): LevelWeather {
     line: whole(w.line, MAX_HEIGHT),
     drift: w.drift === undefined ? DEFAULT_SKY.drift : whole(w.drift, 100),
     builds: w.builds === true,
+    ice: w.ice === true,
   };
 }
 

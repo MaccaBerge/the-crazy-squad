@@ -74,7 +74,8 @@ export interface IsoTile {
   path?: boolean; // dirt on its north corner, over any ground (tileLook.ts)
   piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into
-  snow?: SnowDepth | 0; // how deep snow lies on it (snow.ts). 0: it stays bare, however much snow the level has
+  snow?: SnowDepth | 0; // how deep snow lies on it (snow.ts). 0: it stays bare, however much snow the level has. On water: how it is frozen (ice.ts)
+  ice?: 1 | 2; // while the level is played: this water is frozen and can be walked on. 1: thin (ice.ts)
   soft?: boolean; // Painterly Twilight: its corners go by the land round it, so it lies as a hillside does (soft.ts)
   keep?: boolean; // Painterly Twilight: the nature brush plants nothing here
 }
@@ -98,7 +99,7 @@ const OPPOSITE: Record<Rise, Rise> = { N: 'S', S: 'N', W: 'E', E: 'W' };
 
 /** The height (in levels) of a tile's edge on one side, or undefined where it can't be crossed (a ramp's sides). */
 export function edgeHeight(t: IsoTile, side: Rise): number | undefined {
-  if (t.water || t.gate || isHole(t)) return undefined;
+  if ((t.water && !t.ice) || t.gate || isHole(t)) return undefined;
   if (!t.ramp) return t.h;
   if (side === t.ramp) return t.h + (t.slope === 'low' ? 0.5 : 1);
   if (side === OPPOSITE[t.ramp]) return t.h + (t.slope === 'high' ? 0.5 : 0);
@@ -217,7 +218,7 @@ export function trunksNear(trunks: readonly Trunk[], p: Vec): readonly Trunk[] {
 export function fitsFeet(g: IsoGrid, p: Vec, body: Feet, trunks: readonly Trunk[] = [], from = p, limits?: Limits): boolean {
   const cx = Math.floor(from.x / TILE), cy = Math.floor(from.y / TILE);
   const tile = tileAt(g, cx, cy);
-  if (!tile || tile.water || tile.gate || isHole(tile)) return false;
+  if (!tile || (tile.water && !tile.ice) || tile.gate || isHole(tile)) return false;
   const left = p.x - body.w / 2, right = p.x + body.w / 2, top = p.y - body.h;
   for (let y = Math.floor(top / TILE); y <= Math.floor(p.y / TILE); y++)
     for (let x = Math.floor(left / TILE); x <= Math.floor((right - 0.001) / TILE); x++)

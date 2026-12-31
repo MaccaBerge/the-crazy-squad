@@ -60,10 +60,10 @@ const HUNTS = 45, MEAL = [12, 30] as const; // px: how near a minnow has to be f
 
 /** Water that has frozen over (syncGate): the squad walks on it, and the fish swim under it. */
 const iced = (t?: IsoTile) => !!t && !t.water && t.ground === 'water';
-const openAt = (g: IsoGrid, x: number, y: number) => !!tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE))?.water;
+const openAt = (g: IsoGrid, x: number, y: number) => { const t = tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE)); return !!t?.water && !t.ice; };
 /** Whether there is water of that height, under ice or not, `r` px every way. */
 export function roomy(g: IsoGrid, x: number, y: number, z: number, r: number): boolean {
-  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = tileAt(g, Math.floor((x + i * r) / TILE), Math.floor((y + j * r) / TILE)); if (!t || !(t.water || iced(t)) || t.h * STEP !== z) return false; }
+  for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const t = tileAt(g, Math.floor((x + i * r) / TILE), Math.floor((y + j * r) / TILE)); if (!t || t.ice || !(t.water || iced(t)) || t.h * STEP !== z) return false; }
   return true;
 }
 const turnTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -93,7 +93,7 @@ export class Fish {
     this.t += dt;
     if ((this.look -= dt) <= 0) {
       (this.look = 1), (this.water = []);
-      tilesIn(grid, rectAt(a.view, RING), (x, y) => { const k = y * grid.w + x; if (grid.tiles[k].water) this.water.push(k); });
+      tilesIn(grid, rectAt(a.view, RING), (x, y) => { const k = y * grid.w + x; if (grid.tiles[k].water && !grid.tiles[k].ice) this.water.push(k); });
     }
     const most = Math.min(MOST, Math.ceil(this.water.length / EACH));
     if (!this.began) { this.began = this.t > 0.5; for (let i = 0; i < 40 && live.length < most; i++) this.come(a, most, true); }

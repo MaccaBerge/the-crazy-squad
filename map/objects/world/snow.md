@@ -36,6 +36,8 @@ The same `IsoTile.snow`, where 0 is a spot that stays bare, on top of `snow` and
 - `Stage.crowns` draws the shade of crowns, the drifts and where it melts as one picture; `Stage.veil` is the blizzard
 - `painterly/coat.ts`: how early each px of a plant or prop turns white
 - `painterly/tracks.ts`: footprints, as a square map of the world that `stage.ts` keeps on the graphics card
+- `tracks.ts` also has `heavy`, how hard it is to walk there, and `scent`, where footprints lead a dog
+- `../ice.ts`: frozen water. On water `IsoTile.snow` says how it is frozen, and `IsoTile.ice` is set only while the level is played: what asks whether water stops someone has to ask for both
 - `PainterlyView.snow` has what `LevelScene` uses of `isoSnow`: `walk`, `update`, `freeze`, `lies`
 
 ## If you change this
@@ -44,7 +46,8 @@ The same `IsoTile.snow`, where 0 is a spot that stays bare, on top of `snow` and
 - **Hits:** snowy copies are named `<texture>~snow1` or `~snow2`. Reflections look at how the name starts.
 - **Hits:** `dress` finds roofs, leaves and treads by colour and place in the picture. New art for the cabin, cliffs or stairs needs a look.
 - **Hits:** `tuftAt` (`valleyNature.ts`) leaves tufts out under snow deeper than a dusting.
-- **Does not hit:** movement, or Tiled maps.
+- **Hits:** movement in Painterly Twilight only: `LevelScene.movePlayer`, `DogAI.step` (`wade`, `nose`), and `edgeHeight` and `fitsFeet` in `iso.ts` for ice.
+- **Does not hit:** movement in the older looks, or Tiled maps.
 
 ## See
 

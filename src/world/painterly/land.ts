@@ -37,6 +37,9 @@ export function squaresIn(g: { w: number; h: number }, v: { x: number; y: number
   return out;
 }
 
+/** Added to the number of a tile of water: what is said of it there is about ice. */
+export const WET = 8;
+
 export class Land {
   private readonly marks = new Map<number, number>();
   private readonly lows = new Map<number, { mark: number; basins: Basins }>();
@@ -56,8 +59,8 @@ export class Land {
   heights({ x0, y0, x1, y1 }: Box): Uint8Array {
     const out = new Uint8Array(2 * (x1 - x0) * (y1 - y0)), { tiles, w } = this.grid;
     // The whole of a gigantic level goes through here when it opens, so nothing is looked up twice.
-    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) (out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1) + (tiles[k].slope || tiles[k].soft ? slopeHigh(tiles[k], topsAt(this.grid, k - y * w, y)) : 0)), (out[n++] = (tiles[k].snow ?? -1) + 1); return out; }
-    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) (out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1) + slopeHigh(tiles[y * w + x], topsAt(this.grid, x, y))), (out[n++] = (tiles[y * w + x].snow ?? -1) + 1);
+    if (!this.blocks.size) { for (let y = y0, n = 0; y < y1; y++) for (let k = y * w + x0; k < y * w + x1; k++) (out[n++] = isHole(tiles[k]) ? 0 : 16 * (tiles[k].h + 1) + (tiles[k].slope || tiles[k].soft ? slopeHigh(tiles[k], topsAt(this.grid, k - y * w, y)) : 0)), (out[n++] = (tiles[k].snow ?? -1) + 1 + (tiles[k].water ? WET : 0)); return out; }
+    for (let y = y0, n = 0; y < y1; y++) for (let x = x0; x < x1; x++) (out[n++] = 16 * (landHigh(this.grid, this.blocks, x, y) + 1) + slopeHigh(tiles[y * w + x], topsAt(this.grid, x, y))), (out[n++] = (tiles[y * w + x].snow ?? -1) + 1 + (tiles[y * w + x].water ? WET : 0));
     return out;
   }
   /** How low the ground lies there, for puddles. */

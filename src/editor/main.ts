@@ -57,7 +57,7 @@ import { clockText } from '../world/lighting';
 import { drawLight } from './lightPreview';
 import { moodLight, moodSky, readyMood } from '../world/lighting';
 import { inSnow, snowsAt } from '../world/painterly/cover';
-import { hasSnow, paintSnow } from '../world/snow';
+import { hasSnow, ICE, paintSnow } from '../world/snow';
 import { Panel, type Options } from './panel';
 import { drawItems, picture, thingItems, dogWay, type Item } from './picture';
 import { Outline, thingUnder } from './under';
@@ -81,7 +81,7 @@ import { Ears } from './ears';
 import { isListening, soundAct, voiceAct } from './soundPanel';
 import { clearPlants, Planting } from './grow';
 import { lookAct, plantAct, startPlants } from './plantPanel';
-import { snowAct, snowPaint } from './snowPanel';
+import { snowAct, snowPaint, type SnowPaint } from './snowPanel';
 import { weatherAct } from './weatherPanel';
 import { FRESH, freshAct, freshState, missing, type Fresh, Offered, type FreshId } from './fresh';
 import { WeatherScreen } from './weatherPreview';
@@ -1791,7 +1791,7 @@ function run(art: Art) {
   function cancel() { areas.cancel(), limits.cancel(), rounds.cancel(), sizer.let(), typed(); sameGroup(() => doc.cancel()); if (o.aim) endAim(); drag = undefined; picked = undefined; hover = undefined; levels[open] = doc.whole; redraw(); }
   function eyedrop(at: Vec, h: Hover) {
     const t = under(at), tile = tileAt(doc.level.grid, h.x, h.y)!;
-    if (o.mode === 'snow') return (o.snow = snowPaint(painterly(), tile.snow)), refresh();
+    if (o.mode === 'snow') return (o.snow = snowPaint(painterly(), tile.water ? (ICE + (tile.snow ?? (doc.level.weather.ice ? 2 : 0))) as SnowPaint : tile.snow)), refresh();
     const tool = setter(t);
     if (t && tool && (tool !== 'enemies' || t.group)) return (picked = t), (o.armed = false), setMode(tool);
     if (t || tile.ramp || tile.ground === 'bridge') return inHand(t?.kind ?? (tile.ramp ? ((o.stairs = tile.steps), climbOf(tile)) : 'bridge'));

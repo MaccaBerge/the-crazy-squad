@@ -140,7 +140,7 @@ export class Leaves {
     if (l.z > 0) return;
     const w = unproject(l.x, l.y, l.on), tx = Math.floor(w.x / TILE), ty = Math.floor(w.y / TILE), tile = tileAt(grid, tx, ty);
     if (!tile || isHole(tile)) gone();
-    else if (tile.water) { const x = l.x + swayOf({ ...l, z: 1 }, this.t); if ((this.water = splash?.({ x, y: l.y }, ty * grid.w + tx)) && afloat(grid, x, l.y, l.on)) (l.afloat = { x: 0, y: 0 }), (l.x = x); else gone(); }
+    else if (tile.water && !tile.ice) { const x = l.x + swayOf({ ...l, z: 1 }, this.t); if ((this.water = splash?.({ x, y: l.y }, ty * grid.w + tx)) && afloat(grid, x, l.y, l.on)) (l.afloat = { x: 0, y: 0 }), (l.x = x); else gone(); }
     else l.x += swayOf({ ...l, z: 1 }, this.t); // it stays where it was seen to land
   }
 
