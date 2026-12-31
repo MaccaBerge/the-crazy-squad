@@ -26,7 +26,7 @@ const READS = {
   part: (n: number) => (n >= 100 ? 'All' : `${n}%`),
   loose: (n: number) => (n > 8 ? 'All' : n === 1 ? '1 tile' : `${n} tiles`),
   turn: (n: number) => `${n}°`,
-  round: (n: number) => (n >= 360 ? 'All round' : `${n}°`),
+  round: (n: number) => `${n}°`,
   px: (n: number) => `${(n / 16).toFixed(1)} tiles`,
 };
 /** A named slider. While it is dragged only its number changes, so it stays in the hand (`moved`). */

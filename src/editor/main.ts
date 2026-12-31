@@ -24,7 +24,7 @@ import { Overview } from './overview';
 import { drawSigns, nameOver, namesOf, readShown, signAt, signOver, SORTS, specialPanel, specials, writeShown, type Sort, type Special } from './special';
 import { joined, LevelDoc, landAt, type Part } from './document';
 import { aboutAll } from './nearby';
-import { blendIn, blocked, brush, canErase, canFlip, climbAt, climbOf, copyNear, facing, fillHoles, flightOf, gridSpot, isClimb, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, paintWall, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
+import { blendIn, blocked, brush, canErase, canFlip, canTurn, climbAt, climbOf, copyNear, facing, fillHoles, flightOf, gridSpot, hasBack, isClimb, nearestStand, onCorners, ONLY_ONE, paint, paintRiver, paintSoil, paintFloor, paintWall, place, remove, sameGround, setHeights, shift, stand, thingAt, turn, type Cell, type Edges } from './edit';
 import { newBrush, placeOf, sizeAfter, sizeBeside, SIZES, SizeSwipe, sizeText, type Brush } from './brushSize';
 import { builtOn, choose, chooseAll as tickAll, edgeOf, grouped, kindOf, reachOf, startEraser, takenBy, takeOut, wants, type Eraser, type Taken } from './eraser';
 import { recount, unfold } from './eraserPanel';
@@ -45,7 +45,7 @@ import { trailSteps } from './trail';
 import { cantClimb, climbAct, DEFAULT_CLIMB, layClimb, lookRound, wayAlong, type ClimbWay, type Standing } from './climb';
 import { drawn as trailDrawn, letTrailGo, startTrail, strokeBack, trailAct, trailDab, trailHint, trailOn, trailPress } from './trailTool';
 import { floraAct, natureAct, turnThing } from './naturePanel';
-import { flora, headOf, isFlora, isSolidFlora, looksOf } from '../world/painterly/pack';
+import { flora, headOf, isFlora, isSolidFlora, looksFacing, nextWay, frontOf } from '../world/painterly/pack';
 import { placed as standing } from '../world/painterly/place';
 import { isLoose, spotOf } from '../world/offGrid';
 import { painterlyCopy } from '../world/painterly/convert';
@@ -1400,7 +1400,7 @@ function run(art: Art) {
   function put(h: Hover) {
     const made = place(doc.level, o.thing, h.x, h.y, h.off, flipped, o.stairs);
     if (made) doc.touch();
-    if (made && isFlora(o.thing)) { const all = looksOf(o.thing); o.thing = all[Math.floor(Math.random() * all.length)]; } // the next one may look different
+    if (made && isFlora(o.thing)) { const all = looksFacing(o.thing); o.thing = all[Math.floor(Math.random() * all.length)] ?? o.thing; } // the next one may look different
     if (made) keepLately((o.lately = used(o.lately, isFlora(o.thing) ? headOf(o.thing) : o.thing)));
     if (!made || made === true) return;
     if (isDogKind(made.kind)) made.dog = handDog(made.kind, h.x, h.y).dog;
@@ -1477,6 +1477,7 @@ function run(art: Art) {
   /** Takes `o.thing` in the hand, or lets it go. In a narrow window the options fold away meanwhile, so the level shows. */
   function takeUp(on: boolean) {
     (o.armed = on && arms(o.mode)), (flipped = false), (dogLook = 0);
+    if (isFlora(o.thing)) o.thing = frontOf(o.thing);
     if (o.armed && document.documentElement.classList.contains('slim')) o.mini ??= 'while placing';
     if (!o.armed && o.mini === 'while placing') delete o.mini;
     sayHint();
@@ -1952,8 +1953,8 @@ function run(art: Art) {
     if (what === 'tidy') doc.edit((l) => l.grid.tiles.forEach((t) => delete t.piece));
     if (picked) {
       const t = picked;
-      if (what === 'flip') doc.edit(() => flipOver(t));
-      if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
+      if (what === 'flip' || (what === 'turn' && isFlora(t.kind))) doc.edit(() => flipOver(t));
+      else if (what === 'turn') doc.edit((l) => { if (!turn(l, t)) $('hint').textContent = 'It has no room to turn here.'; });
       if (what === 'inside') return goIn(t);
       if (what === 'copy') doc.edit((l) => { picked = copyNear(l, t) ?? t; if (picked !== t) settle(picked); });
       if (what === 'remove') removePicked();
@@ -1962,21 +1963,25 @@ function run(art: Art) {
     if (o.ground === 'path' && !o.auto && what === 'auto') o.piece = 15;
     refresh();
   }
-  /** Flips a thing as it is seen, so a turned one leans the other way too. */
-  function flipOver(t: Thing) { delete t.made; if (t.flip) delete t.flip; else t.flip = true; if (t.turn) turnThing(t, -t.turn); }
-  /** Flips what is on its way: in the hand, being dragged, or a copy. Else what is picked. */
+  /** Turns a thing to its next side, or flips it when it has only two. As it is seen, so a tilted one leans the other way too. */
+  function flipOver(t: Thing) {
+    const was = !!t.flip, next = isFlora(t.kind) ? nextWay(t.kind, was) : { kind: t.kind, flip: !was };
+    delete t.made, (t.kind = next.kind);
+    if (next.flip) t.flip = true; else delete t.flip;
+    if (t.turn && next.flip !== was) turnThing(t, -t.turn);
+  }
+  /** Turns or flips what is on its way: in the hand, being dragged, or a copy. Else what is picked. */
   function flipNow() {
     // A dog turns to the next of eight ways.
     if (drag?.kind === 'move' && isDogKind(drag.thing.kind)) return turnDog(drag.thing), doc.touch(), redraw();
     if (placing() && isDogKind(o.thing)) return (dogLook = (dogLook + 45) % 360), chip(), redraw();
-    if (drag?.kind === 'move') { const t = drag.thing; if (canFlip(t.kind)) furnitureBack(t.kind) ? turn(doc.level, t) : flipOver(t), doc.touch(), redraw(); }
-    else if (placing()) { if (canFlip(o.thing)) (flipped = !flipped), showFlip(), chip(), redraw(); }
+    if (drag?.kind === 'move') { const t = drag.thing; if (canTurn(t.kind)) furnitureBack(t.kind) ? turn(doc.level, t) : flipOver(t), doc.touch(), redraw(); }
+    else if (placing()) { if (isFlora(o.thing)) ({ kind: o.thing, flip: flipped } = nextWay(o.thing, flipped)); else if (canTurn(o.thing)) flipped = !flipped; showFlip(), chip(), redraw(); }
     else if (!drag) tap('[data-act=flip], [data-act=turn], [data-act=mirror]');
   }
   function showFlip() {
-    const b = $('fliphand'), turns = isDogKind(o.thing), none = !placing() || !(turns || canFlip(o.thing)), word = turns ? 'Turn' : 'Flip';
-    if (b.ariaLabel !== word) (b.querySelector('.lab')!.textContent = b.ariaLabel = word), (b.title = tip((b.dataset.name = `${word} what you are placing`), 'turn'));
-    b.setAttribute('aria-pressed', String(flipped));
+    const b = $('fliphand'), none = !placing() || !(canTurn(o.thing) || isDogKind(o.thing)), turns = hasBack(o.thing) || isDogKind(o.thing);
+    b.setAttribute('aria-pressed', String(flipped && !turns)), (b.querySelector('.lab')!.textContent = turns ? 'Turn' : 'Flip'), b.setAttribute('aria-label', turns ? 'Turn' : 'Flip');
     if (b.hidden !== none) (b.hidden = none), fitBars();
   }
   /** Moves a thing that is free of the grid a little. `v`: px to the right and down on the screen. */
@@ -2083,7 +2088,7 @@ function run(art: Art) {
   function sayHint(again = true) {
     if (!again && (o.aim || carry?.on || o.watching)) return;
     const inside = indoors();
-    let plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : rounding() ? roundHint(rounds.way, rounds.drawing) : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : limiting() ? limitHint(limits.drawing, limits.picked, keys.first('remove')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canFlip(o.thing) || isDogKind(o.thing) ? keys.first('turn') : undefined, isDogKind(o.thing));
+    let plain = picked && !o.armed && o.side !== 'level' && o.mode !== 'erase' ? `Drag it to move it${snaps && isLoose(picked.kind) ? ' along the grid' : ''}|⇧ drag copies|Esc lets go` : rounding() ? roundHint(rounds.way, rounds.drawing) : trailing() ? trailHint(o.trail, keys.first('plant')) : random() ? landHint(o.land, keys.first('plant')) : marking() ? markHint(o.eraser.how, areas.drawing) : limiting() ? limitHint(limits.drawing, limits.picked, keys.first('remove')) : hintOf(o.mode, inside, doc.whole.look, keys.first('plant'), o.armed ? nameFor(o.thing, doc.whole.look) : undefined, { loose: isLoose(o.thing), on: snaps, key: keys.first('snap') }, canTurn(o.thing) || isDogKind(o.thing) ? keys.first('turn') : undefined, hasBack(o.thing) || isDogKind(o.thing));
     if (climbing() && !picked) plain = 'Drag from low land to high land|Bends make room for more steps|Esc cancels';
     if (resizing() && o.mode !== 'erase' && plain.split('|').length < 3) plain += '|⇧ drag up or down changes the size';
     const text = o.side === 'level' ? (inside ? 'This is for the whole room' : edging() ? 'Pull an edge or a corner. The middle slides the frame|⌥ both sides|⇧ same both ways|Esc cancels' : 'This is for the whole level. Drag to look around') : plain;
