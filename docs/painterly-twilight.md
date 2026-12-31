@@ -193,6 +193,7 @@ Marcus, 2026-12-31: "I want an updated snow feature, with a lot of different way
 - **It melts round lamps and fires,** at any hour, by how far they shine. Lamps that the level has turned off melt nothing.
 - **It can build up while it snows** (off unless chosen): the game begins without it, all of it lies there after 75 s of hard snowfall, and it takes nearly seven minutes to melt. Rain takes it in one. The editor always shows all of it.
 - **A blizzard** (Weather, Blizzard) is a storm where one sees clearly only near the squad. The rest is a thick white that moves with the wind. Where no snow lies it is a rain storm.
+- **Bridges and stairs keep their lines** (`builtSnow` in `glsl.ts`, `BUILT` in `slabs.ts`): rails carry a line of snow on top, planks show through it, a deck ends in bare wood above the water, and on stairs it lies on the treads only.
 - **Deep snow slows everyone,** squad and dogs, by up to 42 % (`WADE` in `tracks.ts`), and only where nobody has trodden. So the first one makes a path, and going back along it is quick. "Deep" on the brush is as slow as it gets; from the slider it starts at about 70 %.
 - **Jonas is stronger in deep snow:** his deep freeze reaches twice as far, and what his ice balls hit stays slow for twice as long (`ICE` in `shots.ts`).
 - **Dogs follow footprints.** One that comes across the squad's trail, awake and not after anyone, walks along it to where it is freshest, and one that lost sight of the squad goes on by it. Bare ground, ice and new snow end a trail. The last 300 to 600 prints count.

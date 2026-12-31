@@ -50,6 +50,9 @@ export interface Slab {
   tile: number; // which tile it belongs to; a cracked wall or a false cliff on it has that number plus the tiles of the grid
 }
 
+/** What of `twilight-pass` was built, as its `phase`: snow lies on it as on wood and steps, not as on ground (builtSnow in glsl.ts). */
+export const BUILT = { deck: -1, stairs: -2, rail: -3 } as const;
+
 export type Corners = readonly [number, number, number, number];
 /** Which way a slope climbs, as its `ledge`: the shader gives each its own light. */
 export const SLOPING: Record<Rise, number> = { N: MARK, W: 2 * MARK, S: 3 * MARK, E: 4 * MARK };
@@ -167,7 +170,7 @@ function laid(g: IsoGrid, falls: readonly Fall[], blocks: ReadonlyMap<number, nu
     if (t.ramp) {
       const set = t.steps === undefined ? undefined : tileset(t.steps, 'stairs');
       const north = t.ramp === 'N';
-      pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { ...(set ? stairsAt(set, variation(x, y)) : {}), flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, depth: raised(t.h) });
+      pass(PASS.stairs, { x: p.x, y: p.y - STEP }, { ...(set ? stairsAt(set, variation(x, y)) : {}), flip: north, z: high + (north ? -3.5 : 12), zx: north ? 0.25 : -0.25, zy: -0.5, lo: high, hi: high + STEP, phase: BUILT.stairs, depth: raised(t.h) });
       continue;
     }
     const depth = t.h ? raised(t.h - 1) - 1000 * rowsBack(g, x, y) : FLAT, flat = { ...level(high), depth, ledge: ledgeMark(g, blocks, x, y, t.h, top) };
@@ -224,8 +227,8 @@ function laid(g: IsoGrid, falls: readonly Fall[], blocks: ReadonlyMap<number, nu
     }
     if (t.ground === 'bridge') {
       const north = bridgeRunsNorth(g, x, y), at = { x: p.x, y: p.y - STEP };
-      pass(PASS.deck, at, { ...flat, flip: north });
-      if (tileAt(g, north ? x - 1 : x, north ? y : y - 1)?.ground !== 'bridge') pass(PASS.farRail, at, { ...flat, flip: north });
+      pass(PASS.deck, at, { ...flat, flip: north, phase: BUILT.deck });
+      if (tileAt(g, north ? x - 1 : x, north ? y : y - 1)?.ground !== 'bridge') pass(PASS.farRail, at, { ...flat, flip: north, phase: BUILT.rail });
       // The rail in front stands before whoever crosses, so it is sorted with them and lit like them.
       if (tileAt(g, north ? x + 1 : x, north ? y : y + 1)?.ground !== 'bridge')
         pass(PASS.nearRail, at, { ...level(high), flip: north, kind: 0, depth: north ? sortKey((x + 1) * TILE, cy, high + 0.1) : sortKey(cx, (y + 1) * TILE, high + 0.1) });

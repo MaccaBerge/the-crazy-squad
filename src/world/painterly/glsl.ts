@@ -8,7 +8,7 @@ import { RUNS } from './flow';
 import { MAX_HEIGHT, STEP } from '../iso';
 import { CELLS } from './lampMap';
 import { LOOK, MARK, SHADE } from './ledges';
-import { LIT } from './slabs';
+import { BUILT, LIT } from './slabs';
 import { WET } from './land';
 import { DEEPEST, DRY } from './shores';
 
@@ -20,7 +20,7 @@ export const SCENE_VERT = `
 attribute vec2 aPos;
 attribute vec4 aTex; // u, v, texture, kind
 attribute vec3 aHigh; // height, lowest, highest. Of what stands: height, and where its foot is down and across
-attribute vec3 aMove; // steps, phase, width of a step in u. Of what stands: below 0 when a lamp reaches it, and one px to the right and one down in its texture
+attribute vec3 aMove; // steps, phase, width of a step in u, or one px down when it was built (BUILT). Of what stands: below 0 when a lamp reaches it, and one px to the right and one down in its texture
 attribute float aAlpha;
 uniform vec4 uView; // x, y, width, height in level px
 uniform float uTick;
@@ -237,6 +237,7 @@ float snowBy(vec2 w, float z) {
   vec2 p = w / 16.0 - 0.5, i = floor(p), f = p - i;
   return mix(mix(paintedAt(i, own), paintedAt(i + vec2(1.0, 0.0), own), f.x), mix(paintedAt(i + vec2(0.0, 1.0), own), paintedAt(i + 1.0, own), f.x), f.y);
 }
+bool wetAt(vec2 t) { return texture2D(uHigh, (clamp(t, vec2(0.0), uGrid - 1.0) + 0.5) / uGrid).a * 255.0 > ${WET - 0.5}; }
 /** What makes the edge of snow ragged, from -0.4 to 0.4: broad patches, and small ones in them. */
 float raggedAt(vec2 at) { return 0.36 * soft(at * vec2(0.04, 0.08) + 5.0) + 0.3 * soft(at * vec2(0.13, 0.26) + 60.0) + 0.14 * soft(at * vec2(0.42, 0.84)) - 0.4; }
 /** How far the snow is pressed down at a spot of the world, or below 0 how much more was laid there. */
@@ -295,6 +296,35 @@ vec3 snowed(vec3 o, vec2 at, float z, out bool snow) {
   }
   if (over < 0.12) return mix(o, white, 0.6);
   return base + raggedAt(at + vec2(0.0, 1.0 + min(1.0, over))) <= 0.04 ? LIP : white;
+}
+/** Snow on what was built out of wood or steps, of colour o: a deck, stairs or a rail (BUILT in slabs.ts). They keep their lines, so one sees what it is. */
+vec3 builtSnow(vec3 o, vec2 at, float z, float is, out bool snow) {
+  vec2 w = vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5);
+  float deep = snowBy(w, z) - 2.2 * byThings(at).b, bright = dot(o, vec3(0.3, 0.6, 0.1)) / 255.0;
+  snow = false;
+  if (deep < -0.6) return o;
+  if (is < ${BUILT.stairs - 0.5}) { // a rail carries a line of it, where nothing is above
+    vec2 px = vec2(0.0, vPx.y);
+    float here = deep + 0.5 * raggedAt(vec2(at.x * 3.0, 9.0));
+    if (here <= 0.0 || (texture2D(uSheet2, vUv - px).a > 0.5 && (here < 0.75 || texture2D(uSheet2, vUv - 2.0 * px).a > 0.5))) return o;
+    snow = true;
+    return texture2D(uSheet2, vUv - px).a > 0.5 ? LIP : vec3(250.0, 252.0, 255.0);
+  }
+  if (is < ${BUILT.deck - 0.5}) { // it lies on the treads, which are the light parts
+    if (bright < 0.3 || deep + raggedAt(at) + 0.3 * (bright - 0.4) <= 0.0) return o;
+    snow = true;
+    return bright > 0.5 ? LIP : snowColour(at, 0.4);
+  }
+  // A deck ends in bare wood above the water, with the edge of the snow behind it.
+  vec2 t = floor(w / 16.0), far = 16.0 * (t + 1.0) - w;
+  float edge = min(wetAt(t + vec2(1.0, 0.0)) ? far.x : 9.0, wetAt(t + vec2(0.0, 1.0)) ? far.y : 9.0);
+  if (edge < 1.6) return o;
+  float press = uWalked > 0.5 ? max(0.0, troddenAt(w)) : 0.0, over = deep + raggedAt(at) + 0.5 * (bright - 0.3) - 0.9 * press;
+  if (over <= 0.0) return o;
+  snow = true;
+  if (edge < 2.8) return LIP;
+  // The gaps between the planks show as soft lines, less the deeper it lies.
+  return bright < 0.24 ? mix(vec3(164.0, 185.0, 219.0), vec3(206.0, 220.0, 241.0), smoothstep(0.3, 1.2, over)) : snowColour(at, over);
 }
 /** Snow on something that stands, of colour o. Each has its own share, so a wood turns white tree by tree. */
 vec3 coated(vec3 o, out bool snow) {
@@ -460,6 +490,7 @@ void main() {
     bool snow = false;
     vec3 o = c.rgb * 255.0;
     if (uWorn > 0.5 && !(kind > 5.5 && o.r > 247.0 && o.g > 140.0 && o.r - o.b > 107.0)) o = coated(o, snow);
+    else if (uSnow.w > 0.5 && vIs.x > 1.5 && vIs.x < 2.5) o = builtSnow(o, floor(vAt) + 0.5, vHigh.x, ${BUILT.rail}.0, snow); // the rail in front
     c.rgb = clamp(standing(o, kind, snow) / 255.0, 0.0, 1.0);
   }
   else if (kind > 0.5) {
@@ -509,7 +540,7 @@ void main() {
       }
     }
     if (!frozen && uSnow.w > 0.5 && kind < 1.5 && !cascade && (under <= 0.0 || !(lake || bank))) {
-      o = snowed(o, at, z, covered);
+      if (vPx.x < -0.5) o = builtSnow(o, at, z, vPx.x, covered); else o = snowed(o, at, z, covered);
       if (covered) under = -1.0; else if (open) discard;
     }
     vec2 rain = vec2(0.0);
