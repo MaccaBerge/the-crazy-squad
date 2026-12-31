@@ -32,7 +32,7 @@ One WebGL stage draws the land, plants, light and air for both the editor and th
 - `cliffs.ts`: which piece of a cliff with a broken edge stands where. and how far its rim bends. `slabs.ts` asks it before it lays the plain wall
 - `shores.ts`: our own water: how far each spot is from the shore. It shares the puddles' map, and `glsl.ts` draws it, as pure water (`pure`), clear water (`clear`) or a large puddle (`lake`)
 - `waves.ts`: the ripples on clear water, moved by the graphics card
-- `flow.ts`: which way each tile of river runs, and the stones of its bed. `stage.ts` asks again when a brush changes water
+- `flow.ts`: where water comes in and goes out, which way and how hard each tile of it runs, and the stones of its bed. `stage.ts` asks again when a brush changes water
 - `waters.ts`: what each water is like (how fast it runs, how open, deep and cold it is), from its size, height, banks and place. `flow.ts` asks it, `glsl.ts` draws by it and `levelSound.ts` is as loud as it runs
 - `ripples.ts`: what hits the water and makes waves: waterfalls, fish (only in the game), leaves and shots. The game (`drops.ts`) and the editor both ask it, and `waves.ts` takes it in
 - `river.ts`: which of the four waters is drawn (`waterWay`), and for Codex's: how deep it is at each corner, and the picture for it. The sheet comes from `art/packWater.mjs`, and its alpha tells the shader what is water, a fleck or the stone edge
