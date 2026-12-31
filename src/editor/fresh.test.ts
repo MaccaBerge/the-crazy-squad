@@ -3,8 +3,8 @@ import { newLevel, newPainterly, readLevel, writeLevel, type Level } from '../wo
 import { LevelDoc } from './document';
 import { FRESH, freshAct, missing, Offered, songFor } from './fresh';
 
-/** Twilight, and with a dog from before they looked one way. */
-const old = (): Level => { const l = newPainterly('old', 16); l.things.push({ kind: 'bruiser', x: 2, y: 2 }, { kind: 'k9-cop', x: 5, y: 2, dog: { sees: 4, walk: [[5, 6]] } }); return l; };
+/** Twilight, with a step in its land and a dog from before they looked one way. */
+const old = (): Level => { const l = newPainterly('old', 16); l.things.push({ kind: 'bruiser', x: 2, y: 2 }, { kind: 'k9-cop', x: 5, y: 2, dog: { sees: 4, walk: [[5, 6]] } }); for (const k of [20, 21, 36, 37]) l.grid.tiles[k].h = 1; return l; };
 const text = (l: Level) => JSON.stringify(writeLevel(l)), ids = (l: Level) => missing(l).map((f) => f.id);
 
 test('everything new can be switched on, is saved, and leaves nothing behind when it is switched off', () => {

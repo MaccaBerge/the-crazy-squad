@@ -4,6 +4,7 @@
 import type { Vec } from '../../movement';
 import { TILE } from '../constants';
 import { isHole, tileAt, type IsoGrid } from '../iso';
+import { topsAt } from '../soft';
 import { soilAt } from './soil';
 import { likeOf } from './tilesets';
 
@@ -36,7 +37,7 @@ export function noise(x: number, y: number) {
 /** `blocks`: how high a cracked wall or a false cliff on a tile reaches, as in slabs.ts. `box`: only these tiles. */
 export function basinsOf(g: IsoGrid, blocks: ReadonlyMap<number, number> = new Map(), { x0, y0, x1, y1 } = { x0: 0, y0: 0, x1: g.w, y1: g.h }): Basins {
   const w = (x1 - x0) * PER_TILE, h = (y1 - y0) * PER_TILE, low = new Uint8Array(w * h);
-  const high = (x: number, y: number) => { const t = tileAt(g, x, y); return !t || t.water || t.ramp || t.ground === 'bridge' || isHole(t) ? -1 : Math.max(t.h, blocks.get(y * g.w + x) ?? 0); };
+  const high = (x: number, y: number) => { const t = tileAt(g, x, y); return !t || t.water || t.ramp || t.ground === 'bridge' || isHole(t) || topsAt(g, x, y) ? -1 : Math.max(t.h, blocks.get(y * g.w + x) ?? 0); };
   for (let ty = y0; ty < y1; ty++) for (let tx = x0; tx < x1; tx++) {
     const own = high(tx, ty);
     if (own < 0) continue;

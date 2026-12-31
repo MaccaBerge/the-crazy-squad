@@ -20,7 +20,7 @@ import { flora, isFlora, PASS, variation, type Flora, type FloraId } from '../wo
 import { casts, put } from '../world/painterly/parts';
 import { leanOf, loopStep, poseCut, POSE_PAD } from '../world/painterly/poses';
 import { airAt, phaseOf, type Air } from '../world/painterly/sky';
-import { FLAT, landOf, SLOPING, spanOf, type Slab } from '../world/painterly/slabs';
+import { FLAT, landOf, type Corners, SLOPING, spanOf, type Slab } from '../world/painterly/slabs';
 import { squaresIn } from '../world/painterly/land';
 import { cliffOf, wallAt } from '../world/painterly/tilesets';
 import { rectAt, type Rect } from '../world/near';
@@ -47,12 +47,13 @@ const GROUND = -4e6;
 const shaped = new WeakMap<Picture, Map<string, HTMLCanvasElement>>();
 const LIT = new Map([[SLOPING.W, 0.12], [SLOPING.S, 0.26], [SLOPING.E, 0.34]]);
 /** A slab that isn't the whole of its picture: bent with a slope, cut beside one, or ground of a tileset that ends on this tile. The shader does the same. */
-function shapedBy({ sx, sy, w, h, x, y, bend, cut, mask, ledge }: Slab, img: Picture): HTMLCanvasElement {
+function shapedBy({ sx, sy, w, h, x, y, bend, cut, mask, ledge, tops, lit }: Slab, img: Picture): HTMLCanvasElement {
   let made = shaped.get(img);
   if (!made) shaped.set(img, (made = new Map()));
-  const key = [sx, sy, w, bend, cut, mask, bend && ledge].join(), fray = mask && mask < 15 ? `${key},${x & 127},${y & 63}` : key, had = made.get(fray);
+  const key = [sx, sy, w, bend, cut, mask, bend && ledge, tops, lit].join(), fray = mask && mask < 15 ? `${key},${x & 127},${y & 63}` : key, had = made.get(fray);
   if (had) return had;
   if (made.size > 4000) made.clear();
+  if (tops) { const c = softly(img, sx, sy, w, h, x, y, mask, tops, lit!); made.set(fray, c); return c; }
   const lift = bend ? Math.floor(Math.min(bend[0], bend[1])) : 0, c = document.createElement('canvas'), ctx = c.getContext('2d')!;
   (c.width = w), (c.height = bend ? Math.ceil(h + Math.max(bend[2], bend[3])) - lift : h), (ctx.imageSmoothingEnabled = false);
   for (let i = 0; i < w; i++) {
@@ -75,9 +76,33 @@ function shapedBy({ sx, sy, w, h, x, y, bend, cut, mask, ledge }: Slab, img: Pic
   made.set(fray, c);
   return c;
 }
+/** A tile of soft land. Each column of its picture reaches from its far edge to its near one, and it is lit as the shader does it. */
+function softly(img: Picture, sx: number, sy: number, w: number, h: number, x: number, y: number, mask: number | undefined, [a, b, c, d]: Corners, lit: Corners): HTMLCanvasElement {
+  const half = w / 2, top = Math.floor(Math.min(-a, h / 2 - b, h / 2 - d, h - c)), out = document.createElement('canvas'), ctx = out.getContext('2d')!;
+  (out.width = w), (out.height = Math.max(1, Math.ceil(Math.max(-a, h / 2 - b, h / 2 - d, h - c)) - top)), (ctx.imageSmoothingEnabled = false);
+  for (let i = 0; i < w; i++) {
+    const east = i >= half, f = (east ? w - i - 0.5 : i + 0.5) / half, side = h / 2 - (east ? b : d), from = side + (-a - side) * f, to = side + (h - c - side) * f; // f: from the side corner to the middle
+    const u = (h / 2) * (1 - f), rows = h * f, p = Math.round(from) - top, q = Math.round(to) - top;
+    if (q > p) ctx.drawImage(img, sx + i, sy + u + (rows > 2 ? 0.5 : 0), 1, rows > 2 ? rows - 1 : rows, i, p, 1, q - p);
+  }
+  const px = ctx.getImageData(0, 0, w, out.height), on = (k: number) => (mask! >> k) & 1;
+  for (let i = 0; i < w; i++) {
+    const east = i >= half, f = (east ? w - i - 0.5 : i + 0.5) / half, side = h / 2 - (east ? b : d), from = side + (-a - side) * f, to = side + (h - c - side) * f, beside = lit[east ? 1 : 3];
+    for (let j = 0; j < out.height; j++) {
+      const k = (j * w + i) * 4, v = Math.max(0, Math.min(1, (j + top + 0.5 - from) / (to - from || 1))), near = v * f, far = (1 - v) * f; // how much of the south, the north and the side corner there is in it
+      if (!px.data[k + 3]) continue;
+      const s = near + (east ? 1 - f : 0), t = near + (east ? 0 : 1 - f); // the spot on the tile, east and south
+      if (mask && mask < 15 && (on(0) * (1 - s) + on(1) * s) * (1 - t) + (on(3) * (1 - s) + on(2) * s) * t + 0.5 * (variation((x + i) >> 2, (y + j + top) >> 1) / 8 - 0.44) <= 0.5) px.data[k + 3] = 0;
+      const light = near * lit[2] + far * lit[0] + (1 - f) * beside;
+      for (let n = 0; n < 3; n++) px.data[k + n] *= light;
+    }
+  }
+  ctx.putImageData(px, 0, 0);
+  return out;
+}
 const slabItem = (s: Slab, art: Art): Item => {
   const img = art.painterly[s.sheet];
-  if (s.bend || s.cut || s.mask) { const c = shapedBy(s, img); return { cut: { img: c, x: 0, y: 0, w: c.width, h: c.height }, x: s.x, y: Math.floor(spanOf(s)[0]), ox: 0, oy: 0, scale: 1, depth: s.depth === FLAT ? GROUND : s.depth, land: true }; }
+  if (s.bend || s.cut || s.mask || s.tops) { const c = shapedBy(s, img); return { cut: { img: c, x: 0, y: 0, w: c.width, h: c.height }, x: s.x, y: Math.floor(spanOf(s)[0]), ox: 0, oy: 0, scale: 1, depth: s.depth === FLAT ? GROUND : s.depth, land: true }; }
   const cut = (tick: number): Cut => ({ img, x: s.sx + (s.steps ? ((tick + s.phase!) % s.steps) * PASS.size : 0), y: s.sy, w: s.w, h: s.h });
   return { cut: cut(0), x: s.x + (s.flip ? s.w : 0), y: s.y, ox: 0, oy: 0, scale: 1, depth: s.depth === FLAT ? GROUND : s.depth, flip: s.flip, land: true, ...(s.steps ? { frame: cut } : {}) };
 };

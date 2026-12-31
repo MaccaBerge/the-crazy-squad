@@ -103,7 +103,7 @@ function* growSteps(l: Level, look: TrailLook, line: ReadonlySet<number>, gaps: 
 
   // A hidden way goes on through a bank or a stream, as a cut or a ford: from its first tile on, one step up at most.
   let now = -1;
-  const dig = (k: number, to: number) => { const t = tiles[k]; if (!t.ramp && !t.keep && t.ground !== 'bridge' && !isHole(t) && (t.water ? t.h === to : t.h === to + 1)) tiles[k] = makeTile(to, '.')!; };
+  const dig = (k: number, to: number) => { const t = tiles[k]; if (!t.ramp && !t.keep && t.ground !== 'bridge' && !isHole(t) && (t.water ? t.h === to : t.h === to + 1)) tiles[k] = makeTile(to, t.soft ? 'o' : '.')!; };
   for (const k of gaps) { if (now < 0) now = tiles[k].h; dig(k, now); }
 
   // ---------- how far everything is from the trail ----------

@@ -113,6 +113,15 @@ export class LevelDoc {
   /** One change as one step. */
   edit(change: (l: Level, whole: Level) => void, slid?: Cell) { this.begin(); if (slid) this.before!.slid = slid; change(this.level, this.whole); this.touch(); this.commit(); }
 
+  /** Takes the last step back and opens it once more, to make it in another way. */
+  again(): boolean {
+    const step = this.next(this.past), loose = step && this.news(this.since(this.known));
+    if (!step) return false;
+    if (loose) return step.changes.push(loose), this.past.push(step), false;
+    this.back(step.changes), (this.before = { at: step.at, slid: step.slid }), this.version++, (this.known = this.version);
+    return true;
+  }
+
   /** Both say how many tiles the land went, if it did. */
   undo(): Cell | undefined {
     const step = this.next(this.past), loose = step && this.news();

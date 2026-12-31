@@ -15,6 +15,29 @@ Marcus wants a system that is flexible and scalable, works with every tileset th
 
 Land goes up to 14 steps (`MAX_HEIGHT` in `src/world/iso.ts`). The older looks stay at 7. A level with land over 7 is format 27, where `heights` goes on with `8`, `9` and `a` to `e`.
 
+## Soft land
+
+Marcus, 31 December 2026: mountains should look natural, not like boxes. A tile can be `soft`. Its corners then lie at heights of their own, so land rises and falls as a hillside.
+
+- **Only the word `soft` is kept.** A corner is the middle of the soft tiles round it that are at most one step apart (`src/world/soft.ts`). Every tile still has one whole height, so pulling, levelling, copying, undo and checks work as before.
+- **Two steps or more are still a rock face,** and it runs out into the hillside at its ends. Level land, water, stairs, slopes and holes keep their height, and soft land meets them.
+- **The squad and the dogs walk up it** wherever two tiles share an edge. Rock faces stop them.
+- **It has any ground on it,** and gets its light from how it leans. A slope that climbs steeply towards the viewer is not seen, as in nature.
+- **Older levels don't change.** "Rounder hills" in Bring this level up to date makes soft what lies a single step off, but not beside stairs or under buildings. Random landscapes get it from the start.
+- **Chosen for speed** over a finer grid or a height for every corner in the file: each tile is still one picture, bent, and a corner is only worked out when land near it changes. A square of 32 × 32 tiles takes 2.9 ms where all of it is soft, and 2.4 ms as cliffs, also at 512 × 512.
+
+## A mountain in one stroke
+
+Land, Height, Mountain (`src/editor/mountain.ts`). Draw along the top, or click for a single peak. It rises while the hand draws.
+
+- **Then the settings still change it,** until something else is done: Height, Width, Rock faces, trees and stones, and Another shape. They open the last step once more (`again` in `document.ts`), so all of it is one step to undo.
+- **Its form:** spurs and gullies run down from the line, and in some places it climbs in tilted ledges with a rock face between them. Never at the back, where a face is only an edge. Bare rock lies where it is steep and near the top.
+- **What was placed stays.** The land keeps its height at water, bridges, stairs, protected ground and anything that covers more than a tile, and rises beside it.
+- **It is land like any other** when it is made: paint it, pull it, let a path climb it.
+- **Only the land round the newest piece of the line** is worked out in a stroke, so the size of the level doesn't matter.
+
+Pull and Level out have two kinds of edges: Hillside, which is used unless another is chosen, and Cliff, as before.
+
 ## The four kinds
 
 Each is `public/assets/iso/tilesets/<id>/<id>.png` with `<id>.json` beside it. Put them there, and they are in the editor and the game. Nothing else has to be listed. `readTileset` in `src/world/painterly/tilesets.ts` says what is wrong with a description, and `art/painterlyTilesets.test.mjs` checks the pictures: the size, Squad 64 only, and no half clear px.
@@ -84,6 +107,8 @@ Land, Height, Climb (`src/editor/climb.ts`), after Marcus' concept picture: a tr
 
 | File | Job |
 |---|---|
+| `src/world/soft.ts` | how high the corners of soft land lie |
+| `src/editor/mountain.ts` | mountains, and the hillside round pulled land |
 | `src/world/iso.ts` | what a slope is, how high it is at a spot, and where one can walk |
 | `src/world/painterly/tilesets.ts` | the descriptions, where each lies in the sheet, and which piece goes where |
 | `src/world/painterly/tilesetArt.ts` | paints them all into one sheet when the editor or game starts |
@@ -100,6 +125,8 @@ Chosen for speed:
 
 ## In the level file
 
+Format 29 has soft land: `o` in `ground`.
+
 Format 26, only when a level uses any of this, so other levels are the same file as before. `sets` names the tilesets once. `walls`, `steps` and `soil` have a letter for each, by the place of its name: `A` is the first. In `ground`, `n` and `w` are steep slopes that climb that way. `A` `B` `C` `D` are the lower half of a gentle slope that climbs north, east, south and west, and `a` `b` `c` `d` the upper half.
 
 A tileset that is missing stays in the file, and its place looks like the first of its kind.
@@ -109,5 +136,7 @@ A tileset that is missing stays in the file, and its place looks like the first 
 - **Pieces of a cliff by hand.** One can't choose or lock the version that stands in a place.
 - **Higher than 14 steps.** The shader keeps the height of a spot in one byte, 16 for each step. More would need another kind of texture for it.
 - **The older looks.** They have no slopes and no tilesets. A level with slopes that is turned back to one of them shows stairs there.
-- **Corners of slopes.** A hill has cliffs at its corners.
+- **Corners of slopes from Build.** They have cliffs at their corners. Soft land has none.
+- **A mountain that can be opened again** once something else was done, or stays as an object.
+- **Broken cliffs on soft land.** They need a level rim, so the plain rock stands there.
 - **An inbox like the art library's.** A tileset is put in the folder by hand, until there are enough of them to be worth it.

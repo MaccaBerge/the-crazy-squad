@@ -6,6 +6,7 @@ import { RUNS } from './flow';
 import { MAX_HEIGHT, STEP } from '../iso';
 import { CELLS } from './lampMap';
 import { LOOK, MARK, SHADE } from './ledges';
+import { LIT } from './slabs';
 import { DEEPEST, DRY } from './shores';
 
 export const ZONES = 24, RINGS = 12;
@@ -310,7 +311,9 @@ void main() {
       kind -= 1.0, bank = true;
     }
     if (mask < 14.5) {
-      vec2 f = fract(vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5) / 16.0);
+      // How far over the tile it is. The middle of a px at its edge may lie on the next one, so the phase also tells which of every two tiles this is.
+      vec2 odd = vec2(mod(floor((vPx.x - mask - 1.0) * 8.0 + 0.5), 2.0), step(1.5, (vPx.x - mask - 1.0) * 8.0));
+      vec2 f = clamp(mod(vec2(at.y + z + at.x * 0.5, at.y + z - at.x * 0.5) / 16.0 - odd + 0.5, 2.0) - 0.5, 0.0, 1.0);
       vec4 on = mod(floor(mask / vec4(1.0, 2.0, 4.0, 8.0)), 2.0);
       if (mix(mix(on.x, on.y, f.x), mix(on.w, on.z, f.x), f.y) + 0.42 * (soft(at * vec2(0.25, 0.5)) - 0.5) + 0.2 * (soft(at + 0.5) - 0.5) <= 0.5) discard;
     }
@@ -434,7 +437,7 @@ void main() {
     vec3 lit = opened(o) * gain + uLift + light * uTint * 0.74 + moon * uAir.y * (uTint * 0.42 + o * 0.35);
     lit = vec3(lit.rg * dim, lit.b * (0.22 + 0.78 * dim)) * (1.0 - 0.16 * uAir.w * (kind < 1.5 ? 1.0 : 0.0));
     float ledge = floor(fract(kind) / ${MARK.toFixed(2)} + 0.5);
-    if (ledge > 0.5) lit = vHigh.y == vHigh.z ? atLedge(lit, at, z, ledge - 1.0) : lit * mix(1.0, ledge < 1.5 ? 1.12 : ledge < 2.5 ? 0.88 : ledge < 3.5 ? 0.74 : 0.66, min(1.0, (vHigh.z - vHigh.y) / 16.0)); // a slope is as bright as it is turned to the sky on the left: SLOPING in slabs.ts
+    if (ledge > 0.5) lit = vHigh.y == vHigh.z ? atLedge(lit, at, z, ledge - 1.0) : ledge > 4.5 ? lit * fract(kind) / ${LIT} : lit * mix(1.0, ledge < 1.5 ? 1.12 : ledge < 2.5 ? 0.88 : ledge < 3.5 ? 0.74 : 0.66, min(1.0, (vHigh.z - vHigh.y) / 16.0)); // a slope is as bright as it is turned to the sky on the left: SLOPING in slabs.ts
     vec4 glint = vec4(0.0); // lamps, as water shows them: a long smear below their foot
     vec2 lamps = lampsBy(vec2(at.x, at.y + z));
     for (int i = 0; i < ${CELLS.most}; i++) {

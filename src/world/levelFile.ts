@@ -105,12 +105,12 @@ export interface Level {
 }
 
 export interface LevelFile {
-  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
+  format: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29; // the lowest that has everything the level uses, so an older editor refuses it instead of losing it
   name: string;
   look: Look;
   scatter: boolean;
   heights: string[]; // a character of HEIGHTS per tile
-  ground: string[]; // . grass, ~ water, = bridge, N or W stairs climbing that way, the letters of SLOPED a slope, a space where there is no ground
+  ground: string[]; // . grass, ~ water, = bridge, N or W stairs climbing that way, the letters of SLOPED a slope, o soft land, a space where there is no ground
   path: string[]; // # where dirt lies on a tile's north corner
   floor?: string[]; // another kind of ground on a tile's north corner: d deep, e earth, r rock, w wet (twilight.ts)
   pieces?: Record<string, Piece>; // "x,y" → a look picked by hand
@@ -137,9 +137,10 @@ export type ThingFile = Omit<Thing, 'inside' | 'place'> & { inside?: RoomFile };
 const SLOPED: Record<string, Required<Pick<IsoTile, 'ramp' | 'slope'>>> = Object.fromEntries((['N', 'E', 'S', 'W'] as const).flatMap((ramp, i) => [
   ...(ramp === 'N' || ramp === 'W' ? [[ramp.toLowerCase(), { ramp, slope: 'steep' }]] : []), ['ABCD'[i], { ramp, slope: 'low' }], ['abcd'[i], { ramp, slope: 'high' }]]));
 const SLOPES = new Map(Object.entries(SLOPED).map(([c, t]) => [shapeOf(t as IsoTile), c]));
-const letter = (t: IsoTile) => (isHole(t) ? ' ' : t.slope ? SLOPES.get(shapeOf(t))! : t.ramp ? t.ramp : t.water ? '~' : t.ground === 'bridge' ? '=' : '.');
+const letter = (t: IsoTile) => (isHole(t) ? ' ' : t.soft ? 'o' : t.slope ? SLOPES.get(shapeOf(t))! : t.ramp ? t.ramp : t.water ? '~' : t.ground === 'bridge' ? '=' : '.');
 export function makeTile(h: number, c: string): IsoTile | undefined {
   if (c === '.') return { h, ground: 'grass' };
+  if (c === 'o') return { h, ground: 'grass', soft: true };
   if (c === '~') return { h, ground: 'water', water: true };
   if (c === ' ') return { h: 0, ground: HOLE };
   if (c === '=') return { h, ground: 'bridge' };
@@ -210,7 +211,7 @@ export function* writeSteps(l: Level): Slices<LevelFile> {
   yield;
   const heights = yield* rows((t) => HEIGHTS[t.h]), ground = yield* rows(letter), path = yield* rows((t) => (t.path ? '#' : '.')), own = l.look === 'painterly' ? yield* painterlyRows(l, rows, sets) : {};
   const file: LevelFile = {
-    format: things.some(watches) ? 28 : tiles.some((t) => t.h > OLD_HEIGHT) ? 27 : sets.length || tiles.some((t) => t.slope) ? 26 : limits?.some((a) => a.stay) ? 25 : things.some(anySize) ? 24 : trails ? 23 : limits ? 22 : tiles.some(isHole) ? 21 : big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
+    format: tiles.some((t) => t.soft) ? 29 : things.some(watches) ? 28 : tiles.some((t) => t.h > OLD_HEIGHT) ? 27 : sets.length || tiles.some((t) => t.slope) ? 26 : limits?.some((a) => a.stay) ? 25 : things.some(anySize) ? 24 : trails ? 23 : limits ? 22 : tiles.some(isHole) ? 21 : big ? 20 : Math.max(w, h) > OLD_SIZE ? 19 : weather?.leaves ? 18 : l.things.some(leans) ? 17 : things.some((t) => t.says) ? 16 : things.some((t) => isLib(t.kind)) ? 15 : weather?.puddles ? 14 : l.things.some(freely) ? 13 : l.look === 'painterly' ? 12 : eleventh ? 11 : tenth ? 10 : ninth ? 9 : eighth ? 8 : seventh ? 7 : sixth ? 6 : fifth ? 5 : tall ? 4 : third ? 3 : second ? 2 : 1, name: l.name, look: l.look, scatter: l.scatter,
     heights, ground, path,
     ...(floor ? { floor } : {}),
     ...(Object.keys(pieces).length ? { pieces } : {}),
@@ -254,7 +255,7 @@ function readInside(f: RoomFile): Level {
 /** Reads a level file, and says what is wrong if it isn't one. `least`, `most`: tiles a side; a copied area may be smaller. */
 export function readLevel(data: unknown, least = MIN_SIZE, most = MAX_SIZE): Level {
   let f = data as LevelFile;
-  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
+  if (!f || typeof f !== 'object' || ![1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29].includes(f.format)) throw new Error('This is not a Crazy Squad level, or it comes from a newer editor.');
   if (f.look !== undefined && !LOOKS.includes(f.look)) throw new Error('This level has a look that this editor doesn\'t know. It comes from a newer one.');
   if (f.format >= 20) f = spread(f);
   const h = f.heights?.length, w = f.heights?.[0]?.length;

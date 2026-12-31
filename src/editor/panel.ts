@@ -18,6 +18,7 @@ import type { Art, Cut } from './art';
 import { canErase, handPiece, isClimb, ONLY_ONE, type Climb, type Ground, type Placeable } from './edit';
 import { brushOf, brushRow } from './brushPanel';
 import { climbPanel, type ClimbLook } from './climb';
+import { mountainPanel, type MountainLook } from './mountain';
 import type { Brush } from './brushSize';
 import type { SettingsTab } from './find';
 import type { FreshId } from './fresh';
@@ -66,7 +67,10 @@ export interface Options {
   eraser: Eraser; // how wide the eraser is, and what it takes
   rubbed?: () => What; // what there is for it to take
   limits?: () => LimitsShown; // the no-go areas
-  pull: boolean | 'wall' | 'climb'; // Land: pull heights, level them out, choose what the cliffs look like, or draw a path that climbs
+  pull: boolean | 'wall' | 'climb' | 'hill'; // Land: pull heights, level them out, choose what the cliffs look like, or draw a path that climbs, or a mountain
+  hill: MountainLook; // what that one is like
+  follows?: () => boolean; // the mountain that was made last still goes by those settings
+  soft: boolean; // land that is pulled or levelled runs out as a hillside. Otherwise it ends in a cliff
   climb: ClimbLook; // what that one is like
   cliff?: string; // which tileset that is. Unset: the first cliff there was
   shape: Shape; // how much it bends, for a cliff with a broken edge
@@ -187,7 +191,7 @@ export class Panel {
   }
 
   private height(o: Options, l: Level) {
-    return `<section>${seg('pull', o.pull, [[true, 'Pull'], [false, 'Level out'], ...((l.look === 'painterly' ? [['climb', 'Climb'], ...(cliffs().length ? [['wall', 'Cliffs']] : [])] : []) as [unknown, string][])])}${o.pull === 'wall' ? this.styles('cliff', cliffs(), 'Rock', o.cliff) + (tileset(o.cliff, 'cliff') ? `<h3>How it bends</h3>${seg('shape', o.shape, [['structured', 'Structured'], ['natural', 'Natural'], ['wild', 'Wild']])}` : '') : ''}<p>${o.pull === 'wall' ? `Paint the land that is to have these cliffs. They show where it is higher than what is in front of it.${tileset(o.cliff, 'cliff') ? ' Bends are only in the picture: the squad walks where it did.' : ''}` : o.pull === 'climb' ? 'Drag from low land to high land, with bends if you like. The land rises along the way, so the squad can walk up without stairs.' : o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${o.pull === 'climb' ? climbPanel(o.climb) : this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
+    return `<section>${seg('pull', o.pull, [...(l.look === 'painterly' ? [['hill', 'Mountain'] as [unknown, string]] : []), [true, 'Pull'], [false, 'Level out'], ...((l.look === 'painterly' ? [['climb', 'Climb'], ...(cliffs().length ? [['wall', 'Cliffs']] : [])] : []) as [unknown, string][])])}${o.pull === 'wall' ? this.styles('cliff', cliffs(), 'Rock', o.cliff) + (tileset(o.cliff, 'cliff') ? `<h3>How it bends</h3>${seg('shape', o.shape, [['structured', 'Structured'], ['natural', 'Natural'], ['wild', 'Wild']])}` : '') : ''}${typeof o.pull === 'boolean' && l.look === 'painterly' ? seg('soft', o.soft, [[true, 'Hillside'], [false, 'Cliff']], 'What its edges are like') : ''}<p>${o.pull === 'hill' ? 'Draw along the top of the mountain, or click for a single peak. It rises as you draw.' : o.pull === 'wall' ? `Paint the land that is to have these cliffs. They show where it is higher than what is in front of it.${tileset(o.cliff, 'cliff') ? ' Bends are only in the picture: the squad walks where it did.' : ''}` : o.pull === 'climb' ? 'Drag from low land to high land, with bends if you like. The land rises along the way, so the squad can walk up without stairs.' : o.pull ? 'Grab the land and drag it up or down, one step at a time.' : 'Everything you drag over gets the height you started on.'}</p></section>${o.pull === 'hill' ? mountainPanel(o.hill, !!o.follows?.()) : o.pull === 'climb' ? climbPanel(o.climb) : this.brush(o, l)}${l.look === 'painterly' ? '' : fold('land', 'More settings', this.edges(o))}`;
   }
 
   private nature(o: Options, l: Level) {

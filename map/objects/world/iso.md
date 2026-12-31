@@ -25,6 +25,7 @@ so collision and AI stay square-grid maths and height is data.
 - `sortKey`: draw order for everything standing
 - `passable`, `surfaceZ`, `fitsFeet`, `moveFeet`, `glideFeet`, `alignCrossing`: walking on heights; the squad walks with `glideFeet` (along the edge of what is in the way), dogs and pushes with `moveFeet`; stairs side by side are one wide flight
 - `slopes`, `climbed`, `leads`: slopes of the ground, steep (a step a tile) or gentle (two tiles a step), which way they climb, and whether they reach land at both ends. A `ramp` without a `slope` is stairs
+- `soft` on a tile: its corners go by the land round it ([soft.ts](../../../src/world/soft.ts)). `passable`, `surfaceZ` and `stairPace` ask it
 - `stairPace`: slows a step on stairs so it is as long on screen as on the ground. Squad and dogs walk by it; lunges, dashes and knockback don't, so their reach in the world holds
 
 ## Connected to

@@ -133,6 +133,7 @@ The game and the editor share the data and the rules for how a tile looks. Neith
 | `src/editor/landscape.ts` | a landscape that makes itself: its ground, trails, open places and plants, round what stays |
 | `src/editor/terrain.ts`, `links.ts` | its hills, rivers and lakes, and the stairs and bridges that join every place |
 | `src/editor/trail.ts`, `trailTool.ts` | a trail with forest too thick to get through on both sides, and the Trail tab |
+| `src/editor/mountain.ts` | mountains drawn along their top, and hillsides round pulled land: Land, Height ([tilesets.md](tilesets.md#soft-land)) |
 | `src/editor/climb.ts` | a winding path that climbs a hillside: Land, Height, Climb ([tilesets.md](tilesets.md)) |
 | `src/editor/landTool.ts`, `landPanel.ts` | the Random tab: its state, its options and the pictures of the ideas |
 | `src/editor/eraser.ts`, `eraserPanel.ts` | what the eraser takes, and its options |

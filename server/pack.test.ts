@@ -24,7 +24,7 @@ test('a random level comes back letter for letter, and takes a small part of the
 
 test('a gigantic level too, though its text is short already', () => {
   const text = textOf(land(144));
-  expect(JSON.parse(text).format).toBe(20);
+  expect(JSON.parse(text).format).toBe(29);
   expect(through(text)).toBeLessThan(text.length / 12);
 });
 

@@ -6,6 +6,7 @@ import { eachTile, feetGap, type Body } from './blocks';
 import { TILE } from './constants';
 import type { Limits } from './limits';
 import type { SnowDepth } from './snow';
+import { between, groundAt, topsAt, type Tops } from './soft';
 import type { Piece } from './tileLook';
 import type { Floor } from './twilight';
 
@@ -74,6 +75,7 @@ export interface IsoTile {
   piece?: Piece; // a look picked by hand in the level editor; unset: worked out from the neighbours
   water?: boolean; // can't be walked into
   snow?: SnowDepth; // how deep snow lies on it (snow.ts)
+  soft?: boolean; // Painterly Twilight: its corners go by the land round it, so it lies as a hillside does (soft.ts)
   keep?: boolean; // Painterly Twilight: the nature brush plants nothing here
 }
 
@@ -107,9 +109,10 @@ export const slopes = (t: IsoTile | undefined): t is IsoTile & { ramp: Rise; slo
 const SHAPES = ['steep', 'low', 'high'];
 /** The highest land there can be, in steps. The shader keeps the height of a spot in one byte (heights in painterly/land.ts), and a step is 16 of it. */
 export const MAX_HEIGHT = 14;
-/** A number for how a tile climbs, up to 16: 0 for level ground. */
-export const shapeOf = (t: IsoTile) => (t.ramp ? 1 + 'NWSE'.indexOf(t.ramp) + 4 * (t.slope ? SHAPES.indexOf(t.slope) + 1 : 0) : 0);
-export const shapeFrom = (n: number): Pick<IsoTile, 'ramp' | 'slope'> => (n ? { ramp: 'NWSE'[(n - 1) & 3] as Rise, ...(n > 4 ? { slope: SHAPES[((n - 1) >> 2) - 1] as Slope } : {}) } : {});
+const SOFT = 17;
+/** A number for how a tile climbs, up to 17: 0 for level ground, 17 for soft. */
+export const shapeOf = (t: IsoTile) => (t.soft ? SOFT : t.ramp ? 1 + 'NWSE'.indexOf(t.ramp) + 4 * (t.slope ? SHAPES.indexOf(t.slope) + 1 : 0) : 0);
+export const shapeFrom = (n: number): Pick<IsoTile, 'ramp' | 'slope' | 'soft'> => (n === SOFT ? { soft: true } : n ? { ramp: 'NWSE'[(n - 1) & 3] as Rise, ...(n > 4 ? { slope: SHAPES[((n - 1) >> 2) - 1] as Slope } : {}) } : {});
 /** The way back down. */
 export const opposite = (r: Rise): Rise => OPPOSITE[r];
 /** One tile that way. */
@@ -123,10 +126,19 @@ export function climbed(t: IsoTile, fx: number, fy: number): number {
 
 /** Whether stairs or a slope end at land that is as high as they are there, or at more of the same. `way`: 1 at the top, -1 at the foot. */
 export function leads(g: IsoGrid, x: number, y: number, way: 1 | -1): boolean {
-  const t = tileAt(g, x, y)!, side = way > 0 ? t.ramp! : OPPOSITE[t.ramp!], n = tileAt(g, x + SIDES[side].x, y + SIDES[side].y), h = n && edgeHeight(n.gate ? { ...n, gate: false } : n, OPPOSITE[side]);
+  const t = tileAt(g, x, y)!, side = way > 0 ? t.ramp! : OPPOSITE[t.ramp!], n = tileAt(g, x + SIDES[side].x, y + SIDES[side].y);
+  if (n?.soft && !n.water && !n.gate) { const e = edgeOf(g, x + SIDES[side].x, y + SIDES[side].y, OPPOSITE[side]), own = edgeHeight(t, side); return !!e && e[0] === own && e[1] === own; }
+  const h = n && edgeHeight(n.gate ? { ...n, gate: false } : n, OPPOSITE[side]);
   return h !== undefined && h === edgeHeight(t, side);
 }
 
+/** How high both ends of a tile's edge lie, or undefined where it can't be crossed. From the end that is nearest to the north corner of the level. */
+function edgeOf(g: IsoGrid, x: number, y: number, side: Rise): [number, number] | undefined {
+  const t = tileAt(g, x, y)!, tops = t.soft && !t.water && !t.gate && !isHole(t) ? topsAt(g, x, y) : undefined;
+  if (tops) return side === 'N' ? [tops[0], tops[1]] : side === 'S' ? [tops[3], tops[2]] : side === 'W' ? [tops[0], tops[3]] : [tops[1], tops[2]];
+  const h = edgeHeight(t, side);
+  return h === undefined ? undefined : [h, h];
+}
 /** Can a character walk from one tile straight into the next one? Only where the shared edge is at the same height: stairs side by side are one wide flight. */
 export function passable(g: IsoGrid, ax: number, ay: number, bx: number, by: number): boolean {
   const a = tileAt(g, ax, ay), b = tileAt(g, bx, by);
@@ -134,6 +146,7 @@ export function passable(g: IsoGrid, ax: number, ay: number, bx: number, by: num
   const dx = bx - ax, dy = by - ay, side: Rise | undefined = dx === 1 && !dy ? 'E' : dx === -1 && !dy ? 'W' : dy === 1 && !dx ? 'S' : dy === -1 && !dx ? 'N' : undefined;
   if (!side) return false;
   if (a.ramp && a.ramp === b.ramp && a.h === b.h && a.slope === b.slope && side !== a.ramp && side !== OPPOSITE[a.ramp]) return !a.gate && !b.gate && !a.water && !b.water; // wide stairs: no wall down the middle
+  if (a.soft || b.soft) { const m = edgeOf(g, ax, ay, side), n = edgeOf(g, bx, by, OPPOSITE[side]); return !!m && !!n && Math.abs(m[0] - n[0]) < 0.01 && Math.abs(m[1] - n[1]) < 0.01; }
   const ha = edgeHeight(a, side), hb = edgeHeight(b, OPPOSITE[side]);
   return ha !== undefined && ha === hb;
 }
@@ -142,6 +155,7 @@ export function passable(g: IsoGrid, ax: number, ay: number, bx: number, by: num
 export function surfaceZ(g: IsoGrid, x: number, y: number): number {
   const t = tileAt(g, Math.floor(x / TILE), Math.floor(y / TILE));
   if (!t) return 0;
+  if (t.soft) return groundAt(g, Math.floor(x / TILE), Math.floor(y / TILE), (x % TILE) / TILE, (y % TILE) / TILE) * STEP;
   if (!t.ramp) return t.h * STEP;
   return (t.h + climbed(t, (x % TILE) / TILE, (y % TILE) / TILE)) * STEP;
 }
@@ -161,9 +175,10 @@ export function reachable(g: IsoGrid, cx: number, cy: number, tx: number, ty: nu
  * the ground. `want`: the step as steered; `got`: what the terrain leaves of it, as the sides of the stairs take some.
  */
 export function stairPace(g: IsoGrid, p: Vec, want: Vec, got: Vec): number {
-  const { ramp, slope } = tileAt(g, Math.floor(p.x / TILE), Math.floor(p.y / TILE)) ?? {};
-  if (!ramp) return 1;
-  const climb = (got.x * SIDES[ramp].x + got.y * SIDES[ramp].y) * (STEP / TILE) * (slope && slope !== 'steep' ? 0.5 : 1);
+  const tx = Math.floor(p.x / TILE), ty = Math.floor(p.y / TILE), { ramp, slope, soft } = tileAt(g, tx, ty) ?? {}, tops = soft && topsAt(g, tx, ty);
+  if (!ramp && !tops) return 1;
+  const on = (q: Vec) => between(tops as Tops, q.x / TILE - tx, q.y / TILE - ty);
+  const climb = tops ? (on({ x: p.x + got.x, y: p.y + got.y }) - on(p)) * STEP : (got.x * SIDES[ramp!].x + got.y * SIDES[ramp!].y) * (STEP / TILE) * (slope && slope !== 'steep' ? 0.5 : 1);
   const flat = project(want.x, want.y), stairs = project(got.x, got.y, climb);
   const len = Math.hypot(stairs.x, stairs.y);
   return len > 0 ? Math.min(1, Math.hypot(flat.x, flat.y) / len) : 1;

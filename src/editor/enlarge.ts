@@ -49,7 +49,7 @@ export function enlarge(l: Level, side: Side, rows: number, room = roomFor(l, si
     const t = at(i);
     if (river[i] && !leaves(i)) return { h: t.h, ground: 'water', water: true };
     const path = !!t.path && way[i];
-    return { h: Math.round(edgeHeight(t, side) ?? t.h), ground: 'grass', ...(t.wall ? { wall: t.wall } : {}), ...(path ? { path } : {}), ...(t.floor && (path || t.floor !== 'earth') ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}) };
+    return { h: Math.round(edgeHeight(t, side) ?? t.h), ground: 'grass', ...(t.soft ? { soft: true } : {}), ...(t.wall ? { wall: t.wall } : {}), ...(path ? { path } : {}), ...(t.floor && (path || t.floor !== 'earth') ? { floor: t.floor } : {}), ...(t.snow ? { snow: t.snow } : {}) };
   });
   const tiles = Array.from({ length: w * h }, (_, k): IsoTile => {
     const x = k % w - dx, y = Math.floor(k / w) - dy;
