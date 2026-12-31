@@ -241,8 +241,8 @@ export class Stage {
         // A diamond has its corners at its left, top, bottom and right.
         const px = mask ? DIAMOND[c][0] * s.w : (c & 1) * s.w, py = mask ? DIAMOND[c][1] * s.h : cut ? cut[c] : (c >> 1) * s.h, corner = [3, 0, 2, 1][c], up = tops ? -tops[corner] : !bend ? 0 : mask ? BETWEEN[c].reduce((n, k) => n + bend[k] / 2, 0) : bend[c];
         (out[n++] = s.x + px), (out[n++] = s.y + py + up), (out[n++] = (s.sx + inside(s.flip ? s.w - px : px, s.w)) / sw), (out[n++] = (s.sy + inside(py, s.h)) / sh), (out[n++] = sheet), (out[n++] = s.kind ? s.kind + (lit ? lit[corner] * BRIGHT : s.ledge ?? 0) : TAKES.stands);
-        if (!s.kind) { (out[n++] = s.z), (out[n++] = s.y + s.h), (out[n++] = s.x + s.w / 2), (out[n++] = -1), (out[n++] = 0), (out[n++] = 0); continue; } // it stands, and any lamp may reach it
-        (out[n++] = s.z + (tops ? tops[corner] : s.zx * px + s.zy * py)), (out[n++] = s.lo), (out[n++] = s.hi), (out[n++] = s.steps ?? 0), (out[n++] = s.mask ? 1 + s.mask + ((east & 1) + 2 * (south & 1)) / 8 : (s.phase ?? 0)), (out[n++] = PASS.size / sw);
+        if (!s.kind) { (out[n++] = s.z), (out[n++] = s.y + s.h), (out[n++] = s.x + s.w / 2), (out[n++] = -1), (out[n++] = 0), (out[n++] = 1 / sh); continue; } // it stands, and any lamp may reach it
+        (out[n++] = s.z + (tops ? tops[corner] : s.zx * px + s.zy * py)), (out[n++] = s.lo), (out[n++] = s.hi), (out[n++] = s.steps ?? 0), (out[n++] = s.mask ? 1 + s.mask + ((east & 1) + 2 * (south & 1)) / 8 : (s.phase ?? 0)), (out[n++] = s.phase! < 0 ? 1 / sh : PASS.size / sw);
       }
     }
     return out;
