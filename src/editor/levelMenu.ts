@@ -13,6 +13,7 @@ const DOTS = '<svg viewBox="0 0 24 24"><path d="M5 12h.1M12 12h.1M19 12h.1" stro
 export interface LevelRow {
   i: number; /** What it is called in the folders. */ id: string; name: string; /** Where it is on its way, or who has it. */ word: string; shared: boolean;
   /** Who changed it last, in the shared project, and when. */ by?: string; at?: number;
+  /** How many new features it could have and doesn't. */ fresh?: number;
 }
 /** What the menu shows of an episode of the game plan. It is a folder there too, and the plan says which levels are in it. */
 export interface EpisodeRow { id: string; name: string; ink: string; /** Its number, or P. */ tag: string; /** How many levels are planned. */ of: number; /** The levels that are made, in order, with their numbers. */ levels: Map<string, string> }
@@ -66,7 +67,7 @@ export function levelList(s: MenuShows): string {
   const row = (r: LevelRow, where = '') => {
     if (r.id === s.naming) return name(r.name, 'Level name');
     const who = r.by && r.at !== undefined && !where ? ` · ${esc(r.by)}, ${ago(r.at, s.now)}` : '', small = `${where ? `${esc(where)} · ` : ''}${r.shared ? `<b style="--dot:${DOT[r.word] ?? '#8f8e8a'}">${esc(r.word)}</b>${who}` : s.signedIn ? 'Only on this Mac' : ''}`.replace(/ · $/, '');
-    return `<div class="lev"${r.i === s.open ? ' data-now' : ''}${q ? '' : ` data-sort="level:${r.id}"`} data-name="${esc(r.name)}"><button class="lv" data-m="open" data-v="${r.i}" data-grab aria-current="${r.i === s.open}"${s.picks ? ` aria-pressed="${s.picks.has(r.id)}"` : ''}><i class="tick"></i><canvas data-pic="${r.i}" width="128" height="80"></canvas><span>${nos.has(r.id) ? `<i class="nr">${nos.get(r.id)}</i>` : ''}${esc(r.name)}${small && `<small>${small}</small>`}</span></button><button class="tiny" data-m="more" data-v="${r.i}" aria-label="More for ${esc(r.name)}" title="More for this level" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`;
+    return `<div class="lev"${r.i === s.open ? ' data-now' : ''}${q ? '' : ` data-sort="level:${r.id}"`} data-name="${esc(r.name)}"><button class="lv" data-m="open" data-v="${r.i}" data-grab aria-current="${r.i === s.open}"${s.picks ? ` aria-pressed="${s.picks.has(r.id)}"` : ''}><i class="tick"></i><canvas data-pic="${r.i}" width="128" height="80"></canvas><span>${nos.has(r.id) ? `<i class="nr">${nos.get(r.id)}</i>` : ''}${esc(r.name)}${small && `<small>${small}</small>`}</span>${r.fresh ? `<b class="badge" title="${r.fresh === 1 ? '1 new feature isn\'t' : `${r.fresh} new features aren\'t`} in this level yet. Open it and press Update level">${r.fresh} new</b>` : ''}</button><button class="tiny" data-m="more" data-v="${r.i}" aria-label="More for ${esc(r.name)}" title="More for this level" aria-haspopup="true" aria-expanded="false">${DOTS}</button></div>`;
   };
   if (q) {
     const hits = [...folders, { name: '', rows: loose }].flatMap((f) => f.rows.filter((r) => r.name.toLowerCase().includes(q)).map((r) => row(r, f.name)));
