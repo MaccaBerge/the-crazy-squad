@@ -32,6 +32,8 @@ Painted per tile in the [level editor](level-editor.md), drawn as one surface wi
 The same `IsoTile.snow`, where 0 is a spot that stays bare, on top of `snow` and `line` in the level's weather. The shader (`snowed` and `coated` in `glsl.ts`) draws it, nothing above does.
 
 - `painterly/cover.ts`: how deep it lies anywhere. The shader has the same rule, so change both
+- `painterly/cover.ts` also has `partOf`, how much lies there while it builds up, and `drift`
+- `Stage.crowns` draws the shade of crowns, the drifts and where it melts as one picture; `Stage.veil` is the blizzard
 - `painterly/coat.ts`: how early each px of a plant or prop turns white
 - `painterly/tracks.ts`: footprints, as a square map of the world that `stage.ts` keeps on the graphics card
 - `PainterlyView.snow` has what `LevelScene` uses of `isoSnow`: `walk`, `update`, `freeze`, `lies`

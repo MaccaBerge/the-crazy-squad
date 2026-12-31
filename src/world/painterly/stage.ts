@@ -4,7 +4,7 @@
 
 import { turned } from './turn';
 import { AIR, type AirSpot } from './air';
-import { ALIVE, CAST_VERT, CROWN_FRAG, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
+import { ALIVE, CAST_VERT, CROWN_FRAG, FINAL_FRAG, FINAL_VERT, MIRROR_FRAG, RINGS, VEIL_FRAG, SCENE_FRAG, SCENE_VERT, SHADE_FRAG, ZONES } from './glsl';
 import { PASS, SHEETS, SQUAD_64 } from './pack';
 import { GAP, PER_TILE, waterLine } from './puddles';
 import { CELLS, LampMap } from './lampMap';
@@ -20,11 +20,11 @@ import { goOn, finish, type Slices } from '../../slices';
 import { Waves, wetIn, type Hit, type Wet } from './waves';
 
 export interface View { x: number; y: number; w: number; h: number } // whole px of the level that are on screen
-export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number } // foot in projected px
+export interface PoolOfLight { x: number; y: number; z: number; reach: number; power: number; colour: number; height: number; /** Px round it where snow melts, at any hour. */ melts?: number } // foot in projected px
 export interface Ring { x: number; y: number; r: number; strength: number }
 export interface Moment { time: number; air: Air; wet: number; /** How hard it rains, how full the puddles are and how hard it blows, 0 to 1. */ rain: number; pool: number; blow: number; /** How far the rivers have risen after rain, 0 to 1. */ swell?: number; zones: readonly AirSpot[]; lamps: readonly PoolOfLight[]; /** How brightly painted windows and flames shine. */ glow: number; rings: readonly Ring[]; /** What has hit the water since the last frame, and which way the wind blows, -1 to the left and 1 to the right. Without it, clear water has no ripples. */ hits?: readonly Hit[]; lean?: number; /** The snow of the whole level. What was painted lies there without it. */ snow?: Cover }
 /** Part of a texture that stands with its foot (ox, oy) at a projected point, on ground of height z. */
-export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; /** It lies between whole px, as a part of something that bends does. */ exact?: boolean; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number }; /** Px its crown reaches to each side, which keeps snow off the ground. */ crown?: number }
+export interface Quad { tex: WebGLTexture; u0: number; v0: number; u1: number; v1: number; w: number; h: number; ox: number; oy: number; x: number; y: number; z: number; scale?: number; sy?: number; /** Px its top leans to the right. The foot stays, and in between it bends. */ bow?: number; flip?: boolean; /** Degrees round (x, y), with the clock. */ turn?: number; /** It lies between whole px, as a part of something that bends does. */ exact?: boolean; alpha?: number; /** How the light falls on it. Without it, it keeps its own colours. */ takes?: Takes; /** Its shadow, when not the usual: how long in per cent, and turned so many degrees. */ cast?: { size: number; turn: number }; /** Px its crown reaches to each side, which keeps snow off the ground. */ crown?: number; /** Px to each side that it stops the wind, so that snow piles up behind it. */ stops?: number }
 /** `stands`: as everything does. `shines`: its windows and flames glow in the dark. `lives`: someone, who never gets so dark that one loses sight of them. */
 export const TAKES = { stands: 5, shines: 6, lives: 7 } as const;
 export type Takes = keyof typeof TAKES;
@@ -78,6 +78,7 @@ export class Stage {
   private readonly mirror: Program;
   private readonly crown: Program;
   private readonly last: Program;
+  private storm?: Program; // made for the first blizzard
   private readonly sheets: WebGLTexture[];
   private readonly squad: WebGLTexture;
   private readonly targets = new Map<string, { frame: WebGLFramebuffer; tex: WebGLTexture; w: number; h: number }>();
@@ -440,15 +441,19 @@ export class Stage {
     this.sprites(this.mirror, view, mirrored, (q, a, b, out) => { (out[0] = q.x + a), (out[1] = q.y + b); return q.z; });
     gl.blendEquation(gl.FUNC_ADD);
     this.snows = this.painted || (!!m.snow && m.snow.much > NONE);
-    if (this.snows) this.crowns(view, casters), this.tread(view);
+    if (this.snows) this.crowns(view, casters, mirrored, m), this.tread(view);
     this.rippled = !!m.hits && this.lakes.length > 0 && rippling();
     if (this.rippled) this.waves.step(view, m.time, m.hits!, this.tallest, this.basin!, POOLS * GAP, this.lakes);
   }
 
-  /** What trees keep off the ground, as soft round spots. Half as sharp as the screen: nobody sees where they end. */
-  private crowns(view: View, casters: readonly Quad[]) {
+  /** What trees keep off the ground, where the wind piles snow up and where lamps melt it, as soft spots. Half as sharp as the screen: nobody sees where they end. */
+  private crowns(view: View, casters: readonly Quad[], all: readonly Quad[], { snow, lamps }: Moment) {
     const { gl } = this, at = this.crownView(view), t = this.target('crowns', at.w / 2, at.h / 2), trees: Quad[] = [];
     for (const q of casters) if (q.crown) trees.push({ tex: this.squad, u0: -1, v0: -1, u1: 1, v1: 1, w: 2 * q.crown, h: q.crown, ox: q.crown, oy: q.crown / 2, x: q.x, y: q.y, z: q.z });
+    // Beside a thing as wide as its foot is: a tree lets the wind through under its crown, a rock or a house stops it.
+    const drift = snow?.drift ?? 0, flat = (what: number, x: number, y: number, z: number, wide: number, flip = false): Quad => ({ tex: this.squad, u0: 4 * what - 1, v0: -1, u1: 4 * what + 1, v1: 1, w: 2 * wide, h: wide, ox: wide, oy: wide / 2, x, y, z, flip });
+    if (drift) for (const q of all) if (q.stops) { const long = Math.min(70, 14 + 1.5 * q.stops); trees.push(flat(1, q.x + Math.sign(drift) * (long - 0.2 * q.stops), q.y, q.z, long, drift < 0)); }
+    for (const l of lamps) if (l.melts && l.x > at.x - 80 && l.x < at.x + at.w + 80 && l.y > at.y - 80 && l.y < at.y + at.h + 80) trees.push(flat(2, l.x, l.y, l.z, l.melts));
     gl.bindFramebuffer(gl.FRAMEBUFFER, t.frame);
     gl.viewport(0, t.h - at.h / 2, at.w / 2, at.h / 2);
     this.blend(true);
@@ -527,6 +532,7 @@ export class Stage {
     gl.uniform1i(p.to('uCoat'), COAT), gl.uniform1i(p.to('uCrowns'), CROWNS), gl.uniform1f(p.to('uWorn'), 0);
     gl.uniform1i(p.to('uTrod'), TROD), gl.uniform1f(p.to('uWalked'), this.trodTex ? 1 : 0);
     gl.uniform4f(p.to('uSnow'), snow?.much ?? NONE, snow?.higher ?? 0, snow?.line ?? 0, this.painted ? 2 : this.snows ? 1 : 0);
+    gl.uniform1f(p.to('uDrift'), snow?.drift ?? 0);
     if (crowns) gl.uniform4f(p.to('uCrownsAt'), c.x, c.y, 0.5 / crowns.w, 0.5 / crowns.h);
     const pool = this.basin ? m.pool : 0, [deep, pale] = air.skies;
     gl.uniform2f(p.to('uLevel'), POOLS * GAP, POOLS * GAP);
@@ -676,6 +682,20 @@ export class Stage {
   /** What flies over the water, as the water mirrors it: `foot` is the row of the ground right under it. */
   above({ dot, foot, z }: { dot: Dot; foot: number; z: number }): Quad { const q = this.dot(dot); return { ...q, y: foot, oy: foot - q.y, z }; }
 
+  /** A blizzard over all that is drawn so far. `thick`: 0 to 1. `clear`: how much thinner it is in the middle, where the squad is. */
+  veil(view: View, m: Moment, thick: number, clear: number) {
+    if (thick <= 0.01) return;
+    const { gl } = this, p = (this.storm ??= this.compile(FINAL_VERT, VEIL_FRAG)), { stand } = m.air, light = Math.min(1, 0.12 + 0.95 * (0.35 * stand[0] + 0.45 * stand[1] + 0.2 * stand[2]));
+    gl.useProgram(p.program), this.blend(true);
+    gl.uniform4f(p.to('uView'), view.x, view.y, view.w, view.h);
+    gl.uniform4f(p.to('uVeil'), thick, m.time % 3600, Math.sign(m.lean ?? 1) || 1, clear);
+    gl.uniform3f(p.to('uWhite'), 0.86 * light, 0.92 * light, light);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.full);
+    this.point(p.at.aPos, 2, 8, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    this.release(p);
+  }
+
   // ---------- the editor's own canvas ----------
 
   /** Everything after this goes into a picture that `finish` puts on the canvas. */
@@ -708,8 +728,8 @@ export class Stage {
     const { gl } = this;
     this.waves.destroy();
     for (const t of this.targets.values()) gl.deleteTexture(t.tex), gl.deleteFramebuffer(t.frame);
-    for (const t of [...this.sheets, this.squad, this.rough, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : []), ...(this.highTex ? [this.highTex] : []), ...(this.flowTex ? [this.flowTex] : []), ...(this.coat ? [this.coat.tex] : [])]) gl.deleteTexture(t);
+    for (const t of [...this.sheets, this.squad, this.rough, ...(this.colours ? [this.colours] : []), ...(this.basin ? [this.basin] : []), ...(this.lampTex ? [this.lampTex] : []), ...(this.highTex ? [this.highTex] : []), ...(this.flowTex ? [this.flowTex] : []), ...(this.coat ? [this.coat.tex] : []), ...(this.trodTex ? [this.trodTex] : [])]) gl.deleteTexture(t);
     for (const b of [this.land, this.alpha, this.loose, this.looseAlpha, this.index, this.full, this.ones, ...[...this.squares.values()].flatMap((q) => q.flat ?? [])]) gl.deleteBuffer(b);
-    for (const p of [this.scene, this.shade, this.mirror, this.crown, this.last]) gl.deleteProgram(p.program);
+    for (const p of [this.scene, this.shade, this.mirror, this.crown, this.last, ...(this.storm ? [this.storm] : [])]) gl.deleteProgram(p.program);
   }
 }

@@ -800,7 +800,7 @@ function run(art: Art) {
       screen!.covers(view, cam.dpr);
       drawItems(ctx, shown, origin, cam.scale, 0, squash(now));
     } else if (still) screen!.place(cam.dpr, origin, cam.scale);
-    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !dim(), hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), hand: aloft, picked, sky: painterly() && (sky.now.rain || sky.now.wet || sky.now.pool) && snowsHere() ? inSnow(sky.now, 1, doc.whole.weather.puddles === 'always') : sky.now }, sc!.places, wide);
+    else if (behind) screen!.draw(view, cam.dpr, l, shown, name, origin, cam.scale, { lit: !dim(), hour: hourNow(now), seconds: calm.matches ? 0 : now / 1000, marks: signs(), squash: squash(now), still: (t) => !!t && (t === picked || t === on), hand: aloft, picked, sky: painterly() && (sky.now.rain || sky.now.wet || sky.now.pool) && snowsHere() ? { ...inSnow(sky.now, 1, doc.whole.weather.puddles === 'always'), fury: sky.now.fury * Math.min(1, falls) } : { ...sky.now, fury: 0 } }, sc!.places, wide);
     else if (!behind) drawItems(ctx, painterly() && !signs() ? shown.filter((i) => !i.mark) : shown, origin, cam.scale, tick, squash(now));
     if (painterly()) { /* its light is in the picture */ } else if (lit()) l.room ? drawRoomLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000) : drawLight(ctx, l, origin, cam.scale, calm.matches ? 0 : now / 1000, sky.now.cloud);
     drawnNow.clear(), overlay(base, next?.at ? doc.level : l);
@@ -2295,7 +2295,7 @@ function run(art: Art) {
     const { whole, level, version, busy } = doc, spot = cam.pick(level.grid, { x: innerWidth / 2, y: innerHeight / 2 }), time = hourNow(now) ?? whole.light.time;
     heardAt = now;
     if (spot) ear = { x: spot.x + 0.5 + spot.off.x / TILE, y: spot.y + 0.5 + spot.off.y / TILE }; // beside the land the last place is still heard
-    ears.hear(level, busy ? undefined : version, ear ?? { x: level.grid.w / 2, y: level.grid.h / 2 }, { night: moodSky({ ...whole.light, time }, phaseOf(time)).night, rain: steadyRain(whole.weather.rain) ?? 0, wind: whole.weather.wind, snowy: snowsHere(), indoors: indoors() }, whole.sound);
+    ears.hear(level, busy ? undefined : version, ear ?? { x: level.grid.w / 2, y: level.grid.h / 2 }, { night: moodSky({ ...whole.light, time }, phaseOf(time)).night, rain: steadyRain(whole.weather.rain) ?? 0, wind: whole.weather.rain === 'blizzard' ? 'storm' : whole.weather.wind, snowy: snowsHere(), indoors: indoors() }, whole.sound);
   }
   showSnap();
   $('grid').onclick = () => { grid = !grid; shows('grid', grid); redraw(); };
@@ -2959,7 +2959,7 @@ function run(art: Art) {
     if (!covered) turnWeather(now);
     if (!covered && (dirty || tick !== last || now < landing + 50)) (dirty = false), (last = tick), render(now);
     // Rain falls on every frame, on a canvas of its own: the level behind it only moves on with the clock.
-    if (!covered) weather.draw(view, cam.dpr, painterly() && !calm.matches && sky.now.wind.windRush > 1 ? doc.level.grid : undefined, falls, snowsHere, sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
+    if (!covered) weather.draw(view, cam.dpr, painterly() && !calm.matches && sky.now.wind.windRush > 1 ? doc.level.grid : undefined, falls * (1 + (painterly() && sky.now.fury ? 2 * sky.now.fury : 0)), snowsHere, sky.now.wind, cam.origin, cam.scale, calm.matches ? 0 : now / 1000);
   }
   title();
   history();

@@ -17,8 +17,13 @@ export const HIGHER = 0.4;
 export const LINE = { below: 26, above: 10, less: 2.4 } as const;
 
 /** The snow of the whole level in the numbers the shader takes: how much on level ground, more for each px of height, and where it starts in px. */
-export interface Cover { much: number; higher: number; line: number }
-export const coverOf = ({ snow, line }: Pick<LevelWeather, 'snow' | 'line'>): Cover => (snow > 0 ? { much: -0.38 + 1.55 * (snow / 100), higher: HIGHER / (14 * STEP), line: line * STEP } : { much: NONE, higher: 0, line: 0 });
+export interface Cover { much: number; higher: number; line: number; /** How high the wind piles it up beside things, and below 0 when it blows to the left. */ drift: number }
+type Lies = Pick<LevelWeather, 'snow' | 'line'> & Partial<Pick<LevelWeather, 'drift' | 'blows'>>;
+export const coverOf = ({ snow, line, drift = 0, blows }: Lies): Cover => ({ ...(snow > 0 ? { much: -0.38 + 1.55 * (snow / 100), higher: HIGHER / (14 * STEP), line: line * STEP } : { much: NONE, higher: 0, line: 0 }), drift: (drift / 100) * (blows === 'left' ? -1 : 1) });
+/** The same while it builds up: from the first flakes at 0 to all of it at 1. What was painted lies there all along. */
+export const partOf = (c: Cover, share: number): Cover => (share >= 1 || c.much <= NONE ? c : { ...c, much: share > 0 ? -0.6 + (c.much + 0.6) * share : NONE });
+/** s of hard snowfall until all of it lies there, and s it takes to melt again. */
+export const BUILDS = { up: 75, down: 400 } as const;
 
 const smooth = (a: number, b: number, n: number) => { const k = Math.max(0, Math.min(1, (n - a) / (b - a))); return k * k * (3 - 2 * k); };
 /** Snow of the whole level at a height. */

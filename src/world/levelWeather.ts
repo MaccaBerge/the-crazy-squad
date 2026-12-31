@@ -4,8 +4,8 @@
 import { MAX_HEIGHT } from './iso';
 import { WEATHER, type WindParams } from '../nature/weather';
 
-export const RAINS = ['natural', 'clear', 'cloudy', 'drizzle', 'heavy'] as const;
-/** `natural`: showers come and go by themselves, every minute and a half. The others last. On a level with snow, it snows. */
+export const RAINS = ['natural', 'clear', 'cloudy', 'drizzle', 'heavy', 'blizzard'] as const;
+/** `natural`: showers come and go by themselves, every minute and a half. The others last. On a level with snow, it snows. `blizzard`: as hard as it can, in a storm, and one hardly sees. */
 export type Rain = (typeof RAINS)[number];
 export const WINDS = ['still', 'breeze', 'windy', 'storm'] as const;
 export type Wind = (typeof WINDS)[number];
@@ -27,9 +27,13 @@ export interface LevelWeather {
   /** How much snow lies in the whole level, 0 to 100, and the height it starts at, in steps: 0 for everywhere. Only the Painterly Twilight look has them. */
   snow: number;
   line: number;
+  /** How much of it the wind piles up beside what stands there, 0 to 100, on the side it blows towards. */
+  drift: number;
+  /** The game begins without it. It builds up to `snow` while it snows, and melts slowly when it doesn't. */
+  builds: boolean;
 }
 /** What a level has when its file doesn't say. */
-export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'right', snow: 0, line: 0 };
+export const DEFAULT_SKY: Readonly<LevelWeather> = { rain: 'natural', puddles: 'rain', leaves: 'some', wind: 'breeze', blows: 'right', snow: 0, line: 0, drift: 40, builds: false };
 
 /** Reads the `weather` key of a level file. Anything missing or odd becomes the default. */
 export function readWeather(data: unknown): LevelWeather {
@@ -43,6 +47,8 @@ export function readWeather(data: unknown): LevelWeather {
     blows: w.blows === 'left' ? 'left' : 'right',
     snow: whole(w.snow, 100),
     line: whole(w.line, MAX_HEIGHT),
+    drift: w.drift === undefined ? DEFAULT_SKY.drift : whole(w.drift, 100),
+    builds: w.builds === true,
   };
 }
 
@@ -54,13 +60,13 @@ export function writeWeather(w: LevelWeather): Partial<LevelWeather> | undefined
 
 const LIKE = { still: WEATHER.calm, breeze: WEATHER.sunny, windy: WEATHER.breezy, storm: WEATHER.storm } satisfies Record<Wind, WindParams>;
 /** The wind as everything that sways reads it. */
-export function windOf({ wind, blows }: LevelWeather): WindParams {
-  const { windBase, windGust, gustEvery, windDir, windVeer, windHold, windRush } = LIKE[wind];
+export function windOf({ rain, wind, blows }: LevelWeather): WindParams {
+  const { windBase, windGust, gustEvery, windDir, windVeer, windHold, windRush } = LIKE[rain === 'blizzard' ? 'storm' : wind];
   return { windBase, windGust, gustEvery, windDir: blows === 'left' ? 180 - windDir : windDir, windVeer, windHold, windRush };
 }
 
 /** How much falls in weather that lasts. Undefined when it comes and goes. */
-export const steadyRain = (r: Rain) => ({ natural: undefined, clear: 0, cloudy: 0, drizzle: 0.25, heavy: 1 })[r];
+export const steadyRain = (r: Rain) => ({ natural: undefined, clear: 0, cloudy: 0, drizzle: 0.25, heavy: 1, blizzard: 1 })[r];
 /** How grey the sky is in weather that lasts. */
 export const steadyCloud = (r: Rain) => (r === 'cloudy' ? 0.85 : steadyRain(r) ?? 0);
 /** How many times as many leaves as in the first levels, whose trees were bigger on the screen. */
