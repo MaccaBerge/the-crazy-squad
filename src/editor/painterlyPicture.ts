@@ -184,6 +184,12 @@ export class Scene {
     this.kept = last && last.box === box && last.all.length === all.length && all.every((i, n) => i === last.all[n]) ? last.kept : inOrder(all);
     this.last = { box, all, kept: this.kept, of: this.places };
   }
+  /** This dog looks another way, and nothing else changed: its pictures are exchanged where they are in the list. */
+  again(t: Thing) {
+    if (!this.last) return;
+    const { all, kept, ...rest } = this.last, now = this.itemsOf(t), swap = (items: Item[]) => { let n = 0; return items.map((i) => (i.thing === t && now[n] ? { ...now[n++], depth: i.depth } : i)); };
+    (this.last = { ...rest, all: swap(all), kept: swap(kept) }), (this.kept = this.last.kept);
+  }
   near(r: Rect): Item[] { return inOrder(this.places.near(r).flatMap(this.drawn)); }
 
   /** What is drawn at one spot, land too, back to front. */

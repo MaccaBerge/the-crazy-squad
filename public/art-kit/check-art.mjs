@@ -581,6 +581,7 @@ var FIELDS = [
 	"action",
 	"grows",
 	"of",
+	"back",
 	"cover",
 	"lies",
 	"stood",
@@ -628,8 +629,10 @@ function readCard(data) {
 	if (!wrong.length && (foot[0] >= frame[0] || foot[1] >= frame[1])) no(`"foot" is ${foot.join(", ")}, outside a picture of ${frame.join(" × ")} px.`);
 	const lies = yes("lies", false), sways = yes("sways", growing(group) && !lies), frames = number("frames", LIMITS.frames, 1);
 	if (lies && (blocks[0] || blocks[1])) no("\"lies\" is true, so the squad walks on it. Then \"blocks\" must be [0, 0].");
-	const solid = readSolid(d.solid, no), floor = readFloor(d.floor, no), mask = readMask(d.mask, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), action = readAction(d.action, id, no), grows = readGrowth(d.grows, no), of = d.of;
+	const solid = readSolid(d.solid, no), floor = readFloor(d.floor, no), mask = readMask(d.mask, no), lights = readLights(d.lights, frame, no), effects = readEffects(d.effects, frame, no), sound = readHum(d.sound, no), shadow = readCast(d.shadow, no), bend = readBend(d.bend, no), action = readAction(d.action, id, no), grows = readGrowth(d.grows, no), of = d.of, back = d.back;
 	if (of !== void 0 && (typeof of !== "string" || !SLUG.test(of) || of.length > LIMITS.id || of === id)) no("\"of\" must be the id of another asset, the one this is another look of.");
+	if (back !== void 0 && (typeof back !== "string" || !SLUG.test(back) || back.length > LIMITS.id || back === id)) no("\"back\" must be the id of another asset, the one this shows from behind.");
+	if (of !== void 0 && back !== void 0) no("It can be another look (\"of\") or a drawing from behind (\"back\"), not both. For the back of another look, name that look in \"back\".");
 	if (lies && solid) no("\"lies\" is true, so the squad walks on it. Take out \"solid\".");
 	if (lies && floor) no("\"lies\" is true, so the squad walks on it. Take out \"floor\".");
 	const stood = lies ? readStood(d.stood, no) : void 0;
@@ -678,6 +681,7 @@ function readCard(data) {
 			...action ? { action } : {},
 			...grows ? { grows } : {},
 			...of ? { of } : {},
+			...back ? { back } : {},
 			words,
 			...made ? { made } : {},
 			rev,
@@ -718,6 +722,7 @@ function cardText(c) {
 		...c.action ? { action: writeAction(c.action) } : {},
 		...c.grows ? { grows: writeGrowth(c.grows) } : {},
 		...c.of ? { of: c.of } : {},
+		...c.back ? { back: c.back } : {},
 		...c.words.length ? { words: c.words } : {},
 		...c.made ? { made: c.made } : {},
 		...c.rev ? { rev: c.rev } : {},

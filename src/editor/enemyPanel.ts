@@ -1,21 +1,30 @@
 // The Enemies tool's options: what can be placed, a dog's sight and patrol, and who is in a group and when it comes.
 
 import { DOG_KINDS, isDogKind } from '../dogs/kinds';
-import { headCount, MOST, MOST_IN_ALL, SEES, STOPS, USUAL_SIGHT } from '../world/enemies';
+import { CONE, EARS, headCount, MOST, MOST_IN_ALL, SEES, STOPS, typeOf, type DogType } from '../world/enemies';
 import type { Level, Thing } from '../world/levelFile';
 import { NEAR } from '../world/story';
-import { needs, sight } from './enemyTool';
+import { called, needs, sight } from './enemyTool';
 import { ASK, button, nameOf, type Aim } from './storyPanel';
 import { esc } from './html';
 import { CATALOGUE } from './tools';
-import { acts, card, heading, seg, slider } from './widgets';
+import { acts, card, fold, heading, seg, slider, toggle } from './widgets';
 
 const PLACE = [...DOG_KINDS, 'group'] as const;
 
-export function enemyPalette(l: Level, armed?: string): string {
+const TYPES: [DogType, string, string][] = [
+  ['guard', 'Guard', 'Looks from side to side. It gets suspicious first, so there is a second to slip away.'],
+  ['lookout', 'Lookout', 'Sees far, but only a narrow strip. It hears nothing, so the squad can run up behind it.'],
+  ['sleeping', 'Sleeping', 'Sees nothing until running, fighting or barking wakes it. Then it stays awake.'],
+  ['patrol', 'Patrol', 'Walks its round and looks where it goes. It looks about at each stop.'],
+];
+const typeSeg = (act: string, now?: DogType) => `${seg(act, now, TYPES.map(([k, name]) => [k, name]), 'What kind of dog')}<p>${TYPES.find(([k]) => k === now)?.[2] ?? ''}</p>`;
+
+export function enemyPalette(l: Level, armed?: string, type: DogType = 'guard'): string {
   const groups = l.things.filter((t) => t.group), dogs = l.things.filter((t) => isDogKind(t.kind)).length;
   return `<section><h2>Enemies</h2><div class="grid">${PLACE.map((k) => card('thing', k, CATALOGUE[k].name, k === armed)).join('')}</div>
       <p>${armed === 'group' ? 'Dogs that aren\'t there at first. They come when the squad walks onto this spot, or after something else.' : armed ? 'Click the level to put it down. Click one that is there to change it.' : 'Pick one, then click the level to put it down. Click one that is there to change what it sees and where it walks.'}</p></section>`
+    + (armed && armed !== 'group' ? `<section><h3>Goes down as</h3>${typeSeg('dogtype', type)}</section>` : '')
     + (groups.length ? `<section><h3>Groups in this ${l.room ? 'room' : 'level'}</h3>${groups.map((t) => button('goto', t.id ?? 0, `${esc(nameOf(l.things, t))}, ${headCount(t.group!)} dogs${needs(l, t) ? ' <i>not finished</i>' : ''}`, ' style="text-align:left"')).join('')}</section>` : '')
     + (dogs ? `<section><p>${dogs === 1 ? '1 dog is' : `${dogs} dogs are`} there from the start.</p></section>` : '');
 }
@@ -25,12 +34,17 @@ export function enemyThing(l: Level, t: Thing, aim?: Aim): string {
   const title = `<section>${heading(esc(nameOf(things, t)))}`;
   if (aim) return `${title}<p><b>${ASK[aim.what][0]}</b><br>${ASK[aim.what][1]}</p>${aim.what === 'walk' && n ? `<p>${n} of ${STOPS} stops</p>` : ''}${button('aimed', '', aim.what === 'walk' ? 'Done' : 'Cancel')}</section>`;
   const note = need ? `<ul class="notes"><li>${need}</li></ul>` : '';
-  const head = `${title}${acts('copy', 'remove')}`;
+  const head = `${title}${acts(!t.group && 'turn', 'copy', 'remove')}`;
 
-  if (!t.group) return `${head}${note}<h3>Sees</h3>${slider('sees', 'How far it sees', sight(t), SEES, 'tiles', 1, true)}
-      <p>The ring in the level shows it. Cliffs, trees and closed gates hide the squad.</p>${t.dog?.sees ? button('usual', '', `Back to ${USUAL_SIGHT} tiles`) : ''}</section>
+  if (!t.group) {
+    const d = t.dog ?? {}, type = typeOf(d), pack = called(things, t);
+    return `${head}${note}<h3>Kind</h3>${d.cone ? typeSeg('type', type).replace('<p></p>', '<p>Your own mix.</p>') : `${typeSeg('type').replace('<p></p>', '<p>This dog sees all round it and attacks at once. Pick a kind to make one that can be sneaked past.</p>')}`}</section>
+    <section><h3>Sees</h3>${slider('sees', 'How far', sight(t), SEES, 'tiles', 1)}${slider('cone', 'How wide', d.cone ?? 360, CONE, 'round', 10)}
+      <p>${d.cone ? 'Or pull the dots in the level. The squad can hide where it isn\'t gold.' : 'The squad can hide where it isn\'t gold.'}</p>
+      ${fold('dog', 'Fine-tune', `${slider('ears', 'Hears', d.ears ?? 0, EARS, 'tiles', 1)}<p>Running and fighting inside the dotted ring, also behind a wall. Walking is quiet.</p>${toggle('sweeps', 'Looks from side to side', !!d.sweeps)}${toggle('wary', 'Suspicious first', !!d.wary)}${toggle('sleeps', 'Asleep at first', !!d.sleeps)}${toggle('alone', 'Barks for help', !d.alone)}<p>${d.alone ? 'It keeps to itself.' : pack ? `${pack === 1 ? '1 dog is' : `${pack} dogs are`} near enough to come along.` : 'No other dog is near enough to come along.'}</p>`)}</section>
     <section><h3>Walks</h3>${n > 1 ? seg('round', !!t.dog?.round, [[false, 'Back and forth'], [true, 'Round']], 'How it walks') : ''}
       ${n ? '' : '<p>It stands still until it sees the squad.</p>'}<div class="row">${button('aim', 'walk', n ? 'Change' : 'Choose where it walks')}${n ? button('stay', '', 'Stand still') : ''}</div></section>`;
+  }
 
   const g = t.group, all = headCount(g);
   const step = (act: string, icon: string, label: string, off: boolean) => `<button class="tiny" data-act="${act}" aria-label="${label}" title="${label}"${off ? ' disabled' : ''}><svg viewBox="0 0 24 24">${icon}</svg></button>`;

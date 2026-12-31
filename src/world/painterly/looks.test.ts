@@ -2,7 +2,7 @@ import { afterEach, expect, it } from 'vitest';
 import { cardText, readCard, type Card } from '../../library/card';
 import { newPainterly } from '../levelFile';
 import { DEFAULT_GROVE, scatter, type Around } from './groves';
-import { FLORA, headOf, looksOf, shelve, type FloraId } from './pack';
+import { FLORA, headOf, looksFacing, looksOf, nextWay, shelve, type FloraId } from './pack';
 
 const made = (id: string, more: object = {}): Card => { const { card, wrong } = readCard({ format: 1, id, name: id, group: 'bush', frame: [20, 20], foot: [10, 18], blocks: [0, 0], ...more }); expect(wrong).toEqual([]); return card!; };
 const none: Around = { standing: [], taken: new Set(), guarded: new Set() }, l = newPainterly('t', 24), all = Array.from({ length: 24 * 24 }, (_, i) => i), look = { ...DEFAULT_GROVE, density: 300, cluster: 0 };
@@ -40,4 +40,24 @@ it('plants it with all its looks, more when it is said to, and as far apart as i
   few.forEach((a, i) => few.forEach((b, j) => { if (i < j) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThanOrEqual(6); }));
   put(made('t-oak', { grows, retired: true }));
   expect(count('lib:t-oak')).toEqual([]);
+});
+it('turns through all four directions, when there is a drawing from behind', () => {
+  put(made('t-hut'), made('t-hut-back', { back: 't-hut' }), made('t-sign', { mirror: false }), made('t-sign-back', { back: 't-sign', mirror: false }), made('t-lone', { back: 't-gone' }));
+  const round = (id: FloraId, n: number) => { let w = { kind: id, flip: false }; return Array.from({ length: n }, () => { w = nextWay(w.kind, w.flip); return `${w.kind.slice(6)}${w.flip ? ' flipped' : ''}`; }); };
+  expect(round('lib:t-hut', 4)).toEqual(['hut flipped', 'hut-back', 'hut-back flipped', 'hut']);
+  expect(round('lib:t-sign', 2)).toEqual(['sign-back', 'sign']);
+  expect(round('lib:t-lone', 2)).toEqual(['lone flipped', 'lone']);
+  expect(nextWay('twilight-spruce', true)).toEqual({ kind: 'twilight-spruce', flip: false });
+  expect(headOf('lib:t-hut-back')).toBe('lib:t-hut'); // the tools offer the two as one
+  put(made('t-hut-back', { back: 't-hut', retired: true }));
+  expect(round('lib:t-hut', 2)).toEqual(['hut flipped', 'hut']);
+});
+it('keeps facing the same way when it takes another look', () => {
+  put(made('t-oak'), made('t-oak-b', { of: 't-oak' }), made('t-oak-c', { of: 't-oak' }), made('t-oak-back', { back: 't-oak' }), made('t-oak-b-back', { back: 't-oak-b' }));
+  expect(looksFacing('lib:t-oak-b-back')).toEqual(['lib:t-oak-back', 'lib:t-oak-b-back']);
+  expect(looksFacing('lib:t-oak')).toEqual(['lib:t-oak', 'lib:t-oak-b', 'lib:t-oak-c']);
+  expect(headOf('lib:t-oak-b-back')).toBe('lib:t-oak');
+  const c = made('t-x', { back: 't-oak' });
+  expect(readCard(JSON.parse(cardText(c))).card).toEqual(c);
+  expect(readCard({ ...JSON.parse(cardText(c)), of: 't-oak' }).wrong).toHaveLength(1);
 });

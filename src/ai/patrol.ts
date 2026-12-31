@@ -20,6 +20,9 @@ export class Patrol {
 
   constructor(private readonly stops: readonly Vec[], private readonly round = false) { this.walking = stops.length > 1; }
 
+  /** It has more than one spot to be at. */
+  get roams() { return this.stops.length > 1; }
+
   /** The chase is over: on to the nearest stop. */
   resume(at: Vec) {
     const far = (p: Vec) => Math.hypot(p.x - at.x, p.y - at.y);

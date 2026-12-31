@@ -2,7 +2,7 @@
 // or by clicking the level. And what an enemy still needs. No screen, so every rule has a test (enemyTool.test.ts).
 
 import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
-import { headCount, MOST, MOST_IN_ALL, STOPS, USUAL_SIGHT, waitsForItself, type Group } from '../world/enemies';
+import { asType, BARK, degrees, headCount, MOST, MOST_IN_ALL, STOPS, USUAL_SIGHT, waitsForItself, type DogPlan, type DogType, type Group } from '../world/enemies';
 import { isHole, passable, tileAt, type IsoGrid } from '../world/iso';
 import { isLight } from '../world/lighting';
 import { footprint, isPlant, walls, type Level, type Thing } from '../world/levelFile';
@@ -13,13 +13,14 @@ import { isTree } from '../world/valleyNature';
 import { thingAt, type Cell } from './edit';
 import type { Aim } from './storyPanel';
 
-/** The level as a dog walks it. `shut`: gates and cracked walls are closed, and paths of ice not yet frozen. */
-function ground(l: Level, shut: boolean): IsoGrid {
+/** The level as a dog walks it and sees it. `shut`: gates and cracked walls are closed, and paths of ice not yet frozen. */
+export function ground(l: Level, shut: boolean): IsoGrid {
   const grid = walls(l);
   for (const t of l.things) {
     const tile = tileAt(grid, t.x, t.y)!;
     if (t.kind === 'gate' || t.kind === 'wall') tile.gate = shut;
     if (t.kind === 'crossing') tile.water = shut;
+    if (t.kind === 'hidden') tile.veil = true;
   }
   return grid;
 }
@@ -38,11 +39,14 @@ const stops = (t: Thing): Cell[] => (t.dog?.walk ?? []).map(([x, y]) => ({ x, y 
 export function enemyAct(l: Level, t: Thing, what: string, v: string): Aim | undefined {
   const g = t.group;
   if (isDogKind(t.kind)) {
-    const { sees, walk, round } = t.dog ?? {};
+    const { walk, round, ...rest } = t.dog ?? {}, own = (more: DogPlan) => { t.dog = { cone: 360, ...t.dog, ...more }; }; // whoever gets something new is no longer a dog from before
+    if (what === 'type') { t.dog = asType(t.dog ?? {}, v as DogType); return v === 'patrol' && !walk ? { what: 'walk' } : undefined; }
+    if (what === 'cone' || what === 'ears') own({ [what]: +v });
+    if (what === 'sweeps' || what === 'wary' || what === 'sleeps' || what === 'alone') own({ [what]: !t.dog?.[what] });
+    if (what === 'turn') turnDog(t);
     if (what === 'sees') t.dog = { ...t.dog, sees: +v };
     if (what === 'round') t.dog = { ...t.dog, round: v === 'true' };
-    if (what === 'stay') t.dog = { sees };
-    if (what === 'usual') t.dog = { walk, round };
+    if (what === 'stay') t.dog = rest;
   }
   if (!g) return;
   const [act, kind] = what.split(':') as [string, DogKind];
@@ -96,5 +100,10 @@ export function needs(l: Level, t: Thing, anywhere = seek(l)): string | undefine
   if (isHole(tileAt(l.grid, g.from.x, g.from.y))) return 'There is no ground where they come in. Choose another spot.';
   if (g.start === 'walk' && !walks(ground(l, false), g.from, [t])) return 'They can\'t walk from where they come in to this spot.';
 }
+
+/** Turns it to the next of the eight ways it can be drawn, with the clock. */
+export const turnDog = (t: Thing) => { t.dog = { cone: 360, ...t.dog, look: degrees((Math.floor((t.dog?.look ?? 0) / 45) + 1) * 45) }; };
+/** The other dogs that come along when this one barks. */
+export const called = (things: readonly Thing[], t: Thing) => things.filter((o) => o !== t && isDogKind(o.kind) && Math.hypot(o.x - t.x, o.y - t.y) <= BARK).length;
 
 export const sight = (t: Thing) => t.dog?.sees ?? USUAL_SIGHT;

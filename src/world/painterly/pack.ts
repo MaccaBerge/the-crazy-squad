@@ -82,13 +82,26 @@ export const isFlora = (k: unknown): k is FloraId => FLORA.has(k as FloraId) || 
 export const flora = (id: FloraId): Flora => FLORA.get(id) ?? standIn(id);
 /** In the library, but not in this version of the game. */
 export const isUnknown = (k: unknown): boolean => isLib(k) && !FLORA.has(k);
+/** Something can have a second drawing that shows it from behind. With both flipped, that is all four directions. This is the first one. */
+export const frontOf = (k: FloraId): FloraId => { const of = FLORA.get(k)?.card?.back, front = of ? FLORA.get(libId(of)) : undefined; return front && !front.card?.back ? front.id : k; };
+/** The drawing from behind, if there is one. */
+export function backOf(k: FloraId): FloraId | undefined { for (const a of FLORA.values()) if (a.card?.back && !a.card.retired && a.id !== k && frontOf(a.id) === k) return a.id; }
+/** May be flipped. */
+export const mirrors = (k: FloraId): boolean => flora(k).card?.mirror !== false;
+/** Which drawing shows it turned one step on, and whether that is flipped: a quarter round each time, when it has all four. */
+export function nextWay(kind: FloraId, flip = false): { kind: FloraId; flip: boolean } {
+  const front = frontOf(kind), back = backOf(front), ways = [front, ...(back ? [back] : [])].flatMap((k) => (mirrors(k) ? [false, true] : [false]).map((f) => ({ kind: k, flip: f })));
+  return ways[(ways.findIndex((w) => w.kind === kind && w.flip === flip) + 1) % ways.length];
+}
 /** Several drawings can be one thing with several looks: each names the one it belongs to. This is that one. */
-export const headOf = (k: FloraId): FloraId => { const of = FLORA.get(k)?.card?.of; return of && FLORA.has(libId(of)) ? libId(of) : k; };
+export const headOf = (id: FloraId): FloraId => { const k = frontOf(id), of = FLORA.get(k)?.card?.of; return of && FLORA.has(libId(of)) ? libId(of) : k; };
 /** All the looks of what this is one of, always in the same order. The first is the one the others belong to. */
 export function looksOf(k: FloraId): FloraId[] {
   const head = headOf(k);
   return isLib(head) ? [head, ...[...FLORA.values()].filter((a) => a.card?.of && a.id !== head && headOf(a.id) === head && !a.card.retired).map((a) => a.id).sort()] : [head];
 }
+/** The looks that face the way this one does. */
+export const looksFacing = (k: FloraId): FloraId[] => (frontOf(k) === k ? looksOf(k) : looksOf(k).flatMap((l) => backOf(l) ?? []));
 /** These, and all that they can turn into when the squad breaks, opens or picks them up. Only what this version has. */
 export function andLater(ids: Iterable<FloraId>): Set<FloraId> {
   const all = new Set(ids);

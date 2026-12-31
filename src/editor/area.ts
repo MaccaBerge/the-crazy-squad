@@ -5,6 +5,7 @@ import { readTurn } from '../world/painterly/turn';
 import { isHole, tileAt, type IsoGrid } from '../world/iso';
 import { footprint, highestIn, MAX_HEIGHT, newLevel, readLevel, writeLevel, MAX_SIZE, type Level, type LevelFile, type Thing } from '../world/levelFile';
 import { writePlant } from '../world/plants';
+import { degrees } from '../world/enemies';
 import { relink } from '../world/story';
 import { isAir } from '../world/painterly/air';
 import { about, Nearby } from './nearby';
@@ -61,6 +62,7 @@ export function mirrored(s: Stamp): Stamp {
     if (dy) t.dx = dy;
     if (t.plant?.x || t.plant?.y) t.plant = writePlant({ ...t.plant, x: t.plant.y, y: t.plant.x });
     relink(t, (id) => id, swap);
+    if (t.dog?.cone) t.dog.look = degrees(90 - (t.dog.look ?? 0));
     if (canFlip(t.kind) || t.kind === 'hidden') { if (t.flip) delete t.flip; else t.flip = true; if (t.turn) t.turn = readTurn(-t.turn); }
   }
   return { ...s, grid, things };

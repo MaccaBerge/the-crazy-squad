@@ -3,12 +3,12 @@
 import { readTurn } from '../world/painterly/turn';
 import type { Level, Thing } from '../world/levelFile';
 import { GROVE_RANGES, PRESET_NAMES, type GrovePreset } from '../world/painterly/groves';
-import { blocks, flora, groundCut, looksOf, isFlora, isUnknown, MATERIALS, type FloraId, type Material } from '../world/painterly/pack';
+import { blocks, flora, groundCut, looksFacing, isFlora, isUnknown, MATERIALS, type FloraId, type Material } from '../world/painterly/pack';
 import { WORDS } from '../library/extras';
 import { tileset } from '../world/painterly/tilesets';
 import type { Art } from './art';
 import type { LevelDoc } from './document';
-import { stand } from './edit';
+import { canFlip, hasBack, stand } from './edit';
 import { dropGrove, growAll, letGo, plantGrove, type NatureOptions } from './nature';
 import { CATALOGUE, homeOf, lower } from './tools';
 import { acts, fold, heading, seg, slider, toggle } from './widgets';
@@ -58,7 +58,7 @@ export function floraPanel(t: Thing): string {
   const a = flora(t.kind as FloraId), off = !!(t.dx || t.dy), arrow = (v: string, name: string, d: string) => `<button class="wide" data-act="nudge" data-v="${v}" aria-label="${name}" title="${name}"><svg viewBox="0 0 24 24"><path d="${d}"/></svg></button>`;
   const missing = isUnknown(t.kind), planted = homeOf(t.kind) === 'single';
   const name = CATALOGUE[t.kind].name, says = a.card?.action?.does === 'read' && a.card.action, turned = readTurn(t.turn);
-  return `<section>${heading(esc(name))}${acts(a.card?.mirror !== false && 'flip', looksOf(t.kind as FloraId).length > 1 && 'flora-next', 'copy', 'remove')}
+  return `<section>${heading(esc(name))}${acts(hasBack(t.kind) ? 'turn' : canFlip(t.kind) && 'flip', looksFacing(t.kind as FloraId).length > 1 && 'flora-next', 'copy', 'remove')}
       <p>${missing ? 'This is from the art library, but its picture is not here yet. It comes with an update, or when it is added on this computer.' : blocks(a) ? 'Nobody walks through the marked part.' : a.card?.lies ? 'The squad walks on it.' : 'The squad walks through it.'}</p></section>
     ${says ? `<section><h3>What it says</h3><textarea id="florasays" data-act="flora-says" rows="4" maxlength="${WORDS}" placeholder="${esc(says.text || 'A new line starts a new page.')}" aria-label="What it says">${esc(t.says ?? '')}</textarea><p>The squad reads it with F.${says.text ? ' Leave it empty, and it says the same as all of them.' : ''}</p></section>` : ''}
     ${planted ? `<section>${toggle('flora-lock', 'Locked', !!t.locked)}<p>A locked plant stays when its area is grown again.</p></section>` : ''}
@@ -75,7 +75,7 @@ export function floraAct(doc: LevelDoc, t: Thing, what: string, v = ''): boolean
   if (what === 'flora-turn') { doc.begin(), turnThing(t, +v), doc.touch(); return true; }
   if (what === 'flora-straight') doc.edit(() => turnThing(t, 0));
   if (what === 'flora-middle') doc.edit(() => stand(t, { x: 0, y: 0 }));
-  if (what === 'flora-next') { const all = looksOf(t.kind), next = all[(all.indexOf(t.kind) + 1) % all.length]; doc.edit(() => { t.kind = next; if (flora(next).card?.mirror === false) delete t.flip; }); }
+  if (what === 'flora-next') { const all = looksFacing(t.kind), next = all[(all.indexOf(t.kind) + 1) % all.length]; doc.edit(() => { t.kind = next; if (flora(next).card?.mirror === false) delete t.flip; }); }
   if (what === 'flora-lock') doc.edit(() => { if (t.locked) delete t.locked; else t.locked = true; });
 }
 

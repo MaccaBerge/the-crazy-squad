@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'vitest';
 import { newLevel, type Level, type Thing } from '../world/levelFile';
 import { LevelDoc } from './document';
 import { brush, copyNear, paint, place, setHeights } from './edit';
-import { answerEnemy, enemyAct, needs, wrongSpot } from './enemyTool';
+import { answerEnemy, called, enemyAct, needs, turnDog, wrongSpot } from './enemyTool';
 import { storyAct } from './storyTool';
 
 let l: Level, dog: Thing, group: Thing;
@@ -17,6 +17,25 @@ test('stops are clicked one after another, and a click on one takes it away', ()
   enemyAct(l, dog, 'sees', '4');
   enemyAct(l, dog, 'stay', '');
   expect(dog.dog).toEqual({ sees: 4 });
+});
+
+test('choosing a kind keeps where it looks and walks, and a patrol asks where to walk', () => {
+  walk(5, 2), turnDog(dog);
+  expect(enemyAct(l, dog, 'type', 'lookout')).toBeUndefined();
+  expect(dog.dog).toEqual({ sees: 16, cone: 50, sweeps: true, wary: true, look: 45, walk: [[5, 2]] });
+  enemyAct(l, dog, 'stay', '');
+  expect(enemyAct(l, dog, 'type', 'patrol')).toEqual({ what: 'walk' });
+  for (let i = 0; i < 7; i++) turnDog(dog);
+  expect(dog.dog!.look).toBe(0);
+});
+
+test('a dog from before stays one until something new is set on it, and barks reach the dogs near it', () => {
+  enemyAct(l, dog, 'sees', '4');
+  expect(dog.dog).toEqual({ sees: 4 });
+  enemyAct(l, dog, 'wary', '');
+  expect(dog.dog).toEqual({ sees: 4, cone: 360, wary: true });
+  place(l, 'bruiser', 8, 2), place(l, 'bruiser', 15, 15);
+  expect(called(l.things, dog)).toBe(1);
 });
 
 test('it says why a dog cannot walk somewhere', () => {
