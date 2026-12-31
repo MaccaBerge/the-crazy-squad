@@ -31,7 +31,7 @@ import { areaPanel, savedAreas, type Copying } from './areaPanel';
 import { miniature } from './miniature';
 import { limitPalette, limitThing, type LimitsShown } from './limitPanel';
 import { storyPalette, storyThing, type Aim } from './storyPanel';
-import { headCount, isEnemy } from '../world/enemies';
+import { headCount, isEnemy, type DogType } from '../world/enemies';
 import { enemyPalette, enemyThing } from './enemyPanel';
 import { isSecret } from '../world/secrets';
 import { goalPalette, secretThing } from './secretPanel';
@@ -70,6 +70,7 @@ export interface Options {
   climb: ClimbLook; // what that one is like
   cliff?: string; // which tileset that is. Unset: the first cliff there was
   shape: Shape; // how much it bends, for a cliff with a broken edge
+  dogs?: DogType; // what kind of dog goes down next
   stairs?: string; // and which one stairs are built with
   thing: Placeable;
   chip: Chip; // which kind of thing Build and Nature show
@@ -152,7 +153,7 @@ export class Panel {
       case 'ground': case 'height': case 'trail': case 'random': case 'snow': return l.room ? this.floor(o, l) : `<h2>Land</h2>${tabs('tab', o.mode, [['ground', 'Ground'], ['height', 'Height'], ...((l.look === 'painterly' ? [['trail', 'Trail'], ['random', 'Random']] : [['snow', 'Snow']]) as [string, string][])])}${o.mode === 'ground' ? this.ground(o, l) : o.mode === 'height' ? this.height(o, l) : o.mode === 'trail' ? trailPanel(o.trail, this.brush(o, l)) : o.mode === 'random' ? landPanel(o.land, this.brush(o, l)) : snowPanel(o, l, this.brush(o, l))}`;
       case 'plants': case 'single': return this.nature(o, l);
       case 'build': return this.build(o, l);
-      case 'enemies': return enemyPalette(l, o.armed ? o.thing : undefined);
+      case 'enemies': return enemyPalette(l, o.armed ? o.thing : undefined, o.dogs);
       case 'goals': return goalPalette(l, o.armed ? o.thing : undefined);
       case 'story': return `<h2>Story</h2>${l.room ? '' : this.stories(o)}${storyPalette(l, o.armed ? o.thing : undefined)}`;
       case 'limits': { const now = o.limits!(); return now.on >= 0 ? limitThing(now) : `<h2>Story</h2>${this.stories(o)}${limitPalette(now)}`; }

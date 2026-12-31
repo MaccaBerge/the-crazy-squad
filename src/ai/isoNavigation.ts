@@ -1,7 +1,7 @@
 import type { Vec } from '../movement';
 import { hit } from '../world/blocks';
 import { TILE } from '../world/constants';
-import { fitsFeet, reachable, surfaceZ, trunksNear, type IsoGrid, type Trunk } from '../world/iso';
+import { fitsFeet, reachable, surfaceZ, tileAt, trunksNear, type IsoGrid, type Trunk } from '../world/iso';
 import { Flood, Sheet } from './flood';
 import { cellFeet, type Cell } from './path';
 
@@ -9,6 +9,7 @@ export const DOG_FEET = { w: 12, h: 6 };
 const ALONE = 4000; // tiles one dog looks over by itself
 const A_STEP = 1000; // tiles all dogs together look over in one physics step
 const KEPT = 1; // s a shared search is used, and longer if it is big
+const LOOK = 2; // px between two spots of a line of sight
 const HUNTS = 3; // shared searches at once
 const point = { w: 0.1, h: 0.1 };
 const cell = (p: Vec) => ({ x: Math.floor(p.x / TILE), y: Math.floor((p.y - DOG_FEET.h / 2) / TILE) });
@@ -52,6 +53,25 @@ export class IsoNavigation {
       if (trunksNear(this.trunks, { x, y }).some(r => z >= r.z && z < r.z + (r.height ?? 32) && hit(r, x, y))) return false;
     }
     return true;
+  }
+
+  /** All that is seen from `a` in one direction, as stretches from px to px: `sees` for every spot on the way, in one go. */
+  view(a: Vec, angle: number, reach: number): [from: number, to: number][] {
+    const eye = surfaceZ(this.grid, a.x, a.y) + 12, out: [number, number][] = [], dx = Math.cos(angle), dy = Math.sin(angle);
+    const tile = (d: number) => tileAt(this.grid, Math.floor((a.x + dx * d) / TILE), Math.floor((a.y + dy * d) / TILE)), home = tile(0);
+    let rise = -Infinity, open = false, veil: ReturnType<typeof tile>; // how steeply it has to look up to see past what it met
+    for (let d = LOOK; d <= reach; d += LOOK) {
+      const x = a.x + dx * d, y = a.y + dy * d, t = tile(d), z = surfaceZ(this.grid, x, y);
+      if (!t || t.gate || (veil && t !== veil)) break;
+      const seen = (z + 12 - eye) / d > rise;
+      if (seen && open) out[out.length - 1][1] = d;
+      else if (seen) out.push([d - LOOK, d]);
+      open = seen;
+      if (t.veil && t !== home) veil = t;
+      rise = Math.max(rise, (z - eye) / d);
+      for (const r of trunksNear(this.trunks, { x, y })) if (hit(r, x, y)) rise = Math.max(rise, (r.z + (r.height ?? 32) - eye) / d);
+    }
+    return out;
   }
 
   /** The search that spreads out from a place. */

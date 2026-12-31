@@ -1,7 +1,8 @@
 // "Bring this level up to date": what is new but doesn't come to a level by itself, because it would change what somebody built. Each is a
 // switch that goes by what is in the level, so nothing about it is saved. A new feature of this kind gets its place in FRESH. No screen.
 
-import type { Level } from '../world/levelFile';
+import { asType, typeOf, type DogPlan } from '../world/enemies';
+import { isDog, type Level, type Thing } from '../world/levelFile';
 import type { Track } from '../world/levelSound';
 import { TILE } from '../world/constants';
 import { hasSnow } from '../world/snow';
@@ -11,7 +12,7 @@ import type { Options } from './panel';
 import { MUSIC } from './soundPanel';
 import { heading, toggle } from './widgets';
 
-export type FreshId = 'music' | 'showers' | 'day' | 'edge';
+export type FreshId = 'dogs' | 'music' | 'showers' | 'day' | 'edge';
 export interface Fresh {
   id: FreshId;
   name: string;
@@ -27,8 +28,18 @@ export interface Fresh {
 /** The music that suits a level by its snow and the hour it starts at. */
 export const songFor = ({ grid, light: { time } }: Level): Track => (hasSnow(grid) ? 'snow' : time >= 21.5 || time < 5 ? 'night' : time >= 7 && time < 18 ? 'valley' : 'woods');
 
+/** Every dog, also those in buildings. */
+const dogsIn = (l: Level): Thing[] => l.things.flatMap((t) => (isDog(t.kind) ? [t] : t.inside ? dogsIn(t.inside) : []));
+const kindFor = (d?: DogPlan) => (d?.walk ? 'patrol' : 'guard');
+
 /** In the order they are shown, the newest first. */
 export const FRESH: readonly Fresh[] = [
+  {
+    id: 'dogs', name: 'Dogs to sneak past', about: () => 'Dogs look one way, and get suspicious before they attack. Those that walk become patrols, the others guards. Click one to turn it or to choose another kind.',
+    has: (l) => dogsIn(l).every((t) => t.dog?.cone), // a dog that was made to see further or shorter by hand still does
+    add: (l) => { for (const t of dogsIn(l)) if (!t.dog?.cone) t.dog = { ...asType(t.dog ?? {}, kindFor(t.dog)), ...(t.dog?.sees ? { sees: t.dog.sees } : {}) }; },
+    drop: (l) => { for (const t of dogsIn(l)) { const { sees, walk, round, look } = t.dog ?? {}, kind = kindFor(t.dog), usual = asType({}, kind).sees; if (look === undefined && typeOf({ ...t.dog, sees: usual }) === kind) t.dog = { ...(sees !== usual ? { sees } : {}), walk, round }; } },
+  },
   {
     id: 'edge', name: 'A line at the edge', about: () => `The squad stops before the end of the level, and someone says “${USUAL}” Write your own words in Story, No-go areas.`,
     has: (l) => !!l.limits?.some((a) => a.stay),

@@ -308,7 +308,13 @@ Not built: comic panels and walking actors (they need art), and a puzzle for Chr
 
 Click a dog or a group to change it.
 
-- **Sees:** 2 to 18 tiles, 9 as usual. A ring in the level shows it. Cliffs, tree trunks and closed gates hide the squad.
+- **Kinds:** Guard, Lookout, Sleeping and Patrol are ready-made settings (`DOG_TYPES` in `src/world/enemies.ts`). Anything changed after that makes it "your own mix". The kind itself is not saved: it is read from the settings.
+- **Sees:** a slice of a circle, 30° to all round, 2 to 18 tiles long. R turns the dog, in the hand and when picked. Three dots in the level turn the view and shape it. Gold is what it really sees: cliffs, tree trunks and closed gates hide the squad (`dogView.ts`, with the game's own line of sight).
+- **Suspicious first:** a "?" that fills with gold as the dog gets surer, faster the nearer the squad is. Until it is full the squad can slip away. Then the dog goes to look where it last saw them.
+- **Hears:** running and fighting within the dotted ring, through walls too. Walking is quiet. A noise makes a dog look, it doesn't make it sure.
+- **Asleep:** sees nothing until a noise, a hit, a bark or a touch wakes it. After that it stays awake.
+- **Barks for help:** a dog that is sure brings those within 10 tiles along. It can be turned off.
+- **Dogs from before format 28** have no `cone`. They see all round and attack at once, as they always did, until a kind is chosen or "Bring this level up to date" is used.
 - **Walks:** the builder clicks its stops in order. It strolls back and forth or round, and rests at each stop. After a chase it goes back to its round, or to its spot if it has none.
 - **A group isn't there at first.** It has up to 12 dogs, a spot to come from, and a reason to come: the squad walks onto its marker, or a puzzle, a scene or another group is done. Groups after each other make waves.
 - **A group comes for the squad.** It knows where they are until it sees them itself. The dogs come in one after another, in a puff of dust.

@@ -1,7 +1,7 @@
 // The game's own pictures, loaded for the editor's canvas. One set for the whole editor; the look picks the terrain sheets.
 
 import type { AnimsFile } from '../art/sprites';
-import { DOG_KINDS } from '../dogs/kinds';
+import { DOG_KINDS, type DogKind } from '../dogs/kinds';
 import { TILE } from '../world/constants';
 import { LIGHT_ART, paintLight } from '../world/lightArt';
 import { LIGHT_KINDS, type LampColour, type LightKind } from '../world/lighting';
@@ -183,6 +183,8 @@ export async function loadArt() {
     painterly,
     /** A piece of a room: floor, wall or furniture. */
     room,
+    /** A dog that looks one of eight ways, from right on with the clock. */
+    dog: (k: DogKind, way: number) => sheet(dogs[DOG_KINDS.indexOf(k)], 32, 32)(way),
     /** What stands for a thing. Dogs and the squad are one idle frame. */
     thing: new Proxy(Object.fromEntries([
       ['cabin', whole(cabin)],

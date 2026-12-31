@@ -3,6 +3,7 @@
 // Design: docs/level-editor-blueprint.md, "Enemies".
 
 import { DOG_KINDS, isDogKind, type DogKind } from '../dogs/kinds';
+import type { Senses } from '../ai/senses';
 import type { Vec } from '../movement';
 import { TILE } from './constants';
 import { passable, tileAt, type IsoGrid } from './iso';
@@ -17,6 +18,13 @@ export interface DogPlan {
   sees?: number; // tiles
   walk?: [number, number][]; // the stops of its patrol, after the tile it stands on
   round?: boolean; // from the last stop straight on to the first, instead of back the way it came
+  cone?: number; // degrees it sees, up to all round it. Without it, it is a dog from before format 28: it sees all round, attacks at once, and has nothing of what follows
+  look?: number; // degrees in the level it looks to, 0 along x: down to the right on the screen
+  sweeps?: boolean; // looks from side to side
+  wary?: boolean; // makes sure before it attacks
+  ears?: number; // tiles: hears running and fighting this far off
+  sleeps?: boolean; // until something wakes it
+  alone?: boolean; // doesn't bark for the others
 }
 
 /** Dogs that aren't there until the squad walks onto the marker, or until something else has happened. */
@@ -29,6 +37,26 @@ export interface Group {
 }
 
 export const SEES: readonly [number, number] = [2, 18], USUAL_SIGHT = 9, STOPS = 12, MOST = 6, MOST_IN_ALL = 12;
+export const CONE: readonly [number, number] = [30, 360], EARS: readonly [number, number] = [0, 10];
+/** Tiles across which a dog that is after the squad brings the others along. */
+export const BARK = 10;
+/** Ready-made dogs. A dog is of the kind that its settings are the same as. */
+export const DOG_TYPES = {
+  guard: { cone: 100, sweeps: true, wary: true, ears: 4 },
+  lookout: { sees: 16, cone: 50, sweeps: true, wary: true },
+  sleeping: { cone: 140, wary: true, ears: 3, sleeps: true },
+  patrol: { sees: 8, cone: 90, wary: true, ears: 4 },
+} as const satisfies Record<string, DogPlan>;
+export type DogType = keyof typeof DOG_TYPES;
+/** Makes it a dog of this type. It still stands, walks and looks where it did. */
+export const asType = ({ walk, round, look }: DogPlan, type: DogType): DogPlan => ({ ...DOG_TYPES[type], ...(look ? { look } : {}), ...(walk ? { walk } : {}), ...(round ? { round } : {}) });
+const manner = (d: DogPlan) => [d.sees ?? USUAL_SIGHT, d.cone, !!d.sweeps, !!d.wary, d.ears ?? 0, !!d.sleeps, !!d.alone].join();
+export const typeOf = (d: DogPlan = {}): DogType | undefined => (Object.keys(DOG_TYPES) as DogType[]).find((k) => manner(DOG_TYPES[k]) === manner(d));
+/** Whole degrees from 0 to 359. */
+export const degrees = (n: number) => ((Math.round(n) % 360) + 360) % 360;
+/** How a dog in the game notices the squad, or undefined for one from before. */
+export const sensesOf = (d: DogPlan): Senses | undefined => (d.cone ? { look: ((d.look ?? 0) * Math.PI) / 180, half: (d.cone * Math.PI) / 360, sweeps: !!d.sweeps, ears: (d.ears ?? 0) * TILE, sleeps: !!d.sleeps, alone: !!d.alone } : undefined);
+
 export const newGroup = (): Group => ({ who: { 'k9-cop': 3 }, start: 'walk', size: 3 });
 export const headCount = (g: Group) => DOG_KINDS.reduce((n, k) => n + (g.who[k] ?? 0), 0);
 
@@ -40,11 +68,16 @@ const whole = (n: unknown): n is number => Number.isInteger(n) && (n as number) 
 export function enemyFields(t: Thing, grid: IsoGrid): Pick<Thing, 'dog' | 'group'> {
   const on = (x: unknown, y: unknown) => Number.isInteger(x) && Number.isInteger(y) && !!tileAt(grid, x as number, y as number);
   if (isDogKind(t.kind) && t.dog) {
-    const { sees, walk, round } = t.dog, stops = (Array.isArray(walk) ? walk : []).filter((s) => Array.isArray(s) && on(s[0], s[1])).slice(0, STOPS).map(([x, y]): [number, number] => [x, y]);
+    const { sees, walk, round, cone, look, ears } = t.dog, number = (n: unknown): n is number => Number.isFinite(n), stops = (Array.isArray(walk) ? walk : []).filter((s) => Array.isArray(s) && on(s[0], s[1])).slice(0, STOPS).map(([x, y]): [number, number] => [x, y]);
     const dog: DogPlan = {
       ...(typeof sees === 'number' && sees >= SEES[0] && sees <= SEES[1] && Math.round(sees) !== USUAL_SIGHT ? { sees: Math.round(sees) } : {}),
       ...(stops.length ? { walk: stops } : {}),
       ...(stops.length > 1 && round ? { round: true } : {}),
+      ...(number(cone) ? {
+        cone: Math.max(CONE[0], Math.min(CONE[1], Math.round(cone))), ...(number(look) && degrees(look) ? { look: degrees(look) } : {}),
+        ...(t.dog.sweeps ? { sweeps: true } : {}), ...(t.dog.wary ? { wary: true } : {}), ...(number(ears) && ears >= 1 ? { ears: Math.min(EARS[1], Math.round(ears)) } : {}),
+        ...(t.dog.sleeps ? { sleeps: true } : {}), ...(t.dog.alone ? { alone: true } : {}),
+      } : {}),
     };
     return Object.keys(dog).length ? { dog } : {};
   }

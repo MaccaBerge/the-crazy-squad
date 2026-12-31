@@ -3,10 +3,12 @@ import { newLevel, newPainterly, readLevel, writeLevel, type Level } from '../wo
 import { LevelDoc } from './document';
 import { FRESH, freshAct, missing, Offered, songFor } from './fresh';
 
+/** Twilight, and with a dog from before they looked one way. */
+const old = (): Level => { const l = newPainterly('old', 16); l.things.push({ kind: 'bruiser', x: 2, y: 2 }, { kind: 'k9-cop', x: 5, y: 2, dog: { sees: 4, walk: [[5, 6]] } }); return l; };
 const text = (l: Level) => JSON.stringify(writeLevel(l)), ids = (l: Level) => missing(l).map((f) => f.id);
 
 test('everything new can be switched on, is saved, and leaves nothing behind when it is switched off', () => {
-  for (const make of [() => newPainterly('old', 16), () => newLevel('older', 16)]) for (const f of missing(make())) {
+  for (const make of [old, () => newLevel('older', 16)]) for (const f of missing(make())) {
     const l = make(), was = text(l);
     freshAct(l, f.id);
     expect(ids(l), f.id).not.toContain(f.id);
@@ -17,7 +19,7 @@ test('everything new can be switched on, is saved, and leaves nothing behind whe
 });
 
 test('all at once is one step to undo', () => {
-  const doc = new LevelDoc(newPainterly('old', 16)), was = text(doc.whole);
+  const doc = new LevelDoc(old()), was = text(doc.whole);
   expect(ids(doc.whole)).toEqual(FRESH.map((f) => f.id));
   doc.edit((_, l) => freshAct(l, 'all'));
   expect(ids(doc.whole)).toEqual([]);
@@ -42,7 +44,7 @@ test('an older look is only offered what it can show, and the music follows the 
 
 test('what a level was offered is not offered again, and something newer is', () => {
   const kept = new Map<string, string>(), storage = { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v) };
-  const l = newPainterly('old', 16), left = (id: string) => new Offered(storage).left(id, l).map((f) => f.id);
+  const l = old(), left = (id: string) => new Offered(storage).left(id, l).map((f) => f.id);
   expect(left('a')).toHaveLength(FRESH.length);
   const o = new Offered(storage);
   o.done('a'), o.copied('a', 'b');
